@@ -6,6 +6,8 @@
   python3 -B -P scripts/eng6_mutants.py cpu <id>       (CPU mutants) probe the rows of the named assertions, then run
                                                        those tests against the record; writes
                                                        artifacts/eng6/mutants/<id>.json
+ENG6-F1: mutants are Build EF1 (the worktree's tree) with one hunk; m13 and the control EF1_ubsan (no hunk) are built
+with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08).
 
 Prior art: mutation testing (DeMillo, Lipton and Sayward, 1978); ENG5's eng5_mutants.py (this repo), whose layout this
 follows.
@@ -30,7 +32,16 @@ CPU_TESTS = {
     "m04_row_by_division": ["test_g1_empty[embedding-e04_V0_empty_idx]", "test_g1_empty[embedding-e04b_V0_empty_idx_2d]",
                             "test_g1_refusal[embedding-e03_V0_nonempty_idx]"],
     "m08_one_div_fix_reverted": ["test_g1_refusal[kv_int4_pack-z_group_zero]"],
+    "m13_extent_product_unchecked": [f"test_g1_overflow_refused[{k}]" for k in (
+        "embedding-f09_huge_zero_view", "embedding_backward-f09_huge_zero_view", "mxfp4_linear-f09_huge_zero_view",
+        "mxfp4_linear_expert-f09_huge_zero_view", "int4_linear_fused-f09_huge_zero_view")],
+    "m10_fused_k0_unwritten": ["test_g1_zero_filled[int4_linear_fused-q06_K_zero]",
+                               "test_g1_zero_filled[int4_linear_fused-q06c_K_zero_x_rank3]"],
 }
+CONTROL_TESTS = {"EF1_ubsan": CPU_TESTS["m13_extent_product_unchecked"] + [
+    f"test_g1_empty_same_as_b[{k}]" for k in (
+        "embedding-f09_empty_huge_view", "embedding_backward-f09_empty_huge_view", "mxfp4_linear-f09_empty_huge_view",
+        "mxfp4_linear_expert-f09_empty_huge_view", "int4_linear_fused-f09_empty_huge_view")]}
 
 
 def tree(mid):
@@ -38,7 +49,7 @@ def tree(mid):
 
 
 def build(mid):
-    m = MUT[mid]
+    m = MUT[mid] if mid in MUT else {"control": True}
     t = tree(mid)
     if os.path.exists(os.path.dirname(t)):
         raise SystemExit(f"REFUSED: {os.path.dirname(t)} exists (write-once)")
@@ -48,13 +59,15 @@ def build(mid):
     for x in ("src", "include", "tensor_cuda"):
         shutil.copytree(os.path.join(ROOT, "tensor_cuda", x), os.path.join(t, x),
                         ignore=shutil.ignore_patterns("__pycache__", "*.so", "*.eng6tmp"))
-    p = os.path.join(t, SPEC["file"].split(" ")[0].split("tensor_cuda/", 1)[1])
-    src = open(p).read()
-    n = src.count(m["old"])
-    if n != 1:
-        raise SystemExit(f"REFUSED: hunk of {mid} occurs {n} times")
-    open(p, "w").write(src.replace(m["old"], m["new"]))
-    r = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng6_build.py"), mid, t])
+    if not m.get("control"):
+        p = os.path.join(t, SPEC["file"].split(" ")[0].split("tensor_cuda/", 1)[1])
+        src = open(p).read()
+        n = src.count(m["old"])
+        if n != 1:
+            raise SystemExit(f"REFUSED: hunk of {mid} occurs {n} times")
+        open(p, "w").write(src.replace(m["old"], m["new"]))
+    flags = ["--ubsan"] if (m.get("build_flags") == "--ubsan" or mid in CONTROL_TESTS) else []
+    r = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng6_build.py"), mid, t] + flags)
     if r.returncode != 0:
         raise SystemExit(r.returncode)
     pkg = os.path.join(ROOT, "tensor_cuda/build-eng6", mid, "pkg", "tensor_cuda")
@@ -64,7 +77,7 @@ def build(mid):
 
 def cpu(mid):
     os.makedirs(OUT, exist_ok=True)
-    tests = CPU_TESTS[mid]
+    tests = CPU_TESTS.get(mid) or CONTROL_TESTS[mid]
     keys = sorted({t.split("[", 1)[1].rstrip("]") for t in tests})
     pkg_parent = os.path.join(ROOT, "tensor_cuda/build-eng6", mid, "pkg")
     rec = os.path.join(OUT, f"{mid}_rows.json")
@@ -75,7 +88,9 @@ def cpu(mid):
     ids = ["tensor_cuda/tests/test_eng6_operand_contracts.py::" + t for t in tests]
     p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE",
                         f"--basetemp=/tmp/eng6_tmp/pt_{mid}", f"--junitxml={junit}"] + ids,
-                       env=dict(env, ENG6_E_RECORD=rec, ENG6_PACKAGE_PARENT=pkg_parent), cwd=ROOT,
+                       env=dict(env, ENG6_E_RECORD=rec, ENG6_PACKAGE_PARENT=pkg_parent,
+                                ENG6_E_RECORD_MODULE_SHA256=json.load(open(os.path.join(
+                                    ROOT, f"artifacts/eng6/build/BUILD_{mid}.json")))["module_sha256"]), cwd=ROOT,
                        capture_output=True, text=True, timeout=600)
     rows = {r["key"]: r for r in json.load(open(rec))["rows"]}
     marker = "ENG6_MUTANT_LINE " + mid.split("_")[0]
@@ -85,8 +100,16 @@ def cpu(mid):
            "marker_per_row": {k: marker in rows[k].get("mutant_markers", []) for k in keys},
            "rows": rows}
     res["killed"] = p.returncode != 0 and len(res["failed_named_tests"]) == len(tests)
-    json.dump(res, open(os.path.join(OUT, f"{mid}.json"), "w"), indent=1)
-    print(mid, "killed" if res["killed"] else "NOT KILLED", res["summary"], res["marker_per_row"])
+    res["ubsan_reports_per_row"] = {k: "runtime error: signed integer overflow" in rows[k].get("stderr_tail", "")
+                                    for k in keys}
+    if mid in CONTROL_TESTS:
+        res["control_passed"] = p.returncode == 0 and not res["failed_named_tests"]
+    out = os.path.join(OUT, f"{mid}.json")
+    if os.path.exists(out):
+        raise SystemExit(f"REFUSED: {out} exists (write-once)")
+    json.dump(res, open(out, "w"), indent=1)
+    print(mid, "control passed" if res.get("control_passed") else ("killed" if res["killed"] else "NOT KILLED"),
+          res["summary"], res["marker_per_row"], res["ubsan_reports_per_row"])
 
 
 if __name__ == "__main__":

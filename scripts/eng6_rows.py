@@ -38,6 +38,20 @@ def int4_call(entry, packed, scales, zeros, gs, x):
     return f
 
 
+def poisoned(call, out_shape):
+    def f(tc, H):
+        p = tc._C.tensor(np.full(out_shape, 7.25, np.float32), "cpu", False)
+        del p
+        return call(tc, H)
+    return f
+
+
+def zview(shape, dtype, requires_grad=False):
+    def f(tc):
+        return tc._C.tensor(np.zeros((0,), NPD[dtype]), "cpu", requires_grad).reshape(list(shape))
+    return f
+
+
 N, K, GS = 4, 16, 8
 OK = dict(packed=((N, K // 2), "uint8"), scales=((N, K // GS), "float16"), zeros=((N, K // GS), "float16"), gs=GS,
           x=((2, K), "float32"))
@@ -48,8 +62,8 @@ CLAUSES = {
     "q04_scales_dtype": (dict(scales=((N, K // GS), "float32")), ["scales must be float16"]),
     "q05_group_size_zero": (dict(gs=0), ["group_size must be > 0"]),
     "q05b_group_size_negative": (dict(gs=-8), ["group_size must be > 0"]),
-    "q06_K_zero": (dict(packed=((N, 0), "uint8"), scales=((N, 0), "float16"), zeros=((0,), "float16"),
-                        x=((2, 0), "float32")), ["in_features must be > 0"]),
+    "q06b_K_zero_scales_not_N0": (dict(packed=((N, 0), "uint8"), scales=((N, 1), "float16"), zeros=((0,), "float16"),
+                                       x=((2, 0), "float32")), ["scales must be [N, K / group_size] = [4, 0]"]),
     "q07_K_not_multiple": (dict(gs=6, scales=((N, 2), "float16"), zeros=((N, 2), "float16")),
                            ["must be divisible by group_size"]),
     "q08_scales_shape_undersized": (dict(scales=((N, 1), "float16")), ["scales must be [N, K / group_size]"]),
@@ -69,6 +83,24 @@ for e in INT4:
         ROWS[f"{e}-{c}"] = {"group": "Q1", "entry": e, "clause": c,
                             "call": int4_call(e, a["packed"], a["scales"], a["zeros"], a["gs"], a["x"]),
                             "expect": ("refuse", subs)}
+    k0 = dict(OK, packed=((N, 0), "uint8"), scales=((N, 0), "float16"), zeros=((0,), "float16"), x=((2, 0), "float32"))
+    k0call = int4_call(e, k0["packed"], k0["scales"], k0["zeros"], GS, k0["x"])
+    if e == "int4_linear_fused":
+        ROWS[f"{e}-q06_K_zero"] = {"group": "F01", "entry": e, "clause": "K = 0: zero-filled [M, N] (F01)",
+                                   "call": poisoned(k0call, (2, N)),
+                                   "expect": ("zeros", [2, N], "float32", "int4_linear-q06_K_zero")}
+        ROWS[f"{e}-q06c_K_zero_x_rank3"] = {"group": "F01", "entry": e, "clause": "K = 0, x [2, 3, 0] (F01)",
+                                            "call": poisoned(int4_call(e, k0["packed"], k0["scales"], k0["zeros"], GS,
+                                                                       ((2, 3, 0), "float32")), (2, 3, N)),
+                                            "expect": ("zeros", [2, 3, N], "float32", "int4_linear-q06c_K_zero_x_rank3")}
+    else:
+        ROWS[f"{e}-q06_K_zero"] = {"group": "F01", "entry": e, "clause": "K = 0: Build B's result (F01)",
+                                   "call": k0call, "expect": ("same_as_B",)}
+        if e == "int4_linear":
+            ROWS[f"{e}-q06c_K_zero_x_rank3"] = {"group": "F01", "entry": e, "clause": "K = 0, x [2, 3, 0] (F01)",
+                                                "call": int4_call(e, k0["packed"], k0["scales"], k0["zeros"], GS,
+                                                                  ((2, 3, 0), "float32")),
+                                                "expect": ("same_as_B",)}
     ROWS[f"{e}-admitted"] = {"group": "admitted", "entry": e, "clause": "smallest admitted (zeros [N, G])",
                              "call": int4_call(e, OK["packed"], OK["scales"], OK["zeros"], GS, OK["x"]),
                              "expect": ("same_as_B",)}
@@ -103,10 +135,10 @@ ROWS.update({
                                       "expect": ("refuse", ["weight has 0 rows (V = 0)"])},
     "embedding-e04_V0_empty_idx": {"group": "Z2", "entry": "embedding", "clause": "V == 0, idx empty (Z2 empty result)",
                                    "call": emb(((0, 4), "float32"), ((0,), "int64")),
-                                   "expect": ("empty", [0, 4], "sib_embedding_empty_idx")},
+                                   "expect": ("empty", [0, 4], "sib_embedding_empty_idx", "float32")},
     "embedding-e04b_V0_empty_idx_2d": {"group": "Z2", "entry": "embedding", "clause": "V == 0, idx [2, 0]",
                                        "call": emb(((0, 3, 2), "float32"), ((2, 0), "int64")),
-                                       "expect": ("empty", [2, 0, 3, 2], "sib_embedding_empty_idx")},
+                                       "expect": ("empty", [2, 0, 3, 2], "sib_embedding_empty_idx", "float32")},
     "embedding-e07_host_index_V": {"group": "E2", "entry": "embedding", "clause": "host idx value V at position 1",
                                    "call": emb(((5, 4), "float32"), ((3,), "int64", [0, 5, 1])),
                                    "expect": ("refuse", ["index out of range at position 1", "value 5"])},
@@ -183,7 +215,7 @@ ROWS.update({
                                    "expect": ("refuse", ["blocks has 0 groups"]), "sibling": "sib_mxfp4_k_mismatch"},
     "mxfp4_linear-z_K0_empty": {"group": "Z2", "entry": "mxfp4_linear", "clause": "G = 0, output [0, 3] (empty)",
                                 "call": mx(((0, 0), "float32"), ((3, 0, 16), "uint8"), ((3, 0), "uint8")),
-                                "expect": ("empty", [0, 3], "sib_mxfp4_M0")},
+                                "expect": ("empty", [0, 3], "sib_mxfp4_M0", "float32")},
     "mxfp4_linear_expert-z_K0_nonempty": {"group": "Z2", "entry": "mxfp4_linear_expert", "clause": "G = 0",
                                           "call": mx(((2, 0), "float32"), ((2, 3, 0, 16), "uint8"),
                                                      ((2, 3, 0), "uint8"), 1),
@@ -219,4 +251,76 @@ ROWS.update({
                                 "call": gds(1, vH=3), "expect": ("same_as_B",)},
     "gated_delta_step-admitted": {"group": "admitted", "entry": "gated_delta_step", "clause": "Hk 1, H 2",
                                   "call": gds(1), "expect": ("same_as_B",)},
+})
+
+
+BIG = 2 ** 62
+G30 = 2 ** 30
+
+
+def emb_back_zview(wshape):
+    def f(tc, H):
+        w = tc._C.tensor(np.zeros((0,), np.float32), "cpu", True)
+        y = tc.embedding(w.reshape(list(wshape)), H((wshape[0] if wshape[0] else 1,), "int64",
+                                                    [0] * (wshape[0] if wshape[0] else 1)))
+        y.backward()
+        return w.grad
+    return f
+
+
+def emb_zview(wshape, nidx):
+    return lambda tc, H: tc.embedding(zview(wshape, "float32")(tc), H((nidx,), "int64", [0] * nidx))
+
+
+def mx_zview(xshape, expert=None):
+    def f(tc, H):
+        x = zview(xshape, "float32")(tc)
+        if expert is None:
+            return tc.mxfp4_linear(x, H((3, 1, 16), "uint8"), H((3, 1), "uint8"))
+        return tc.mxfp4_linear_expert(x, H((2, 3, 1, 16), "uint8"), H((2, 3, 1), "uint8"), expert)
+    return f
+
+
+def fused_zview(xshape):
+    return lambda tc, H: tc.int4_linear_fused(zview(xshape, "float32")(tc), H((N, K // 2), "uint8"),
+                                              H((N, K // GS), "float16"), H((N, K // GS), "float16"), GS)
+
+
+OVF = ("overflow_same_as_B",)
+ROWS.update({
+    "embedding-f09_empty_huge_view": {"group": "F09", "entry": "embedding", "clause": "weight view [1, 2^30, 2^30, 0]",
+                                      "call": emb_zview((1, G30, G30, 0), 1),
+                                      "expect": ("empty_same_as_B", [1, G30, G30, 0], "float32")},
+    "embedding_backward-f09_empty_huge_view": {"group": "F09", "entry": "embedding",
+                                               "clause": "backward through weight view [1, 2^30, 2^30, 0]",
+                                               "call": emb_back_zview((1, G30, G30, 0)),
+                                               "expect": ("empty_same_as_B", [0], "float32")},
+    "mxfp4_linear-f09_empty_huge_view": {"group": "F09", "entry": "mxfp4_linear", "clause": "x view [2^29, 2^30, 0, 32]",
+                                         "call": mx_zview((2 ** 29, G30, 0, 32)),
+                                         "expect": ("empty_same_as_B", [2 ** 29, G30, 0, 3], "float32")},
+    "mxfp4_linear_expert-f09_empty_huge_view": {"group": "F09", "entry": "mxfp4_linear_expert",
+                                                "clause": "x view [2^29, 2^30, 0, 32]",
+                                                "call": mx_zview((2 ** 29, G30, 0, 32), 1),
+                                                "expect": ("empty_same_as_B", [2 ** 29, G30, 0, 3], "float32")},
+    "int4_linear_fused-f09_empty_huge_view": {"group": "F09", "entry": "int4_linear_fused",
+                                              "clause": "x view [2^28, 2^30, 0, 16]",
+                                              "call": fused_zview((2 ** 28, G30, 0, K)),
+                                              "expect": ("empty_same_as_B", [2 ** 28, G30, 0, N], "float32")},
+    "embedding-f09_huge_zero_view": {"group": "F09", "entry": "embedding", "clause": "weight view [1, 2^62, 4, 0]",
+                                     "call": emb_zview((1, BIG, 4, 0), 3), "expect": OVF},
+    "embedding_backward-f09_huge_zero_view": {"group": "F09", "entry": "embedding",
+                                              "clause": "backward through weight view [1, 2^62, 4, 0]",
+                                              "call": emb_back_zview((1, BIG, 4, 0)), "expect": OVF},
+    "mxfp4_linear-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear", "clause": "x view [2^62, 4, 0, 32]",
+                                        "call": mx_zview((BIG, 4, 0, 32)), "expect": OVF},
+    "mxfp4_linear_expert-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear_expert",
+                                               "clause": "x view [2^62, 4, 0, 32]",
+                                               "call": mx_zview((BIG, 4, 0, 32), 1), "expect": OVF},
+    "int4_linear_fused-f09_huge_zero_view": {"group": "F09", "entry": "int4_linear_fused",
+                                             "clause": "x view [2^62, 4, 0, 16]",
+                                             "call": fused_zview((BIG, 4, 0, K)), "expect": OVF},
+    "embedding-f09_V0_huge_empty_idx": {"group": "F09", "entry": "embedding", "clause": "weight view [0, 2^62, 4], idx [0]",
+                                        "call": lambda tc, H: tc.embedding(zview((0, BIG, 4), "float32")(tc),
+                                                                           H((0,), "int64")),
+                                        "expect": ("overflow",)},
 })

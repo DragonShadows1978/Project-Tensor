@@ -1,6 +1,6 @@
 """ENG6 G4 compare (copied from ENG5's scripts/eng5_g4_compare.py, paths changed): per test ID, Build B's outcome
 against Build E's (L09: outcomes per ID; logs and timings never compared). Every difference must be an existing-test
-edit listed in artifacts/eng6/INTENDED_CHANGES.json (written before the after-run), else G4 fails.
+edit listed in artifacts/eng6/INTENDED_CHANGES.json or INTENDED_CHANGES_F1.json (written before the after-runs), else G4 fails.
 
   python3 -B -P scripts/eng6_g4_compare.py <B outcomes.json> <E outcomes.json> <out.json>
 
@@ -16,8 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main():
     pb, pe, out = sys.argv[1], sys.argv[2], sys.argv[3]
     ob, oe = json.load(open(pb)), json.load(open(pe))
-    intended = json.load(open(os.path.join(ROOT, "artifacts/eng6/INTENDED_CHANGES.json")))
-    listed = {t for c in intended["existing_test_edits"] for t in c.get("test_ids", [])}
+    listed = set()
+    for name in ("INTENDED_CHANGES.json", "INTENDED_CHANGES_F1.json"):
+        intended = json.load(open(os.path.join(ROOT, "artifacts/eng6", name)))
+        listed |= {t for c in intended["existing_test_edits"] for t in c.get("test_ids", [])}
     b, e = ob["outcomes"], oe["outcomes"]
     diffs = [{"id": t, "B": b.get(t), "E": e.get(t), "intended": t in listed}
              for t in sorted(set(b) | set(e)) if b.get(t) != e.get(t)]

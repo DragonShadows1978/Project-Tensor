@@ -6,6 +6,9 @@ before any engine or CUDA import; every child it starts is this file and repeats
   python3 -B -P scripts/eng6_gpu_step.py <line>
   python3 -B -P scripts/eng6_gpu_step.py --child <kind> <package parent> <json args>   (its own children)
 
+ENG6-F1 lines (artifacts/eng6/GPU_LINES_F1.json): g2f_<B|E|m10> (G2 plus int4 K = 0, one child per K = 0 case),
+g3f_<B|E|m06f|m07f|m11|m12> (G3 under F07's rules: forward and backward refusals with guards, a backward control, free
+injection with the slot read back, two failures, the sticky trap), g4f_<B|E>_NN, g7f; E there means Build EF1.
 Lines (artifacts/eng6/GPU_LINES.json): g2_<arm> (int4 and embedding results on CUDA operands, saved per case),
 g3_<arm> (embedding device-index refusals, the backward after an in-place index change, free-failure injection, a
 sticky error; g3r_<arm> is ENG6 A1's re-stage of the same rows), g4_<arm>_NN (production's suite per test ID,
@@ -28,11 +31,17 @@ SUPPORT = os.path.join(ROOT, "tensor_cuda", "tests", "support")
 SHIMS = "/tmp/eng6_gpu_shim"
 PKG = {a: os.path.join(ROOT, "tensor_cuda", "build-eng6", a, "pkg") for a in
        ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed",
-        "m09_backward_check_skipped")}
+        "m09_backward_check_skipped", "EF1", "m06f_free_status_dropped", "m07f_error_not_consumed",
+        "m10_fused_k0_unwritten", "m11_gather_unchecked", "m12_scatter_unchecked")}
 ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
        "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
+ARM_F1 = {"B": "B", "E": "EF1", "m06f": "m06f_free_status_dropped", "m07f": "m07f_error_not_consumed",
+          "m10": "m10_fused_k0_unwritten", "m11": "m11_gather_unchecked", "m12": "m12_scatter_unchecked"}
+N_DECOY = 64
 SEED = 20261130
 V_G3, ROW_G3, N_G3 = 50, 8, 17
+F1_INPUTS = ("scripts/eng6_gpu_step.py", "scripts/eng6_gpu_verdict.py", "scripts/eng6_suite.py",
+             "tensor_cuda/tests/support/eng6_free_inject.c", "tensor_cuda/tests/support/cudart_count.c")
 TRAP_PTX = (".version 6.0\n.target sm_50\n.address_size 64\n.visible .entry eng6_trap()\n{\n\ttrap;\n}\n")
 
 
@@ -64,7 +73,8 @@ def run_child(kind, pkg, args, preload=None, timeout=120):
     rec = json.loads(lines[-1][10:]) if lines else {"outcome": "child_died"}
     rec.update({"kind": kind, "args": args, "returncode": p.returncode, "seconds": round(time.time() - t0, 3),
                 "stderr_tail": p.stderr[-800:],
-                "mutant_markers": sorted({l.strip() for l in p.stderr.splitlines() if "ENG6_MUTANT_LINE" in l})})
+                "mutant_markers": sorted({l.strip() for l in (p.stderr + "\n" + p.stdout).splitlines()
+                                          if "ENG6_MUTANT_LINE" in l})})
     return rec
 
 
@@ -130,6 +140,151 @@ def child(kind, pkg, args):
                 res[name] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
         np.savez(args["npz"], **npz)
         out["cases"] = res
+        return emit()
+
+    if kind == "g2k0":
+        tc.set_alloc_pooling(True)
+        rng = np.random.default_rng(args["seed"])
+        c = args["case"]
+        N, M, gs, dt = c["N"], c.get("M", 0), c["gs"], c["dtype"]
+        packed = C.tensor(np.zeros((N, 0), np.uint8), "cuda", False)
+        scales = C.tensor(np.zeros((N, 0), np.float16), "cuda", False)
+        zeros = C.tensor(np.zeros((0,), np.float16), "cuda", False)
+        x = (dev_tensor(rng.standard_normal((M, 0)).astype(np.float16 if dt == "float16" else np.float32), dt)
+             if c["op"] != "int4_dequant" else None)
+        item = 4 if dt == "float32" else 2
+        poison = C.tensor(np.full(max(M * N * item, 1), 0x5A, np.uint8), "cuda", False)
+        C.synchronize()
+        out["poison_ptr"] = int(poison.data_ptr())
+        del poison
+        try:
+            if c["op"] == "int4_dequant":
+                r = tc.int4_dequant(packed, scales, zeros, gs, dt)
+            else:
+                r = getattr(tc, c["op"])(x, packed, scales, zeros, gs)
+            C.synchronize()
+            a, b = to_bytes(r)
+            out.update(outcome="returned", shape=list(r.shape), dtype=r.dtype, nbytes=len(b), hex=b.hex(),
+                       all_zero=not any(b), out_ptr=int(r.data_ptr()) if len(b) else None)
+        except Exception as e:  # noqa: BLE001
+            out.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
+        return emit()
+
+    if kind == "g3f_idx":
+        L = ctypes.CDLL(None)
+        L.eng3_cudart_count.restype = ctypes.c_ulong
+        L.eng3_cudart_name.restype = ctypes.c_char_p
+        names = [L.eng3_cudart_name(i).decode() for i in range(L.eng3_cudart_n())]
+        launch_i = names.index("cudaLaunchKernel")
+        tc.set_alloc_pooling(True)
+        rng = np.random.default_rng(SEED)
+        guard_a = C.tensor(np.full((64, ROW_G3), 7.25, np.float32), "cuda", False)
+        w_np = rng.standard_normal((V_G3, ROW_G3)).astype(np.float32)
+        w = C.tensor(w_np, "cuda", False)
+        guard_b = C.tensor(np.full((64, ROW_G3), -3.5, np.float32), "cuda", False)
+        before = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes()))
+        idx_np = rng.integers(0, V_G3, size=N_G3).astype(np.int64)
+        if args["pos"] is not None:
+            idx_np[args["pos"]] = args["value"]
+        idx = C.tensor(idx_np, "cuda", False)
+        C.synchronize()
+        l0 = L.eng3_cudart_count(launch_i)
+        try:
+            r = tc.embedding(w, idx)
+            C.synchronize()
+            out.update(outcome="returned", shape=list(r.shape))
+            if args["pos"] is None:
+                out["values_ok"] = np.ascontiguousarray(r.numpy()).tobytes() == np.ascontiguousarray(
+                    w_np[idx_np]).tobytes()
+        except Exception as e:  # noqa: BLE001
+            out.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
+        out["launches"] = int(L.eng3_cudart_count(launch_i) - l0)
+        try:
+            C.synchronize()
+            after = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes()))
+            out["guards_unchanged"] = after == before
+        except Exception as e:  # noqa: BLE001
+            out["guards_unchanged"] = None
+            out["after_error"] = str(e)
+        return emit()
+
+    if kind == "g3f_backward":
+        tc.set_alloc_pooling(True)
+        rng = np.random.default_rng(SEED)
+        guard_a = C.tensor(np.full((64, ROW_G3), 7.25, np.float32), "cuda", False)
+        w = C.tensor(rng.standard_normal((V_G3, ROW_G3)).astype(np.float32), "cuda", True)
+        guard_b = C.tensor(np.full((64, ROW_G3), -3.5, np.float32), "cuda", False)
+        idx_np = rng.integers(0, V_G3, size=(N_G3, 1)).astype(np.int64)
+        idx = C.tensor(idx_np, "cuda", False)
+        y = tc.embedding(w, idx)
+        loss = y.sum()
+        C.synchronize()
+        decoys = [C.tensor(np.full((V_G3 * ROW_G3,), 9.5 + i, np.float32), "cuda", False) for i in range(N_DECOY)]
+        C.synchronize()
+        out["hole_ptrs"] = [int(decoys[i].data_ptr()) for i in range(0, N_DECOY, 2)]
+        kept = [decoys[i] for i in range(1, N_DECOY, 2)]
+        out["decoy_ptrs"] = [int(d.data_ptr()) for d in kept]
+        decoys = None
+        C.synchronize()
+        g_before = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes()))
+        d_before = [sha(d.numpy().tobytes()) for d in kept]
+        if args["pos"] is not None:
+            with tc.no_grad():
+                out["edit"] = edit_index(C, idx, args["pos"], args["value"])
+        C.synchronize()
+        try:
+            loss.backward()
+            C.synchronize()
+            out.update(outcome="returned")
+            g = np.ascontiguousarray(w.grad.numpy())
+            want = np.zeros((V_G3, ROW_G3), np.float32)
+            np.add.at(want, idx_np[:, 0], 1.0)
+            out["grad_ok"] = g.tobytes() == want.tobytes()
+            out["grad_ptr"] = int(w.grad.data_ptr())
+        except Exception as e:  # noqa: BLE001
+            out.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
+        try:
+            C.synchronize()
+            out["guards_unchanged"] = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes())) == g_before
+            changed = [i for i, d in enumerate(kept) if sha(d.numpy().tobytes()) != d_before[i]]
+            out["decoys_unchanged"] = not changed
+            out["decoys_changed"] = changed
+            out["after"] = "clean"
+        except Exception as e:  # noqa: BLE001
+            out["guards_unchanged"] = None
+            out["decoys_unchanged"] = None
+            out["after"] = str(e)
+        return emit()
+
+    if kind in ("g3f_free", "g3f_free2"):
+        L = ctypes.CDLL(None)
+        cudart = ctypes.CDLL("libcudart.so.12", mode=os.RTLD_NOLOAD | os.RTLD_GLOBAL)
+        cudart.cudaGetErrorName.restype = ctypes.c_char_p
+        cudart.cudaGetErrorString.restype = ctypes.c_char_p
+        tc.set_alloc_pooling(bool(args["pooled"]))
+        xs = [C.tensor(np.ones((1024,), np.float32), "cuda", False) for _ in range(2)]
+        y = C.tensor(np.ones((16,), np.float32), "cuda", False)
+        C.synchronize()
+        kinds = [0] if kind == "g3f_free" else [0, 1]
+        for i, k in enumerate(kinds):
+            L.eng6_arm_free_kind(1 if args["pooled"] else 0, k)
+            xs[i] = None
+        out["fired"] = int(L.eng6_free_fired())
+        out["missing"] = int(L.eng6_free_missing())
+        out["codes"] = [int(L.eng6_free_code_at(i)) for i in range(len(kinds))]
+        out["slots"] = [int(L.eng6_free_slot_at(i)) for i in range(len(kinds))]
+        out["names"] = [cudart.cudaGetErrorName(c).decode() for c in out["codes"]]
+        out["strings"] = [cudart.cudaGetErrorString(c).decode() for c in out["codes"]]
+        out["slot_after_free"] = int(cudart.cudaPeekAtLastError())
+        try:
+            z = y + y
+            v = np.asarray(z.numpy())
+            out["later_entry"] = {"outcome": "returned", "all_two": bool(v.size == 16 and (v == 2.0).all()),
+                                  "first": float(v.ravel()[0])}
+        except Exception as e:  # noqa: BLE001
+            out["later_entry"] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+        stats = getattr(C, "_storage_free_stats", None)
+        out["stats"] = dict(stats()) if stats else "absent"
         return emit()
 
     if kind == "g3_idx":
@@ -297,6 +452,33 @@ def g3_plan():
     return rows
 
 
+def g2k0_cases():
+    cases = []
+    for dt in ("float32", "float16", "bfloat16"):
+        cases.append({"name": f"k0_dequant_{dt}", "op": "int4_dequant", "N": 5, "gs": 32, "dtype": dt})
+        for suf, M, N in (("", 3, 5), ("_m1", 1, 8)):
+            cases.append({"name": f"k0_linear{suf}_{dt}", "op": "int4_linear", "M": M, "N": N, "gs": 32, "dtype": dt})
+            cases.append({"name": f"k0_fused{suf}_{dt}", "op": "int4_linear_fused", "M": M, "N": N, "gs": 32,
+                          "dtype": dt})
+    return cases
+
+
+def g3f_plan():
+    rows = []
+    for pos_name, pos in (("first", 0), ("middle", N_G3 // 2), ("last", N_G3 - 1)):
+        for vname, val in (("minus1", -1), ("V", V_G3), ("V_plus_1000", V_G3 + 1000)):
+            rows.append(("g3f_idx", f"idx_{vname}_{pos_name}", {"pos": pos, "value": val}, "count"))
+    rows.append(("g3f_idx", "idx_valid_control", {"pos": None, "value": None}, "count"))
+    for vname, val in (("minus1", -1), ("V", V_G3), ("V_plus_1000", V_G3 + 1000)):
+        rows.append(("g3f_backward", f"backward_inplace_{vname}_middle", {"pos": N_G3 // 2, "value": val}, None))
+    rows.append(("g3f_backward", "backward_control", {"pos": None, "value": None}, None))
+    rows.append(("g3f_free", "free_cudaFree", {"pooled": False}, "inject"))
+    rows.append(("g3f_free", "free_cudaFreeAsync", {"pooled": True}, "inject"))
+    rows.append(("g3f_free2", "free_two_failures", {"pooled": False}, "inject"))
+    rows.append(("g3_sticky", "sticky_trap", {}, None))
+    return rows
+
+
 G7_SHAPES = ([{"name": f"kokoro_T{T}_row{r}", "V": 178, "row": r, "idx": [1, T]} for T in (64, 256, 512)
               for r in (512, 768)] + [{"name": "grapa_8x4096_row1024", "V": 32768, "row": 1024, "idx": [8, 4096]}])
 
@@ -312,7 +494,35 @@ def main_line(line):
     rec = {"line": line, "start": time.time(),
            "scripts_sha256": {n: sha(open(os.path.join(ROOT, "scripts", n), "rb").read())
                               for n in ("eng6_gpu_step.py", "eng6_gpu_verdict.py")}}
-    if kind == "g2":
+    if kind in ("g2f", "g3f", "g4f", "g7f"):
+        rec["f1_inputs_sha256"] = {n: sha(open(os.path.join(ROOT, n), "rb").read()) for n in F1_INPUTS}
+    if kind == "g2f":
+        arm = ARM_F1[line.split("_", 1)[1]]
+        rec["child"] = run_child("g2", PKG[arm], {"seed": SEED, "cases": g2_cases(),
+                                                  "npz": os.path.join(d, "outputs.npz")}, timeout=300)
+        rec["k0"] = {c["name"]: run_child("g2k0", PKG[arm], {"seed": SEED, "case": c}, timeout=25)
+                     for c in g2k0_cases()}
+    elif kind == "g3f":
+        arm = ARM_F1[line.split("_", 1)[1]]
+        cnt, inj = build_shims()
+        rows = {}
+        for k, name, args, pre in g3f_plan():
+            rows[name] = run_child(k, PKG[arm], args, {"count": cnt, "inject": inj}.get(pre), timeout=25)
+        rec["rows"] = rows
+    elif kind == "g4f":
+        _, a, n = line.split("_")
+        arm = ARM_F1[a]
+        p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts", "eng6_suite.py"),
+                            f"gpuf_{arm}", arm, "--budget", "330"], capture_output=True, text=True, timeout=470)
+        rec["suite"] = {"exit": p.returncode, "stdout_tail": p.stdout[-3000:], "stderr_tail": p.stderr[-3000:]}
+    elif kind == "g7f":
+        reps = []
+        for i in range(5):
+            for arm in (("B", "EF1") if i % 2 == 0 else ("EF1", "B")):
+                r = run_child("g7", PKG[arm], {"shapes": G7_SHAPES, "warmup": 20, "iters": 200}, timeout=80)
+                reps.append({"repeat": i, "arm": "E" if arm == "EF1" else arm, **r})
+        rec["repeats"] = reps
+    elif kind == "g2":
         arm = line.split("_", 1)[1]
         rec["child"] = run_child("g2", PKG[ARM[arm]], {"seed": SEED, "cases": g2_cases(),
                                                        "npz": os.path.join(d, "outputs.npz")}, timeout=380)

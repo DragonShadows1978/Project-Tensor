@@ -1,6 +1,8 @@
 """ENG6 build helper: configure and build one arm out of tree under tensor_cuda/build-eng6/<arm>, write its receipt.
 
-  python3 -B -P scripts/eng6_build.py <arm> <source tree holding CMakeLists.txt> [--reconfigure]
+  python3 -B -P scripts/eng6_build.py <arm> <source tree holding CMakeLists.txt> [--reconfigure] [--ubsan]
+
+--ubsan (ENG6-F1 m13): host code built with -fsanitize=signed-integer-overflow -fno-sanitize-recover (GCC UBSan).
 
 Copied from ENG5's scripts/eng5_build.py (tensor_fork_apa_wt_eng5), paths changed to eng6. Each step runs in its own
 systemd scope (MemoryMax=12G, OOMPolicy=continue, CPUWeight=50, nice 19) and refuses to start with MemAvailable under
@@ -26,6 +28,10 @@ SCOPE = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=12G", "-p", 
 RDIR = os.path.join(ROOT, "artifacts/eng6/build")
 RECEIPTS = os.path.join(RDIR, "build_receipts.json")
 SRC_ROOTS = ("src", "include", "tensor_cuda")
+UB = "-fsanitize=signed-integer-overflow -fno-sanitize-recover=signed-integer-overflow"
+UBSAN = ["-DCMAKE_CUDA_FLAGS=" + " ".join("-Xcompiler=" + f for f in UB.split()), "-DCMAKE_CXX_FLAGS=" + UB,
+         "-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=signed-integer-overflow",
+         "-DCMAKE_MODULE_LINKER_FLAGS=-fsanitize=signed-integer-overflow"]
 
 
 def now():
@@ -99,11 +105,12 @@ def source_map(tree):
 def main():
     arm, tree = sys.argv[1], os.path.abspath(sys.argv[2])
     build = os.path.join(ROOT, "tensor_cuda/build-eng6", arm)
+    extra = UBSAN if "--ubsan" in sys.argv else []
     if "--reconfigure" in sys.argv or not os.path.exists(os.path.join(build, "CMakeCache.txt")):
         run(f"configure_{arm}", SCOPE + ["cmake", "-S", tree, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
                                          "-DCMAKE_CUDA_ARCHITECTURES=89",
                                          f"-DFETCHCONTENT_SOURCE_DIR_PYBIND11={PYB}",
-                                         "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"], 600)
+                                         "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"] + extra, 600)
     run(f"build_{arm}", SCOPE + ["cmake", "--build", build, "-j6"], 3000)
     built = os.path.join(tree, "tensor_cuda", SO)
     mod_dir = os.path.join(build, "module")
@@ -114,6 +121,7 @@ def main():
     shutil.copy2(built, dst)
     files, combined = source_map(tree)
     rec = {"arm": arm, "time": now(), "source_tree": tree, "built_module": built, "module_copy": dst,
+           "cmake_extra": extra,
            "module_sha256": sha(dst), "module_bytes": os.path.getsize(dst), "source_files": len(files),
            "source_map_sha256": combined, "sources": files}
     out = os.path.join(RDIR, f"BUILD_{arm}.json")

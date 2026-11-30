@@ -50,3 +50,36 @@ All times UTC, 2026-11-30. No GPU use; no git writes; nothing deleted (moved-asi
 - Reach marker for the kill: no prior art known to me beyond coverage-based mutant "reachability" (the RIP model: reachability, infection, propagation; Offutt and others; unverified, lead to check "RIP model mutation reachability infection propagation").
 4. 21:30 a prior-art line was added to eng6_gpu_verdict.py's docstring after staging. GPU_LINES_A1.json, the six gpu_dry/g3r_*.json, CPU_E3_A1.json, VERDICT_SELFTEST_A1.json and REJUDGE_OLD_G3_A1.json were moved to superseded_A1/ (r0/r1) and re-taken on the final scripts: each g3r line was dry-run a second time (exit 78 both times), so the staged script hashes match the scripts the lead will run.
 - 21:33 runner check driven with forge stubbed (gpu_dry/RUN_SHA_CHECK_A1.json): a script hash mismatch refuses with exit 4 and creates no line directory; matching hashes reach the forge call.
+
+# ENG6-F1 ledger (seat: Claude Opus 5.5, Agent tool; orders/ENG6_F1_REVIEW_FIXES.md at 629a31f97)
+
+All times UTC, 2026-11-30. CUDA_VISIBLE_DEVICES empty for every engine run; no GPU use; no git writes; nothing deleted.
+
+- 22:13 read the F1 order, ENG6 order, A1, findings.json, findings_r2.json, ENG6_REV1_A1_RESUME.md, HOUSE_RULES, AGENTS.md. Worktree engine tree = BUILD_E.json (0 differences).
+- Edits (kernels.cu only among engine sources): F05 one-atomic free-stats word; F10 per-read index check inside embed_fwd_kernel / embed_bwd_kernel with a (position, value) record, separate check kernel removed, host idx keeps the host loop; F01 K = 0 refusal removed from validate_int4_weight, int4_linear_fused K = 0 returns zeros_checked; F09 extent_product (numel_of over a slice) for embedding row, mxfp4 M and fused M, checked nidx * row in the backward.
+- 22:25-22:32 Build EF1 (worktree tree): module 1962b8cb..., source map 6d9143c4....
+- 22:27:34 F1 mutants appended to MUTANTS.json (m10, m11, m12, m13 with --ubsan, m06f, m07f), before any was built. 22:27:58 INTENDED_CHANGES_F1.json written, before any EF1 after-run (IC-F1-07 text clarified 22:28, still before; a measured note added after, original text kept).
+- Scripts: eng6_rows (F01 q06 rows, q06b, q06c; F09 empty and overflow rows), eng6_probe (host values, module sha256), test file (dtype on empty rows, zero-filled rows, overflow rows, ENG6_E_RECORD bound to the module sha256), eng6_free_inject.c (no fallback, kind 1, slot read back), eng6_gpu_step (g2f/g3f/g4f/g7f), eng6_gpu_verdict (g3f rules, B rules, K = 0 rules, selftest_f1), eng6_gpu_line (stage_f1, F1 script-hash refusal), eng6_suite (EF1 arm, RESTORE = EF1), eng6_g4_compare (reads both intended-change lists), eng6_mutants (control arm, --ubsan, record binding), eng6_build (--ubsan), new eng6_sass.py.
+- B G1 record: g1/B_cpu_probe_F1.json (104 rows). G1 on EF1: 106 passed (g1/G1_EF1_F1.xml). The same tests on B's record: 55 failed, 51 passed. Record bound to the wrong module: 104 errors ("ENG6_E_RECORD not bound to the expected module").
+- 22:38-23:08 mutant builds (7): m10 2cdfca27, m11 e57f4226, m12 28a080e7, m06f 18dae3fd, m07f 0b87880b, EF1_ubsan 521e3732, m13 456bff65.
+- CPU mutants: m13 KILLED on UBSan (5/5; "runtime error: signed integer overflow: 4 * 4611686018427387904" at kernels.cu:4677 of its tree); control EF1_ubsan 10/10 passed; m10 KILLED on CPU (extra; 2/2, poisoned host output returned unwritten).
+- G4 CPU: cpuf_B and cpuf_EF1, 5919 IDs each; 1 difference: test_apa_sp4g_a5.py::test_a5_full_cached_fork_capture_saves_metadata_and_merge failed on B ('A5_COOPERATIVE_WORKER_RAIL', a wall-clock deadline in the test) and passed on EF1. Re-run alone 3 times per build: passed 6/6 (g4/G4_CPU_F1_A5_RERUN.txt). G4 CPU recorded as FAIL on that ID.
+- SASS (SASS_F1.json, cuda-12.6 cuobjdump): each EF1 embed kernel has one plain LDG.E.64 (the index), one operand load and one STRONG.SYS load (the record, bad path only); B: index and operand loads.
+- Verdict self-tests: selftest_f1 45/45; A1 self-test re-run on EF1's package 58/58. G2F file-path drive on ENG6's recorded g2 data: E PASS (44 bitwise), constructed m10 KILLED.
+- 23:5x GPU_LINES_F1.json staged: 30 lines (g2f x3, g3f x6, g4f x20, g7f), each dry-run exit 78.
+
+## F1 deviations
+1. G1 F09 "each returns the empty result" cannot hold for extents whose product overflows: the NDArray constructor (zeros counted as 1) refuses those outputs on B and EF1 alike. Rows split: 5 empty-result rows (2^28-2^30 extents, helper exercised, no overflow possible) and 5 overflow rows (B-identical OverflowError; the m13 killers) plus the V = 0 overflow row.
+2. G4 CPU FAIL on one timing-dependent ID (above).
+3. F10 refused calls read the record a second time (16 bytes: position and value); accepted calls have exactly the one 8-byte readback. Lead to rule whether "a second readback per call" covers refused calls.
+4. L01 preflight recorded after the builds (preflight_L01_F1.txt); the instruments were the ENG6/A1 ones.
+5. L56(a): one compound command ran its trailing check in the wrong directory (the background `&` took the `cd`); re-run.
+6. Scratch left: /tmp/eng6_f1, /tmp/eng6_src_{m10..m13,m06f,m07f,EF1_ubsan}_*, /tmp/eng6_tmp.
+
+## F1 prior art
+- F10: PyTorch's CUDA indexing kernels (CUDA_KERNEL_ASSERT at the read; "index out of range in self"); the atomicCAS spin lock of "CUDA by Example" (Sanders and Kandrot, 2010); atomicMin first-error record (ENG6). Ours: no device assert, the (position, value) record read after the launch.
+- F05: one atomic word holding several fields updated by CAS (IBM System/370 compare-and-swap; tagged/versioned words) -- unverified, lead to check.
+- F09: this repo's numel_of (zero-first + __builtin_mul_overflow, GCC 5, 2015).
+- m13 kill: GCC UndefinedBehaviorSanitizer (-fsanitize=signed-integer-overflow, GCC 4.9, 2014).
+- Mutants: mutation testing (DeMillo, Lipton and Sayward, 1978).
+- G3 injection: LD_PRELOAD + dlsym(RTLD_NEXT) (ENG3); LFI (Marinescu and Candea, 2009) -- unverified.

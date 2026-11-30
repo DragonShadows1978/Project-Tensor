@@ -1,6 +1,8 @@
 """ENG6 G4 suite runner: production's test suite (tensor_cuda/tests + tests/) per test ID, for one build.
 
-  python3 -B -P scripts/eng6_suite.py <series> <arm B|E> [--budget <seconds>]
+  python3 -B -P scripts/eng6_suite.py <series> <arm B|E|EF1> [--budget <seconds>]
+
+ENG6-F1: the worktree's engine is Build EF1, so every run restores EF1 (RESTORE) and sha-checks against BUILD_EF1.json.
 
 Copied from ENG5-F2's scripts/eng5_f2_suite.py (tensor_fork_apa_wt_eng5), paths and arms changed. Before the run it
 installs the arm's engine files and module into the worktree (L128; the suite has source-reading tests), each module
@@ -31,8 +33,10 @@ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
 MODULE = os.path.join(PKG_PARENT, "tensor_cuda", SO)
 FILES = ["tensor_cuda/src/kernels.cu", "tensor_cuda/src/conv.cu", "tensor_cuda/src/bindings.cpp",
          "tensor_cuda/include/tc/core.h"]
-SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E"}
-RECEIPT = {"B": "artifacts/eng6/build/BUILD_B.json", "E": "artifacts/eng6/build/BUILD_E.json"}
+SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E", "EF1": "artifacts/eng6/suite_src/EF1"}
+RECEIPT = {"B": "artifacts/eng6/build/BUILD_B.json", "E": "artifacts/eng6/build/BUILD_E.json",
+           "EF1": "artifacts/eng6/build/BUILD_EF1.json"}
+RESTORE = "EF1"
 EXCLUDE = ["tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/test_terrain_render.py"]
 SKIP_STATUS = ("artifacts/eng6/", "tensor_cuda/build-eng6/", "logs/eng6_", "scripts/eng6_",
                "tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/support/eng6_free_inject.c") \
@@ -68,7 +72,7 @@ def install(arm):
 
 
 def l128_check():
-    rec = json.load(open(os.path.join(ROOT, RECEIPT["E"])))
+    rec = json.load(open(os.path.join(ROOT, RECEIPT[RESTORE])))
     diffs = {f: {"want": h, "got": (sha(os.path.join(ROOT, f)) if os.path.exists(os.path.join(ROOT, f)) else None)}
              for f, h in rec["sources"].items()
              if not os.path.exists(os.path.join(ROOT, f)) or sha(os.path.join(ROOT, f)) != h}
@@ -179,7 +183,7 @@ def main():
         os.chdir(ROOT)
         rc = int(pytest.main(args, plugins=[plugin]))
     finally:
-        restored = install("E")
+        restored = install(RESTORE)
         tree_check = l128_check()
     after = git_status()
     ran = dict(plugin.ids)
@@ -188,7 +192,7 @@ def main():
         counts[v] = counts.get(v, 0) + 1
     res = {"series": series, "arm": arm, "part": n, "start": t0,
            "end": datetime.datetime.now(datetime.timezone.utc).isoformat(), "installed": installed,
-           "restored_E": restored, "l128_tree_check": tree_check,
+           "restored_arm": RESTORE, "restored": restored, "l128_tree_check": tree_check,
            "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES"), "budget_s": budget,
            "stopped_by_budget": plugin.stopped, "deselected_already_run": plugin.deselected, "pytest_args": args,
            "pytest_exit": rc, "counts": counts, "n_ids": len(ran), "collection_errors": plugin.collection_errors,

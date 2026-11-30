@@ -1,0 +1,286 @@
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index ea21c8031..4cb0c2792 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -516,19 +516,23 @@ std::string cuda_storage_device_mismatch(const NDArray& a, const char* who) {
+ // thread's last-error slot; cudaGetLastError returns and resets it, except a sticky error, which persists) and
+ // PyTorch's C10_CUDA_CHECK_WARN (check, consume, never throw in a destructor), as in this file's P1T drain path.
+ // Taken: check the free's own status and consume it. Ours: the counter and the last error name.
++// ENG6-F1 F05. Prior art: packing several fields into one atomic word updated by compare-and-swap (IBM System/370
++// compare-and-swap, 1970s; tagged/versioned words) -- unverified, lead to check. Ours: count and error code in one word.
+ namespace {
+-std::atomic<unsigned long long> g_storage_free_failures{0};
+-std::atomic<const char*> g_storage_free_last_error{nullptr};
++std::atomic<unsigned long long> g_storage_free_state{0};
+ void note_storage_free_failure(cudaError_t e) noexcept {
+-  g_storage_free_failures.fetch_add(1);
+-  g_storage_free_last_error.store(cudaGetErrorName(e));
++  unsigned long long cur = g_storage_free_state.load();
++  while (!g_storage_free_state.compare_exchange_weak(
++      cur, (((cur >> 16) + 1ULL) << 16) | (static_cast<unsigned long long>(e) & 0xFFFFULL))) {
++  }
+   (void)cudaGetLastError();
+ }
+ }  // namespace
+ 
+ void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept {
+-  *failures = g_storage_free_failures.load();
+-  *last_error = g_storage_free_last_error.load();
++  const unsigned long long s = g_storage_free_state.load();
++  *failures = s >> 16;
++  *last_error = *failures ? cudaGetErrorName(static_cast<cudaError_t>(s & 0xFFFFULL)) : nullptr;
+ }
+ 
+ Storage::~Storage() {
+@@ -1877,25 +1881,48 @@ NDArray cat_nd(const std::vector<NDArray>& arrs, int dim) {
+ }
+ // ------------------------------------------------------------- embedding + optim
+ namespace {
+-template <typename T>
+-__global__ void embed_fwd_kernel(const T* w, const int64_t* idx, T* out, int64_t row, int64_t n) {
+-  int64_t k = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+-  if (k >= n) return;
+-  int64_t i = k / row, j = k % row;
+-  st<T>(out, k, ld<T>(w, idx[i] * row + j));
++// ENG6 E2/E3, ENG6-F1 F10. Prior art: PyTorch's embedding index check ("index out of range in self"; a host check for
++// CPU tensors, CUDA_KERNEL_ASSERT at the read in its CUDA indexing kernels); the atomicCAS spin lock of "CUDA by
++// Example" (Sanders and Kandrot, 2010). Taken: refuse every index outside [0, V), checked at the read; the lock. Ours:
++// no device assert -- the first bad flat position (atomicMin) and its value go to a record the host reads after.
++__device__ __forceinline__ void embed_note_bad(unsigned long long* rec, int64_t i, int64_t v) {
++  const unsigned long long p = static_cast<unsigned long long>(i);
++  if (atomicMin(&rec[0], p) <= p) return;
++  while (atomicCAS(&rec[1], ~0ULL, 0ULL) != ~0ULL) {
++  }
++  volatile unsigned long long* r = rec;
++  if (p < r[2]) {
++    r[2] = p;
++    r[3] = static_cast<unsigned long long>(v);
++  }
++  __threadfence();
++  atomicExch(&rec[1], ~0ULL);
+ }
+ template <typename T>
+-__global__ void embed_bwd_kernel(const T* grad, const int64_t* idx, float* gWf, int64_t row, int64_t n) {
++__global__ void embed_fwd_kernel(const T* w, const int64_t* idx, T* out, int64_t row, int64_t n, int64_t V,
++                                 unsigned long long* bad) {
+   int64_t k = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+   if (k >= n) return;
+-  int64_t i = k / row, j = k % row;
+-  atomicAdd(&gWf[idx[i] * row + j], ld<T>(grad, k));
++  const int64_t i = row ? k / row : k;
++  const int64_t v = idx[i];
++  if (v < 0 || v >= V) {
++    if (bad) embed_note_bad(bad, i, v);
++    return;
++  }
++  if (row) st<T>(out, k, ld<T>(w, v * row + k % row));
+ }
+-__global__ void embed_index_check_kernel(const int64_t* idx, int64_t n, int64_t V, unsigned long long* first_bad) {
++template <typename T>
++__global__ void embed_bwd_kernel(const T* grad, const int64_t* idx, float* gWf, int64_t row, int64_t n, int64_t V,
++                                 unsigned long long* bad) {
+   int64_t k = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+   if (k >= n) return;
+-  const int64_t v = idx[k];
+-  if (v < 0 || v >= V) atomicMin(first_bad, (unsigned long long)k);
++  const int64_t i = row ? k / row : k;
++  const int64_t v = idx[i];
++  if (v < 0 || v >= V) {
++    if (bad) embed_note_bad(bad, i, v);
++    return;
++  }
++  if (row) atomicAdd(&gWf[v * row + k % row], ld<T>(grad, k));
+ }
+ template <typename T>
+ __global__ void sgd_kernel(T* p, const T* g, T* buf, int64_t n, float lr, float mom, float wd) {
+@@ -4643,6 +4670,11 @@ __global__ void int4_dequant_t_kernel(const uint8_t* packed, const __half* scale
+   st<T>(out_kn, idx, w);
+ }
+ 
++// ENG6-F1 F09. Prior art: this file's numel_of (zero-first, then __builtin_mul_overflow; GCC 5, 2015). Taken: all of it.
++static int64_t extent_product(const Shape& s, size_t begin, size_t end) {
++  return numel_of(Shape(s.begin() + begin, s.begin() + end));
++}
++
+ static std::string int4_shape_text(const Shape& s) {
+   std::string t = "[";
+   for (size_t d = 0; d < s.size(); ++d) t += (d ? ", " : "") + std::to_string(s[d]);
+@@ -4666,7 +4698,6 @@ static void validate_int4_weight(const NDArray& packed, const NDArray& scales, c
+   if (group_size <= 0)
+     throw std::runtime_error(w + ": group_size must be > 0 (got " + std::to_string(group_size) + ")");
+   const int64_t K = packed.shape[1] * 2;
+-  if (K == 0) throw std::runtime_error(w + ": in_features must be > 0 (packed has 0 columns, so K = 0)");
+   if (K % group_size != 0)
+     throw std::runtime_error(w + ": in_features K = " + std::to_string(K) + " (2 * packed.shape[1]) must be divisible "
+                              "by group_size " + std::to_string(group_size));
+@@ -4833,11 +4864,12 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
+   int nd = x.ndim();
+   int64_t K = x.shape[nd - 1];
+   int64_t N = packed.shape[0];
+-  int64_t M = x.numel() / K;
+-  int G = (int)(K / group_size);
+   Shape os;
+   for (int d = 0; d < nd - 1; ++d) os.push_back(x.shape[d]);
+   os.push_back(N);
++  if (K == 0) return zeros_checked(os, x.dtype, x.device, "int4_linear_fused zero fill");
++  int64_t M = extent_product(x.shape, 0, nd - 1);
++  int G = (int)(K / group_size);
+   NDArray out(os, x.dtype, x.device);
+   if (M == 0 || N == 0) return out;
+   // GEMV fast path: decode-shaped calls. Guards: 8-weight vector loads must
+@@ -5524,8 +5556,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
+   if (x.shape[x.ndim() - 1] != K)
+     throw std::runtime_error(std::string(where) +
+                              ": x last dimension mismatches K");
+-  int64_t M = 1;
+-  for (int d = 0; d < x.ndim() - 1; ++d) M *= x.shape[d];
++  int64_t M = extent_product(x.shape, 0, x.ndim() - 1);
+   if (K == 0 && M > 0 && N > 0)
+     throw std::runtime_error(std::string(where) + ": blocks has 0 groups (blocks.shape[-2] = 0, so K = 0) for a "
+                              "non-empty output; refused");
+@@ -5745,11 +5776,7 @@ NDArray kv_int4_unpack(const NDArray& packed, const NDArray& scales,
+   return out;
+ }
+ 
+-static int64_t embedding_row(const Shape& weight_shape) {
+-  int64_t row = 1;
+-  for (size_t d = 1; d < weight_shape.size(); ++d) row *= weight_shape[d];
+-  return row;
+-}
++static int64_t embedding_row(const Shape& weight_shape) { return extent_product(weight_shape, 1, weight_shape.size()); }
+ 
+ [[noreturn]] static void embedding_index_refusal(const char* entry, int64_t pos, int64_t value, int64_t V) {
+   throw std::runtime_error(std::string(entry) + ": index out of range at position " + std::to_string(pos) +
+@@ -5757,32 +5784,32 @@ static int64_t embedding_row(const Shape& weight_shape) {
+                            " rows, so indices must be in [0, " + std::to_string(V) + ")");
+ }
+ 
+-// ENG6 E2/E3. Prior art: PyTorch's embedding index check ("index out of range in self", a host check for CPU tensors
+-// and a device-side assert for CUDA ones); the CUDA runtime's synchronous cudaMemcpy readback. Taken: refuse every
+-// index outside [0, V). Ours: a check kernel recording the first offending position (atomicMin) and one 8-byte
+-// readback, so the call itself refuses before the gather or scatter is launched.
+-static void embedding_check_indices(const NDArray& idx, int64_t V, const char* entry) {
++static void embedding_check_host_indices(const NDArray& idx, int64_t V, const char* entry) {
+   const int64_t n = idx.numel();
+-  if (n == 0) return;
+   const int64_t* p = static_cast<const int64_t*>(idx.data_ptr());
+-  if (!idx.device.is_cuda()) {
+-    for (int64_t k = 0; k < n; ++k)
+-      if (p[k] < 0 || p[k] >= V) embedding_index_refusal(entry, k, p[k], V);
+-    return;
++  for (int64_t k = 0; k < n; ++k) {
++    const int64_t v = p[k];
++    if (v < 0 || v >= V) embedding_index_refusal(entry, k, v, V);
+   }
+-  NDArray first({1}, DType::Int64, idx.device);
+-  check_cuda_status(cudaMemsetAsync(first.data_ptr(), 0xFF, sizeof(unsigned long long), 0), entry,
+-                    "cudaMemsetAsync (index check)");
+-  embed_index_check_kernel<<<nblk(n), kT>>>(p, n, V, static_cast<unsigned long long*>(first.data_ptr()));
+-  cuda_check_last(entry);
++}
++
++static NDArray embedding_index_record(const NDArray& idx, const char* entry) {
++  NDArray rec({4}, DType::Int64, idx.device);
++  check_cuda_status(cudaMemsetAsync(rec.data_ptr(), 0xFF, 4 * sizeof(unsigned long long), 0), entry,
++                    "cudaMemsetAsync (index record)");
++  return rec;
++}
++
++static void embedding_refuse_recorded(const NDArray& rec, int64_t V, const char* entry) {
+   unsigned long long pos = 0;
+-  check_cuda_status(cudaMemcpy(&pos, first.data_ptr(), sizeof(pos), cudaMemcpyDeviceToHost), entry,
++  check_cuda_status(cudaMemcpy(&pos, rec.data_ptr(), sizeof(pos), cudaMemcpyDeviceToHost), entry,
+                     "cudaMemcpy (index check readback)");
+   if (pos == ~0ULL) return;
+-  int64_t value = 0;
+-  check_cuda_status(cudaMemcpy(&value, p + pos, sizeof(value), cudaMemcpyDeviceToHost), entry,
+-                    "cudaMemcpy (offending index readback)");
+-  embedding_index_refusal(entry, (int64_t)pos, value, V);
++  unsigned long long pv[2] = {0, 0};
++  check_cuda_status(cudaMemcpy(pv, static_cast<const unsigned long long*>(rec.data_ptr()) + 2, sizeof(pv),
++                               cudaMemcpyDeviceToHost),
++                    entry, "cudaMemcpy (offending index record)");
++  embedding_index_refusal(entry, static_cast<int64_t>(pv[0]), static_cast<int64_t>(pv[1]), V);
+ }
+ 
+ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
+@@ -5790,39 +5817,63 @@ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
+   if (idx.dtype != DType::Int64)
+     throw std::runtime_error(std::string("embedding: idx must be int64 (got ") + dtype_name(idx.dtype) + ")");
+   int64_t V = weight.shape[0];
+-  int64_t row = embedding_row(weight.shape);
+   int64_t nidx = idx.numel();
+   if (V == 0 && nidx > 0)
+     throw std::runtime_error("embedding: weight has 0 rows (V = 0), so each of idx's " + std::to_string(nidx) +
+                              " indices is out of range");
+-  embedding_check_indices(idx, V, "embedding");
+   Shape os(idx.shape);
+   for (size_t d = 1; d < weight.shape.size(); ++d) os.push_back(weight.shape[d]);
++  if (nidx == 0) return NDArray(os, weight.dtype, weight.device);
++  const int64_t row = embedding_row(weight.shape);
++  const bool dev_idx = idx.device.is_cuda();
++  if (!dev_idx) embedding_check_host_indices(idx, V, "embedding");
+   NDArray out(os, weight.dtype, weight.device);
+-  int64_t n = nidx * row;
+-  if (n) {
++  const int64_t n = out.numel();
++  if (!dev_idx && n == 0) return out;
++  NDArray rec;
++  if (dev_idx) rec = embedding_index_record(idx, "embedding");
++  unsigned long long* bad = dev_idx ? static_cast<unsigned long long*>(rec.data_ptr()) : nullptr;
++  const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
++  if (row == 0) {
++    embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
++  } else {
+     DISPATCH_FLOAT(weight.dtype, T, {
+-      embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()),
+-          static_cast<int64_t*>(idx.data_ptr()), static_cast<T*>(out.data_ptr()), row, n);
++      embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip,
++                                            static_cast<T*>(out.data_ptr()), row, n, V, bad);
+     });
+-    cuda_check_last("embedding_fwd");
+   }
++  cuda_check_last("embedding_fwd");
++  if (dev_idx) embedding_refuse_recorded(rec, V, "embedding");
+   return out;
+ }
+ NDArray embedding_backward(const NDArray& grad, const NDArray& idx,
+                            const Shape& weight_shape, DType weight_dtype) {
+   int64_t V = weight_shape[0];
+-  int64_t row = embedding_row(weight_shape);
+   int64_t nidx = idx.numel();
+-  embedding_check_indices(idx, V, "embedding backward");
++  const bool dev_idx = idx.device.is_cuda();
++  if (!dev_idx) embedding_check_host_indices(idx, V, "embedding backward");
+   NDArray gWf = NDArray::zeros(weight_shape, DType::Float32, grad.device);
+-  int64_t n = nidx * row;
+-  if (n) {
+-    DISPATCH_FLOAT(grad.dtype, T, {
+-      embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()),
+-          static_cast<int64_t*>(idx.data_ptr()), static_cast<float*>(gWf.data_ptr()), row, n);
+-    });
+-    cuda_check_last("embedding_bwd");
++  if (nidx > 0) {
++    const int64_t row = embedding_row(weight_shape);
++    int64_t n = 0;
++    if (__builtin_mul_overflow(nidx, row, &n))
++      throw std::overflow_error("embedding backward: idx.numel() * row overflows int64");
++    if (dev_idx || n) {
++      NDArray rec;
++      if (dev_idx) rec = embedding_index_record(idx, "embedding backward");
++      unsigned long long* bad = dev_idx ? static_cast<unsigned long long*>(rec.data_ptr()) : nullptr;
++      const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
++      if (row == 0) {
++        embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
++      } else {
++        DISPATCH_FLOAT(grad.dtype, T, {
++          embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip,
++                                                static_cast<float*>(gWf.data_ptr()), row, n, V, bad);
++        });
++      }
++      cuda_check_last("embedding_bwd");
++      if (dev_idx) embedding_refuse_recorded(rec, V, "embedding backward");
++    }
+   }
+   return gWf.astype(weight_dtype);
+ }

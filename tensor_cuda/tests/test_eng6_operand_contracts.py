@@ -2,12 +2,14 @@
 admitted-metadata rows, through the public Python API with host operands, CUDA hidden, ENG3's CUDA call counter
 preloaded. Each row runs in its own child (scripts/eng6_probe.py, rows in scripts/eng6_rows.py).
 
-Build B's rows are this round's record artifacts/eng6/g1/B_cpu_probe.json (the same probe on Build B, CUDA hidden).
-Named assertions for the mutants: artifacts/eng6/MUTANTS.json.
+Build B's rows are ENG6-F1's record artifacts/eng6/g1/B_cpu_probe_F1.json (the same probe on Build B, CUDA hidden).
+Named assertions for the mutants: artifacts/eng6/MUTANTS.json. A precomputed record (ENG6_E_RECORD) is used only when
+its module sha256 equals ENG6_E_RECORD_MODULE_SHA256 and the module under ENG6_PACKAGE_PARENT.
 
 Prior art: LD_PRELOAD + dlsym(RTLD_NEXT) call counting (ENG3's counter, this repo); differential testing of two builds
 (McKeeman, 1998, unverified -- lead to check); mutation testing (DeMillo, Lipton and Sayward, 1978).
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -24,17 +26,33 @@ import eng6_rows as rows  # noqa: E402
 
 CPU_LANE = os.environ.get("CUDA_VISIBLE_DEVICES") == ""
 pytestmark = pytest.mark.skipif(not CPU_LANE, reason="ENG6 G1 runs with CUDA hidden (L58)")
-B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe.json")
+B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F1.json")
 REFUSE = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "refuse")
 EMPTY = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty")
 SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "same_as_B")
+EMPTY_SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_same_as_B")
+ZEROS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "zeros")
+OVERFLOW = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] in ("overflow", "overflow_same_as_B"))
+OVERFLOW_TEXT = "byte size overflows int64"
+
+
+def module_sha(pkg_parent):
+    d = os.path.join(pkg_parent, "tensor_cuda")
+    so = [n for n in os.listdir(d) if n.startswith("_tensor_cuda") and n.endswith(".so")]
+    assert len(so) == 1, (d, so)
+    with open(os.path.join(d, so[0]), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 @pytest.fixture(scope="session")
 def e_rows(tmp_path_factory):
     if os.environ.get("ENG6_E_RECORD"):
         with open(os.environ["ENG6_E_RECORD"]) as f:
-            return {r["key"]: r for r in json.load(f)["rows"]}
+            rec = json.load(f)
+        want = os.environ.get("ENG6_E_RECORD_MODULE_SHA256")
+        assert want and rec.get("module_sha256") == want == module_sha(os.path.abspath(PKG_PARENT)), (
+            "ENG6_E_RECORD not bound to the expected module", rec.get("module_sha256"), want)
+        return {r["key"]: r for r in rec["rows"]}
     out = tmp_path_factory.mktemp("eng6_probe") / "E_rows.json"
     p = subprocess.run([sys.executable, "-B", "-P", os.path.join(SCRIPTS, "eng6_probe.py"),
                         os.path.abspath(PKG_PARENT), str(out)], capture_output=True, text=True, timeout=1500)
@@ -65,11 +83,39 @@ def test_g1_refusal(key, e_rows, b_rows):
 @pytest.mark.parametrize("key", EMPTY)
 def test_g1_empty(key, e_rows, b_rows):
     row, e = rows.ROWS[key], e_rows[key]
-    _, shape, sibling = row["expect"]
+    _, shape, sibling, dtype = row["expect"]
     assert e["outcome"] == "returned", (key, e)
     assert e["result"]["shape"] == shape and e["result"]["device"] == "cpu", (key, e)
+    assert e["result"]["dtype"] == dtype, (key, e)
     sib = b_rows[sibling]
     assert sib["outcome"] == "returned" and sib["cuda_calls"] == e["cuda_calls"], (key, sib, e)
+
+
+@pytest.mark.parametrize("key", EMPTY_SAME)
+def test_g1_empty_same_as_b(key, e_rows, b_rows):
+    row, e, b = rows.ROWS[key], e_rows[key], b_rows[key]
+    _, shape, dtype = row["expect"]
+    assert e["outcome"] == "returned", (key, e)
+    assert e["result"] == {"shape": shape, "dtype": dtype, "device": "cpu"}, (key, e)
+    assert e.get("values", {}).get("nbytes") == 0, (key, e)
+    for k in ("outcome", "exc_type", "message", "result", "cuda_calls"):
+        assert e.get(k) == b.get(k), (key, k, b.get(k), e.get(k))
+
+
+@pytest.mark.parametrize("key", ZEROS)
+def test_g1_zero_filled(key, e_rows, b_rows):
+    row, e = rows.ROWS[key], e_rows[key]
+    _, shape, dtype, two_stage = row["expect"]
+    n = 1
+    for d in shape:
+        n *= d
+    want = {"shape": shape, "dtype": dtype, "device": "cpu"}
+    assert e["outcome"] == "returned" and e["result"] == want, (key, e)
+    assert e["values"]["nbytes"] == n * 4 and e["values"]["all_zero"] is True, (key, e)
+    assert e["cuda_calls"] == 0, (key, e)
+    t = e_rows[two_stage]
+    assert t["outcome"] == "returned" and t["result"] == want and t["values"] == e["values"], (key, t, e)
+    assert b_rows[two_stage]["values"] == e["values"], (key, b_rows[two_stage], e)
 
 
 @pytest.mark.parametrize("key", SAME)
@@ -89,3 +135,14 @@ def test_g1_storage_free_stats_entry():
     p = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=120)
     assert p.returncode == 0, p.stderr[-2000:]
     assert json.loads(p.stdout.strip().splitlines()[-1]) == {"failures": 0, "last_error": None}
+
+
+@pytest.mark.parametrize("key", OVERFLOW)
+def test_g1_overflow_refused(key, e_rows, b_rows):
+    row, e = rows.ROWS[key], e_rows[key]
+    assert e["outcome"] == "raised" and e.get("exc_type") == "OverflowError", (key, e)
+    assert OVERFLOW_TEXT in e.get("message", "") and e["cuda_calls"] == 0, (key, e)
+    if row["expect"][0] == "overflow_same_as_B":
+        b = b_rows[key]
+        for k in ("outcome", "exc_type", "message", "result", "cuda_calls"):
+            assert e.get(k) == b.get(k), (key, k, b.get(k), e.get(k))

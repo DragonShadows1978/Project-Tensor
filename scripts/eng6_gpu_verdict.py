@@ -3,6 +3,8 @@
   python3 -B -P scripts/eng6_gpu_verdict.py g2compare <dir g2_B> <dir g2_E> <out.json>
   python3 -B -P scripts/eng6_gpu_verdict.py line <line> <dir>          (re-judge a finished line's STEP.json)
   python3 -B -P scripts/eng6_gpu_verdict.py selftest <out.json>        (L48: every rule on constructed results)
+  python3 -B -P scripts/eng6_gpu_verdict.py selftest_f1 <out.json>     (ENG6-F1: the F07 rules, K = 0 rules, kills)
+  python3 -B -P scripts/eng6_gpu_verdict.py g2fcompare <dir g2f_B> <dir g2f_X> <out.json> [<mutant arm>]
 
 G3 rules (Build E must pass all; a mutant line is KILLED when its rule fails): idx_refused (each device-index row is
 refused naming its position and value, with exactly one kernel launch -- the index check -- and the guard tensors
@@ -72,8 +74,174 @@ def g3_rules(rows):
     return res
 
 
+KILL_RULE_F1 = {"m06f": "free_counted", "m07f": "later_entry_clean", "m11": "idx_refused",
+                "m12": "backward_refused"}
+REACH_F1 = {"m11": "idx_", "m12": "backward_inplace_"}
+BACKWARD_ROWS = {f"backward_inplace_{v}_middle": VAL[v] for v in VAL}
+STICKY_CODE, STICKY_NAME, STICKY_TEXT = 719, "cudaErrorLaunchFailure", "unspecified launch failure"
+INJECT_CODE = 101
+LATER_LABEL = "CUDA error at ew_binary: "
+
+
+def injection_real(r, n):
+    codes, slots = r.get("codes") or [], r.get("slots") or []
+    return (r.get("missing") == 0 and r.get("fired") == n and len(codes) == n and codes == slots
+            and codes[0] == INJECT_CODE and all(c != 0 for c in codes) and len(set(codes)) == n)
+
+
+def g3f_rules(rows):
+    """ENG6-F1 G3 rules (F07): each rule checks what its name claims."""
+    res, bad = {}, []
+    for name, r in rows.items():
+        if name.startswith("idx_") and name != "idx_valid_control":
+            vname, pname = name.split("_", 1)[1].rsplit("_", 1)
+            pos, val = POS[pname], VAL[vname]
+            if not (r.get("outcome") == "raised" and r.get("exc_type") == "RuntimeError"
+                    and r.get("message", "").startswith(f"embedding: index out of range at position {pos} ")
+                    and f"value {val};" in r.get("message", "") and r.get("launches") == 1
+                    and r.get("guards_unchanged") is True):
+                bad.append(name)
+    n_idx = sum(1 for n in rows if n.startswith("idx_") and n != "idx_valid_control")
+    res["idx_refused"] = {"ok": n_idx == 9 and not bad, "rows": n_idx, "failing_rows": bad}
+    c = rows.get("idx_valid_control", {})
+    res["control_accepted"] = {"ok": c.get("outcome") == "returned" and c.get("launches") == 1
+                               and c.get("guards_unchanged") is True and c.get("values_ok") is True}
+    bb = []
+    for name, val in BACKWARD_ROWS.items():
+        r = rows.get(name, {})
+        if not (r.get("outcome") == "raised" and r.get("exc_type") == "RuntimeError"
+                and r.get("message", "").startswith(f"embedding backward: index out of range at position {N_G3 // 2} ")
+                and f"value {val};" in r.get("message", "") and (r.get("edit") or {}).get("grad_enabled") is False
+                and (r.get("edit") or {}).get("value_after") == val
+                and r.get("guards_unchanged") is True and r.get("decoys_unchanged") is True):
+            bb.append(name)
+    res["backward_refused"] = {"ok": not bb, "failing_rows": bb}
+    bc = rows.get("backward_control", {})
+    res["backward_control"] = {"ok": bc.get("outcome") == "returned" and bc.get("grad_ok") is True
+                               and bc.get("guards_unchanged") is True and bc.get("decoys_unchanged") is True}
+    fc, lc = [], []
+    for name in ("free_cudaFree", "free_cudaFreeAsync"):
+        r = rows.get(name, {})
+        st = r.get("stats")
+        if not (injection_real(r, 1) and isinstance(st, dict) and st.get("failures") == 1
+                and st.get("last_error") == (r.get("names") or [None])[0]):
+            fc.append(name)
+        le = r.get("later_entry") or {}
+        if not (le.get("outcome") == "returned" and le.get("all_two") is True and r.get("slot_after_free") == 0):
+            lc.append(name)
+    r2 = rows.get("free_two_failures", {})
+    st2 = r2.get("stats")
+    if not (injection_real(r2, 2) and isinstance(st2, dict) and st2.get("failures") == 2
+            and st2.get("last_error") == (r2.get("names") or [None, None])[-1]):
+        fc.append("free_two_failures")
+    res["free_counted"] = {"ok": not fc, "failing_rows": fc}
+    res["later_entry_clean"] = {"ok": not lc, "failing_rows": lc}
+    s = rows.get("sticky_trap", {})
+    steps, st = s.get("driver_steps") or {}, s.get("stats")
+    res["sticky_kept"] = {"ok": all(steps.get(k) == 0 for k in ("cuCtxGetCurrent", "cuModuleLoadData",
+                                                                  "cuModuleGetFunction", "cuLaunchKernel"))
+                          and steps.get("cuCtxSynchronize") == STICKY_CODE
+                          and isinstance(st, dict) and st.get("failures") == 1 and st.get("last_error") == STICKY_NAME
+                          and len(s.get("later_calls") or []) == 2
+                          and all(x.get("outcome") == "raised" and STICKY_TEXT in x.get("message", "")
+                                  for x in s["later_calls"])}
+    return res
+
+
+def g3f_b_rules(rows):
+    """Build B's side under F07: a real injection whose error a later entry reports under its own name."""
+    res, mis = {}, []
+    for name in ("free_cudaFree", "free_cudaFreeAsync"):
+        r = rows.get(name, {})
+        le = r.get("later_entry") or {}
+        if not (injection_real(r, 1) and r.get("stats") == "absent" and r.get("slot_after_free") == INJECT_CODE
+                and le.get("outcome") == "raised" and le.get("exc_type") == "RuntimeError"
+                and le.get("message") == LATER_LABEL + (r.get("strings") or [""])[0]):
+            mis.append(name)
+    res["b_later_entry_misattributed"] = {"ok": not mis, "failing_rows": mis}
+    s = rows.get("sticky_trap", {})
+    steps = s.get("driver_steps") or {}
+    res["b_sticky_kept"] = {"ok": all(steps.get(k) == 0 for k in ("cuCtxGetCurrent", "cuModuleLoadData",
+                                                                    "cuModuleGetFunction", "cuLaunchKernel"))
+                            and steps.get("cuCtxSynchronize") == STICKY_CODE and s.get("stats") == "absent"
+                            and len(s.get("later_calls") or []) == 2
+                            and all(x.get("outcome") == "raised" and STICKY_TEXT in x.get("message", "")
+                                    for x in s["later_calls"])}
+    return res
+
+
+def k0_rules(ref, x):
+    """G2 K = 0 rules: ref = Build B's g2k0 records, x = the judged build's."""
+    res = {"k0_dequant_empty": [], "k0_linear_equal_B": [], "fused_k0_equals_two_stage": []}
+    for dt in ("float32", "float16", "bfloat16"):
+        b, e = ref.get(f"k0_dequant_{dt}", {}), x.get(f"k0_dequant_{dt}", {})
+        if not (b.get("outcome") == e.get("outcome") == "returned" and b.get("shape") == e.get("shape") == [0, 5]
+                and b.get("dtype") == e.get("dtype") and e.get("nbytes") == 0):
+            res["k0_dequant_empty"].append(f"k0_dequant_{dt}")
+        for suf, shape in (("", [3, 5]), ("_m1", [1, 8])):
+            lb, le = ref.get(f"k0_linear{suf}_{dt}", {}), x.get(f"k0_linear{suf}_{dt}", {})
+            if not (lb.get("outcome") == le.get("outcome") == "returned" and lb.get("shape") == le.get("shape") == shape
+                    and lb.get("dtype") == le.get("dtype") and lb.get("nbytes") == le.get("nbytes") > 0
+                    and lb.get("hex") == le.get("hex") and le.get("all_zero") is True):
+                res["k0_linear_equal_B"].append(f"k0_linear{suf}_{dt}")
+            f = x.get(f"k0_fused{suf}_{dt}", {})
+            if not (f.get("outcome") == "returned" and f.get("shape") == le.get("shape") == shape
+                    and f.get("dtype") == le.get("dtype") and f.get("nbytes") == lb.get("nbytes")
+                    and f.get("hex") == lb.get("hex") and f.get("all_zero") is True):
+                res["fused_k0_equals_two_stage"].append(f"k0_fused{suf}_{dt}")
+    return {k: {"ok": not v, "failing": v} for k, v in res.items()}
+
+
+def g2f_compare(dir_b, dir_x):
+    """G2 (F1): ENG6's cases bitwise against Build B, plus the K = 0 rules."""
+    sb, sx = json.load(open(os.path.join(dir_b, "STEP.json"))), json.load(open(os.path.join(dir_x, "STEP.json")))
+    main = compare_cases(sb["child"]["cases"], sx["child"]["cases"], np.load(os.path.join(dir_b, "outputs.npz")),
+                         np.load(os.path.join(dir_x, "outputs.npz")))
+    k0 = k0_rules(sb.get("k0", {}), sx.get("k0", {}))
+    markers = sorted({m for r in sx.get("k0", {}).values() for m in r.get("mutant_markers", [])})
+    return {"main_verdict": main["verdict"], "main": main, "k0": k0, "k0_markers": markers,
+            "verdict": "PASS" if main["verdict"] == "PASS" and all(v["ok"] for v in k0.values()) else "FAIL"}
+
+
+def g2f_mutant_verdict(cmp_res, arm):
+    """m10 is KILLED when fused_k0_equals_two_stage fails and a fused K = 0 child printed its marker."""
+    failed = not cmp_res["k0"]["fused_k0_equals_two_stage"]["ok"]
+    reached = f"ENG6_MUTANT_LINE {arm}" in cmp_res["k0_markers"]
+    return "KILLED" if failed and reached else ("NOT_REACHED" if failed else "SURVIVED")
+
+
 def line_verdict(line, rec, d):
     kind = line.split("_")[0]
+    if kind == "g3f":
+        arm = line.split("_", 1)[1]
+        rows = rec.get("rows", {})
+        rules = g3f_rules(rows)
+        out = {"line": line, "rules": rules,
+               "mutant_markers": sorted({m for r in rows.values() for m in r.get("mutant_markers", [])})}
+        if arm == "E":
+            out["verdict"] = "PASS" if all(x["ok"] for x in rules.values()) else "FAIL"
+        elif arm == "B":
+            out["b_rules"] = g3f_b_rules(rows)
+            out["verdict"] = "RECORDED" if all(x["ok"] for x in out["b_rules"].values()) else "FAIL"
+        else:
+            killed = not rules[KILL_RULE_F1[arm]]["ok"]
+            out["verdict"] = "KILLED" if killed else "SURVIVED"
+            if arm in REACH_F1:
+                reached = any(f"ENG6_MUTANT_LINE {arm}" in r.get("mutant_markers", [])
+                              for n, r in rows.items() if n.startswith(REACH_F1[arm]))
+                out["reached_mutated_line"] = reached
+                if killed and not reached:
+                    out["verdict"] = "NOT_REACHED"
+        return out
+    if kind == "g2f":
+        k0 = rec.get("k0", {})
+        return {"line": line, "verdict": "RECORDED (judged by g2fcompare)",
+                "n_cases": len((rec.get("child") or {}).get("cases", {})), "n_k0": len(k0),
+                "k0_outcomes": {n: r.get("outcome") for n, r in k0.items()}}
+    if kind == "g4f":
+        return {"line": line, "verdict": "RECORDED (judged by eng6_g4_compare.py)", "suite": rec.get("suite")}
+    if kind == "g7f":
+        return dict(g7_summary(rec.get("repeats", [])), line=line, verdict="REPORTED")
     if kind in ("g3", "g3r"):
         arm = line.split("_", 1)[1]
         rules = g3_rules(rec.get("rows", {}))
@@ -363,8 +531,182 @@ def selftest():
     return {"steps": [{"step": s, "ok": bool(ok)} for s, ok in steps], "all_ok": all(ok for _, ok in steps)}
 
 
+def selftest_f1():
+    """L48 for the F1 rules: every tightened rule on constructed passing and failing sets."""
+    steps = []
+    msg = "embedding: index out of range at position {p} (flat): value {v}; weight has 50 rows, so indices must be in [0, 50)"
+    good = {f"idx_{v}_{p}": {"outcome": "raised", "exc_type": "RuntimeError", "launches": 1, "guards_unchanged": True,
+                             "message": msg.format(p=POS[p], v=VAL[v])} for v in VAL for p in POS}
+    good["idx_valid_control"] = {"outcome": "returned", "launches": 1, "guards_unchanged": True, "values_ok": True}
+    for name, val in BACKWARD_ROWS.items():
+        good[name] = {"outcome": "raised", "exc_type": "RuntimeError", "guards_unchanged": True,
+                      "decoys_unchanged": True, "edit": {"grad_enabled": False, "value_after": val},
+                      "message": f"embedding backward: index out of range at position 8 (flat): value {val}; weight "
+                                 f"has 50 rows, so indices must be in [0, 50)"}
+    good["backward_control"] = {"outcome": "returned", "grad_ok": True, "guards_unchanged": True,
+                                "decoys_unchanged": True}
+    for n in ("free_cudaFree", "free_cudaFreeAsync"):
+        good[n] = {"fired": 1, "missing": 0, "codes": [101], "slots": [101], "names": ["cudaErrorInvalidDevice"],
+                   "strings": ["invalid device ordinal"], "slot_after_free": 0,
+                   "later_entry": {"outcome": "returned", "all_two": True},
+                   "stats": {"failures": 1, "last_error": "cudaErrorInvalidDevice"}}
+    good["free_two_failures"] = {"fired": 2, "missing": 0, "codes": [101, 21], "slots": [101, 21],
+                                 "names": ["cudaErrorInvalidDevice", "cudaErrorInvalidMemcpyDirection"],
+                                 "stats": {"failures": 2, "last_error": "cudaErrorInvalidMemcpyDirection"}}
+    good["sticky_trap"] = {"driver_steps": {"cuCtxGetCurrent": 0, "cuModuleLoadData": 0, "cuModuleGetFunction": 0,
+                                            "cuLaunchKernel": 0, "cuCtxSynchronize": 719},
+                           "stats": {"failures": 1, "last_error": "cudaErrorLaunchFailure"},
+                           "later_calls": [{"outcome": "raised", "message": "cudaMalloc failed: unspecified launch "
+                                                                             "failure"}] * 2}
+
+    def v(line, rows):
+        return line_verdict(line, {"rows": rows}, None)["verdict"]
+
+    def mod(f):
+        r = json.loads(json.dumps(good))
+        f(r)
+        return r
+    steps.append(("g3f_E PASS on the constructed passing set", v("g3f_E", good) == "PASS"))
+    steps.append(("g3f_E FAIL on an empty row set", v("g3f_E", {}) == "FAIL"))
+    for label, f in (
+            ("a trap-setup step nonzero (cuModuleLoadData 218)",
+             lambda r: r["sticky_trap"]["driver_steps"].__setitem__("cuModuleLoadData", 218)),
+            ("cuLaunchKernel nonzero", lambda r: r["sticky_trap"]["driver_steps"].__setitem__("cuLaunchKernel", 1)),
+            ("sync returns another nonzero code (700)",
+             lambda r: r["sticky_trap"]["driver_steps"].__setitem__("cuCtxSynchronize", 700)),
+            ("free diagnostic names another error",
+             lambda r: r["sticky_trap"]["stats"].__setitem__("last_error", "cudaErrorIllegalAddress")),
+            ("free diagnostic counts 2", lambda r: r["sticky_trap"]["stats"].__setitem__("failures", 2)),
+            ("a later call raises another error",
+             lambda r: r["sticky_trap"].__setitem__("later_calls", [{"outcome": "raised", "message": "x"},
+                                                                    {"outcome": "raised", "message": "cudaMalloc "
+                                                                     "failed: unspecified launch failure"}])),
+            ("a later call returns", lambda r: r["sticky_trap"].__setitem__("later_calls", [
+                {"outcome": "raised", "message": "unspecified launch failure"}, {"outcome": "returned"}]))):
+        steps.append((f"sticky_kept fails when {label}", v("g3f_E", mod(f)) == "FAIL"
+                      and not g3f_rules(mod(f))["sticky_kept"]["ok"]))
+    for label, f in (
+            ("the injector found no real symbol (missing 1, fired 0)",
+             lambda r: r["free_cudaFree"].update(missing=1, fired=0, codes=[], slots=[])),
+            ("the returned code bypasses the slot (slot 0)", lambda r: r["free_cudaFree"].update(slots=[0])),
+            ("a fallback code 101 with no slot reading", lambda r: r["free_cudaFreeAsync"].update(slots=[-1])),
+            ("the injected error is another code", lambda r: r["free_cudaFree"].update(codes=[1], slots=[1])),
+            ("the counter reads 0", lambda r: r["free_cudaFree"].__setitem__("stats", {"failures": 0,
+                                                                                       "last_error": None})),
+            ("two failures counted as 1", lambda r: r["free_two_failures"]["stats"].__setitem__("failures", 1)),
+            ("two failures name the first error last",
+             lambda r: r["free_two_failures"]["stats"].__setitem__("last_error", "cudaErrorInvalidDevice"))):
+        steps.append((f"free_counted fails when {label}", not g3f_rules(mod(f))["free_counted"]["ok"]))
+    for label, f in (
+            ("the later entry returns a wrong value",
+             lambda r: r["free_cudaFree"].__setitem__("later_entry", {"outcome": "returned", "all_two": False})),
+            ("the later entry raises", lambda r: r["free_cudaFreeAsync"].__setitem__(
+                "later_entry", {"outcome": "raised", "message": "CUDA error at ew_binary: invalid device ordinal"})),
+            ("the slot still holds the error after the free",
+             lambda r: r["free_cudaFree"].__setitem__("slot_after_free", 101))):
+        steps.append((f"later_entry_clean fails when {label}", not g3f_rules(mod(f))["later_entry_clean"]["ok"]))
+    for label, f in (
+            ("a forward row is not refused", lambda r: r.__setitem__("idx_V_last", {"outcome": "returned",
+                                                                                     "launches": 1})),
+            ("a refused row launched twice", lambda r: r["idx_V_first"].__setitem__("launches", 2)),
+            ("a weight guard changed", lambda r: r["idx_minus1_middle"].__setitem__("guards_unchanged", False))):
+        steps.append((f"idx_refused fails when {label}", not g3f_rules(mod(f))["idx_refused"]["ok"]))
+    steps.append(("control_accepted fails when the control output differs",
+                  not g3f_rules(mod(lambda r: r["idx_valid_control"].__setitem__("values_ok", False)))[
+                      "control_accepted"]["ok"]))
+    for label, f in (
+            ("a backward row returns", lambda r: r.__setitem__("backward_inplace_V_middle", {"outcome": "returned"})),
+            ("a gradient decoy changed",
+             lambda r: r["backward_inplace_minus1_middle"].__setitem__("decoys_unchanged", False)),
+            ("a weight guard changed in the backward",
+             lambda r: r["backward_inplace_V_plus_1000_middle"].__setitem__("guards_unchanged", False)),
+            ("the edit ran with grad on", lambda r: r["backward_inplace_V_middle"]["edit"].__setitem__(
+                "grad_enabled", True))):
+        steps.append((f"backward_refused fails when {label}", not g3f_rules(mod(f))["backward_refused"]["ok"]))
+    steps.append(("backward_control fails when the gradient differs",
+                  not g3f_rules(mod(lambda r: r["backward_control"].__setitem__("grad_ok", False)))[
+                      "backward_control"]["ok"]))
+    bgood = mod(lambda r: [r[n].update(stats="absent", slot_after_free=101, later_entry={
+        "outcome": "raised", "exc_type": "RuntimeError", "message": "CUDA error at ew_binary: invalid device ordinal"})
+        for n in ("free_cudaFree", "free_cudaFreeAsync")] + [r["sticky_trap"].__setitem__("stats", "absent")])
+    steps.append(("g3f_B RECORDED when B's later entry reports the injected error under its own name",
+                  v("g3f_B", bgood) == "RECORDED"))
+    steps.append(("g3f_B FAIL when B's later entry names another label",
+                  v("g3f_B", mod(lambda r: [r[n].update(stats="absent", slot_after_free=101, later_entry={
+                      "outcome": "raised", "exc_type": "RuntimeError",
+                      "message": "CUDA error at embedding_fwd: invalid device ordinal"})
+                      for n in ("free_cudaFree", "free_cudaFreeAsync")] + [
+                      r["sticky_trap"].__setitem__("stats", "absent")])) == "FAIL"))
+    steps.append(("g3f_B FAIL when B's later entry returns", v("g3f_B", mod(lambda r: r["sticky_trap"].__setitem__(
+        "stats", "absent"))) == "FAIL"))
+    m06 = mod(lambda r: r["free_cudaFree"].__setitem__("stats", {"failures": 0, "last_error": None}))
+    steps.append(("g3f_m06f KILLED by free_counted", v("g3f_m06f", m06) == "KILLED"))
+    steps.append(("g3f_m06f SURVIVED on the passing set", v("g3f_m06f", good) == "SURVIVED"))
+    m07 = mod(lambda r: r["free_cudaFree"].update(slot_after_free=101, later_entry={"outcome": "raised"}))
+    steps.append(("g3f_m07f KILLED by later_entry_clean", v("g3f_m07f", m07) == "KILLED"))
+    m11 = mod(lambda r: r.__setitem__("idx_V_plus_1000_last", {"outcome": "returned", "launches": 1,
+                                                               "mutant_markers": ["ENG6_MUTANT_LINE m11"]}))
+    steps.append(("g3f_m11 KILLED when an idx row returns and shows m11's marker", v("g3f_m11", m11) == "KILLED"))
+    m11n = mod(lambda r: r.__setitem__("idx_V_plus_1000_last", {"outcome": "returned", "launches": 1}))
+    steps.append(("g3f_m11 NOT_REACHED without m11's marker", v("g3f_m11", m11n) == "NOT_REACHED"))
+    m12 = mod(lambda r: r.__setitem__("backward_inplace_V_middle", {
+        "outcome": "returned", "mutant_markers": ["ENG6_MUTANT_LINE m12"], "decoys_unchanged": False}))
+    steps.append(("g3f_m12 KILLED when a backward row returns and shows m12's marker", v("g3f_m12", m12) == "KILLED"))
+    steps.append(("g3f_m12 SURVIVED on the passing set", v("g3f_m12", good) == "SURVIVED"))
+    z = "00" * 60
+    k0 = {}
+    for dt in ("float32", "float16", "bfloat16"):
+        k0[f"k0_dequant_{dt}"] = {"outcome": "returned", "shape": [0, 5], "dtype": dt, "nbytes": 0, "hex": ""}
+        for suf, shape, nb in (("", [3, 5], 60), ("_m1", [1, 8], 32)):
+            rec = {"outcome": "returned", "shape": shape, "dtype": dt, "nbytes": nb, "hex": "00" * nb,
+                   "all_zero": True}
+            k0[f"k0_linear{suf}_{dt}"] = dict(rec)
+            k0[f"k0_fused{suf}_{dt}"] = dict(rec)
+    kb = json.loads(json.dumps(k0))
+    for dt in ("float32", "float16", "bfloat16"):
+        kb[f"k0_fused_{dt}"] = {"outcome": "returned", "shape": [3, 5], "dtype": dt, "nbytes": 60,
+                                "hex": "5a" * 60, "all_zero": False}
+    steps.append(("K = 0 rules pass when E equals B's two-stage zeros and B's fused is unwritten",
+                  all(x["ok"] for x in k0_rules(kb, k0).values())))
+    kx = json.loads(json.dumps(k0))
+    kx["k0_fused_m1_float16"].update(hex="5a" * 32, all_zero=False)
+    r = k0_rules(kb, kx)
+    steps.append(("fused_k0_equals_two_stage fails on an unwritten (poisoned) fused output",
+                  not r["fused_k0_equals_two_stage"]["ok"] and r["k0_linear_equal_B"]["ok"]))
+    kd = json.loads(json.dumps(k0))
+    kd["k0_fused_float32"] = {"outcome": "child_died"}
+    steps.append(("fused_k0_equals_two_stage fails when the fused K = 0 child dies",
+                  not k0_rules(kb, kd)["fused_k0_equals_two_stage"]["ok"]))
+    kl = json.loads(json.dumps(k0))
+    kl["k0_linear_bfloat16"]["hex"] = "01" + z[2:]
+    steps.append(("k0_linear_equal_B fails when the two-stage bytes differ from B's",
+                  not k0_rules(kb, kl)["k0_linear_equal_B"]["ok"]))
+    kq = json.loads(json.dumps(k0))
+    kq["k0_dequant_float32"]["shape"] = [5, 0]
+    steps.append(("k0_dequant_empty fails on a [N, 0] result", not k0_rules(kb, kq)["k0_dequant_empty"]["ok"]))
+    cm = {"k0": k0_rules(kb, kx), "k0_markers": ["ENG6_MUTANT_LINE m10"]}
+    steps.append(("g2f_m10 KILLED when the fused K = 0 rule fails with m10's marker",
+                  g2f_mutant_verdict(cm, "m10") == "KILLED"))
+    steps.append(("g2f_m10 SURVIVED when the rule holds",
+                  g2f_mutant_verdict({"k0": k0_rules(kb, k0), "k0_markers": ["ENG6_MUTANT_LINE m10"]}, "m10")
+                  == "SURVIVED"))
+    return {"steps": [{"step": s_, "ok": bool(ok)} for s_, ok in steps], "all_ok": all(ok for _, ok in steps)}
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    if cmd == "selftest_f1":
+        res = selftest_f1()
+        json.dump(res, open(sys.argv[2], "w"), indent=1)
+        print("selftest_f1", res["all_ok"], sum(x["ok"] for x in res["steps"]), "/", len(res["steps"]))
+        sys.exit(0 if res["all_ok"] else 1)
+    if cmd == "g2fcompare":
+        res = g2f_compare(sys.argv[2], sys.argv[3])
+        if len(sys.argv) > 5:
+            res["mutant_verdict"] = g2f_mutant_verdict(res, sys.argv[5])
+        json.dump(res, open(sys.argv[4], "w"), indent=1)
+        print("G2F", res["verdict"], res.get("mutant_verdict", ""), {k: v["ok"] for k, v in res["k0"].items()})
+        sys.exit(0)
     if cmd == "g2compare":
         res = g2compare(sys.argv[2], sys.argv[3])
         json.dump(res, open(sys.argv[4], "w"), indent=1)

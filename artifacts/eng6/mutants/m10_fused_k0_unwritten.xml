@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="0.930" timestamp="2026-11-30T18:09:06.693313-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng6_operand_contracts" name="test_g1_zero_filled[int4_linear_fused-q06_K_zero]" time="0.402"><failure message="AssertionError: ('int4_linear_fused-q06_K_zero', {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q06_K_zero...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...})&#10;assert (32 == (8 * 4) and False is True)">key = 'int4_linear_fused-q06_K_zero'
+e_rows = {'int4_linear_fused-q06_K_zero': {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q06_K_zero...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...}}
+b_rows = {'avg_pool2d-admitted': {'cuda_calls': 5, 'cuda_calls_incl_operands': 5, 'exc_type': 'RuntimeError', 'key': 'avg_pool2...z_stride_zero': {'key': 'col2im-z_stride_zero', 'mutant_markers': [], 'outcome': 'signal', 'returncode': -8, ...}, ...}
+
+    @pytest.mark.parametrize("key", ZEROS)
+    def test_g1_zero_filled(key, e_rows, b_rows):
+        row, e = rows.ROWS[key], e_rows[key]
+        _, shape, dtype, two_stage = row["expect"]
+        n = 1
+        for d in shape:
+            n *= d
+        want = {"shape": shape, "dtype": dtype, "device": "cpu"}
+        assert e["outcome"] == "returned" and e["result"] == want, (key, e)
+&gt;       assert e["values"]["nbytes"] == n * 4 and e["values"]["all_zero"] is True, (key, e)
+E       AssertionError: ('int4_linear_fused-q06_K_zero', {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q06_K_zero...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...})
+E       assert (32 == (8 * 4) and False is True)
+
+tensor_cuda/tests/test_eng6_operand_contracts.py:114: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng6_operand_contracts" name="test_g1_zero_filled[int4_linear_fused-q06c_K_zero_x_rank3]" time="0.001"><failure message="AssertionError: ('int4_linear_fused-q06c_K_zero_x_rank3', {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...})&#10;assert (96 == (24 * 4) and False is True)">key = 'int4_linear_fused-q06c_K_zero_x_rank3'
+e_rows = {'int4_linear_fused-q06_K_zero': {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q06_K_zero...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...}}
+b_rows = {'avg_pool2d-admitted': {'cuda_calls': 5, 'cuda_calls_incl_operands': 5, 'exc_type': 'RuntimeError', 'key': 'avg_pool2...z_stride_zero': {'key': 'col2im-z_stride_zero', 'mutant_markers': [], 'outcome': 'signal', 'returncode': -8, ...}, ...}
+
+    @pytest.mark.parametrize("key", ZEROS)
+    def test_g1_zero_filled(key, e_rows, b_rows):
+        row, e = rows.ROWS[key], e_rows[key]
+        _, shape, dtype, two_stage = row["expect"]
+        n = 1
+        for d in shape:
+            n *= d
+        want = {"shape": shape, "dtype": dtype, "device": "cpu"}
+        assert e["outcome"] == "returned" and e["result"] == want, (key, e)
+&gt;       assert e["values"]["nbytes"] == n * 4 and e["values"]["all_zero"] is True, (key, e)
+E       AssertionError: ('int4_linear_fused-q06c_K_zero_x_rank3', {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'key': 'int4_linear_fused-q...eng6/tensor_cuda/build-eng6/m10_fused_k0_unwritten/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so', ...})
+E       assert (96 == (24 * 4) and False is True)
+
+tensor_cuda/tests/test_eng6_operand_contracts.py:114: AssertionError</failure></testcase></testsuite></testsuites>
