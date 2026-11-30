@@ -8,7 +8,8 @@ before any engine or CUDA import; every child it starts is this file and repeats
 
 Lines (artifacts/eng6/GPU_LINES.json): g2_<arm> (int4 and embedding results on CUDA operands, saved per case),
 g3_<arm> (embedding device-index refusals, the backward after an in-place index change, free-failure injection, a
-sticky error), g4_<arm>_NN (production's suite per test ID, scripts/eng6_suite.py), g7 (embedding forward timing, Build
+sticky error; g3r_<arm> is ENG6 A1's re-stage of the same rows), g4_<arm>_NN (production's suite per test ID,
+scripts/eng6_suite.py), g7 (embedding forward timing, Build
 B and Build E in alternating processes). Results go to artifacts/eng6/gpu/<line>/. This script never removes or
 overrides CUDA_VISIBLE_DEVICES; it refuses (exit 7) if the environment hides the GPU.
 
@@ -26,9 +27,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUPPORT = os.path.join(ROOT, "tensor_cuda", "tests", "support")
 SHIMS = "/tmp/eng6_gpu_shim"
 PKG = {a: os.path.join(ROOT, "tensor_cuda", "build-eng6", a, "pkg") for a in
-       ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed")}
+       ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed",
+        "m09_backward_check_skipped")}
 ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
-       "m07": "m07_error_not_consumed"}
+       "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
 SEED = 20261130
 V_G3, ROW_G3, N_G3 = 50, 8, 17
 TRAP_PTX = (".version 6.0\n.target sm_50\n.address_size 64\n.visible .entry eng6_trap()\n{\n\ttrap;\n}\n")
@@ -85,6 +87,7 @@ def child(kind, pkg, args):
 
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     from eng6_gpu_verdict import readback_bytes as to_bytes
+    from eng6_gpu_verdict import edit_index
 
     if kind == "g2":
         rng = np.random.default_rng(args["seed"])
@@ -169,7 +172,8 @@ def child(kind, pkg, args):
         idx_np = rng.integers(0, V_G3, size=(N_G3, 1)).astype(np.int64)
         idx = C.tensor(idx_np, "cuda", False)
         y = tc.embedding(w, idx)
-        C.write_rows(idx, C.tensor(np.array([[args["value"]]], np.int64), "cuda", False), args["pos"])
+        with tc.no_grad():
+            out["edit"] = edit_index(C, idx, args["pos"], args["value"])
         C.synchronize()
         try:
             y.sum().backward()
@@ -305,12 +309,14 @@ def main_line(line):
     os.environ.setdefault("TMPDIR", "/tmp/eng6_tmp")
     os.makedirs(os.environ["TMPDIR"], exist_ok=True)
     kind = line.split("_")[0]
-    rec = {"line": line, "start": time.time()}
+    rec = {"line": line, "start": time.time(),
+           "scripts_sha256": {n: sha(open(os.path.join(ROOT, "scripts", n), "rb").read())
+                              for n in ("eng6_gpu_step.py", "eng6_gpu_verdict.py")}}
     if kind == "g2":
         arm = line.split("_", 1)[1]
         rec["child"] = run_child("g2", PKG[ARM[arm]], {"seed": SEED, "cases": g2_cases(),
                                                        "npz": os.path.join(d, "outputs.npz")}, timeout=380)
-    elif kind == "g3":
+    elif kind in ("g3", "g3r"):
         arm = line.split("_", 1)[1]
         cnt, inj = build_shims()
         rows = {}

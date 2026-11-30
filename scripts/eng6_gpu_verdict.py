@@ -9,10 +9,13 @@ refused naming its position and value, with exactly one kernel launch -- the ind
 unchanged), control_accepted (a valid index returns, two launches), backward_refused (E3), free_counted (each
 injection fired once and _storage_free_stats reads failures 1 with the injected error's name), later_entry_clean (the
 entry after the failed free returns), sticky_kept (after a real trap the later calls keep failing). Build B lines are
-RECORDED.
+RECORDED. g3r_<arm> (ENG6 A1) uses the same rules; g3r_m09 is KILLED by backward_refused only when its backward row
+printed m09's marker.
 
 Prior art: no prior art known to me beyond byte-wise output comparison (differential testing, McKeeman 1998,
-unverified -- lead to check).
+unverified -- lead to check). edit_index: the engine's data_ptr / mark_modified external-write contract; PyTorch's
+saved-tensor version counter refuses such an edit instead. m09's reach marker: the reachability condition of mutation
+analysis (RIP model, Offutt and others -- unverified, lead to check).
 """
 import json
 import os
@@ -23,7 +26,8 @@ import numpy as np
 V_G3, N_G3 = 50, 17
 POS = {"first": 0, "middle": N_G3 // 2, "last": N_G3 - 1}
 VAL = {"minus1": -1, "V": V_G3, "V_plus_1000": V_G3 + 1000}
-KILL_RULE = {"m05": "idx_refused", "m06": "free_counted", "m07": "later_entry_clean"}
+KILL_RULE = {"m05": "idx_refused", "m06": "free_counted", "m07": "later_entry_clean", "m09": "backward_refused"}
+BACKWARD_ROW = "backward_inplace_V_plus_1000_middle"
 
 
 def g3_rules(rows):
@@ -70,7 +74,7 @@ def g3_rules(rows):
 
 def line_verdict(line, rec, d):
     kind = line.split("_")[0]
-    if kind == "g3":
+    if kind in ("g3", "g3r"):
         arm = line.split("_", 1)[1]
         rules = g3_rules(rec.get("rows", {}))
         if arm == "E":
@@ -79,8 +83,15 @@ def line_verdict(line, rec, d):
             v = "KILLED" if not rules[KILL_RULE[arm]]["ok"] else "SURVIVED"
         else:
             v = "RECORDED"
-        markers = sorted({m for r in rec.get("rows", {}).values() for m in r.get("mutant_markers", [])})
-        return {"line": line, "verdict": v, "rules": rules, "mutant_markers": markers}
+        out = {"line": line, "verdict": v, "rules": rules,
+               "mutant_markers": sorted({m for r in rec.get("rows", {}).values() for m in r.get("mutant_markers", [])})}
+        if kind == "g3r" and arm == "m09":
+            brow = rec.get("rows", {}).get(BACKWARD_ROW) or {}
+            reached = f"ENG6_MUTANT_LINE {arm}" in brow.get("mutant_markers", [])
+            out["backward_row_reached_m09_site"] = reached
+            if v == "KILLED" and not reached:
+                out["verdict"] = "NOT_REACHED"
+        return out
     if kind == "g2":
         cases = (rec.get("child") or {}).get("cases", {})
         return {"line": line, "verdict": "RECORDED (judged by g2compare)", "n_cases": len(cases),
@@ -108,6 +119,65 @@ def g7_summary(reps):
         out[shape] = {"pairs": len(pairs), "median_B_us": b[len(b) // 2], "median_E_us": e[len(e) // 2],
                       "median_added_us_per_call": diff[len(diff) // 2], "added_us_all": diff}
     return {"g7": out}
+
+
+def edit_index(C, idx, pos, value):
+    """In-place edit of int64 idx at flat position pos (write_rows, else an 8-byte write at data_ptr); its record."""
+    import ctypes
+    on_cuda = str(idx.device).startswith("cuda:")
+    if not on_cuda and str(idx.device) != "cpu":
+        raise RuntimeError(f"edit_index: unknown device {idx.device!r}")
+    rec = {"grad_enabled": bool(C.is_grad_enabled()), "device": str(idx.device)}
+    try:
+        C.write_rows(idx, C.tensor(np.array([[value]], np.int64), "cuda" if on_cuda else "cpu", False), pos)
+        rec["write_rows"] = "returned"
+    except Exception as e:  # noqa: BLE001
+        rec["write_rows"] = f"{type(e).__name__}: {e}"
+        dst = ctypes.c_void_p(idx.data_ptr() + 8 * pos)
+        v = ctypes.c_int64(value)
+        if on_cuda:
+            rt = ctypes.CDLL("libcudart.so.12", mode=os.RTLD_NOLOAD | os.RTLD_GLOBAL)
+            rt.cudaMemcpy.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+            rec["cudaMemcpy"] = int(rt.cudaMemcpy(dst, ctypes.byref(v), 8, 1))
+            if rec["cudaMemcpy"] != 0:
+                raise RuntimeError(f"edit_index: cudaMemcpy returned {rec['cudaMemcpy']}")
+        else:
+            ctypes.memmove(dst, ctypes.byref(v), 8)
+        idx.mark_modified()
+        rec["direct_write"] = "data_ptr"
+    rec["value_after"] = int(np.asarray(idx.numpy()).ravel()[pos])
+    rec["revision_after"] = int(idx.revision)
+    return rec
+
+
+def edit_index_selftest(pkg_parent):
+    """L48: edit_index then the backward on host tensors (CUDA hidden): weight [V, 0] float32, idx [N, 1] int64."""
+    sys.path.insert(0, pkg_parent)
+    import tensor_cuda as tc
+    C = tc._C
+    steps, recs = [], {}
+    for edit in (False, True):
+        w = C.tensor(np.zeros((V_G3, 0), np.float32), "cpu", True)
+        idx = C.tensor((np.arange(N_G3, dtype=np.int64) % V_G3).reshape(N_G3, 1), "cpu", False)
+        y = tc.embedding(w, idx)
+        r = {}
+        if edit:
+            with tc.no_grad():
+                r["edit"] = edit_index(C, idx, N_G3 // 2, V_G3 + 1000)
+        try:
+            y.backward()
+            r.update(outcome="returned", grad_shape=list(w.grad.shape))
+        except Exception as e:  # noqa: BLE001
+            r.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
+        recs["edited" if edit else "unedited"] = r
+    e = recs["edited"]
+    steps.append(("edit_index on a host int64 idx under no_grad: grad mode off, write_rows refused, value written",
+                  e["edit"]["grad_enabled"] is False and e["edit"]["write_rows"] != "returned"
+                  and e["edit"]["value_after"] == V_G3 + 1000))
+    steps.append(("host backward after the edit -> backward_refused's message",
+                  g3_rules({BACKWARD_ROW: e})["backward_refused"]["ok"]))
+    steps.append(("host backward without the edit returns", recs["unedited"]["outcome"] == "returned"))
+    return steps, recs
 
 
 def readback_bytes(t):
@@ -222,6 +292,40 @@ def selftest():
     steps.append(("g3_E FAIL when _storage_free_stats is absent (Build B)",
                   line_verdict("g3_E", {"rows": absent}, None)["verdict"] == "FAIL"))
     steps.append(("g3_E FAIL on an empty row set", line_verdict("g3_E", {"rows": {}}, None)["verdict"] == "FAIL"))
+    steps.append(("g3r_E all rules pass on the passing set", line_verdict("g3r_E", {"rows": good}, None)["verdict"] ==
+                  "PASS"))
+    steps.append(("g3r_B RECORDED", line_verdict("g3r_B", {"rows": good}, None)["verdict"] == "RECORDED"))
+    for arm, bad in (("m05", m05), ("m06", m06), ("m07", m07)):
+        steps.append((f"g3r_{arm} KILLED by its own rule", line_verdict(f"g3r_{arm}", {"rows": bad}, None)["verdict"]
+                      == "KILLED"))
+    died = json.loads(json.dumps(good))
+    died[BACKWARD_ROW] = {"outcome": "child_died", "returncode": 1, "mutant_markers": [],
+                          "stderr_tail": "RuntimeError: op supports float32/float16/bfloat16 only"}
+    steps.append(("g3r_E FAIL when the backward row's child dies before the backward",
+                  line_verdict("g3r_E", {"rows": died}, None)["verdict"] == "FAIL"))
+    steps.append(("g3r_m09 NOT_REACHED when the backward row died without m09's marker",
+                  line_verdict("g3r_m09", {"rows": died}, None)["verdict"] == "NOT_REACHED"))
+    m09 = json.loads(json.dumps(good))
+    m09[BACKWARD_ROW] = {"outcome": "returned", "mutant_markers": ["ENG6_MUTANT_LINE m09"]}
+    steps.append(("g3r_m09 KILLED when the backward returns after printing m09's marker",
+                  line_verdict("g3r_m09", {"rows": m09}, None)["verdict"] == "KILLED"))
+    m09b = json.loads(json.dumps(good))
+    m09b[BACKWARD_ROW] = {"outcome": "raised", "message": "CUDA error at embedding_bwd: an illegal memory access",
+                          "mutant_markers": ["ENG6_MUTANT_LINE m09"]}
+    steps.append(("g3r_m09 KILLED when the unchecked scatter raises a CUDA error after m09's marker",
+                  line_verdict("g3r_m09", {"rows": m09b}, None)["verdict"] == "KILLED"))
+    m09c = json.loads(json.dumps(good))
+    m09c[BACKWARD_ROW]["mutant_markers"] = ["ENG6_MUTANT_LINE m09"]
+    steps.append(("g3r_m09 SURVIVED when the backward is still refused",
+                  line_verdict("g3r_m09", {"rows": m09c}, None)["verdict"] == "SURVIVED"))
+    wrongval = json.loads(json.dumps(good))
+    wrongval[BACKWARD_ROW]["message"] = wrongval[BACKWARD_ROW]["message"].replace("value 1050;", "value 50;")
+    steps.append(("g3r_E FAIL when the backward names another value",
+                  line_verdict("g3r_E", {"rows": wrongval}, None)["verdict"] == "FAIL"))
+    fwdmsg = json.loads(json.dumps(good))
+    fwdmsg[BACKWARD_ROW]["message"] = fwdmsg[BACKWARD_ROW]["message"].replace("embedding backward:", "embedding:")
+    steps.append(("g3r_E FAIL when the refusal is the forward's message",
+                  line_verdict("g3r_E", {"rows": fwdmsg}, None)["verdict"] == "FAIL"))
     rng = np.random.default_rng(1)
     for dt, item in (("float32", 4), ("float16", 2), ("bfloat16-as-float32", 4), ("uint8", 1)):
         for n in (1, 2, 37):
@@ -274,6 +378,9 @@ if __name__ == "__main__":
         if len(sys.argv) > 3:
             rb = readback_selftest(sys.argv[3])
             res["steps"] += [{"step": s, "ok": bool(ok)} for s, ok in rb]
+            if "--edit-index" in sys.argv:
+                es, res["edit_index_records"] = edit_index_selftest(sys.argv[3])
+                res["steps"] += [{"step": s, "ok": bool(ok)} for s, ok in es]
             res["all_ok"] = all(s["ok"] for s in res["steps"])
         json.dump(res, open(sys.argv[2], "w"), indent=1)
         print("selftest", res["all_ok"], sum(s["ok"] for s in res["steps"]), "/", len(res["steps"]))

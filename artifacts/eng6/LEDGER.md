@@ -26,3 +26,27 @@ All times UTC, 2026-11-30. CUDA_VISIBLE_DEVICES empty for every command; no GPU 
 
 ## Prior art
 See the report's Prior art section (same text).
+
+# ENG6 Amendment 1 ledger (seat: Claude Opus 5.5, Agent tool; orders/ENG6_A1_G3_BACKWARD_ROW.md at d4664500c)
+
+All times UTC, 2026-11-30. No GPU use; no git writes; nothing deleted (moved-aside receipts under artifacts/eng6/superseded_A1/).
+
+- 21:15 read A1, the order, HOUSE_RULES, AGENTS.md. Worktree engine tree = BUILD_E.json (0 differences); installed module 6990a042... (Build E).
+- Finding (second blocker in the backward row): `write_rows` dispatches with DISPATCH_FLOAT (kernels.cu:8625-8630; macro :644-650), so an int64 idx is refused with "op supports float32/float16/bfloat16 only" even under no_grad. On host tensors it refuses earlier with "write_rows: CUDA tensors required" (kernels.cu:8609-8610). The row's edit therefore goes through edit_index (eng6_gpu_verdict.py): write_rows is tried and its outcome recorded; if it raises, an 8-byte write at idx.data_ptr() + 8 * pos (cudaMemcpy host-to-device on CUDA, memmove on host) then idx.mark_modified(). Run under tc.no_grad().
+- 21:20 m09 registered in MUTANTS.json (appended; earlier entries byte-identical), then built 21:21-21:26 in its own scope: module 667f7db9..., source map 31387dac...; differs from Build E only at kernels.cu:5817 (mutants/m09_source_A1.diff; BUILD_m09 vs BUILD_E source maps differ only in kernels.cu).
+- CPU A1.2 (CPU_E3_A1.json): w float32 [50, 0] requires_grad, idx int64 [17, 1]; edit at flat 8 to 1050 under no_grad after the forward; E: backward raises "embedding backward: index out of range at position 8 (flat): value 1050; ..."; B and m09: backward returns (m09 prints its marker). Unedited control returns on all three.
+- Verdict self-test A1: 58/58 (gpu_dry/VERDICT_SELFTEST_A1.json). Old g3 receipts re-judged with the A1 code: same verdicts and rules (gpu_dry/REJUDGE_OLD_G3_A1.json).
+- 21:28 GPU_LINES_A1.json staged: g3r_E, g3r_B, g3r_m05, g3r_m06, g3r_m07, g3r_m09, dry-run exit 78 each.
+- Census: CENSUS_A1.json.
+
+## A1 deviations
+1. A1.2 "change nothing else in the row": the edit primitive changed (write_rows cannot write int64; see the finding). Also recorded as script repair 1 of 3 (L56(b)).
+2. L56(a): a stray `grep -M...` of mine waited on stdin; I stopped it (my own process). A `tail --pid` waiter used pgrep and matched its own shell; the build had finished.
+3. The first CPU_E3/self-test/re-judge receipts were taken before two small verdict edits (line wrap, strict device branch); moved to superseded_A1/ and re-run on the staged script version (CPU_E3_A1.json byte-identical to r0).
+
+## A1 prior art
+- No-grad in-place edit then backward: PyTorch's saved-tensor version counter refuses such an edit (ours lets it through and relies on E3's re-check); the engine's own mark_modified / data_ptr contract.
+- m09: mutation testing (DeMillo, Lipton and Sayward, 1978).
+- Reach marker for the kill: no prior art known to me beyond coverage-based mutant "reachability" (the RIP model: reachability, infection, propagation; Offutt and others; unverified, lead to check "RIP model mutation reachability infection propagation").
+4. 21:30 a prior-art line was added to eng6_gpu_verdict.py's docstring after staging. GPU_LINES_A1.json, the six gpu_dry/g3r_*.json, CPU_E3_A1.json, VERDICT_SELFTEST_A1.json and REJUDGE_OLD_G3_A1.json were moved to superseded_A1/ (r0/r1) and re-taken on the final scripts: each g3r line was dry-run a second time (exit 78 both times), so the staged script hashes match the scripts the lead will run.
+- 21:33 runner check driven with forge stubbed (gpu_dry/RUN_SHA_CHECK_A1.json): a script hash mismatch refuses with exit 4 and creates no line directory; matching hashes reach the forge call.
