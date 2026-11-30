@@ -1,0 +1,1509 @@
+{
+ "tree": "Build B (production main 7a21f68e), tensor_cuda/src/*.cu and *.cpp; line numbers are Build B's",
+ "scanner": "scripts/eng6_divscan.py (host-side `/`, `%`, `/=`, `%=`; comments, strings, raw strings and preprocessor lines blanked; __global__ / __device__-only bodies skipped)",
+ "starter_greps": "L82: 73 + 11 lines at 7a21f68e (artifacts/eng6/L99_readings.txt); every host-side hit is a scanned site",
+ "n_sites": 134,
+ "counts_per_class": {
+  "outside: divisor is an element size (dtype_size >= 1)": 3,
+  "outside: floating-point division": 7,
+  "outside: compile-time constant divisor": 35,
+  "defect": 12,
+  "guarded": 45,
+  "outside: literal divisor": 30,
+  "cannot_be_zero": 2
+ },
+ "in_definition": {
+  "defect": 12,
+  "guarded": 45,
+  "cannot_be_zero": 2
+ },
+ "unclassified": [],
+ "defects": [
+  {
+   "site": "tensor_cuda/src/conv.cu:139",
+   "col": 19,
+   "op": "/",
+   "dividend": "a",
+   "divisor": "b",
+   "text": "int64_t q = a / b;",
+   "class": "defect",
+   "check_or_reason": "make_dims' floor_div by the caller's stride sh / sw: a zero stride divides by zero before any check (im2col, col2im, avg_pool2d, avg_pool2d backward, max_pool2d all call make_dims)",
+   "fix": "make_dims refuses sh == 0 or sw == 0 before floor_div: '<entry>: stride (sh, sw) = (..) must be nonzero'; Build B's sibling path refuses (the oh/ow <= 0 refusal, conv.cu:145-150)"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:140",
+   "col": 11,
+   "op": "%",
+   "dividend": "a",
+   "divisor": "b",
+   "text": "if (a % b != 0 && ((a < 0) != (b < 0))) --q;",
+   "class": "defect",
+   "check_or_reason": "the same floor_div modulo by sh / sw",
+   "fix": "same fix as conv.cu:139"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4639",
+   "col": 17,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int64_t G = K / group_size;",
+   "class": "defect",
+   "check_or_reason": "int4_dequant: K / group_size with group_size unchecked (0 divides by zero)",
+   "fix": "Q1 validator (validate_int4_weight) runs first: group_size <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4780",
+   "col": 25,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "int64_t M = x.numel() / K;",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused: x.numel() / K with K = x.shape[-1] = 2 * packed.shape[1] = 0 admitted",
+   "fix": "Q1 validator: K = 2 * packed.shape[1] == 0 refused ('in_features must be > 0'); M is then x.numel() / K with K >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4781",
+   "col": 19,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int G = (int)(K / group_size);",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused: K / group_size with group_size unchecked",
+   "fix": "Q1 validator: group_size <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5471",
+   "col": 25,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "int64_t M = x.numel() / K;",
+   "class": "defect",
+   "check_or_reason": "mxfp4_linear_launch: x.numel() / K with K = 32 * G and G = blocks.shape[1] = 0 admitted by validate_mxfp4_weight / validate_mxfp4_expert_weight (mxfp4_linear, mxfp4_linear_expert)",
+   "fix": "mxfp4_linear_launch: M is the product of x.shape[:-1] (no division); M == 0 or N == 0 returns the empty result first (Build B's own sibling return, kernels.cu:5476); K == 0 with a non-empty output is refused naming the entry and blocks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5630",
+   "col": 9,
+   "op": "%",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "if (D % group != 0 || D % 2 != 0)",
+   "class": "defect",
+   "check_or_reason": "kv_int4_pack: D % group with the caller's group unchecked (0 divides by zero)",
+   "fix": "kv_int4_pack refuses group == 0 first, naming the entry and group; Build B's sibling path refuses ('D must be even and divisible by group', kernels.cu:5631)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5632",
+   "col": 17,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "int64_t G = D / group;",
+   "class": "defect",
+   "check_or_reason": "kv_int4_pack: D / group",
+   "fix": "same fix as kernels.cu:5630"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5670",
+   "col": 17,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "int64_t G = D / group;",
+   "class": "defect",
+   "check_or_reason": "kv_int4_unpack: D / group with group unchecked",
+   "fix": "kv_int4_unpack refuses group == 0 first; Build B's sibling path refuses ('slice out of range', kernels.cu:5668-5669)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5688",
+   "col": 32,
+   "op": "/",
+   "dividend": "weight.numel()",
+   "divisor": "V",
+   "text": "int64_t row = weight.numel() / V;",
+   "class": "defect",
+   "check_or_reason": "embedding_forward: weight.numel() / V with V = weight.shape[0] = 0 (EMBED-V0-DIV)",
+   "fix": "E1: row is the product of weight.shape[1:]; V == 0 with non-empty idx refused; V == 0 with empty idx returns the empty result (Build B's sibling: empty idx with V > 0 returns the empty result, kernels.cu:5693-5700)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5706",
+   "col": 40,
+   "op": "/",
+   "dividend": "numel_of(weight_shape)",
+   "divisor": "V",
+   "text": "int64_t row = numel_of(weight_shape) / V;",
+   "class": "defect",
+   "check_or_reason": "embedding_backward: numel_of(weight_shape) / V",
+   "fix": "embedding_backward: row is the product of weight_shape[1:] (no division)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9252",
+   "col": 33,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "Hk",
+   "text": "if ((int)v.shape[1] != H || H % Hk)",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: H % Hk with Hk = (int)q.shape[1] = 0 reached when v.shape[1] == H",
+   "fix": "gated_delta_step refuses q.shape[1] == 0 (Hk == 0) before the modulo, naming the entry and q; Build B's sibling path refuses ('head mismatch', kernels.cu:9252-9253)"
+  }
+ ],
+ "rows": [
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1259",
+   "col": 23,
+   "op": "%",
+   "dividend": "dl->byte_offset",
+   "divisor": "isz",
+   "text": "if (dl->byte_offset % isz != 0)",
+   "class": "outside: divisor is an element size (dtype_size >= 1)",
+   "check_or_reason": "isz = dtype_size(dt) >= 1 for every DType the import accepts"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1296",
+   "col": 51,
+   "op": "/",
+   "dividend": "dl->byte_offset",
+   "divisor": "isz",
+   "text": "a.offset = static_cast<int64_t>(dl->byte_offset / isz);",
+   "class": "outside: divisor is an element size (dtype_size >= 1)",
+   "check_or_reason": "isz = dtype_size(dt) >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1814",
+   "col": 53,
+   "op": "/",
+   "dividend": "long>()",
+   "divisor": "1e6",
+   "text": "d[\"waited_us\"].cast<long long>() / 1e6, others);",
+   "class": "outside: floating-point division",
+   "check_or_reason": "divisor is the literal 1e6"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2076",
+   "col": 83,
+   "op": "/",
+   "dividend": "1.0",
+   "divisor": "s",
+   "text": ".def(\"__truediv__\", [](Tensor& a, double s) { return ops::mul_scalar(a, 1.0 / s); })",
+   "class": "outside: floating-point division",
+   "check_or_reason": "Tensor.__truediv__: 1.0 / s, a double scalar"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:25",
+   "col": 56,
+   "op": "/",
+   "dividend": "(n + kT - 1)",
+   "divisor": "kT",
+   "text": "inline int nblk(int64_t n) { return (int)((n + kT - 1) / kT); }",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kT = 256 (conv.cu:24)"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:139",
+   "col": 19,
+   "op": "/",
+   "dividend": "a",
+   "divisor": "b",
+   "text": "int64_t q = a / b;",
+   "class": "defect",
+   "check_or_reason": "make_dims' floor_div by the caller's stride sh / sw: a zero stride divides by zero before any check (im2col, col2im, avg_pool2d, avg_pool2d backward, max_pool2d all call make_dims)",
+   "fix": "make_dims refuses sh == 0 or sw == 0 before floor_div: '<entry>: stride (sh, sw) = (..) must be nonzero'; Build B's sibling path refuses (the oh/ow <= 0 refusal, conv.cu:145-150)"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:140",
+   "col": 11,
+   "op": "%",
+   "dividend": "a",
+   "divisor": "b",
+   "text": "if (a % b != 0 && ((a < 0) != (b < 0))) --q;",
+   "class": "defect",
+   "check_or_reason": "the same floor_div modulo by sh / sw",
+   "fix": "same fix as conv.cu:139"
+  },
+  {
+   "site": "tensor_cuda/src/dda.cu:248",
+   "col": 67,
+   "op": "/",
+   "dividend": "(ray_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int blocks = static_cast<int>((ray_count + threads - 1) / threads);",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "constexpr threads = 256 (dda.cu:247)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:92",
+   "col": 58,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "VD <= 0 || k.shape[0] != B || k.shape[3] != D || H % KVH != 0)",
+   "class": "guarded",
+   "check_or_reason": "`KVH <= 0 ||` short-circuits before `H % KVH` in the same condition (gemm_apa.cu:91-92)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:111",
+   "col": 24,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "const int64_t M = (H / KVH) * L;",
+   "class": "guarded",
+   "check_or_reason": "validate() refused KVH <= 0 at gemm_apa.cu:91-93"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:117",
+   "col": 55,
+   "op": "/",
+   "dividend": "int>::max()",
+   "divisor": "rows",
+   "text": "if (rows > 0 && S > std::numeric_limits<int>::max() / rows)",
+   "class": "guarded",
+   "check_or_reason": "`rows > 0 &&` in the same condition"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 45,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refused KVH <= 0 at gemm_apa.cu:91-93"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:153",
+   "col": 36,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "x.shape.back()",
+   "text": "const int rows = (int)(x.numel() / x.shape.back());",
+   "class": "guarded",
+   "check_or_reason": "quantize's callers run after validate() (D <= 0 refused, gemm_apa.cu:91) or apa_gemm_selective_quantize_k's k.shape[3] <= 0 refusal (gemm_apa.cu:673-677)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:438",
+   "col": 62,
+   "op": "/",
+   "dividend": "(elems + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "gather_selected_bf16<<<(unsigned)((elems + kThreads - 1) / kThreads),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256 (gemm_apa.cu:27)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:457",
+   "col": 42,
+   "op": "/",
+   "dividend": "(n + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "scatter_refined<<<(n + kThreads - 1) / kThreads, kThreads>>>(",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:657",
+   "col": 49,
+   "op": "/",
+   "dividend": "kChunkTransientBudget",
+   "divisor": "bytes_per_query_position",
+   "text": "? (int)(kChunkTransientBudget / bytes_per_query_position)",
+   "class": "outside: floating-point division",
+   "check_or_reason": "double kChunkTransientBudget / bytes_per_query_position, guarded by > 0.0"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:719",
+   "col": 59,
+   "op": "/",
+   "dividend": "(qelems + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:746",
+   "col": 50,
+   "op": "/",
+   "dividend": "(matrix_elems + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "(unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:763",
+   "col": 52,
+   "op": "/",
+   "dividend": "(matrix_elems + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "(unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:782",
+   "col": 60,
+   "op": "/",
+   "dividend": "(oelems + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:827",
+   "col": 56,
+   "op": "/",
+   "dividend": "(n + kThreads - 1)",
+   "divisor": "kThreads",
+   "text": "widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kThreads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:572",
+   "col": 24,
+   "op": "/",
+   "dividend": "limit",
+   "divisor": "bytes",
+   "text": "if (extent > limit / bytes) {",
+   "class": "outside: divisor is an element size (dtype_size >= 1)",
+   "check_or_reason": "bytes = dtype_size(dtype_) >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:611",
+   "col": 67,
+   "op": "/",
+   "dividend": "(n + kT - 1)",
+   "divisor": "kT",
+   "text": "inline int nblk(int64_t n) { return static_cast<int>((n + kT - 1) / kT); }",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kT = 256 (kernels.cu:610)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:865",
+   "col": 28,
+   "op": "/",
+   "dividend": "n",
+   "divisor": "kT",
+   "text": "const int64_t blocks = n / kT + (n % kT != 0 ? 1 : 0);  // ceil(n / kT) for n >= 1, without forming n + kT - 1",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kT = 256"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:865",
+   "col": 38,
+   "op": "%",
+   "dividend": "n",
+   "divisor": "kT",
+   "text": "const int64_t blocks = n / kT + (n % kT != 0 ? 1 : 0);  // ceil(n / kT) for n >= 1, without forming n + kT - 1",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kT = 256"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1043",
+   "col": 11,
+   "op": "%",
+   "dividend": "n",
+   "divisor": "known",
+   "text": "if (n % known != 0)",
+   "class": "guarded",
+   "check_or_reason": "known == 0 refused at kernels.cu:1040-1041 (reshape -1 inference)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1047",
+   "col": 28,
+   "op": "/",
+   "dividend": "n",
+   "divisor": "known",
+   "text": "resolved[infer_at] = n / known;",
+   "class": "guarded",
+   "check_or_reason": "known == 0 refused at kernels.cu:1040-1041"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2812",
+   "col": 35,
+   "op": "/",
+   "dividend": "(S + part_keys - 1)",
+   "divisor": "part_keys",
+   "text": "num_parts = (S + part_keys - 1) / part_keys;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "part_keys = TC_APA_SPLITK_PART_KEYS = 2048 (kernels.cu:2428)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2820",
+   "col": 62,
+   "op": "/",
+   "dividend": "(TC_APA_SM_COUNT + rows - 1)",
+   "divisor": "rows",
+   "text": "const int wanted = rows > 0 ? (TC_APA_SM_COUNT + rows - 1) / rows : 1;",
+   "class": "guarded",
+   "check_or_reason": "`rows > 0 ?` ternary in the same expression"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2824",
+   "col": 39,
+   "op": "/",
+   "dividend": "(S + num_parts - 1)",
+   "divisor": "num_parts",
+   "text": "const int raw = (S + num_parts - 1) / num_parts;",
+   "class": "guarded",
+   "check_or_reason": "num_parts = min(max(wanted, 1), S); both callers of the layout refuse S <= 0 first (apa_selective_int4: kernels.cu:7928-7930; apa_int4_decode_plan: kernels.cu:8122-8124)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2825",
+   "col": 28,
+   "op": "/",
+   "dividend": "(raw + 127)",
+   "divisor": "128",
+   "text": "part_keys = ((raw + 127) / 128) * 128;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `128`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2826",
+   "col": 35,
+   "op": "/",
+   "dividend": "(S + part_keys - 1)",
+   "divisor": "part_keys",
+   "text": "num_parts = (S + part_keys - 1) / part_keys;",
+   "class": "cannot_be_zero",
+   "check_or_reason": "part_keys = ceil(raw / 128) * 128 with raw >= 1 (S >= 1, line above) is >= 128"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2876",
+   "col": 40,
+   "op": "/",
+   "dividend": "(S - 1)",
+   "divisor": "override_keys",
+   "text": "layout.stats_parts = 1 + (S - 1) / override_keys;",
+   "class": "guarded",
+   "check_or_reason": "`override_keys > 0` at kernels.cu:2874"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2911",
+   "col": 39,
+   "op": "/",
+   "dividend": "(S + part_keys - 1)",
+   "divisor": "part_keys",
+   "text": "int num_parts = (S + part_keys - 1) / part_keys;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "part_keys = TC_APA_SPLITK_PART_KEYS = 2048"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2967",
+   "col": 30,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "int group = (KVH > 0) ? (H / KVH) : 1;",
+   "class": "guarded",
+   "check_or_reason": "`(KVH > 0) ?` ternary"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3272",
+   "col": 30,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "int group = (KVH > 0) ? (H / KVH) : 1;",
+   "class": "guarded",
+   "check_or_reason": "`(KVH > 0) ?` ternary"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3647",
+   "col": 48,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "int KVH=(int)k.shape[1]; int group=(KVH>0)?(H/KVH):1;",
+   "class": "guarded",
+   "check_or_reason": "`(KVH>0)?` ternary"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3693",
+   "col": 48,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "int KVH=(int)k.shape[1]; int group=(KVH>0)?(H/KVH):1;",
+   "class": "guarded",
+   "check_or_reason": "`(KVH>0)?` ternary"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3857",
+   "col": 65,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk1_cuda's only caller, apa_selective_bwd_variant, refuses KVH <= 0 (ops.cpp:1450); bindings.cpp:62 only declares it"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3974",
+   "col": 65,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk2_cuda's only caller, apa_selective_bwd_variant, refuses KVH <= 0 (ops.cpp:1450)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4209",
+   "col": 50,
+   "op": "/",
+   "dividend": "((KY?S:L)+15)",
+   "divisor": "16",
+   "text": "bk3::backward<KY,DT><<<dim3(((KY?S:L)+15)/16,B*(KY?KVH:H)),128>>>(",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `16`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4401",
+   "col": 65,
+   "op": "/",
+   "dividend": "bulk.numel()",
+   "divisor": "(S > 0 ? S : 1)",
+   "text": "int64_t Lchunk = (nd >= 2) ? bulk.shape[nd-2] : (bulk.numel() / (S > 0 ? S : 1));",
+   "class": "guarded",
+   "check_or_reason": "`(S > 0 ? S : 1)`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4407",
+   "col": 31,
+   "op": "/",
+   "dividend": "bulk.numel()",
+   "divisor": "S",
+   "text": "int64_t rows = bulk.numel() / S;",
+   "class": "guarded",
+   "check_or_reason": "`S == 0 || bulk.numel() == 0` returns first (kernels.cu:4406)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4639",
+   "col": 17,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int64_t G = K / group_size;",
+   "class": "defect",
+   "check_or_reason": "int4_dequant: K / group_size with group_size unchecked (0 divides by zero)",
+   "fix": "Q1 validator (validate_int4_weight) runs first: group_size <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4780",
+   "col": 25,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "int64_t M = x.numel() / K;",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused: x.numel() / K with K = x.shape[-1] = 2 * packed.shape[1] = 0 admitted",
+   "fix": "Q1 validator: K = 2 * packed.shape[1] == 0 refused ('in_features must be > 0'); M is then x.numel() / K with K >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4781",
+   "col": 19,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int G = (int)(K / group_size);",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused: K / group_size with group_size unchecked",
+   "fix": "Q1 validator: group_size <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4793",
+   "col": 29,
+   "op": "%",
+   "dividend": "group_size",
+   "divisor": "8",
+   "text": "if (M == 1 && (group_size % 8) == 0 && (K % 8) == 0) {",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `8`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4793",
+   "col": 45,
+   "op": "%",
+   "dividend": "K",
+   "divisor": "8",
+   "text": "if (M == 1 && (group_size % 8) == 0 && (K % 8) == 0) {",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `8`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4794",
+   "col": 46,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int threads = 256, warps = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4795",
+   "col": 38,
+   "op": "/",
+   "dividend": "(N + warps - 1)",
+   "divisor": "warps",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "warps = threads / 32 = 8 (threads = 256, kernels.cu:4794)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4822",
+   "col": 40,
+   "op": "/",
+   "dividend": "(N + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16 (kernels.cu:4674)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4823",
+   "col": 40,
+   "op": "/",
+   "dividend": "(M + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4992",
+   "col": 20,
+   "op": "%",
+   "dividend": "K",
+   "divisor": "kW8Group",
+   "text": "if (K <= 0 || (K % kW8Group) != 0)",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kW8Group = 32 (kernels.cu:4859)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4998",
+   "col": 52,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "kW8Group",
+   "text": "if (scales.shape[0] != N || scales.shape[1] != K / kW8Group)",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kW8Group = 32"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5003",
+   "col": 31,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "const int64_t M = x.numel() / K;",
+   "class": "guarded",
+   "check_or_reason": "K <= 0 refused at kernels.cu:4992-4994 (w8a16_matmul)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5014",
+   "col": 43,
+   "op": "/",
+   "dividend": "(N + kW8TileN - 1)",
+   "divisor": "kW8TileN",
+   "text": "dim3 grid((unsigned)((N + kW8TileN - 1) / kW8TileN),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kW8TileN = 64"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5015",
+   "col": 43,
+   "op": "/",
+   "dividend": "(M + kW8TileM - 1)",
+   "divisor": "kW8TileM",
+   "text": "(unsigned)((M + kW8TileM - 1) / kW8TileM));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kW8TileM = 64"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5021",
+   "col": 15,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "kW8Group",
+   "text": "(int)(K / kW8Group));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "kW8Group = 32"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5038",
+   "col": 34,
+   "op": "/",
+   "dividend": "(K * (int64_t)bits + 7)",
+   "divisor": "8",
+   "text": "return (K * (int64_t)bits + 7) / 8;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `8`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5051",
+   "col": 10,
+   "op": "%",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "if ((K % group_size) != 0)",
+   "class": "guarded",
+   "check_or_reason": "validate_intn_weight: group_size <= 0 refused at kernels.cu:5047-5048"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5064",
+   "col": 17,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int64_t G = K / group_size;",
+   "class": "guarded",
+   "check_or_reason": "group_size <= 0 refused at kernels.cu:5047-5048"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5116",
+   "col": 17,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int64_t G = K / group_size;",
+   "class": "guarded",
+   "check_or_reason": "intn_dequant calls validate_intn_weight first (kernels.cu:5113)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5224",
+   "col": 25,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "int64_t M = x.numel() / K;",
+   "class": "guarded",
+   "check_or_reason": "intn_linear_fused calls validate_intn_weight first (kernels.cu:5222): K <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5226",
+   "col": 17,
+   "op": "/",
+   "dividend": "K",
+   "divisor": "group_size",
+   "text": "int64_t G = K / group_size;",
+   "class": "guarded",
+   "check_or_reason": "validate_intn_weight at kernels.cu:5222: group_size <= 0 refused"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5234",
+   "col": 46,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int threads = 256, warps = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5235",
+   "col": 38,
+   "op": "/",
+   "dividend": "(N + warps - 1)",
+   "divisor": "warps",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "warps = 8"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5261",
+   "col": 40,
+   "op": "/",
+   "dividend": "(N + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5262",
+   "col": 40,
+   "op": "/",
+   "dividend": "(M + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5471",
+   "col": 25,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "K",
+   "text": "int64_t M = x.numel() / K;",
+   "class": "defect",
+   "check_or_reason": "mxfp4_linear_launch: x.numel() / K with K = 32 * G and G = blocks.shape[1] = 0 admitted by validate_mxfp4_weight / validate_mxfp4_expert_weight (mxfp4_linear, mxfp4_linear_expert)",
+   "fix": "mxfp4_linear_launch: M is the product of x.shape[:-1] (no division); M == 0 or N == 0 returns the empty result first (Build B's own sibling return, kernels.cu:5476); K == 0 with a non-empty output is refused naming the entry and blocks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5479",
+   "col": 46,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int threads = 256, warps = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5480",
+   "col": 38,
+   "op": "/",
+   "dividend": "(N + warps - 1)",
+   "divisor": "warps",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "warps = 8"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5505",
+   "col": 40,
+   "op": "/",
+   "dividend": "(N + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5506",
+   "col": 40,
+   "op": "/",
+   "dividend": "(M + TC_I4_TILE - 1)",
+   "divisor": "TC_I4_TILE",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "TC_I4_TILE = 16"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5630",
+   "col": 9,
+   "op": "%",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "if (D % group != 0 || D % 2 != 0)",
+   "class": "defect",
+   "check_or_reason": "kv_int4_pack: D % group with the caller's group unchecked (0 divides by zero)",
+   "fix": "kv_int4_pack refuses group == 0 first, naming the entry and group; Build B's sibling path refuses ('D must be even and divisible by group', kernels.cu:5631)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5630",
+   "col": 27,
+   "op": "%",
+   "dividend": "D",
+   "divisor": "2",
+   "text": "if (D % group != 0 || D % 2 != 0)",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5632",
+   "col": 17,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "int64_t G = D / group;",
+   "class": "defect",
+   "check_or_reason": "kv_int4_pack: D / group",
+   "fix": "same fix as kernels.cu:5630"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5640",
+   "col": 40,
+   "op": "/",
+   "dividend": "1.0",
+   "divisor": "8.0",
+   "text": "NDArray scales = ew_scalar(amax, 1.0 / 8.0, /*op=*/2, false);  // * 1/8",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `8.0`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5645",
+   "col": 31,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "2",
+   "text": "NDArray packed({B, KV, S, D / 2}, DType::Uint8, x.device);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5646",
+   "col": 30,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "2",
+   "text": "int64_t nbytes = rows * (D / 2);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5670",
+   "col": 17,
+   "op": "/",
+   "dividend": "D",
+   "divisor": "group",
+   "text": "int64_t G = D / group;",
+   "class": "defect",
+   "check_or_reason": "kv_int4_unpack: D / group with group unchecked",
+   "fix": "kv_int4_unpack refuses group == 0 first; Build B's sibling path refuses ('slice out of range', kernels.cu:5668-5669)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5688",
+   "col": 32,
+   "op": "/",
+   "dividend": "weight.numel()",
+   "divisor": "V",
+   "text": "int64_t row = weight.numel() / V;",
+   "class": "defect",
+   "check_or_reason": "embedding_forward: weight.numel() / V with V = weight.shape[0] = 0 (EMBED-V0-DIV)",
+   "fix": "E1: row is the product of weight.shape[1:]; V == 0 with non-empty idx refused; V == 0 with empty idx returns the empty result (Build B's sibling: empty idx with V > 0 returns the empty result, kernels.cu:5693-5700)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5706",
+   "col": 40,
+   "op": "/",
+   "dividend": "numel_of(weight_shape)",
+   "divisor": "V",
+   "text": "int64_t row = numel_of(weight_shape) / V;",
+   "class": "defect",
+   "check_or_reason": "embedding_backward: numel_of(weight_shape) / V",
+   "fix": "embedding_backward: row is the product of weight_shape[1:] (no division)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5991",
+   "col": 29,
+   "op": "/",
+   "dividend": "a.numel()",
+   "divisor": "S",
+   "text": "int64_t outer = a.numel() / S;",
+   "class": "guarded",
+   "check_or_reason": "`S == 0 || k == 0 || a.numel() == 0` returns first (kernels.cu:5990, topk)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6071",
+   "col": 29,
+   "op": "/",
+   "dividend": "a.numel()",
+   "divisor": "N",
+   "text": "int64_t outer = a.numel() / N;",
+   "class": "guarded",
+   "check_or_reason": "N <= 0 refused at kernels.cu:6070 (argmax_last_axis)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6394",
+   "col": 47,
+   "op": "/",
+   "dividend": "1.0",
+   "divisor": "7.0",
+   "text": "constexpr float kApaInt4InvQmax = (float)(1.0 / 7.0);  // matches ew_scalar's (float) cast",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `7.0`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7869",
+   "col": 48,
+   "op": "/",
+   "dividend": "(Lq + qtile::kTQ - 1)",
+   "divisor": "qtile::kTQ",
+   "text": "const int num_qtiles = (Lq + qtile::kTQ - 1) / qtile::kTQ;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "qtile::kTQ = 64 (kernels.cu:7445)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7891",
+   "col": 42,
+   "op": "/",
+   "dividend": "(vectors + 3)",
+   "divisor": "4",
+   "text": "const int64_t blocks64 = (vectors + 3) / 4;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `4`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7934",
+   "col": 11,
+   "op": "%",
+   "dividend": "H64",
+   "divisor": "KVH64",
+   "text": "if (H64 % KVH64 != 0)",
+   "class": "guarded",
+   "check_or_reason": "KVH64 <= 0 refused at kernels.cu:7928-7930"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7960",
+   "col": 41,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "const int KVH = (int)KVH64, group = H / KVH;",
+   "class": "guarded",
+   "check_or_reason": "KVH64 <= 0 refused (kernels.cu:7928-7930) and KVH64 > INT_MAX refused (kernels.cu:7952), so (int)KVH64 >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7990",
+   "col": 49,
+   "op": "/",
+   "dividend": "(nkeys64 + 3)",
+   "divisor": "4",
+   "text": "const int64_t pack_blocks64 = (nkeys64 + 3) / 4;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `4`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8074",
+   "col": 57,
+   "op": "/",
+   "dividend": "(D + 1)",
+   "divisor": "2",
+   "text": "workspace->codes = NDArray({B, KVH, capacity, (D + 1) / 2},",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8115",
+   "col": 39,
+   "op": "/=",
+   "dividend": "value",
+   "divisor": "(float)repeats",
+   "text": "for (float& value : stage_ms) value /= (float)repeats;",
+   "class": "outside: floating-point division",
+   "check_or_reason": "float value / (float)repeats"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8188",
+   "col": 37,
+   "op": "/",
+   "dividend": "1.0",
+   "divisor": "(double)Lk64",
+   "text": "const float inv_cnt = (float)(1.0 / (double)Lk64);",
+   "class": "outside: floating-point division",
+   "check_or_reason": "1.0 / (double)Lk64"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8205",
+   "col": 34,
+   "op": "/",
+   "dividend": "D64",
+   "divisor": "2",
+   "text": "NDArray codes({B, H, Lk64, D64 / 2}, DType::Uint8, q.device);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8209",
+   "col": 43,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int warps_per_block = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8211",
+   "col": 43,
+   "op": "/",
+   "dividend": "(nkeys64 + warps_per_block - 1)",
+   "divisor": "warps_per_block",
+   "text": "(nkeys64 + warps_per_block - 1) / warps_per_block;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "warps_per_block = threads / 32 = 4 (constexpr threads = 128)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8218",
+   "col": 50,
+   "op": "/",
+   "dividend": "(Lq + qtile::kTQ - 1)",
+   "divisor": "qtile::kTQ",
+   "text": "const int num_qtiles = (Lq + qtile::kTQ - 1) / qtile::kTQ;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "qtile::kTQ = 64"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8275",
+   "col": 43,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int warps_per_block = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8276",
+   "col": 67,
+   "op": "/",
+   "dividend": "(nkeys64 + warps_per_block - 1)",
+   "divisor": "warps_per_block",
+   "text": "const int64_t pack_blocks = (nkeys64 + warps_per_block - 1) / warps_per_block;",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "warps_per_block = 4"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8404",
+   "col": 33,
+   "op": "/",
+   "dividend": "scores.numel()",
+   "divisor": "S",
+   "text": "int64_t rows = scores.numel() / S;",
+   "class": "guarded",
+   "check_or_reason": "`S == 0 || scores.numel() == 0` returns first (kernels.cu:8403)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8424",
+   "col": 28,
+   "op": "/",
+   "dividend": "x.numel()",
+   "divisor": "D",
+   "text": "int64_t rows = x.numel() / D;",
+   "class": "guarded",
+   "check_or_reason": "`D == 0 || x.numel() == 0` returns first (kernels.cu:8423)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8429",
+   "col": 53,
+   "op": "/",
+   "dividend": "1.0f",
+   "divisor": "(float)D",
+   "text": "static_cast<OT*>(out.data_ptr()), D, 1.0f / (float)D, (float)eps);",
+   "class": "outside: floating-point division",
+   "check_or_reason": "1.0f / (float)D"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8504",
+   "col": 16,
+   "op": "%=",
+   "dividend": "start",
+   "divisor": "CAP",
+   "text": "if (n) start %= CAP;",
+   "class": "guarded",
+   "check_or_reason": "`if (n)`: n > 0 gives Ls >= 1 and Ls > CAP is refused (kernels.cu:8494-8495), so CAP >= 1"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8871",
+   "col": 9,
+   "op": "%",
+   "dividend": "D",
+   "divisor": "2",
+   "text": "if (D % 2) throw std::runtime_error(\"rope_apply: odd head_dim\" + rope_ctx(\"x\", x, cs, sn, pos0));",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8938",
+   "col": 9,
+   "op": "%",
+   "dividend": "D",
+   "divisor": "2",
+   "text": "if (D % 2) throw std::runtime_error(\"export_rope_rows: odd head_dim\" + t);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `2`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9250",
+   "col": 10,
+   "op": "%",
+   "dividend": "Dk",
+   "divisor": "32",
+   "text": "if (Dk % 32 || Dk > 256 || Dv % 4)",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9250",
+   "col": 33,
+   "op": "%",
+   "dividend": "Dv",
+   "divisor": "4",
+   "text": "if (Dk % 32 || Dk > 256 || Dv % 4)",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `4`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9252",
+   "col": 33,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "Hk",
+   "text": "if ((int)v.shape[1] != H || H % Hk)",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: H % Hk with Hk = (int)q.shape[1] = 0 reached when v.shape[1] == H",
+   "fix": "gated_delta_step refuses q.shape[1] == 0 (Hk == 0) before the modulo, naming the entry and q; Build B's sibling path refuses ('head mismatch', kernels.cu:9252-9253)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9257",
+   "col": 16,
+   "op": "/",
+   "dividend": "Dv",
+   "divisor": "4",
+   "text": "dim3 grid(Dv / 4, H, B), block(32, 4);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `4`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9383",
+   "col": 68,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S || H % KVH != 0)",
+   "class": "guarded",
+   "check_or_reason": "every extent <= 0 refused at kernels.cu:9376-9378 (apa_sp)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9388",
+   "col": 64,
+   "op": "/",
+   "dividend": "int>::max()",
+   "divisor": "H",
+   "text": "if (cap > TC_APA_MAXD || B > std::numeric_limits<int>::max() / H / L)",
+   "class": "guarded",
+   "check_or_reason": "every extent <= 0 refused at kernels.cu:9376-9378"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9388",
+   "col": 68,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "L",
+   "text": "if (cap > TC_APA_MAXD || B > std::numeric_limits<int>::max() / H / L)",
+   "class": "guarded",
+   "check_or_reason": "every extent <= 0 refused at kernels.cu:9376-9378"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9410",
+   "col": 63,
+   "op": "/",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "every extent <= 0 refused at kernels.cu:9376-9378"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9575",
+   "col": 33,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "if(B<=0 || H<=0 || KVH<=0 || H%KVH || L<=0 || S<L || D<=0 || VD<=0 || D>128 || VD>128 || B*H*L>2147483647 || S>2147483647 || B*H>65535 ||",
+   "class": "guarded",
+   "check_or_reason": "`KVH<=0 ||` short-circuits before `H%KVH` in the same condition"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9581",
+   "col": 38,
+   "op": "/",
+   "dividend": "(L+15)",
+   "divisor": "16",
+   "text": "cycles=NDArray::zeros({B,H,(L+15)/16,7},DType::Float32,q.device);",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `16`"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9589",
+   "col": 39,
+   "op": "/",
+   "dividend": "(L+15)",
+   "divisor": "16",
+   "text": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `16`"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:135",
+   "col": 26,
+   "op": "/",
+   "dividend": "INT_MAX",
+   "divisor": "p.batch",
+   "text": "if (extent > INT_MAX / p.batch)",
+   "class": "cannot_be_zero",
+   "check_or_reason": "p.batch starts at 1 on this branch (no zero leading extent) and is multiplied only by extents >= 1 (matmul.cu:131-140)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:1090",
+   "col": 48,
+   "op": "/",
+   "dividend": "1.0",
+   "divisor": "(double)cnt",
+   "text": "return mul_scalar(sum(a, axes, keepdim), 1.0 / (double)cnt);",
+   "class": "outside: floating-point division",
+   "check_or_reason": "1.0 / (double)cnt"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:1450",
+   "col": 66,
+   "op": "%",
+   "dividend": "H",
+   "divisor": "KVH",
+   "text": "if (B<=0 || H<=0 || L<=0 || S<L || D<=0 || VD<=0 || KVH<=0 || H%KVH ||",
+   "class": "guarded",
+   "check_or_reason": "`KVH<=0 ||` short-circuits before `H%KVH` in the same condition"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:27",
+   "col": 49,
+   "op": "%",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "if (threads < 32 || threads > 1024 || threads % 32 != 0) {",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:365",
+   "col": 59,
+   "op": "/",
+   "dividend": "(sample_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int64_t blocks64 = (sample_count + threads - 1) / threads;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads(threads) at paint_bake.cu:353 refuses threads < 32"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:442",
+   "col": 54,
+   "op": "/",
+   "dividend": "(samples + threads - 1)",
+   "divisor": "threads",
+   "text": "const int64_t blocks64 = (samples + threads - 1) / threads;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads(threads) at paint_bake.cu:435"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:40",
+   "col": 49,
+   "op": "%",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "if (threads < 32 || threads > 1024 || threads % 32 != 0) {",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:192",
+   "col": 41,
+   "op": "/",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "const int warps_per_block = threads / 32;",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:194",
+   "col": 46,
+   "op": "/",
+   "dividend": "(island_count + warps_per_block - 1)",
+   "divisor": "warps_per_block",
+   "text": "(island_count + warps_per_block - 1) / warps_per_block;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads at paint_inpaint.cu:184 (threads >= 32, so warps_per_block >= 1)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:45",
+   "col": 49,
+   "op": "%",
+   "dividend": "threads",
+   "divisor": "32",
+   "text": "if (threads < 32 || threads > 1024 || threads % 32 != 0) {",
+   "class": "outside: literal divisor",
+   "check_or_reason": "divisor `32`"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:86",
+   "col": 43,
+   "op": "/",
+   "dividend": "int64_t>::max()",
+   "divisor": "static_cast<int64_t>",
+   "text": "std::numeric_limits<int64_t>::max() / static_cast<int64_t>(width)) {",
+   "class": "guarded",
+   "check_or_reason": "height and width must be positive (refused above, paint_raster.cu:79-80)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:347",
+   "col": 58,
+   "op": "/",
+   "dividend": "(pixel_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int64_t blocks64 = (pixel_count + threads - 1) / threads;",
+   "class": "guarded",
+   "check_or_reason": "unpack_winners' callers pass threads validated at paint_raster.cu:384 or 256 (paint_raster.cu:429)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:395",
+   "col": 62,
+   "op": "/",
+   "dividend": "(candidate_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int64_t blocks64 = (candidate_count + threads - 1) / threads;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads at paint_raster.cu:384"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:422",
+   "col": 62,
+   "op": "/",
+   "dividend": "(face_count + face_threads - 1)",
+   "divisor": "face_threads",
+   "text": "const int64_t blocks64 = (face_count + face_threads - 1) / face_threads;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads(face_threads) at paint_raster.cu:412"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:463",
+   "col": 62,
+   "op": "/",
+   "dividend": "(pixel_count + pixel_threads - 1)",
+   "divisor": "pixel_threads",
+   "text": "const int64_t blocks64 = (pixel_count + pixel_threads - 1) / pixel_threads;",
+   "class": "guarded",
+   "check_or_reason": "validate_launch_threads(pixel_threads) at paint_raster.cu:456"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2097",
+   "col": 63,
+   "op": "/",
+   "dividend": "(count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int blocks = static_cast<int>((count + threads - 1) / threads);",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "constexpr threads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2207",
+   "col": 69,
+   "op": "/",
+   "dividend": "(pixel_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int blocks = static_cast<int>((pixel_count + threads - 1) / threads);",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "constexpr threads = 256"
+  },
+  {
+   "site": "tensor_cuda/src/terrain_objects.cu:431",
+   "col": 69,
+   "op": "/",
+   "dividend": "(pixel_count + threads - 1)",
+   "divisor": "threads",
+   "text": "const int blocks = static_cast<int>((pixel_count + threads - 1) / threads);",
+   "class": "outside: compile-time constant divisor",
+   "check_or_reason": "constexpr threads = 256"
+  }
+ ]
+}

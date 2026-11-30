@@ -1,0 +1,222 @@
+"""ENG6 G1 row catalogue: host-operand calls through the public Python API (tc.* or tc._C.*), one call per row.
+
+Each row: {"group", "entry", "clause", "call": fn(tc, H) -> result, "expect": ...}. H(shape, dtype, values=None)
+builds a host (device "cpu") tensor; values default to a fixed pattern (no RNG: L22).
+expect:
+  ("refuse", [substrings])   RuntimeError whose message starts with "<entry>: " and contains every substring, 0 calls
+  ("empty", shape, sibling)  a result of that shape with Build B's call count on row `sibling`
+  ("same_as_B",)             outcome, exception type, message, result and call count equal Build B's on this row
+Rows the order registers: Q1 per clause and entry, E1 per clause, every Z2 fix, the admitted-metadata rows; the
+`sib_*` rows are Build B's sibling zero-extent paths cited by the Z2 fixes.
+
+Prior art: no prior art known to me for the table itself; differential testing of two builds (McKeeman, 1998,
+unverified -- lead to check).
+"""
+import numpy as np
+
+INT4 = ("int4_dequant", "int4_linear", "int4_linear_fused")
+NPD = {"float32": np.float32, "float16": np.float16, "int64": np.int64, "int32": np.int32, "uint8": np.uint8}
+
+
+def make_H(C):
+    def H(shape, dtype, values=None):
+        if values is not None:
+            a = np.asarray(values, dtype=NPD[dtype]).reshape(shape)
+        else:
+            n = int(np.prod(shape)) if len(shape) else 1
+            a = (np.arange(n) % 7).astype(NPD[dtype]).reshape(shape)
+        return C.tensor(a.copy(order="C"), "cpu", False)
+    return H
+
+
+def int4_call(entry, packed, scales, zeros, gs, x):
+    def f(tc, H):
+        p, s, z = H(*packed), H(*scales), H(*zeros)
+        if entry == "int4_dequant":
+            return tc.int4_dequant(p, s, z, gs, "float16")
+        return getattr(tc, entry)(H(*x), p, s, z, gs)
+    return f
+
+
+N, K, GS = 4, 16, 8
+OK = dict(packed=((N, K // 2), "uint8"), scales=((N, K // GS), "float16"), zeros=((N, K // GS), "float16"), gs=GS,
+          x=((2, K), "float32"))
+CLAUSES = {
+    "q01_packed_rank": (dict(packed=((N, K // 2, 1), "uint8")), ["packed must be rank 2"]),
+    "q02_packed_dtype": (dict(packed=((N, K // 2), "float32")), ["packed must be uint8"]),
+    "q03_scales_rank": (dict(scales=((N, K // GS, 1), "float16")), ["scales must be rank 2"]),
+    "q04_scales_dtype": (dict(scales=((N, K // GS), "float32")), ["scales must be float16"]),
+    "q05_group_size_zero": (dict(gs=0), ["group_size must be > 0"]),
+    "q05b_group_size_negative": (dict(gs=-8), ["group_size must be > 0"]),
+    "q06_K_zero": (dict(packed=((N, 0), "uint8"), scales=((N, 0), "float16"), zeros=((0,), "float16"),
+                        x=((2, 0), "float32")), ["in_features must be > 0"]),
+    "q07_K_not_multiple": (dict(gs=6, scales=((N, 2), "float16"), zeros=((N, 2), "float16")),
+                           ["must be divisible by group_size"]),
+    "q08_scales_shape_undersized": (dict(scales=((N, 1), "float16")), ["scales must be [N, K / group_size]"]),
+    "q08b_scales_shape_rows": (dict(scales=((N - 1, K // GS), "float16")), ["scales must be [N, K / group_size]"]),
+    "q09_zeros_dtype": (dict(zeros=((N, K // GS), "float32")), ["zeros must be float16"]),
+    "q10_zeros_shape": (dict(zeros=((N, 1), "float16")), ["zeros must be empty or [N, K / group_size]"]),
+    "q11_x_rank0": (dict(x=((), "float32")), ["x must have rank >= 1"]),
+    "q12_x_lastdim": (dict(x=((2, K - 1), "float32")), ["x.shape[-1] = 15 must equal K = 16"]),
+}
+
+ROWS = {}
+for e in INT4:
+    for c, (over, subs) in CLAUSES.items():
+        if c.startswith(("q11", "q12")) and e == "int4_dequant":
+            continue
+        a = dict(OK, **over)
+        ROWS[f"{e}-{c}"] = {"group": "Q1", "entry": e, "clause": c,
+                            "call": int4_call(e, a["packed"], a["scales"], a["zeros"], a["gs"], a["x"]),
+                            "expect": ("refuse", subs)}
+    ROWS[f"{e}-admitted"] = {"group": "admitted", "entry": e, "clause": "smallest admitted (zeros [N, G])",
+                             "call": int4_call(e, OK["packed"], OK["scales"], OK["zeros"], GS, OK["x"]),
+                             "expect": ("same_as_B",)}
+    ROWS[f"{e}-admitted_symmetric"] = {"group": "admitted", "entry": e, "clause": "smallest admitted (zeros empty)",
+                                       "call": int4_call(e, OK["packed"], OK["scales"], ((0,), "float16"), GS,
+                                                         OK["x"]),
+                                       "expect": ("same_as_B",)}
+    ROWS[f"{e}-admitted_gs_eq_K"] = {"group": "admitted", "entry": e, "clause": "group_size == K (G = 1)",
+                                     "call": int4_call(e, OK["packed"], ((N, 1), "float16"), ((N, 1), "float16"), K,
+                                                       OK["x"]),
+                                     "expect": ("same_as_B",)}
+
+
+def emb(weight, idx):
+    def f(tc, H):
+        return tc.embedding(H(*weight), H(*idx))
+    return f
+
+
+ROWS.update({
+    "embedding-e01_weight_rank0": {"group": "E1", "entry": "embedding", "clause": "weight rank 0",
+                                   "call": emb(((), "float32"), ((2,), "int64", [0, 0])),
+                                   "expect": ("refuse", ["weight must have rank >= 1"])},
+    "embedding-e02_idx_uint8": {"group": "E1", "entry": "embedding", "clause": "idx not int64 (uint8; the engine has no int32 dtype)",
+                                "call": emb(((3, 4), "float32"), ((2,), "uint8", [0, 1])),
+                                "expect": ("refuse", ["idx must be int64", "uint8"])},
+    "embedding-e02b_idx_float32": {"group": "E1", "entry": "embedding", "clause": "idx not int64 (float32)",
+                                   "call": emb(((3, 4), "float32"), ((2,), "float32", [0, 1])),
+                                   "expect": ("refuse", ["idx must be int64", "float32"])},
+    "embedding-e03_V0_nonempty_idx": {"group": "E1", "entry": "embedding", "clause": "V == 0, idx non-empty",
+                                      "call": emb(((0, 4), "float32"), ((2,), "int64", [0, 0])),
+                                      "expect": ("refuse", ["weight has 0 rows (V = 0)"])},
+    "embedding-e04_V0_empty_idx": {"group": "Z2", "entry": "embedding", "clause": "V == 0, idx empty (Z2 empty result)",
+                                   "call": emb(((0, 4), "float32"), ((0,), "int64")),
+                                   "expect": ("empty", [0, 4], "sib_embedding_empty_idx")},
+    "embedding-e04b_V0_empty_idx_2d": {"group": "Z2", "entry": "embedding", "clause": "V == 0, idx [2, 0]",
+                                       "call": emb(((0, 3, 2), "float32"), ((2, 0), "int64")),
+                                       "expect": ("empty", [2, 0, 3, 2], "sib_embedding_empty_idx")},
+    "embedding-e07_host_index_V": {"group": "E2", "entry": "embedding", "clause": "host idx value V at position 1",
+                                   "call": emb(((5, 4), "float32"), ((3,), "int64", [0, 5, 1])),
+                                   "expect": ("refuse", ["index out of range at position 1", "value 5"])},
+    "embedding-e07b_host_index_neg": {"group": "E2", "entry": "embedding", "clause": "host idx value -1 at position 2",
+                                      "call": emb(((5, 4), "float32"), ((3,), "int64", [0, 1, -1])),
+                                      "expect": ("refuse", ["index out of range at position 2", "value -1"])},
+    "embedding-admitted": {"group": "admitted", "entry": "embedding", "clause": "smallest admitted",
+                           "call": emb(((5, 4), "float32"), ((3,), "int64", [0, 4, 2])), "expect": ("same_as_B",)},
+    "embedding-admitted_rank1_weight": {"group": "admitted", "entry": "embedding", "clause": "weight rank 1",
+                                        "call": emb(((5,), "float32"), ((2,), "int64", [4, 0])),
+                                        "expect": ("same_as_B",)},
+    "embedding-admitted_row0": {"group": "admitted", "entry": "embedding", "clause": "weight [3, 0] (row 0)",
+                                "call": emb(((3, 0), "float32"), ((2,), "int64", [0, 2])), "expect": ("same_as_B",)},
+    "sib_embedding_empty_idx": {"group": "sibling", "entry": "embedding", "clause": "Build B sibling: V > 0, idx empty",
+                                "call": emb(((3, 4), "float32"), ((0,), "int64")), "expect": ("same_as_B",)},
+})
+
+
+def conv(entry, sh, sw):
+    def f(tc, H):
+        if entry == "col2im":
+            return tc._C.col2im(H((1, 4, 9), "float32"), 1, 1, 4, 4, 2, 2, sh, sw, 0, 0)
+        return getattr(tc._C, entry)(H((1, 1, 4, 4), "float32"), 2, 2, sh, sw, 0, 0)
+    return f
+
+
+def mx(x, blocks, scales, expert=None):
+    def f(tc, H):
+        if expert is None:
+            return tc.mxfp4_linear(H(*x), H(*blocks), H(*scales))
+        return tc.mxfp4_linear_expert(H(*x), H(*blocks), H(*scales), expert)
+    return f
+
+
+def kvp(group):
+    def f(tc, H):
+        return tc.kv_int4_pack(H((1, 1, 2, 32), "float32"), group)
+    return f
+
+
+def kvu(group, D=32):
+    def f(tc, H):
+        return tc.kv_int4_unpack(H((1, 1, 2, D // 2), "uint8"), H((1, 1, 2, 1), "float32"), group, 0, 2, "float32")
+    return f
+
+
+def gds(Hk, Hv=2, vH=2):
+    def f(tc, H):
+        q = H((1, Hk, 32), "float32")
+        k = H((1, Hk, 32), "float32")
+        v = H((1, vH, 4), "float32")
+        return tc.gated_delta_step(q, k, v, H((1, Hv), "float32"), H((1, Hv), "float32"), H((Hv,), "float32"),
+                                   H((Hv,), "float32"), H((1, Hv, 32, 4), "float32"))
+    return f
+
+
+for e, (sh, sw) in {"im2col": (0, 1), "col2im": (1, 0), "avg_pool2d": (0, 1), "max_pool2d": (1, 0)}.items():
+    ROWS[f"{e}-z_stride_zero"] = {"group": "Z2", "entry": e, "clause": f"stride ({sh}, {sw})", "call": conv(e, sh, sw),
+                                  "expect": ("refuse", ["conv/pool stride", "must be nonzero"]),
+                                  "sibling": f"sib_{e}_geometry"}
+    ROWS[f"sib_{e}_geometry"] = {"group": "sibling", "entry": e, "clause": "Build B sibling: kernel 5 > input 4",
+                                 "call": (lambda e_: (lambda tc, H: (tc._C.col2im(H((1, 25, 1), "float32"), 1, 1, 4, 4,
+                                                                                  5, 5, 1, 1, 0, 0)
+                                                                     if e_ == "col2im" else
+                                                                     getattr(tc._C, e_)(H((1, 1, 4, 4), "float32"),
+                                                                                        5, 5, 1, 1, 0, 0))))(e),
+                                 "expect": ("same_as_B",)}
+    ROWS[f"{e}-admitted"] = {"group": "admitted", "entry": e, "clause": "stride (1, 1)", "call": conv(e, 1, 1),
+                             "expect": ("same_as_B",)}
+
+ROWS.update({
+    "mxfp4_linear-z_K0_nonempty": {"group": "Z2", "entry": "mxfp4_linear", "clause": "G = 0, output [2, 3]",
+                                   "call": mx(((2, 0), "float32"), ((3, 0, 16), "uint8"), ((3, 0), "uint8")),
+                                   "expect": ("refuse", ["blocks has 0 groups"]), "sibling": "sib_mxfp4_k_mismatch"},
+    "mxfp4_linear-z_K0_empty": {"group": "Z2", "entry": "mxfp4_linear", "clause": "G = 0, output [0, 3] (empty)",
+                                "call": mx(((0, 0), "float32"), ((3, 0, 16), "uint8"), ((3, 0), "uint8")),
+                                "expect": ("empty", [0, 3], "sib_mxfp4_M0")},
+    "mxfp4_linear_expert-z_K0_nonempty": {"group": "Z2", "entry": "mxfp4_linear_expert", "clause": "G = 0",
+                                          "call": mx(((2, 0), "float32"), ((2, 3, 0, 16), "uint8"),
+                                                     ((2, 3, 0), "uint8"), 1),
+                                          "expect": ("refuse", ["blocks has 0 groups"]),
+                                          "sibling": "sib_mxfp4_k_mismatch"},
+    "sib_mxfp4_k_mismatch": {"group": "sibling", "entry": "mxfp4_linear", "clause": "Build B sibling: K mismatch",
+                             "call": mx(((2, 31), "float32"), ((3, 1, 16), "uint8"), ((3, 1), "uint8")),
+                             "expect": ("same_as_B",)},
+    "sib_mxfp4_M0": {"group": "sibling", "entry": "mxfp4_linear", "clause": "Build B sibling: M == 0",
+                     "call": mx(((0, 32), "float32"), ((3, 1, 16), "uint8"), ((3, 1), "uint8")),
+                     "expect": ("same_as_B",)},
+    "mxfp4_linear-admitted": {"group": "admitted", "entry": "mxfp4_linear", "clause": "G = 1",
+                              "call": mx(((2, 32), "float32"), ((3, 1, 16), "uint8"), ((3, 1), "uint8")),
+                              "expect": ("same_as_B",)},
+    "kv_int4_pack-z_group_zero": {"group": "Z2", "entry": "kv_int4_pack", "clause": "group 0", "call": kvp(0),
+                                  "expect": ("refuse", ["group must be nonzero"]), "sibling": "sib_kv_pack_D"},
+    "sib_kv_pack_D": {"group": "sibling", "entry": "kv_int4_pack", "clause": "Build B sibling: D % group != 0",
+                      "call": kvp(5), "expect": ("same_as_B",)},
+    "kv_int4_pack-admitted": {"group": "admitted", "entry": "kv_int4_pack", "clause": "group 32", "call": kvp(32),
+                              "expect": ("same_as_B",)},
+    "kv_int4_unpack-z_group_zero": {"group": "Z2", "entry": "kv_int4_unpack", "clause": "group 0", "call": kvu(0),
+                                    "expect": ("refuse", ["group must be nonzero"]), "sibling": "sib_kv_unpack_slice"},
+    "sib_kv_unpack_slice": {"group": "sibling", "entry": "kv_int4_unpack", "clause": "Build B sibling: slice range",
+                            "call": (lambda tc, H: tc.kv_int4_unpack(H((1, 1, 2, 16), "uint8"),
+                                                                     H((1, 1, 2, 1), "float32"), 32, 1, 2, "float32")),
+                            "expect": ("same_as_B",)},
+    "kv_int4_unpack-admitted": {"group": "admitted", "entry": "kv_int4_unpack", "clause": "group 32", "call": kvu(32),
+                                "expect": ("same_as_B",)},
+    "gated_delta_step-z_Hk_zero": {"group": "Z2", "entry": "gated_delta_step", "clause": "q.shape[1] = 0",
+                                   "call": gds(0), "expect": ("refuse", ["q.shape[1] = 0"]),
+                                   "sibling": "sib_gated_head_mismatch"},
+    "sib_gated_head_mismatch": {"group": "sibling", "entry": "gated_delta_step", "clause": "Build B sibling: v heads",
+                                "call": gds(1, vH=3), "expect": ("same_as_B",)},
+    "gated_delta_step-admitted": {"group": "admitted", "entry": "gated_delta_step", "clause": "Hk 1, H 2",
+                                  "call": gds(1), "expect": ("same_as_B",)},
+})

@@ -104,6 +104,8 @@ struct Storage {
 // P1T-FIX1 (F05): external Storages whose device drain failed in the destructor
 // and whose producer memory was therefore deliberately leaked (process-wide).
 unsigned long long storage_external_drain_leaks();
+// ENG6 S1: failed device frees in Storage::~Storage and the last failure's CUDA error name (nullptr: none yet).
+void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept;
 
 // --------------------------------------------------------------------- NDArray
 // A view-able handle over a Storage: shape + dtype + element offset. In Phase 1

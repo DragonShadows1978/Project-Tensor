@@ -123,7 +123,10 @@ __global__ void maxpool_bwd_kernel(const T* g, const int64_t* argmax, float* xg,
   else if ((DT) == DType::Float16) { using T = __half; __VA_ARGS__; } \
   else throw std::runtime_error("conv/pool: float32/float16 only"); } while (0)
 
-ConvDims make_dims(const Shape& xs, int kh, int kw, int sh, int sw, int ph, int pw) {
+ConvDims make_dims(const char* who, const Shape& xs, int kh, int kw, int sh, int sw, int ph, int pw) {
+  if (sh == 0 || sw == 0)
+    throw std::runtime_error(std::string(who) + ": conv/pool stride (" + std::to_string(sh) + ", " +
+                             std::to_string(sw) + ") must be nonzero");
   ConvDims d;
   d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];
   d.kh = kh; d.kw = kw; d.sh = sh; d.sw = sw; d.ph = ph; d.pw = pw;
@@ -155,7 +158,7 @@ ConvDims make_dims(const Shape& xs, int kh, int kw, int sh, int sw, int ph, int 
 }  // namespace
 
 NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
+  ConvDims d = make_dims("im2col", x.shape, kh, kw, sh, sw, ph, pw);
   Shape os = {(int64_t)d.N, (int64_t)d.C * kh * kw, (int64_t)d.OH * d.OW};
   NDArray out(os, x.dtype, x.device);
   int64_t n = out.numel();
@@ -163,28 +166,28 @@ NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw)
   return out;
 }
 NDArray col2im(const NDArray& cols, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
-  ConvDims d = make_dims(x_shape, kh, kw, sh, sw, ph, pw);
+  ConvDims d = make_dims("col2im", x_shape, kh, kw, sh, sw, ph, pw);
   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, cols.device);
   int64_t n = cols.numel();
   if (n) { DISP(cols.dtype, T, { col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("col2im"); }
   return xgf.astype(cols.dtype);
 }
 NDArray avgpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
+  ConvDims d = make_dims("avg_pool2d", x.shape, kh, kw, sh, sw, ph, pw);
   NDArray out({(int64_t)d.N, (int64_t)d.C, (int64_t)d.OH, (int64_t)d.OW}, x.dtype, x.device);
   int64_t n = out.numel();
   if (n) { DISP(x.dtype, T, { avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("avgpool"); }
   return out;
 }
 NDArray avgpool2d_bwd(const NDArray& g, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
-  ConvDims d = make_dims(x_shape, kh, kw, sh, sw, ph, pw);
+  ConvDims d = make_dims("avg_pool2d backward", x_shape, kh, kw, sh, sw, ph, pw);
   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, g.device);
   int64_t n = g.numel();
   if (n) { DISP(g.dtype, T, { avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("avgpool_bwd"); }
   return xgf.astype(g.dtype);
 }
 NDArray maxpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw, NDArray& argmax_out) {
-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
+  ConvDims d = make_dims("max_pool2d", x.shape, kh, kw, sh, sw, ph, pw);
   Shape os = {(int64_t)d.N, (int64_t)d.C, (int64_t)d.OH, (int64_t)d.OW};
   NDArray out(os, x.dtype, x.device);
   argmax_out = NDArray(os, DType::Int64, x.device);

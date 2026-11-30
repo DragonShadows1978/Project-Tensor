@@ -1,0 +1,14 @@
+{
+ "order": "orders/ENG6_OPERAND_CONTRACTS.md G5; registrations artifacts/eng6/MUTANTS.json (written before any mutant build)",
+ "per_mutant_receipts": "artifacts/eng6/mutants/<id>.json (CPU: probe rows, pytest summary, marker per row); build receipts artifacts/eng6/build/BUILD_<id>.json",
+ "results": [
+  {"id": "m01_group_size_unchecked", "module_sha256": "6b5a92379c7b321ce396ffb34337a641f202dee912a537c95da322675fa303ef", "mode": "CPU", "result": "KILLED", "evidence": "3 failed of the 3 named tests test_g1_refusal[<int4 entry>-q05_group_size_zero]; ENG6_MUTANT_LINE m01 printed in every killing row"},
+  {"id": "m02_scales_shape_unchecked", "module_sha256": "cffb6baccb6926f1b05b06bd9a224f0a404bd28944b3c83181bfc6dc85921820", "mode": "CPU", "result": "KILLED", "evidence": "6 failed of the 6 named tests (q08, q08b for the three int4 entries); marker m02 in every row"},
+  {"id": "m03_idx_dtype_unchecked", "module_sha256": "0a56e13e27ee6597af92c9b232a37b3ebec6b97aeeb15152546529265f4ce8de", "mode": "CPU", "result": "KILLED", "evidence": "2 failed of 2 (e02_idx_uint8, e02b_idx_float32); marker m03 in both rows"},
+  {"id": "m04_row_by_division", "module_sha256": "93aec3deca5b2af758863c5a8f23c42601be97b849927cd10d42463a8f6d298f", "mode": "CPU", "result": "SURVIVED (RED)", "evidence": "the 3 named tests passed (e03_V0_nonempty_idx refused, e04 / e04b returned their empty results) although marker m04 shows the mutated line ran in all three rows: the host division weight.numel() / 0 did not trap in the compiled module, and Build E's code never uses row when V = 0 (refused when idx is non-empty; n = nidx * row = 0 when idx is empty). Build B's own V = 0 rows also returned without a signal (artifacts/eng6/g1/B_cpu_probe.json: e03 returned an unwritten [2, 4], e04 / e04b empty). Under this build the mutant is not observable through any V = 0 row; no extra row was added (L35, stop at the rail)"},
+  {"id": "m05_range_check_skipped", "module_sha256": "f27aa25bec5a4f060ac0dba52a04d66dc9bea956dd2944817643d1b1af3779ca", "mode": "GPU", "result": "STAGED (line g3_m05, dry-run exit 78)", "expected": "VERDICT KILLED by rule idx_refused"},
+  {"id": "m06_free_status_dropped", "module_sha256": "3a6d8a6725058fc05268977633e38a5853a249a94fe2b2fdbb5d8402636bd39c", "mode": "GPU", "result": "STAGED (line g3_m06, dry-run exit 78)", "expected": "VERDICT KILLED by rule free_counted"},
+  {"id": "m07_error_not_consumed", "module_sha256": "2def810423f1c74afff2fd8c11923b8090145af6a987149922cb1f39d3ec6964", "mode": "GPU", "result": "STAGED (line g3_m07, dry-run exit 78)", "expected": "VERDICT KILLED by rule later_entry_clean"},
+  {"id": "m08_one_div_fix_reverted", "module_sha256": "683cddbd1b4a3dfb5a94edec8804362498dada0b8bcc5a3428e632280e1e044f", "mode": "CPU", "result": "KILLED", "evidence": "1 failed of 1 (test_g1_refusal[kv_int4_pack-z_group_zero]: the child died on SIGFPE); marker m08 printed"}
+ ]
+}
