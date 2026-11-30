@@ -1,0 +1,97 @@
+"""Record pytest outcomes and input reads."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+import pytest
+
+
+# Prior art: pytest/JUnit reporting and Python PEP 578 (2019), phase reports
+# and open hooks. TV1R2 adds node-scoped provenance and collection receipts.
+class Receipt:
+    def __init__(self, root, trace_opens):
+        self.root = root
+        self.active = "session"
+        self.items = []
+        self.phases = []
+        self.collection = []
+        self.reads = set()
+        self.trace_opens = trace_opens
+
+    def audit(self, event, args):
+        if event != "open":
+            return
+        path, mode, flags = args
+        if isinstance(path, int) or flags & os.O_ACCMODE == os.O_WRONLY:
+            return
+        path = os.path.abspath(os.fsdecode(path))
+        if self.trace_opens == "all" or path.startswith(("/mnt/", str(self.root) + "/")):
+            self.reads.add((self.active, path))
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_make_collect_report(self, collector):
+        prior, self.active = self.active, "collect:" + collector.nodeid
+        try:
+            return (yield)
+        finally:
+            self.active = prior
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_protocol(self, item):
+        prior, self.active = self.active, item.nodeid
+        try:
+            return (yield)
+        finally:
+            self.active = prior
+
+    def pytest_collection_finish(self, session):
+        self.items = [item.nodeid for item in session.items]
+
+    def pytest_collectreport(self, report):
+        if report.failed or report.skipped:
+            self.collection.append({"id": report.nodeid, "outcome": report.outcome,
+                                    "detail": report.longreprtext})
+
+    def pytest_runtest_logreport(self, report):
+        phase = {"id": report.nodeid, "phase": report.when, "outcome": report.outcome,
+                 "detail": report.longreprtext if report.failed or report.skipped else ""}
+        if os.environ.get("TV1R2_MUTANT"):
+            phase["captured_stderr"] = report.capstderr
+        self.phases.append(phase)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--basetemp", required=True)
+    parser.add_argument("--opens", choices=("off", "repo", "all"), default="off")
+    parser.add_argument("--collect", action="store_true")
+    parser.add_argument("--ignore", action="append", default=[])
+    parser.add_argument("targets", nargs="*")
+    args = parser.parse_args()
+    receipt = Receipt(Path.cwd(), args.opens)
+    if args.opens != "off":
+        sys.addaudithook(receipt.audit)
+    command = ["-p", "no:cacheprovider", "--basetemp", args.basetemp, "--continue-on-collection-errors", "-q"]
+    if args.collect:
+        command += ["--collect-only"]
+    for path in args.ignore:
+        command += ["--ignore", path]
+    command += args.targets
+    code = pytest.main(command, plugins=[receipt])
+    result = {"exit": int(code), "collected": receipt.items, "collection_outcomes": receipt.collection,
+              "phases": receipt.phases, "read_attempts": sorted(receipt.reads)}
+    engine = sys.modules.get("tensor_cuda")
+    if engine is not None and hasattr(engine, "_C"):
+        result["engine"] = engine._C.__file__
+    with args.out.open("x") as out:
+        json.dump(result, out, indent=2)
+        out.write("\n")
+    return int(code)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
