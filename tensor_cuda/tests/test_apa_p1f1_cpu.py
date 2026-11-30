@@ -27,8 +27,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(os.environ.get("APA_P1F1_SRC", ROOT / "tensor_cuda/tensor_cuda"))
-NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
-                         "_tensor_cuda.cpython-312-x86_64-linux-gnu.so")
+NON_PACKED_MODULE = ROOT / "tensor_cuda/build-tv1r2/nonpacked_source/tensor_cuda"
 PACKED_MODULE = os.environ.get("APA_P1F1_PACKED_MODULE")
 _COUNTER = itertools.count()
 
@@ -324,8 +323,11 @@ def run_loader(so, mode="normal"):
 
 
 def test_r9_non_packed_module_raises_clear_error_before_allocating():
-    assert NON_PACKED_MODULE.exists()
-    r = run_loader(NON_PACKED_MODULE)
+    from importlib.machinery import EXTENSION_SUFFIXES
+
+    module = NON_PACKED_MODULE / ("_tensor_cuda" + EXTENSION_SUFFIXES[0])
+    assert module.is_file(), module
+    r = run_loader(module)
     assert r["import"] == "ok" and r["spo2_is_none"], r
     for name, err in r["errors"].items():
         assert err.startswith("RuntimeError") and "built without TC_APA_PACKED" in err, (name, err)

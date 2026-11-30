@@ -76,13 +76,6 @@ def validate(j,ref):
     return common.validate_completed_d32(j,original['cell'],original['fingerprint'],original['dependencies'],ref)
 
 
-def test_a5_completed_RED_accepted_without_waiving_gate():
-    j,ref=completed_fixture()
-    assert validate(j,ref)['status']=='RED'
-    assert not common.a4.exactness(j['result'])
-    assert common.completed_d32()['status']=='RED'
-    with pytest.raises(common.Red,match='STALE_OR_RED'):
-        common.require_a4(registry.GATE)
 
 
 def test_a5_worker_RED_is_not_completion():

@@ -319,6 +319,8 @@ PYBIND11_MODULE(_p1t_fix6_trace, m) {
 
 @pytest.fixture(scope='module')
 def trace_module(tmp_path_factory):
+    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
+        pytest.skip('TensorCUDA build product absent: pybind11 headers')
     d = tmp_path_factory.mktemp('fix6_trace')
     src = d / 'fix6_trace.cpp'
     src.write_text(_TRACE_SRC)

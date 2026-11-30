@@ -741,6 +741,8 @@ _NAME = {100: 'cudaErrorNoDevice', 101: 'cudaErrorInvalidDevice', 719: 'cudaErro
 
 @pytest.fixture(scope='module')
 def trace_module(tmp_path_factory):
+    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
+        pytest.skip('TensorCUDA build product absent: pybind11 headers')
     d = tmp_path_factory.mktemp('fix7_trace')
     src = d / 'fix7_trace.cpp'
     src.write_text(_TRACE_SRC)
