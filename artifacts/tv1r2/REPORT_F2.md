@@ -146,3 +146,22 @@ Held back (≥ 3 MB, and the binary scratch inventory `f2/SCRATCH_FILES_F2.tsv.g
 
 Next: the lead's L160 re-run of G2 (strace) and G3 on a git archive of the lead's commit. Then the confirm review of the
 F2 diff (Claude, cross-model to Codex). Then the 71 GPU lines.
+
+### Lead L160 re-run on the lead's commit `23c324ee5` (2026-12-01 10:2x), and a correction to the G1 ruling
+
+Receipts in `artifacts/tv1r2/f2/lead_l160/`:
+- **G3 after arm:** run on a git-archive export of `23c324ee5` with the seat's wrapper form (bwrap). It gives the same
+  6,129 IDs as the seat's after arm on its patched export. One ID differs:
+  `test_apa_sp4g_a5.py::test_a5_full_cached_fork_capture_saves_metadata_and_merge`, its own wall-clock rail under load,
+  the known flake. The commit holds the tree the seat gated.
+- **G2 (repaired strace audit), now with strace working:** passed=False, 180 flags. 164 are "outside" reads such as
+  `/etc/python3.12/sitecustomize.py` and the audit's own scratch folder. The six tc_signal targets exit 5 (no tests
+  collected) under the audit, giving "no-outcomes" and "incomplete-run" flags. These look like false failures of the
+  repaired judge on a correct tree. They are passed to the confirm review (REV3, question 2) as data. G2 is not
+  accepted until that is settled.
+- **G1 correction:** Voice restored its LSTM fixtures at the original path at 10:01, manifest sha256 unchanged. With
+  them present, the lead's G1 re-run still gives 37 of 49: the 12 historical `test_lstm_real_fixture` rows fail at the
+  pin. So the cause is not the missing fixtures, as my ruling above said. The rows' mutant harness substitutes a
+  constructed manifest (`1d1b6f53…`), which F08's pin check refuses by design. These rows need a re-registered mutant
+  that keeps the real fixtures and mutates the LSTM computation instead. That is a test-validity gap to close after
+  REV3, not an environment limit.
