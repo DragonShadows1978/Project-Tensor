@@ -1,0 +1,125 @@
+FFF...........Fs.................................                        [100%]
+=================================== FAILURES ===================================
+________________________ test_embedding_lookup_and_grad ________________________
+
+    def test_embedding_lookup_and_grad():
+>       emb = nn.Embedding(10, 4)
+              ^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_nn_phase3.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.03438561,  0.0179682 ,  0.00936902,  0.01763515],
+       [-0.007012  ,  0.02737497, -0.00994402,  0.0157988...    [-0.01987099, -0.02875769,  0.0370001 ,  0.00870527],
+       [ 0.0146297 , -0.01227185,  0.01168727, -0.00625612]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+>       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError
+_____________________ test_tiny_lm_trains_and_checkpoints ______________________
+
+tmp_path = PosixPath('/tmp/eng6_tmp/pt/subset_F1A1_B/test_tiny_lm_trains_and_checkp0')
+
+    def test_tiny_lm_trains_and_checkpoints(tmp_path):
+        rng = np.random.default_rng(0)
+        V, D, B, T = 16, 32, 4, 8
+        idx_np = rng.integers(0, V, size=(B, T)).astype(np.int64)
+        labels = idx_np.reshape(-1)  # dummy next-token-ish targets
+    
+>       model = TinyLM(V, D, heads=4, layers=2)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_integration.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_integration.py:18: in __init__
+    self.emb = nn.Embedding(vocab, d)
+               ^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-4.70756161e-03, -1.35151348e-03,  8.52665168e-03,
+         1.60407636e-02,  1.25646923e-02, -9.23937967e-03,
+... 3.35848836e-02,
+         1.49045670e-02,  3.22497453e-02, -2.51828365e-02,
+        -3.71617633e-02, -4.84543336e-02]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+>       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError
+________________________ test_weight_tie_single_update _________________________
+
+    def test_weight_tie_single_update():
+>       emb = nn.Embedding(10, 4)
+              ^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_ext_phase7.py:55: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.016373  ,  0.03107509,  0.00400661,  0.03114031],
+       [-0.02157156, -0.00513981, -0.05093448, -0.0017832...    [-0.02463379,  0.02282777, -0.01856044, -0.02544826],
+       [ 0.00484023,  0.03523743, -0.01258354,  0.007757  ]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+>       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError
+________ test_r9_non_packed_module_raises_clear_error_before_allocating ________
+
+    def test_r9_non_packed_module_raises_clear_error_before_allocating():
+        assert NON_PACKED_MODULE.exists()
+        r = run_loader(NON_PACKED_MODULE)
+>       assert r["import"] == "ok" and r["spo2_is_none"], r
+E       AssertionError: {'all': ['apa_eb2b_quantize', 'apa_eb2b', 'apa_eb3', 'apa_eb3_resources', 'apa_eb4', 'apa_eb4_resources'], 'entries': ...3() missing 6 required positional arguments: 'q', 'k', 'v', 'packed', 'scale', and 'delta'", ...}, 'import': 'ok', ...}
+E       assert ('ok' == 'ok'
+E         
+E           ok and False)
+
+tensor_cuda/tests/test_apa_p1f1_cpu.py:329: AssertionError
+=========================== short test summary info ============================
+FAILED tensor_cuda/tests/test_nn_phase3.py::test_embedding_lookup_and_grad - ...
+FAILED tensor_cuda/tests/test_integration.py::test_tiny_lm_trains_and_checkpoints
+FAILED tensor_cuda/tests/test_ext_phase7.py::test_weight_tie_single_update - ...
+FAILED tensor_cuda/tests/test_apa_p1f1_cpu.py::test_r9_non_packed_module_raises_clear_error_before_allocating
+4 failed, 44 passed, 1 skipped in 22.19s

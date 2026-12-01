@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="1" tests="49" time="22.175" timestamp="2026-11-30T19:24:08.736381-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_nn_phase3" name="test_embedding_lookup_and_grad" time="0.050"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_embedding_lookup_and_grad():
+&gt;       emb = nn.Embedding(10, 4)
+              ^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_nn_phase3.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.03438561,  0.0179682 ,  0.00936902,  0.01763515],
+       [-0.007012  ,  0.02737497, -0.00994402,  0.0157988...    [-0.01987099, -0.02875769,  0.0370001 ,  0.00870527],
+       [ 0.0146297 , -0.01227185,  0.01168727, -0.00625612]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_integration" name="test_tiny_lm_trains_and_checkpoints" time="0.003"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">tmp_path = PosixPath('/tmp/eng6_tmp/pt/subset_F1A1_B/test_tiny_lm_trains_and_checkp0')
+
+    def test_tiny_lm_trains_and_checkpoints(tmp_path):
+        rng = np.random.default_rng(0)
+        V, D, B, T = 16, 32, 4, 8
+        idx_np = rng.integers(0, V, size=(B, T)).astype(np.int64)
+        labels = idx_np.reshape(-1)  # dummy next-token-ish targets
+    
+&gt;       model = TinyLM(V, D, heads=4, layers=2)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_integration.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_integration.py:18: in __init__
+    self.emb = nn.Embedding(vocab, d)
+               ^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-4.70756161e-03, -1.35151348e-03,  8.52665168e-03,
+         1.60407636e-02,  1.25646923e-02, -9.23937967e-03,
+... 3.35848836e-02,
+         1.49045670e-02,  3.22497453e-02, -2.51828365e-02,
+        -3.71617633e-02, -4.84543336e-02]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_ext_phase7" name="test_weight_tie_single_update" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_weight_tie_single_update():
+&gt;       emb = nn.Embedding(10, 4)
+              ^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_ext_phase7.py:55: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:117: in __init__
+    self.weight = parameter(
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.016373  ,  0.03107509,  0.00400661,  0.03114031],
+       [-0.02157156, -0.00513981, -0.05093448, -0.0017832...    [-0.02463379,  0.02282777, -0.01856044, -0.02544826],
+       [ 0.00484023,  0.03523743, -0.01258354,  0.007757  ]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/build-eng6/B/pkg/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r3_eb3_eb4_default_carry_is_partition" time="0.012"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r3_binding_defaults_are_partition" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r4_eb2b_delta_and_carry_are_required_keywords" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r4_no_launch_site_literal_and_binding_requires_both" time="0.002"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_shared_identity_helper" time="0.092"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_workspace_binds_and_accepts_its_exact_k" time="0.009"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_workspace_refuses_different_k_same_rows" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_workspace_refuses_in_place_edit_and_stale_generation" time="0.009"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_append_extends_and_rebinds" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r8_entries_refuse_a_different_k_before_the_native_call" time="0.009"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r10_one_definition_of_the_d1_packed_entry" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r9_non_packed_module_raises_clear_error_before_allocating" time="0.264"><failure message="AssertionError: {'all': ['apa_eb2b_quantize', 'apa_eb2b', 'apa_eb3', 'apa_eb3_resources', 'apa_eb4', 'apa_eb4_resources'], 'entries': ...3() missing 6 required positional arguments: 'q', 'k', 'v', 'packed', 'scale', and 'delta'&quot;, ...}, 'import': 'ok', ...}&#10;assert ('ok' == 'ok'&#10;  &#10;    ok and False)">def test_r9_non_packed_module_raises_clear_error_before_allocating():
+        assert NON_PACKED_MODULE.exists()
+        r = run_loader(NON_PACKED_MODULE)
+&gt;       assert r["import"] == "ok" and r["spo2_is_none"], r
+E       AssertionError: {'all': ['apa_eb2b_quantize', 'apa_eb2b', 'apa_eb3', 'apa_eb3_resources', 'apa_eb4', 'apa_eb4_resources'], 'entries': ...3() missing 6 required positional arguments: 'q', 'k', 'v', 'packed', 'scale', and 'delta'", ...}, 'import': 'ok', ...}
+E       assert ('ok' == 'ok'
+E         
+E           ok and False)
+
+tensor_cuda/tests/test_apa_p1f1_cpu.py:329: AssertionError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r9_packed_build_loads_and_a_load_failure_raises_at_import" time="0.000"><skipped type="pytest.skip" message="APA_P1F1_PACKED_MODULE (Build F) not given">/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng6/tensor_cuda/tests/test_apa_p1f1_cpu.py:336: APA_P1F1_PACKED_MODULE (Build F) not given</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r12_eb3_refuses_per_thread_default_stream[False]" time="0.123"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f1_cpu" name="test_r12_eb3_refuses_per_thread_default_stream[True]" time="0.043"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_pinned_table_loads_and_matches_the_pin" time="0.028"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[wrong_sha_pinned_entries]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_zero_entries]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_one_entry_changed]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_one_ulp_off]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_extra_key]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_missing_key]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_float32_values]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_string_values]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_hand_built_table_refused_at_lookup_and_at_attention_before_any_device_call[pinned_sha_not_a_mapping]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_subclass_and_entries_replaced_after_load_are_refused" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_load_cannot_override_the_pin" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_pinned_route_forwards_delta_causal_sinks_and_r2[64]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_pinned_route_forwards_delta_causal_sinks_and_r2[128]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r1_pinned_route_refusals_still_precede_any_device_call" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_packed_capacity_at_the_bound_is_accepted_one_past_is_refused_before_allocation" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_prepare_grid_product_at_and_past_the_bound" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_append_product_refused_before_the_generation_moves" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_factory_capacity_past_the_bound_refused_before_allocation" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_workspace_capacity_at_the_bound_accepted_one_past_refused_before_allocation[tq4]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r3_workspace_capacity_at_the_bound_accepted_one_past_refused_before_allocation[int4]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r8_factory_signature" time="0.002"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r8_capacity_is_forwarded_to_packed_keys" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r8_capacity_none_is_unchanged" time="0.009"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r8_dense_storage_refuses_a_capacity_before_device_work" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r8_capacity_below_rows_or_not_an_int_is_refused" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r4_refusals_precede_the_first_launch_in_source" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r6_ops_h_declares_the_one_definition" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r6_compile_probe_fails_on_the_base_tree_and_compiles_after" time="20.554"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r7_renames_and_additions_are_counted_apart_and_the_active_expectation_is_recorded" time="0.064"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+PASS {'equal': 2, 'changed': 1, 'removed': 1, 'added': 2} renames 1 unexpected [] missing {'changed': [], 'removed': [], 'added': []}
+PASS {'equal': 2, 'changed': 1, 'removed': 1, 'added': 2} renames 1 unexpected [] missing {'changed': [], 'removed': [], 'added': []}
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_apa_p1f2_cpu" name="test_r7_optional_numeric_suffix_maps_bijectively" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase></testsuite></testsuites>

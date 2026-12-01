@@ -1,0 +1,24 @@
+{
+ "order": "orders/ENG6_F1_A1_WRAPPER_ORDER.md (A1.2; ENG6R-F11); supplements INTENDED_CHANGES.json and INTENDED_CHANGES_F1.json",
+ "written": "2026-12-01T00:08:04.676789+00:00, before any Build EF2 after-run (G1 probe, suite subset) of this amendment",
+ "reference": "Build B (production main 7a21f68e) for accepted results; Build EF1 for the module bytes",
+ "existing_test_edits": [],
+ "existing_test_edits_note": "No production test is edited. ENG6's own test file (tensor_cuda/tests/test_eng6_operand_contracts.py: Build B record path -> g1/B_cpu_probe_F1A1.json) and row catalogue (scripts/eng6_rows.py: three F11 rows) change.",
+ "behaviour_changes": [
+  {
+   "id": "IC-F1A1-01",
+   "inputs": "tc.embedding with a Tensor weight of rank 0 and a non-Tensor index (any length)",
+   "build_B": "CPU, CUDA hidden, non-empty list: RuntimeError 'cudaMalloc failed: no CUDA-capable device is detected' from the index upload (4 CUDA calls); empty list: the process dies (SIGSEGV, /tmp/eng6_a1 exploration). With a device: not measured here (the Tensor-index sibling, IC08, reads weight.shape[0] outside the shape vector)",
+   "build_E": "RuntimeError 'embedding: weight must have rank >= 1 (got a rank-0 tensor)' from the wrapper, before the upload, 0 CUDA calls",
+   "ruling": "E1 (IC08), A1.2"
+  },
+  {
+   "id": "IC-F1A1-02",
+   "inputs": "tc.embedding with a Tensor weight of V = weight.shape[0] = 0 and a non-empty non-Tensor index",
+   "build_B": "CPU, CUDA hidden: RuntimeError 'cudaMalloc failed: no CUDA-capable device is detected' from the index upload (4 CUDA calls). With a device: not measured here (the Tensor-index sibling, IC10)",
+   "build_E": "RuntimeError 'embedding: weight has 0 rows (V = 0), so each of idx's <n> indices is out of range', n counted on the normalized int64 host array, from the wrapper before the upload, 0 CUDA calls",
+   "ruling": "E1 (IC10), A1.2"
+  }
+ ],
+ "unchanged_note": "V = 0 with an empty non-Tensor index keeps the empty result idx.shape + weight.shape[1:] (Build B returns the same, 0 CUDA calls). A Tensor index, and a non-Tensor weight, take the native path unchanged."
+}

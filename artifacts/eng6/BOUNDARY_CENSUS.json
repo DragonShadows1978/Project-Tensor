@@ -1,0 +1,41 @@
+{
+ "order": "orders/ENG6_OPERAND_CONTRACTS.md L60 (with Q1's and E1's clause lists and DIV_CENSUS.json)",
+ "classes": "guarded = a check in Build E refuses or returns first (cited); cannot_be_violated = the reason given; fixed_here = this round's check (G1 row named)",
+ "functions": {
+  "int4_dequant(packed, scales, zeros, group_size, out_dtype)": {
+   "device_placement": "not checked by this round (ENG5's host guard is not in production 7a21f68e); a host operand reaches the launch exactly as in Build B (G1 *-admitted rows: same message and call count)",
+   "dtype": {"packed uint8": "fixed_here (q02)", "scales float16": "fixed_here (q04; Build B checked it with another text)", "zeros float16 when non-empty": "fixed_here (q09)", "out_dtype": "guarded: DISPATCH_FLOAT throws for a non-float out_dtype (unchanged)"},
+   "rank": {"packed 2": "fixed_here (q01)", "scales 2": "fixed_here (q03)", "zeros 2 when non-empty": "fixed_here (q10: zeros.shape == [N, G] implies rank 2)"},
+   "extents": {"scales [N, K / group_size]": "fixed_here (q08, q08b)", "zeros [N, K / group_size] when non-empty": "fixed_here (q10)", "K = 2 * packed.shape[1] divisible by group_size": "fixed_here (q07)"},
+   "products_and_quotients": {"K = packed.shape[1] * 2": "cannot_be_violated: an extent of a tensor that exists, times 2, fits int64 (NDArray's byte bound)", "G = K / group_size": "fixed_here: group_size > 0 (q05, q05b) and K > 0 (q06) checked first", "n = K * N": "cannot_be_violated: K * N = 2 * packed.numel(), and out [K, N] passes NDArray's byte bound before the launch", "kernel index col * G + g": "fixed_here: scales/zeros are exactly [N, G]"},
+   "zero_dimensions": {"N = 0": "guarded: out [K, 0], n = 0, no launch (unchanged; scales must be [0, G])", "packed.shape[1] = 0 (K = 0)": "fixed_here: refused (q06, Q2)", "group_size = 0": "fixed_here (q05)", "zeros empty": "admitted: the symmetric-8 convention (admitted_symmetric)"}},
+  "int4_linear(x, packed, scales, zeros, group_size)": {
+   "device_placement": "as int4_dequant",
+   "dtype": "the weight clauses of int4_dequant, named int4_linear (q01-q10 rows of int4_linear); x dtype: guarded by DISPATCH_FLOAT / matmul (unchanged)",
+   "rank": {"x >= 1": "fixed_here (q11)", "weight": "as int4_dequant"},
+   "extents": {"x.shape[-1] == K": "fixed_here (q12), before the dequant's CUDA calls"},
+   "products_and_quotients": "as int4_dequant, then matmul (ENG4's checked shapes)",
+   "zero_dimensions": {"M = 0 (x [0, K])": "guarded: matmul's empty path (unchanged)", "N = 0": "guarded: dequant [K, 0], matmul empty (unchanged)", "K = 0": "fixed_here (q06)"}},
+  "int4_linear_fused(x, packed, scales, zeros, group_size)": {
+   "device_placement": "as int4_dequant",
+   "dtype": "the weight clauses, named int4_linear_fused; x dtype: guarded by DISPATCH_FLOAT (unchanged)",
+   "rank": {"x >= 1": "fixed_here (q11; Build B read x.shape[-1] outside the shape vector, SIGSEGV on host)"},
+   "extents": {"x.shape[-1] == K": "fixed_here (q12)"},
+   "products_and_quotients": {"M = x.numel() / K": "fixed_here: K > 0 checked first (q06; INT4-K0-UNWRITTEN)", "G = (int)(K / group_size)": "fixed_here: group_size > 0", "GEMV shared memory K * sizeof(T)": "guarded: <= 96 KB else the tile path (unchanged)"},
+   "zero_dimensions": {"M = 0 or N = 0": "guarded: `if (M == 0 || N == 0) return out` (unchanged)", "K = 0": "fixed_here (q06)"}},
+  "embedding_forward(weight, idx)": {
+   "device_placement": "not checked by this round; host idx is range-checked on the host, CUDA idx on the device (E2)",
+   "dtype": {"idx int64": "fixed_here (e02 uint8, e02b float32; the engine has no int32 dtype)", "weight": "guarded: DISPATCH_FLOAT (unchanged)"},
+   "rank": {"weight >= 1": "fixed_here (e01; Build B read weight.shape[0] outside the shape vector, SIGSEGV on host)", "idx any rank": "cannot_be_violated: idx is read as a flat array of idx.numel() values"},
+   "extents": {"every index in [0, V)": "fixed_here (E2: e07, e07b on host; G3 device rows)"},
+   "products_and_quotients": {"row = product of weight.shape[1:]": "fixed_here: a product, never a division (m04 reverts it)", "n = nidx * row": "cannot_be_violated: equals out.numel(), bounded by out's byte bound", "kernel index idx[i] * row + j": "fixed_here: idx[i] in [0, V) checked before the launch, so < V * row = weight.numel()"},
+   "zero_dimensions": {"V = 0, idx non-empty": "fixed_here: refused (e03)", "V = 0, idx empty": "fixed_here: empty result (e04, e04b)", "row = 0": "admitted: empty rows (admitted_row0); indices still checked (E2)", "idx empty": "guarded: no check, no launch (sib_embedding_empty_idx)"}},
+  "embedding_backward(grad, idx, weight_shape, weight_dtype)": {
+   "device_placement": "as the forward (its idx is the forward's, captured by the closure)",
+   "dtype": {"idx int64": "cannot_be_violated: the forward refused any other dtype and the closure holds the same NDArray; a dtype cannot change in place", "grad": "guarded: DISPATCH_FLOAT (unchanged)"},
+   "rank": "cannot_be_violated: weight_shape is the forward's (rank >= 1 checked there)",
+   "extents": {"every index in [0, V)": "fixed_here (E3: checked again at backward time, so an in-place change after the forward is refused; G3 row backward_inplace_V_plus_1000_middle)"},
+   "products_and_quotients": {"row = product of weight_shape[1:]": "fixed_here (no division)", "kernel index idx[i] * row + j into gWf": "fixed_here: checked before the scatter"},
+   "zero_dimensions": {"V = 0": "cannot_be_violated with a non-empty idx (the forward refused it; numel cannot change in place); with an empty idx nothing is checked or launched"}}
+ }
+}

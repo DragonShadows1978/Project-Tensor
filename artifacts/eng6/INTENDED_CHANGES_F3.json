@@ -1,0 +1,158 @@
+{
+ "order": "orders/ENG6_F3_REVIEW3_HARDENING.md",
+ "written": "2026-12-01T11:36:54.425511+00:00",
+ "written_before": "any EF4 after-run (G1, GU, G4, mutants); Build B's side is artifacts/eng6/g1/B_cpu_probe_F3.json (module a02d7474...)",
+ "existing_test_edits": "none: no production test is edited (R2); this round's own test file test_eng6_operand_contracts.py gains the F3 rows, the 'value' and 'raises' kinds and the F3 B record path",
+ "f3_rows_expected_unchanged": [
+  "apa_selective_attention-f3_rows_L0_BH_2pow32",
+  "apa_selective_attention-f3_splitk_parts_65535_admitted",
+  "apa_selective_attention_int4-f3_rows64_zero_view",
+  "apa_selective_attention_sink-f3_rows_L0_BH_2pow32",
+  "apa_selective_attention_sink-f3_splitk_parts_65535_admitted",
+  "apa_selective_bwd-f3_rows_L0_BH_2pow32",
+  "apa_selective_fwd_train-f3_rows_L0_BH_2pow32",
+  "fused_sdpa_noncausal-f3_Lq_intmax_heavy",
+  "kv_int4_pack-f3_rows_zero_view"
+ ],
+ "rows": [
+  {
+   "id": "IC-F3-01",
+   "row": "apa_selective_attention-f3_splitk_S_2147481601",
+   "build_B": "ValueError 'NDArray: negative extent' after 0 CUDA calls",
+   "build_EF4": "RuntimeError 'apa_selective_attention: split-K part count ceil(S / 2048) = 1048576 exceeds the CUDA grid y-dimension limit 65535; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F01 (int64 ceiling; part count above 65535 refused)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-02",
+   "row": "apa_selective_attention-f3_splitk_parts_65537",
+   "build_B": "RuntimeError 'CUDA error at apa_selective_splitk_stats: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF4": "RuntimeError 'apa_selective_attention: split-K part count ceil(S / 2048) = 65537 exceeds the CUDA grid y-dimension limit 65535; refused', 0 CUDA calls (on CUDA operands Build B allocates, runs the stats kernel and then fails the split launch: grid y 65537)",
+   "ruling": "ENG6R3-F01 (part count above 65535 refused before launch)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-03",
+   "row": "apa_selective_attention_sink-f3_splitk_S_2147481601",
+   "build_B": "ValueError 'NDArray: negative extent' after 0 CUDA calls",
+   "build_EF4": "RuntimeError 'apa_selective_attention_sink: split-K part count ceil(S / 2048) = 1048576 exceeds the CUDA grid y-dimension limit 65535; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F01 (int64 ceiling; part count above 65535 refused)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-04",
+   "row": "apa_selective_attention_sink-f3_splitk_parts_65537",
+   "build_B": "RuntimeError 'CUDA error at apa_selective_splitk_stats: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF4": "RuntimeError 'apa_selective_attention_sink: split-K part count ceil(S / 2048) = 65537 exceeds the CUDA grid y-dimension limit 65535; refused', 0 CUDA calls (on CUDA operands Build B allocates, runs the stats kernel and then fails the split launch: grid y 65537)",
+   "ruling": "ENG6R3-F01 (part count above 65535 refused before launch)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-05",
+   "row": "apa_int4_decode_plan-f3_fixed_S_intmax",
+   "build_B": "returned [1, 2147483647, -1048576, 2048, 1, 0, -1048576, 1] with 0 CUDA calls",
+   "build_EF4": "returned [1, 2147483647, 1048576, 2048, 1, 0, 1048576, 1], 0 CUDA calls",
+   "ruling": "ENG6R3-F01 (apa_selective_int4's layout ceilings in int64 / remainder form)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-06",
+   "row": "apa_int4_decode_plan-f3_wave_S_intmax",
+   "build_B": "returned [1, 2147483647, 1, -38347904, 1, 0, 1, 1] with 0 CUDA calls",
+   "build_EF4": "returned [1, 2147483647, 56, 38348032, 1, 0, 56, 1], 0 CUDA calls",
+   "ruling": "ENG6R3-F01 (as above)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-07",
+   "row": "apa_int4_decode_plan-f3_wave_rows_intmax_S_intmax",
+   "build_B": "returned [1, 2147483647, 1, -2147483648, 2147483647, 0, 2147483647, 2147483647] with 0 CUDA calls",
+   "build_EF4": "RuntimeError 'apa_int4_decode_plan: split-K partition width ceil(ceil(S / parts) / 128) * 128 = 2147483648 is outside [0, 2147483647] ...; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F01 (a width above INT_MAX cannot be narrowed: refused)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-08",
+   "row": "intn_dequant-f3_K_bits_overflow",
+   "build_B": "RuntimeError 'intn_dequant: packed byte width mismatch' after 0 CUDA calls",
+   "build_EF4": "RuntimeError 'intn_dequant: packed bits K * bits = 3074457345618258688 * 3 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F03 (intn_packed_bytes checked product)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-09",
+   "row": "intn_dequant-f3_K_bits_plus7_overflow",
+   "build_B": "RuntimeError 'intn_dequant: packed byte width mismatch' after 0 CUDA calls",
+   "build_EF4": "RuntimeError 'intn_dequant: packed bits K * bits + 7 = 9223372036854775804 + 7 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F03 (the checked + 7)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-10",
+   "row": "im2col-f3_C_kh_kw_overflow",
+   "build_B": "returned {'shape': [0, 0, 25], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF4": "RuntimeError 'im2col: output rows C * kh * kw = 1073741824 * 1073741824 * 1073741824 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6R3-F03 (conv.cu's (int64_t)C * kh * kw checked)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-11",
+   "row": "mxfp4_linear_expert-f3_expert_offset_overflow",
+   "build_B": "OverflowError 'NDArray: byte size overflows int64 for shape [0, 4611686018427387904] and dtype float32 (nonzero extents count next to zero)' after 0 CUDA calls",
+   "build_EF4": "RuntimeError 'mxfp4_linear_expert: expert offset expert_idx * N = 2 * 4611686018427387904 overflows int64; refused', 0 CUDA calls (F2's checked offsets; this round adds the row)",
+   "ruling": "ENG6R3-F04 (G1 row for the expert-offset guard)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-12",
+   "row": "argmax-f3_axis_split_zero_view",
+   "build_B": "OverflowError 'NDArray: byte size overflows int64 for shape [1099511627776, 1073741824] and dtype int64 (nonzero extents count next to zero)' after 0 CUDA calls",
+   "build_EF4": "OverflowError 'numel_of: the element count of a shape overflows int64' (the type Build B raises, a different message), 0 CUDA calls",
+   "ruling": "ENG6R3-F03 (axis_split zero-first checked products)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-13",
+   "row": "cumsum-f3_axis_split_zero_view",
+   "build_B": "OverflowError 'NDArray: byte size overflows int64 for shape [1099511627776, 1073741824, 0] and dtype float32 (nonzero extents count next to zero)' after 0 CUDA calls",
+   "build_EF4": "OverflowError 'numel_of: the element count of a shape overflows int64' (the type Build B raises, a different message), 0 CUDA calls",
+   "ruling": "ENG6R3-F03 (axis_split zero-first checked products)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  },
+  {
+   "id": "IC-F3-14",
+   "row": "flatten-f3_merged_zero_view",
+   "build_B": "returned {'shape': [0, 0], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF4": "OverflowError 'flatten: the merged extent product overflows int64; refused', 0 CUDA calls (Build B returns shape [0, 0]: the merged extent 2^70 wrapped to 0)",
+   "ruling": "the F3 census's product pattern (ops.cpp flatten)",
+   "why_B_is_not_served_correctly": "B overflows a signed int or int64 (undefined behaviour): a ceiling (x + k - 1) / k in int, a re-multiplied row count, or an unchecked extent product; the result is a wrapped value (a wrong shape, negative plan values, an unrelated refusal) or a launch on a grid the device refuses"
+  }
+ ],
+ "classes_without_a_cpu_row": [
+  {
+   "id": "IC-F3-C1",
+   "site": "apa_selective_int4_splitk_dispatch",
+   "build_B": "a split-K or split-stats part count above 65535 is launched as grid y and the launch fails (CUDA error)",
+   "build_EF4": "refused before allocation, naming apa_selective_int4 and the count",
+   "ruling": "ENG6R3-F01",
+   "why_no_cpu_row": "reached only after the int4 pack launch (a CUDA call) on any operand"
+  },
+  {
+   "id": "IC-F3-C2",
+   "site": "apa_selective_bwd_bk2_cuda (apa_selective_bwd_variant)",
+   "build_B": "B * KVH * S above 2147483647 overflows int in the launch grid",
+   "build_EF4": "refused naming apa_selective_bwd_bk2 and the grid",
+   "ruling": "the F3 census's re-multiplication pattern",
+   "why_no_cpu_row": "needs k with more than 2^31 rows (8 GiB or more of host operands with v and dk)"
+  },
+  {
+   "id": "IC-F3-C3",
+   "site": "fused_sdpa_noncausal / apa_int4_sdpa_noncausal q-tile count, apa_selective_bwd_bk3_cuda grid x",
+   "build_B": "(Lq + 63) / 64 or (x + 15) / 16 overflows int for Lq or x within 63 (15) of INT_MAX: a wrapped grid the launch refuses",
+   "build_EF4": "the exact tile count; the launch is valid (blocks <= rows64 <= INT_MAX)",
+   "ruling": "ENG6R3-F01",
+   "why_no_cpu_row": "fused_sdpa's 4 GiB row (fused_sdpa_noncausal-f3_Lq_intmax_heavy) reaches the site and then the device on both builds; GU's UBSan run is its proof"
+  }
+ ],
+ "R1": "every arithmetic change is value-identical wherever Build B did not overflow (x / k + (x % k != 0) equals (x + k - 1) / k for x >= 0, k > 0; zero-first products equal plain products when no overflow occurs); every new refusal fires only where Build B overflowed or launched a grid the device refuses"
+}

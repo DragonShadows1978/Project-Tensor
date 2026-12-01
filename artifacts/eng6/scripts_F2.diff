@@ -1,0 +1,1052 @@
+diff --git a/scripts/eng6_g4_compare.py b/scripts/eng6_g4_compare.py
+index d1cab27ba..864b12d0a 100644
+--- a/scripts/eng6_g4_compare.py
++++ b/scripts/eng6_g4_compare.py
+@@ -17,9 +17,12 @@ def main():
+     pb, pe, out = sys.argv[1], sys.argv[2], sys.argv[3]
+     ob, oe = json.load(open(pb)), json.load(open(pe))
+     listed = set()
+-    for name in ("INTENDED_CHANGES.json", "INTENDED_CHANGES_F1.json"):
++    for name in ("INTENDED_CHANGES.json", "INTENDED_CHANGES_F1.json", "INTENDED_CHANGES_F1A1.json",
++                 "INTENDED_CHANGES_F2.json"):
+         intended = json.load(open(os.path.join(ROOT, "artifacts/eng6", name)))
+-        listed |= {t for c in intended["existing_test_edits"] for t in c.get("test_ids", [])}
++        edits = intended.get("existing_test_edits")
++        if isinstance(edits, list):
++            listed |= {t for c in edits for t in c.get("test_ids", [])}
+     b, e = ob["outcomes"], oe["outcomes"]
+     diffs = [{"id": t, "B": b.get(t), "E": e.get(t), "intended": t in listed}
+              for t in sorted(set(b) | set(e)) if b.get(t) != e.get(t)]
+diff --git a/scripts/eng6_gpu_line.py b/scripts/eng6_gpu_line.py
+index 54630bc2a..13a3378c5 100644
+--- a/scripts/eng6_gpu_line.py
++++ b/scripts/eng6_gpu_line.py
+@@ -6,6 +6,8 @@
+                                                          g3r line
+   python3 -B -P scripts/eng6_gpu_line.py stage_f1       ENG6-F1: artifacts/eng6/GPU_LINES_F1.json + one dry run per
+                                                          F1 line (g2f_*, g3f_*, g4f_*, g7f)
++  python3 -B -P scripts/eng6_gpu_line.py stage_f2       ENG6-F2: artifacts/eng6/GPU_LINES_F2.json + one dry run per
++                                                         F2 line (g2g_*, g3g_*, g4g_*, g7g)
+   python3 -B -P scripts/eng6_gpu_line.py run <line>     (the lead, from the worktree root) refuses before the lease if
+                                                          artifacts/eng6/gpu/<line>/ exists or a module differs from its
+                                                          build receipt (L103); runs the line's forge command, retrying
+@@ -79,6 +81,29 @@ for a in ("B", "E"):
+ F1_LINES.append("g7f")
+ LINES["g7f"] = (240, 480, ["B", "EF1"], 3 << 30, "G7 (ENG6-F1) embedding forward timing, Build B and Build EF1 in "
+                                                   "alternating processes, 5 paired repeats, 7 consumer shapes")
++ARM_F2 = {"B": "B", "E": "EF3", "m17": "m17_record_not_reset"}
++F2_PATH = os.path.join(ROOT, "artifacts/eng6/GPU_LINES_F2.json")
++F2_LINES = []
++for a in ("B", "E"):
++    F2_LINES.append(f"g2g_{a}")
++    LINES[f"g2g_{a}"] = (60, 420, [ARM_F2[a]], 3 << 30,
++                         f"G2 (ENG6-F2) on {ARM_F2[a]}: ENG6's G2 cases plus F1's int4 K = 0 cases")
++for a in ("E", "B", "m17"):
++    F2_LINES.append(f"g3g_{a}")
++    LINES[f"g3g_{a}"] = (90, 420, [ARM_F2[a]] + (["EF1"] if a == "E" else []), 3 << 30,
++                         f"G3 (ENG6-F2) on {ARM_F2[a]}: F1's G3 rows under F04's rules with output decoys around "
++                         f"the gather output; the Q6 record rows (refused then accepted, a second refusal naming its "
++                         f"own position, the backward after a refusal, two host threads, per-call CUDA allocation "
++                         f"counts raw and pooled" + ("; Build EF1's counts for reference)" if a == "E" else ")"))
++for a in ("B", "E"):
++    for i in range(1, 11):
++        F2_LINES.append(f"g4g_{a}_{i:02d}")
++        LINES[f"g4g_{a}_{i:02d}"] = (480, 500, [ARM_F2[a]], 6 << 30,
++                                     f"G4 (ENG6-F2) production suite on {ARM_F2[a]}, chunk {i} of at most 10 (330 s "
++                                     f"test budget; exits at once when complete)")
++F2_LINES.append("g7g")
++LINES["g7g"] = (90, 480, ["B", "EF1", "EF3"], 3 << 30, "G7 (ENG6-F2) embedding forward timing, Build B, EF1 and EF3 in "
++                                                        "rotating processes, 5 repeats, 7 consumer shapes")
+ for a in ("B", "E"):
+     for i in range(1, 11):
+         LINES[f"g4_{a}_{i:02d}"] = (480, 500, [a], 6 << 30, f"G4 production suite on Build {a}, chunk {i} of at most "
+@@ -108,7 +133,7 @@ def module_checks(line):
+     for arm in LINES[line][2]:
+         want = receipt_sha(arm)
+         paths = [os.path.join(ROOT, "tensor_cuda/build-eng6", arm, "module", SO)]
+-        if line.startswith(("g4_", "g4f_")):
++        if line.startswith(("g4_", "g4f_", "g4g_")):
+             pass
+         else:
+             paths.append(os.path.join(ROOT, "tensor_cuda/build-eng6", arm, "pkg", "tensor_cuda", SO))
+@@ -134,7 +159,14 @@ def write_once(line):
+                   f"artifacts/eng6/g4/gpuf_{arm}/progress.json and outcomes.json (updated per chunk)",
+                   "the worktree's engine files and module while a B chunk runs (Build EF1's restored and sha-checked: "
+                   "L128)"]
+-    elif line.startswith(("g3f_",)):
++    elif line.startswith("g4g_"):
++        arm = ARM_F2[line.split("_")[1]]
++        paths += [f"artifacts/eng6/g4/gpug_{arm}/part_<n>/ (one per chunk that runs)",
++                  f"/tmp/eng6_tmp/pt/gpug_{arm}_<n> (pytest basetemp)",
++                  f"artifacts/eng6/g4/gpug_{arm}/progress.json and outcomes.json (updated per chunk)",
++                  "the worktree's engine files and module while a B chunk runs (Build EF3's restored and sha-checked: "
++                  "L128)"]
++    elif line.startswith(("g3f_", "g3g_")):
+         paths += ["/tmp/eng6_gpu_shim/*.so (rebuilt each run)"]
+     elif line.startswith("g4_"):
+         arm = line.split("_")[1]
+@@ -328,11 +360,87 @@ def stage_f1():
+         "lines": rows}, open(F1_PATH, "w"), indent=1)
+ 
+ 
++def stage_f2():
++    if os.path.exists(F2_PATH):
++        raise SystemExit("GPU_LINES_F2.json exists; each line is dry-run once")
++    for line in F2_LINES:
++        if os.path.exists(os.path.join(DRY_DIR, f"{line}.json")):
++            raise SystemExit(f"gpu_dry/{line}.json exists; each line is dry-run once")
++    scripts = f1_scripts_sha()
++    rows = []
++    for line in F2_LINES:
++        mn, inner, arms, peak, desc = LINES[line]
++        argv = forge_argv(line)
++        bad = module_checks(line)
++        env = dict(os.environ, FORGE_GPU_DRY_RUN="1")
++        t0 = now()
++        p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120, cwd=ROOT)
++        json.dump({"line": line, "time": t0, "argv": argv, "exit": p.returncode, "stdout": p.stdout[-3000:],
++                   "stderr": p.stderr[-3000:], "module_checks_failed": bad, "scripts_sha256": scripts},
++                  open(os.path.join(DRY_DIR, f"{line}.json"), "w"), indent=1)
++        rows.append({"line": line, "description": desc,
++                     "lead_command": " ".join(PY + ["scripts/eng6_gpu_line.py", "run", line]),
++                     "forge_command": " ".join(shlex.quote(a) for a in argv), "min_s": mn, "max_s": 540,
++                     "inner_timeout_s": inner, "modules": {a: receipt_sha(a) for a in arms},
++                     "expected_peak_host_bytes": peak, "write_once_paths": write_once(line),
++                     "step_script": "scripts/eng6_gpu_step.py",
++                     "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
++                     "dry_run_exit": p.returncode, "dry_run_receipt": f"artifacts/eng6/gpu_dry/{line}.json",
++                     "module_check_at_staging": "ok" if not bad else bad})
++        print(line, "dry-run exit", p.returncode, "module check", "ok" if not bad else bad)
++    json.dump({
++        "written_utc": now(),
++        "order": "orders/ENG6_F2_REVIEW2_FIXES.md (G2, G3, G4 GPU half, G5 GPU mutant m17, G7)",
++        "cwd": "this worktree's root (tensor_fork_apa_wt_eng6)",
++        "run_each_with": "python3 -B -P scripts/eng6_gpu_line.py run <line>",
++        "scripts_sha256": scripts,
++        "one_script_version": "run refuses an F2 line before the lease (exit 4) when any of scripts_sha256 differs",
++        "environment": "the lead's environment with the GPU visible; no ENG6 script removes or overrides "
++                       "CUDA_VISIBLE_DEVICES (the step refuses with exit 7 if it is empty)",
++        "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets "
++                 "RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
++        "names": "E in a line ID means Build EF3 (this round's tree); B is production main 7a21f68e; EF1 is F1's tree "
++                 "(reference only: g3g_E's record_counts_EF1_* rows and g7g)",
++        "order_of_lines": "g2g_*, g3g_*, g7g first (they read the per-arm packages); the g4g series last (each B chunk "
++                          "installs Build B's engine files into the worktree and restores EF3's, sha-checked: L128)",
++        "not_staged": "m11 and m12 are not re-run: the record change is host code; their kernel sites and hunks are "
++                      "byte-identical in EF3 (see the report)",
++        "after_lines_cpu": [
++            "python3 -B -P scripts/eng6_gpu_verdict.py g2fcompare artifacts/eng6/gpu/g2g_B artifacts/eng6/gpu/g2g_E "
++            "artifacts/eng6/G2G_COMPARE_E.json",
++            "python3 -B -P scripts/eng6_g4_compare.py artifacts/eng6/g4/gpug_B/outcomes.json "
++            "artifacts/eng6/g4/gpug_EF3/outcomes.json artifacts/eng6/G4_GPU_COMPARE_F2.json"],
++        "expected": {"g2g": "G2G_COMPARE_E verdict PASS (ENG6's cases bitwise equal to B, each side non-constant; "
++                            "K = 0: dequant [0, N] as B, two-stage zeros equal to B's bytes, fused equal to the "
++                            "two-stage zeros)",
++                     "g3g_E": "VERDICT PASS on all eleven rules (the seven F1 E rules, later_entry_clean now covering "
++                              "free_two_failures, plus output_guarded, record_reset, threads_isolated, "
++                              "no_record_alloc)",
++                     "g3g_B": "RECORDED (F1's B rules hold: real injection, later entry reports it under ew_binary, "
++                              "sticky trap kept)",
++                     "g3g_m17": "KILLED (record_reset, with m17's marker in a record row)",
++                     "g4g": "per-ID outcomes identical between gpug_B and gpug_EF3 except the listed intended changes",
++                     "g7g": "REPORTED: median added microseconds per call per shape, EF3 against B and EF1 against B "
++                            "in the same session (F1's g7f: 11-18 us, 52 us on kokoro_T512_row768)"},
++        "post_device_steps": "scripts/eng6_gpu_verdict.py line_verdict (VERDICT.json written by the step) and "
++                             "g2fcompare; self-tests: artifacts/eng6/gpu_dry/VERDICT_SELFTEST_F2.json and "
++                             "VERDICT_SELFTEST_F1_rerun_F2.json; F1 STEP re-judge: artifacts/eng6/f2/"
++                             "REJUDGE_F1_G3F_F2.json",
++        "lines": rows}, open(F2_PATH, "w"), indent=1)
++
++
+ def run(line):
+     d = os.path.join(GPU_DIR, line)
+     if os.path.exists(d):
+         print("REFUSED:", d, "exists (write-once; move it aside to retry)")
+         return 5
++    if line in F2_LINES:
++        staged = json.load(open(F2_PATH))["scripts_sha256"]
++        now_sha = f1_scripts_sha()
++        if now_sha != staged:
++            print("REFUSED before the lease: scripts differ from GPU_LINES_F2.json", json.dumps(
++                {k: [staged.get(k), now_sha.get(k)] for k in now_sha if staged.get(k) != now_sha.get(k)}))
++            return 4
+     if line in F1_LINES:
+         staged = json.load(open(F1_PATH))["scripts_sha256"]
+         now_sha = f1_scripts_sha()
+@@ -393,5 +501,7 @@ if __name__ == "__main__":
+         stage_a1()
+     elif cmd == "stage_f1":
+         stage_f1()
++    elif cmd == "stage_f2":
++        stage_f2()
+     elif cmd == "run":
+         sys.exit(run(sys.argv[2]))
+diff --git a/scripts/eng6_gpu_step.py b/scripts/eng6_gpu_step.py
+index f42837787..b9be4858c 100644
+--- a/scripts/eng6_gpu_step.py
++++ b/scripts/eng6_gpu_step.py
+@@ -6,6 +6,10 @@ before any engine or CUDA import; every child it starts is this file and repeats
+   python3 -B -P scripts/eng6_gpu_step.py <line>
+   python3 -B -P scripts/eng6_gpu_step.py --child <kind> <package parent> <json args>   (its own children)
+ 
++ENG6-F2 lines (artifacts/eng6/GPU_LINES_F2.json): g2g_<B|E>, g3g_<B|E|m17> (the g3f rows with output decoys around the
++gather's output, plus the Q6 record rows: refused then accepted, a second refusal naming its own position, two host
++threads, and per-call CUDA allocation counts; the E line also counts Build EF1's per-call record for reference),
++g4g_<B|E>_NN, g7g (Build B, EF1 and EF3 in rotating processes); E there means Build EF3.
+ ENG6-F1 lines (artifacts/eng6/GPU_LINES_F1.json): g2f_<B|E|m10> (G2 plus int4 K = 0, one child per K = 0 case),
+ g3f_<B|E|m06f|m07f|m11|m12> (G3 under F07's rules: forward and backward refusals with guards, a backward control, free
+ injection with the slot read back, two failures, the sticky trap), g4f_<B|E>_NN, g7f; E there means Build EF1.
+@@ -32,11 +36,12 @@ SHIMS = "/tmp/eng6_gpu_shim"
+ PKG = {a: os.path.join(ROOT, "tensor_cuda", "build-eng6", a, "pkg") for a in
+        ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed",
+         "m09_backward_check_skipped", "EF1", "m06f_free_status_dropped", "m07f_error_not_consumed",
+-        "m10_fused_k0_unwritten", "m11_gather_unchecked", "m12_scatter_unchecked")}
++        "m10_fused_k0_unwritten", "m11_gather_unchecked", "m12_scatter_unchecked", "EF3", "m17_record_not_reset")}
+ ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
+        "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
+ ARM_F1 = {"B": "B", "E": "EF1", "m06f": "m06f_free_status_dropped", "m07f": "m07f_error_not_consumed",
+           "m10": "m10_fused_k0_unwritten", "m11": "m11_gather_unchecked", "m12": "m12_scatter_unchecked"}
++ARM_F2 = {"B": "B", "E": "EF3", "m17": "m17_record_not_reset"}
+ N_DECOY = 64
+ SEED = 20261130
+ V_G3, ROW_G3, N_G3 = 50, 8, 17
+@@ -98,6 +103,7 @@ def child(kind, pkg, args):
+     sys.path.insert(0, os.path.join(ROOT, "scripts"))
+     from eng6_gpu_verdict import readback_bytes as to_bytes
+     from eng6_gpu_verdict import edit_index
++    from eng6_gpu_verdict import REC_SEQS, THREADS, COUNT_CALLS
+ 
+     if kind == "g2":
+         rng = np.random.default_rng(args["seed"])
+@@ -208,6 +214,171 @@ def child(kind, pkg, args):
+             out["after_error"] = str(e)
+         return emit()
+ 
++    if kind == "g3g_idx":
++        L = ctypes.CDLL(None)
++        L.eng3_cudart_count.restype = ctypes.c_ulong
++        L.eng3_cudart_name.restype = ctypes.c_char_p
++        names = [L.eng3_cudart_name(i).decode() for i in range(L.eng3_cudart_n())]
++        launch_i = names.index("cudaLaunchKernel")
++        tc.set_alloc_pooling(True)
++        rng = np.random.default_rng(SEED)
++        guard_a = C.tensor(np.full((64, ROW_G3), 7.25, np.float32), "cuda", False)
++        w_np = rng.standard_normal((V_G3, ROW_G3)).astype(np.float32)
++        w = C.tensor(w_np, "cuda", False)
++        guard_b = C.tensor(np.full((64, ROW_G3), -3.5, np.float32), "cuda", False)
++        before = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes()))
++        idx_np = rng.integers(0, V_G3, size=N_G3).astype(np.int64)
++        if args["pos"] is not None:
++            idx_np[args["pos"]] = args["value"]
++        idx = C.tensor(idx_np, "cuda", False)
++        C.synchronize()
++        decoys = [C.tensor(np.full((N_G3, ROW_G3), 9.5 + i, np.float32), "cuda", False) for i in range(N_DECOY)]
++        C.synchronize()
++        out["out_hole_ptrs"] = [int(decoys[i].data_ptr()) for i in range(0, N_DECOY, 2)]
++        kept = [decoys[i] for i in range(1, N_DECOY, 2)]
++        decoys = None
++        C.synchronize()
++        d_before = [sha(d.numpy().tobytes()) for d in kept]
++        l0 = L.eng3_cudart_count(launch_i)
++        try:
++            r = tc.embedding(w, idx)
++            C.synchronize()
++            out.update(outcome="returned", shape=list(r.shape), out_ptr=int(r.data_ptr()))
++            if args["pos"] is None:
++                out["values_ok"] = np.ascontiguousarray(r.numpy()).tobytes() == np.ascontiguousarray(
++                    w_np[idx_np]).tobytes()
++        except Exception as e:  # noqa: BLE001
++            out.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
++        out["launches"] = int(L.eng3_cudart_count(launch_i) - l0)
++        try:
++            C.synchronize()
++            out["guards_unchanged"] = (sha(guard_a.numpy().tobytes()), sha(guard_b.numpy().tobytes())) == before
++            changed = [i for i, d in enumerate(kept) if sha(d.numpy().tobytes()) != d_before[i]]
++            out["out_decoys_unchanged"] = not changed
++            out["out_decoys_changed"] = changed
++        except Exception as e:  # noqa: BLE001
++            out["guards_unchanged"] = None
++            out["out_decoys_unchanged"] = None
++            out["after_error"] = str(e)
++        return emit()
++
++    if kind == "g3g_record":
++        import threading
++        tc.set_alloc_pooling(bool(args.get("pooled", True)))
++        rng = np.random.default_rng(SEED)
++        w_np = rng.standard_normal((V_G3, ROW_G3)).astype(np.float32)
++        w = C.tensor(w_np, "cuda", False)
++        good = rng.integers(0, V_G3, size=N_G3).astype(np.int64)
++
++        def fwd(bad):
++            idx_np = good.copy()
++            for p_, v_ in bad:
++                idx_np[p_] = v_
++            try:
++                r = tc.embedding(w, C.tensor(idx_np, "cuda", False))
++                C.synchronize()
++                return {"outcome": "returned", "values_ok": np.ascontiguousarray(r.numpy()).tobytes()
++                        == np.ascontiguousarray(w_np[idx_np]).tobytes()}
++            except Exception as e:  # noqa: BLE001
++                return {"outcome": "raised", "message": str(e)}
++
++        def names_own(r, bad):
++            p_, v_ = min(bad)
++            m = r.get("message", "")
++            return (r.get("outcome") == "raised" and m.startswith(f"embedding: index out of range at position {p_} ")
++                    and f"value {v_};" in m)
++
++        if args["mode"] in REC_SEQS:
++            out["calls"] = [fwd(b) for b in REC_SEQS[args["mode"]]]
++        elif args["mode"] == "backward_after_refusal":
++            want = np.zeros((V_G3, ROW_G3), np.float32)
++            np.add.at(want, good, 1.0)
++            calls = [fwd([[4, -2]])]
++            for edit in (None, [N_G3 // 2, V_G3 + 1000], None):
++                wg = C.tensor(w_np, "cuda", True)
++                idx = C.tensor(good.reshape(N_G3, 1), "cuda", False)
++                try:
++                    loss = tc.embedding(wg, idx).sum()
++                    if edit is not None:
++                        with tc.no_grad():
++                            edit_index(C, idx, edit[0], edit[1])
++                    loss.backward()
++                    C.synchronize()
++                    calls.append({"outcome": "returned", "backward": True,
++                                  "grad_ok": np.ascontiguousarray(wg.grad.numpy()).tobytes() == want.tobytes()})
++                except Exception as e:  # noqa: BLE001
++                    calls.append({"outcome": "raised", "backward": True, "message": str(e)})
++            calls.append(fwd([]))
++            out["calls"] = calls
++        elif args["mode"] == "two_threads":
++            bar = threading.Barrier(2)
++            res = {}
++
++            def work(tid, iters, wait):
++                pos, val = THREADS[tid]
++                fails, n = [], 0
++                if wait:
++                    bar.wait()
++                for _ in range(iters):
++                    r1 = fwd([[pos, val]])
++                    r2 = fwd([])
++                    n += 2
++                    if not names_own(r1, [[pos, val]]):
++                        fails.append(r1)
++                    if not (r2.get("outcome") == "returned" and r2.get("values_ok") is True):
++                        fails.append(r2)
++                res[tid] = {"calls": n, "n_fail": len(fails), "first_failures": fails[:3],
++                            "thread_ident": threading.get_ident()}
++
++            ts = [threading.Thread(target=work, args=(t, args["iters"], True)) for t in ("t0", "t1")]
++            for t in ts:
++                t.start()
++            for t in ts:
++                t.join()
++            late = threading.Thread(target=work, args=("late", 2, False))
++            late.start()
++            late.join()
++            out["threads"] = res
++        return emit()
++
++    if kind == "g3g_counts":
++        L = ctypes.CDLL(None)
++        L.eng3_cudart_count.restype = ctypes.c_ulong
++        L.eng3_cudart_name.restype = ctypes.c_char_p
++        names = [L.eng3_cudart_name(i).decode() for i in range(L.eng3_cudart_n())]
++
++        def snap():
++            return {n_: int(L.eng3_cudart_count(i)) for i, n_ in enumerate(names)}
++
++        def delta(a, b):
++            return {k: b[k] - a[k] for k in a if b[k] != a[k]}
++        tc.set_alloc_pooling(bool(args["pooled"]))
++        rng = np.random.default_rng(SEED)
++        w = C.tensor(rng.standard_normal((V_G3, ROW_G3)).astype(np.float32), "cuda", False)
++        good = rng.integers(0, V_G3, size=N_G3).astype(np.int64)
++        idx = C.tensor(good, "cuda", False)
++        bad_np = good.copy()
++        bad_np[5] = V_G3
++        bad = C.tensor(bad_np, "cuda", False)
++        tc.embedding(w, idx)
++        C.synchronize()
++        s0 = snap()
++        keep = [tc.embedding(w, idx) for _ in range(COUNT_CALLS)]
++        s1 = snap()
++        keep = None
++        C.synchronize()
++        s2 = snap()
++        try:
++            tc.embedding(w, bad)
++            out["refused"] = False
++        except Exception as e:  # noqa: BLE001
++            out["refused"] = True
++            out["refused_message"] = str(e)
++        s3 = snap()
++        out.update(n_calls=COUNT_CALLS, pooled=bool(args["pooled"]), accepted_delta=delta(s0, s1),
++                   drop_delta=delta(s1, s2), refused_delta=delta(s2, s3))
++        return emit()
++
+     if kind == "g3f_backward":
+         tc.set_alloc_pooling(True)
+         rng = np.random.default_rng(SEED)
+@@ -479,6 +650,19 @@ def g3f_plan():
+     return rows
+ 
+ 
++def g3g_plan(arm):
++    rows = []
++    for k, name, a, pre in g3f_plan():
++        rows.append(("g3g_idx" if k == "g3f_idx" else k, name, a, pre))
++    if arm != "B":
++        for mode in ("refused_then_accepted", "second_refusal_own_position", "backward_after_refusal"):
++            rows.append(("g3g_record", f"record_{mode}", {"mode": mode}, None))
++        rows.append(("g3g_record", "record_two_threads", {"mode": "two_threads", "iters": 20}, None))
++    for pooled in (False, True):
++        rows.append(("g3g_counts", f"record_counts_{'pooled' if pooled else 'raw'}", {"pooled": pooled}, "count"))
++    return rows
++
++
+ G7_SHAPES = ([{"name": f"kokoro_T{T}_row{r}", "V": 178, "row": r, "idx": [1, T]} for T in (64, 256, 512)
+               for r in (512, 768)] + [{"name": "grapa_8x4096_row1024", "V": 32768, "row": 1024, "idx": [8, 4096]}])
+ 
+@@ -494,9 +678,40 @@ def main_line(line):
+     rec = {"line": line, "start": time.time(),
+            "scripts_sha256": {n: sha(open(os.path.join(ROOT, "scripts", n), "rb").read())
+                               for n in ("eng6_gpu_step.py", "eng6_gpu_verdict.py")}}
+-    if kind in ("g2f", "g3f", "g4f", "g7f"):
++    if kind in ("g2f", "g3f", "g4f", "g7f", "g2g", "g3g", "g4g", "g7g"):
+         rec["f1_inputs_sha256"] = {n: sha(open(os.path.join(ROOT, n), "rb").read()) for n in F1_INPUTS}
+-    if kind == "g2f":
++    if kind == "g2g":
++        arm = ARM_F2[line.split("_", 1)[1]]
++        rec["child"] = run_child("g2", PKG[arm], {"seed": SEED, "cases": g2_cases(),
++                                                  "npz": os.path.join(d, "outputs.npz")}, timeout=300)
++        rec["k0"] = {c["name"]: run_child("g2k0", PKG[arm], {"seed": SEED, "case": c}, timeout=25)
++                     for c in g2k0_cases()}
++    elif kind == "g3g":
++        a = line.split("_", 1)[1]
++        cnt, inj = build_shims()
++        rows = {}
++        for k, name, args, pre in g3g_plan(a):
++            rows[name] = run_child(k, PKG[ARM_F2[a]], args, {"count": cnt, "inject": inj}.get(pre), timeout=60)
++        if a == "E":
++            for pooled in (False, True):
++                rows[f"record_counts_EF1_{'pooled' if pooled else 'raw'}"] = run_child(
++                    "g3g_counts", PKG["EF1"], {"pooled": pooled}, cnt, timeout=60)
++        rec["rows"] = rows
++    elif kind == "g4g":
++        _, a, n = line.split("_")
++        p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts", "eng6_suite.py"),
++                            f"gpug_{ARM_F2[a]}", ARM_F2[a], "--budget", "330"], capture_output=True, text=True,
++                           timeout=470)
++        rec["suite"] = {"exit": p.returncode, "stdout_tail": p.stdout[-3000:], "stderr_tail": p.stderr[-3000:]}
++    elif kind == "g7g":
++        reps = []
++        order = ("B", "EF1", "EF3")
++        for i in range(5):
++            for arm in order[i % 3:] + order[:i % 3]:
++                r = run_child("g7", PKG[arm], {"shapes": G7_SHAPES, "warmup": 20, "iters": 200}, timeout=80)
++                reps.append({"repeat": i, "arm": arm, **r})
++        rec["repeats"] = reps
++    elif kind == "g2f":
+         arm = ARM_F1[line.split("_", 1)[1]]
+         rec["child"] = run_child("g2", PKG[arm], {"seed": SEED, "cases": g2_cases(),
+                                                   "npz": os.path.join(d, "outputs.npz")}, timeout=300)
+diff --git a/scripts/eng6_gpu_verdict.py b/scripts/eng6_gpu_verdict.py
+index 1b5543ea1..1d8dae618 100644
+--- a/scripts/eng6_gpu_verdict.py
++++ b/scripts/eng6_gpu_verdict.py
+@@ -5,6 +5,8 @@
+   python3 -B -P scripts/eng6_gpu_verdict.py selftest <out.json>        (L48: every rule on constructed results)
+   python3 -B -P scripts/eng6_gpu_verdict.py selftest_f1 <out.json>     (ENG6-F1: the F07 rules, K = 0 rules, kills)
+   python3 -B -P scripts/eng6_gpu_verdict.py g2fcompare <dir g2f_B> <dir g2f_X> <out.json> [<mutant arm>]
++  python3 -B -P scripts/eng6_gpu_verdict.py selftest_f2 <out.json>     (ENG6-F2: F04's rules, the Q6 record rules, m17)
++  python3 -B -P scripts/eng6_gpu_verdict.py rejudge_f1 <out.json>      (ENG6-F2 F04: every recorded g3f_* STEP.json)
+ 
+ G3 rules (Build E must pass all; a mutant line is KILLED when its rule fails): idx_refused (each device-index row is
+ refused naming its position and value, with exactly one kernel launch -- the index check -- and the guard tensors
+@@ -134,6 +136,9 @@ def g3f_rules(rows):
+     if not (injection_real(r2, 2) and isinstance(st2, dict) and st2.get("failures") == 2
+             and st2.get("last_error") == (r2.get("names") or [None, None])[-1]):
+         fc.append("free_two_failures")
++    le2 = r2.get("later_entry") or {}
++    if not (le2.get("outcome") == "returned" and le2.get("all_two") is True and r2.get("slot_after_free") == 0):
++        lc.append("free_two_failures")
+     res["free_counted"] = {"ok": not fc, "failing_rows": fc}
+     res["later_entry_clean"] = {"ok": not lc, "failing_rows": lc}
+     s = rows.get("sticky_trap", {})
+@@ -148,6 +153,66 @@ def g3f_rules(rows):
+     return res
+ 
+ 
++REC_SEQS = {"refused_then_accepted": [[[3, V_G3 + 7]], [], []],
++            "second_refusal_own_position": [[[3, -1]], [[12, V_G3 + 1000]], [[5, 99], [2, -3]], [[1, V_G3]], []]}
++THREADS = {"t0": [2, -5], "t1": [11, V_G3 + 3], "late": [6, V_G3 + 40]}
++THREAD_ITERS = {"t0": 20, "t1": 20, "late": 2}
++COUNT_CALLS = 10
++RECORD_FREE = ("cudaFree", "cudaFreeAsync", "cudaMemset", "cudaMemsetAsync")
++
++
++def refusal_names(c, bad, entry="embedding"):
++    p, v = min(bad)
++    m = c.get("message", "")
++    return (c.get("outcome") == "raised" and m.startswith(f"{entry}: index out of range at position {p} ")
++            and f"value {v};" in m)
++
++
++def g3g_rules(rows):
++    """ENG6-F2 G3 rules: the g3f rules (F04's later_entry_clean), output guards, and the Q6 record rules."""
++    res = g3f_rules(rows)
++    idx_rows = [n for n in rows if n.startswith("idx_")]
++    ob = [n for n in idx_rows if rows[n].get("out_decoys_unchanged") is not True]
++    c = rows.get("idx_valid_control", {})
++    placed = c.get("out_ptr") is not None and c.get("out_ptr") in (c.get("out_hole_ptrs") or [])
++    res["output_guarded"] = {"ok": len(idx_rows) == 10 and not ob and placed, "failing_rows": ob,
++                             "control_output_in_a_guarded_hole": placed}
++    bad = []
++    for mode, seq in REC_SEQS.items():
++        calls = rows.get(f"record_{mode}", {}).get("calls") or []
++        if len(calls) != len(seq):
++            bad.append(f"record_{mode}: {len(calls)} calls")
++            continue
++        for i, (cl, b) in enumerate(zip(calls, seq)):
++            ok = refusal_names(cl, b) if b else (cl.get("outcome") == "returned" and cl.get("values_ok") is True)
++            if not ok:
++                bad.append(f"record_{mode}[{i}]")
++    bw = rows.get("record_backward_after_refusal", {}).get("calls") or []
++    want = [lambda x: refusal_names(x, [[4, -2]]),
++            lambda x: x.get("outcome") == "returned" and x.get("grad_ok") is True,
++            lambda x: refusal_names(x, [[N_G3 // 2, V_G3 + 1000]], "embedding backward"),
++            lambda x: x.get("outcome") == "returned" and x.get("grad_ok") is True,
++            lambda x: x.get("outcome") == "returned" and x.get("values_ok") is True]
++    if len(bw) != len(want) or not all(f(x) for f, x in zip(want, bw)):
++        bad.append("record_backward_after_refusal")
++    res["record_reset"] = {"ok": not bad, "failing": bad}
++    th = rows.get("record_two_threads", {}).get("threads") or {}
++    tb = [t for t, n in THREAD_ITERS.items() if (th.get(t) or {}).get("calls") != 2 * n or (th.get(t) or {}).get(
++        "n_fail") != 0]
++    res["threads_isolated"] = {"ok": not tb and len({(th.get(t) or {}).get("thread_ident") for t in ("t0", "t1")}) == 2,
++                               "failing_threads": tb}
++    cb = []
++    for mode, alloc, other in (("raw", "cudaMalloc", "cudaMallocAsync"), ("pooled", "cudaMallocAsync", "cudaMalloc")):
++        r = rows.get(f"record_counts_{mode}", {})
++        a, rf = r.get("accepted_delta") or {}, r.get("refused_delta") or {}
++        if not (r.get("n_calls") == COUNT_CALLS and a.get(alloc) == COUNT_CALLS and a.get(other, 0) == 0
++                and all(a.get(k, 0) == 0 for k in RECORD_FREE) and a.get("cudaMemcpy") == COUNT_CALLS
++                and r.get("refused") is True and rf.get("cudaMemsetAsync") == 1 and rf.get("cudaMemcpy") == 2):
++            cb.append(f"record_counts_{mode}")
++    res["no_record_alloc"] = {"ok": not cb, "failing_rows": cb}
++    return res
++
++
+ def g3f_b_rules(rows):
+     """Build B's side under F07: a real injection whose error a later entry reports under its own name."""
+     res, mis = {}, []
+@@ -210,8 +275,58 @@ def g2f_mutant_verdict(cmp_res, arm):
+     return "KILLED" if failed and reached else ("NOT_REACHED" if failed else "SURVIVED")
+ 
+ 
++def g7g_summary(reps):
++    by = {}
++    for r in reps:
++        for shape, us in (r.get("us_per_call") or {}).items():
++            by.setdefault(shape, {}).setdefault(r["repeat"], {})[r["arm"]] = us
++    out = {}
++    for shape, per in by.items():
++        full = [p for p in per.values() if all(a in p for a in ("B", "EF1", "EF3"))]
++        if not full:
++            continue
++
++        def med(xs):
++            xs = sorted(xs)
++            return xs[len(xs) // 2]
++        out[shape] = {"repeats": len(full), "median_B_us": med(p["B"] for p in full),
++                      "median_EF1_us": med(p["EF1"] for p in full), "median_EF3_us": med(p["EF3"] for p in full),
++                      "median_added_us_EF3_vs_B": med(p["EF3"] - p["B"] for p in full),
++                      "median_added_us_EF1_vs_B": med(p["EF1"] - p["B"] for p in full),
++                      "median_saved_us_EF3_vs_EF1": med(p["EF1"] - p["EF3"] for p in full)}
++    return {"g7g": out}
++
++
+ def line_verdict(line, rec, d):
+     kind = line.split("_")[0]
++    if kind == "g3g":
++        arm = line.split("_", 1)[1]
++        rows = rec.get("rows", {})
++        rules = g3g_rules(rows)
++        out = {"line": line, "rules": rules,
++               "mutant_markers": sorted({m for r in rows.values() for m in r.get("mutant_markers", [])}),
++               "record_counts": {n: {k: r.get(k) for k in ("accepted_delta", "drop_delta", "refused_delta")}
++                                 for n, r in rows.items() if n.startswith("record_counts")}}
++        if arm == "E":
++            out["verdict"] = "PASS" if all(x["ok"] for x in rules.values()) else "FAIL"
++        elif arm == "B":
++            out["b_rules"] = g3f_b_rules(rows)
++            out["verdict"] = "RECORDED" if all(x["ok"] for x in out["b_rules"].values()) else "FAIL"
++        else:
++            killed = not rules["record_reset"]["ok"]
++            reached = any(f"ENG6_MUTANT_LINE {arm}" in r.get("mutant_markers", [])
++                          for n, r in rows.items() if n.startswith("record_"))
++            out["reached_mutated_line"] = reached
++            out["verdict"] = "KILLED" if killed and reached else ("NOT_REACHED" if killed else "SURVIVED")
++        return out
++    if kind == "g2g":
++        k0 = rec.get("k0", {})
++        return {"line": line, "verdict": "RECORDED (judged by g2fcompare)",
++                "n_cases": len((rec.get("child") or {}).get("cases", {})), "n_k0": len(k0)}
++    if kind == "g4g":
++        return {"line": line, "verdict": "RECORDED (judged by eng6_g4_compare.py)", "suite": rec.get("suite")}
++    if kind == "g7g":
++        return dict(g7g_summary(rec.get("repeats", [])), line=line, verdict="REPORTED")
+     if kind == "g3f":
+         arm = line.split("_", 1)[1]
+         rows = rec.get("rows", {})
+@@ -552,6 +667,7 @@ def selftest_f1():
+                    "stats": {"failures": 1, "last_error": "cudaErrorInvalidDevice"}}
+     good["free_two_failures"] = {"fired": 2, "missing": 0, "codes": [101, 21], "slots": [101, 21],
+                                  "names": ["cudaErrorInvalidDevice", "cudaErrorInvalidMemcpyDirection"],
++                                 "slot_after_free": 0, "later_entry": {"outcome": "returned", "all_two": True},
+                                  "stats": {"failures": 2, "last_error": "cudaErrorInvalidMemcpyDirection"}}
+     good["sticky_trap"] = {"driver_steps": {"cuCtxGetCurrent": 0, "cuModuleLoadData": 0, "cuModuleGetFunction": 0,
+                                             "cuLaunchKernel": 0, "cuCtxSynchronize": 719},
+@@ -693,8 +809,157 @@ def selftest_f1():
+     return {"steps": [{"step": s_, "ok": bool(ok)} for s_, ok in steps], "all_ok": all(ok for _, ok in steps)}
+ 
+ 
++def selftest_f2():
++    """L48 for the F2 rules on constructed passing and failing sets."""
++    import copy
++    steps = []
++    good = f2_good_rows()
++
++    def v(line, rows):
++        return line_verdict(line, {"rows": rows}, None)["verdict"]
++
++    def mod(f):
++        r = copy.deepcopy(good)
++        f(r)
++        return r
++    steps.append(("g3g_E PASS on the constructed passing set", v("g3g_E", good) == "PASS"))
++    steps.append(("g3g_E FAIL on an empty row set", v("g3g_E", {}) == "FAIL"))
++    for label, f, rule in (
++            ("free_two_failures' later entry raises (F04)", lambda r: r["free_two_failures"].__setitem__(
++                "later_entry", {"outcome": "raised", "message": "CUDA error at ew_binary: x"}), "later_entry_clean"),
++            ("free_two_failures' slot still holds the second error (F04)",
++             lambda r: r["free_two_failures"].__setitem__("slot_after_free", 21), "later_entry_clean"),
++            ("an output decoy changed on a refused row", lambda r: r["idx_V_middle"].__setitem__(
++                "out_decoys_unchanged", False), "output_guarded"),
++            ("the control output is not in a guarded hole", lambda r: r["idx_valid_control"].__setitem__(
++                "out_ptr", 12345), "output_guarded"),
++            ("the accepted call after a refusal is refused (stale record)",
++             lambda r: r["record_refused_then_accepted"]["calls"].__setitem__(1, {
++                 "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value 57; x"}),
++             "record_reset"),
++            ("a second refusal names the first refusal's position and value",
++             lambda r: r["record_second_refusal_own_position"]["calls"].__setitem__(1, {
++                 "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value -1; x"}),
++             "record_reset"),
++            ("a two-bad-index call names the later position", lambda r: r["record_second_refusal_own_position"][
++                "calls"].__setitem__(2, {"outcome": "raised", "message":
++                                         "embedding: index out of range at position 5 (flat): value 99; x"}),
++             "record_reset"),
++            ("the backward after a refusal is refused", lambda r: r["record_backward_after_refusal"][
++                "calls"].__setitem__(1, {"outcome": "raised", "backward": True, "message": "x"}), "record_reset"),
++            ("a thread saw a failure", lambda r: r["record_two_threads"]["threads"]["t1"].__setitem__("n_fail", 1),
++             "threads_isolated"),
++            ("the late thread did not run", lambda r: r["record_two_threads"]["threads"].pop("late"),
++             "threads_isolated"),
++            ("an accepted call freed a record (cudaFree)", lambda r: r["record_counts_raw"][
++                "accepted_delta"].__setitem__("cudaFree", 10), "no_record_alloc"),
++            ("an accepted call memset a record", lambda r: r["record_counts_pooled"]["accepted_delta"].__setitem__(
++                "cudaMemsetAsync", 10), "no_record_alloc"),
++            ("accepted calls allocated twice per call (F1's design)", lambda r: r["record_counts_raw"][
++                "accepted_delta"].__setitem__("cudaMalloc", 20), "no_record_alloc"),
++            ("the refused call did not reset the record", lambda r: r["record_counts_raw"][
++                "refused_delta"].pop("cudaMemsetAsync"), "no_record_alloc")):
++        steps.append((f"{rule} fails when {label}", not g3g_rules(mod(f))[rule]["ok"] and v("g3g_E", mod(f)) == "FAIL"))
++    m17 = mod(lambda r: [r["record_refused_then_accepted"]["calls"].__setitem__(1, {
++        "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value 57; x"}),
++        r["record_refused_then_accepted"].__setitem__("mutant_markers", ["ENG6_MUTANT_LINE m17"])])
++    steps.append(("g3g_m17 KILLED when record_reset fails with m17's marker", v("g3g_m17", m17) == "KILLED"))
++    m17n = mod(lambda r: r["record_refused_then_accepted"]["calls"].__setitem__(1, {"outcome": "raised"}))
++    steps.append(("g3g_m17 NOT_REACHED without the marker", v("g3g_m17", m17n) == "NOT_REACHED"))
++    steps.append(("g3g_m17 SURVIVED on the passing set", v("g3g_m17", good) == "SURVIVED"))
++    steps.append(("g3f_E (F1 rules plus F04) still PASS on F1's constructed set",
++                  all(x["ok"] for x in g3f_rules(good).values())))
++    reps = [{"repeat": i, "arm": a, "us_per_call": {"s": {"B": 10.0, "EF1": 25.0, "EF3": 14.0}[a] + i}}
++            for i in range(5) for a in ("B", "EF1", "EF3")]
++    g = g7g_summary(reps)["g7g"]["s"]
++    steps.append(("g7g medians: EF3 - B = 4, EF1 - B = 15, EF1 - EF3 = 11",
++                  (g["median_added_us_EF3_vs_B"], g["median_added_us_EF1_vs_B"], g["median_saved_us_EF3_vs_EF1"])
++                  == (4.0, 15.0, 11.0)))
++    return {"steps": [{"step": s_, "ok": bool(ok)} for s_, ok in steps], "all_ok": all(ok for _, ok in steps)}
++
++
++def f2_good_rows():
++    msg = "embedding: index out of range at position {p} (flat): value {v}; weight has 50 rows, so indices must be in [0, 50)"
++    holes = [1000 + 2 * i for i in range(32)]
++    good = {f"idx_{v}_{p}": {"outcome": "raised", "exc_type": "RuntimeError", "launches": 1, "guards_unchanged": True,
++                             "out_decoys_unchanged": True, "out_hole_ptrs": holes,
++                             "message": msg.format(p=POS[p], v=VAL[v])} for v in VAL for p in POS}
++    good["idx_valid_control"] = {"outcome": "returned", "launches": 1, "guards_unchanged": True, "values_ok": True,
++                                 "out_decoys_unchanged": True, "out_hole_ptrs": holes, "out_ptr": holes[-1]}
++    for name, val in BACKWARD_ROWS.items():
++        good[name] = {"outcome": "raised", "exc_type": "RuntimeError", "guards_unchanged": True,
++                      "decoys_unchanged": True, "edit": {"grad_enabled": False, "value_after": val},
++                      "message": f"embedding backward: index out of range at position 8 (flat): value {val}; weight "
++                                 f"has 50 rows, so indices must be in [0, 50)"}
++    good["backward_control"] = {"outcome": "returned", "grad_ok": True, "guards_unchanged": True,
++                                "decoys_unchanged": True}
++    for n in ("free_cudaFree", "free_cudaFreeAsync"):
++        good[n] = {"fired": 1, "missing": 0, "codes": [101], "slots": [101], "names": ["cudaErrorInvalidDevice"],
++                   "strings": ["invalid device ordinal"], "slot_after_free": 0,
++                   "later_entry": {"outcome": "returned", "all_two": True},
++                   "stats": {"failures": 1, "last_error": "cudaErrorInvalidDevice"}}
++    good["free_two_failures"] = {"fired": 2, "missing": 0, "codes": [101, 21], "slots": [101, 21],
++                                 "names": ["cudaErrorInvalidDevice", "cudaErrorInvalidMemcpyDirection"],
++                                 "slot_after_free": 0, "later_entry": {"outcome": "returned", "all_two": True},
++                                 "stats": {"failures": 2, "last_error": "cudaErrorInvalidMemcpyDirection"}}
++    good["sticky_trap"] = {"driver_steps": {"cuCtxGetCurrent": 0, "cuModuleLoadData": 0, "cuModuleGetFunction": 0,
++                                            "cuLaunchKernel": 0, "cuCtxSynchronize": 719},
++                           "stats": {"failures": 1, "last_error": "cudaErrorLaunchFailure"},
++                           "later_calls": [{"outcome": "raised", "message": "cudaMalloc failed: unspecified launch "
++                                                                             "failure"}] * 2}
++    for mode, seq in REC_SEQS.items():
++        good[f"record_{mode}"] = {"calls": [
++            {"outcome": "raised", "message": msg.format(p=min(b)[0], v=min(b)[1])} if b else
++            {"outcome": "returned", "values_ok": True} for b in seq]}
++    good["record_backward_after_refusal"] = {"calls": [
++        {"outcome": "raised", "message": msg.format(p=4, v=-2)},
++        {"outcome": "returned", "backward": True, "grad_ok": True},
++        {"outcome": "raised", "backward": True, "message": "embedding backward: index out of range at position 8 "
++                                                           "(flat): value 1050; weight has 50 rows"},
++        {"outcome": "returned", "backward": True, "grad_ok": True},
++        {"outcome": "returned", "values_ok": True}]}
++    good["record_two_threads"] = {"threads": {t: {"calls": 2 * n, "n_fail": 0, "thread_ident": i + 1}
++                                              for i, (t, n) in enumerate(THREAD_ITERS.items())}}
++    for mode, alloc in (("raw", "cudaMalloc"), ("pooled", "cudaMallocAsync")):
++        good[f"record_counts_{mode}"] = {"n_calls": 10, "refused": True,
++                                         "accepted_delta": {alloc: 10, "cudaMemcpy": 10, "cudaLaunchKernel": 10},
++                                         "refused_delta": {alloc: 1, "cudaMemcpy": 2, "cudaMemsetAsync": 1}}
++    return good
++
++
++def rejudge_f1():
++    gdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "artifacts", "eng6", "gpu")
++    out = {}
++    for name in sorted(os.listdir(gdir)):
++        if not name.startswith("g3f_"):
++            continue
++        d = os.path.join(gdir, name)
++        rec = json.load(open(os.path.join(d, "STEP.json")))
++        old = json.load(open(os.path.join(d, "VERDICT.json")))
++        new = line_verdict(name, rec, d)
++        out[name] = {"recorded_verdict": old.get("verdict"), "new_verdict": new.get("verdict"),
++                     "changed": old.get("verdict") != new.get("verdict"),
++                     "rules_changed": {k: [old.get("rules", {}).get(k, {}).get("ok"), x["ok"]]
++                                       for k, x in new.get("rules", {}).items()
++                                       if old.get("rules", {}).get(k, {}).get("ok") != x["ok"]},
++                     "later_entry_clean_now": new.get("rules", {}).get("later_entry_clean"),
++                     "free_two_failures_row": {k: rec.get("rows", {}).get("free_two_failures", {}).get(k)
++                                               for k in ("slot_after_free", "later_entry")}}
++    return out
++
++
+ if __name__ == "__main__":
+     cmd = sys.argv[1]
++    if cmd == "selftest_f2":
++        res = selftest_f2()
++        json.dump(res, open(sys.argv[2], "w"), indent=1)
++        print("selftest_f2", res["all_ok"], sum(x["ok"] for x in res["steps"]), "/", len(res["steps"]))
++        sys.exit(0 if res["all_ok"] else 1)
++    if cmd == "rejudge_f1":
++        res = rejudge_f1()
++        json.dump(res, open(sys.argv[2], "w"), indent=1)
++        print(json.dumps({k: [v["recorded_verdict"], v["new_verdict"], v["rules_changed"]] for k, v in res.items()}))
++        sys.exit(0)
+     if cmd == "selftest_f1":
+         res = selftest_f1()
+         json.dump(res, open(sys.argv[2], "w"), indent=1)
+diff --git a/scripts/eng6_mutants.py b/scripts/eng6_mutants.py
+index c518243e5..6e6c10545 100644
+--- a/scripts/eng6_mutants.py
++++ b/scripts/eng6_mutants.py
+@@ -7,7 +7,8 @@
+                                                        those tests against the record; writes
+                                                        artifacts/eng6/mutants/<id>.json
+ ENG6-F1: mutants are Build EF1 (the worktree's tree) with one hunk; m13 and the control EF1_ubsan (no hunk) are built
+-with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08).
++with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08). ENG6-F2: the worktree's tree is
++Build EF3; m15, m16 (--ubsan, control EF3_ubsan) and m17 are EF3 with one hunk.
+ 
+ Prior art: mutation testing (DeMillo, Lipton and Sayward, 1978); ENG5's eng5_mutants.py (this repo), whose layout this
+ follows.
+@@ -33,15 +34,23 @@ CPU_TESTS = {
+                             "test_g1_refusal[embedding-e03_V0_nonempty_idx]"],
+     "m08_one_div_fix_reverted": ["test_g1_refusal[kv_int4_pack-z_group_zero]"],
+     "m13_extent_product_unchecked": [f"test_g1_overflow_refused[{k}]" for k in (
+-        "embedding-f09_huge_zero_view", "embedding_backward-f09_huge_zero_view", "mxfp4_linear-f09_huge_zero_view",
++        "embedding-f09_huge_zero_view", "embedding_backward-f09_huge_zero_view_refused_by_forward",
++        "mxfp4_linear-f09_huge_zero_view",
+         "mxfp4_linear_expert-f09_huge_zero_view", "int4_linear_fused-f09_huge_zero_view")],
+     "m10_fused_k0_unwritten": ["test_g1_zero_filled[int4_linear_fused-q06_K_zero]",
+                                "test_g1_zero_filled[int4_linear_fused-q06c_K_zero_x_rank3]"],
+ }
+-CONTROL_TESTS = {"EF1_ubsan": CPU_TESTS["m13_extent_product_unchecked"] + [
++CPU_TESTS["m15_narrow_before_check"] = [f"test_g1_refusal[gated_delta_step-f2_{k}]" for k in (
++    "H_intmin_Hk_minus1", "q_heads_2pow32", "q_heads_2pow32_minus1", "state_Dv_2pow32_plus4")]
++CPU_TESTS["m16_k_product_unchecked"] = [f"test_g1_refusal[{e}-f2_K_overflow]" for e in
++                                        ("int4_dequant", "int4_linear", "int4_linear_fused")]
++CONTROL_TESTS = {"EF3_ubsan": CPU_TESTS["m16_k_product_unchecked"] + CPU_TESTS["m15_narrow_before_check"] + [
++    f"test_g1_refusal[{k}-f2_K_overflow]" for k in ("mxfp4_linear", "mxfp4_linear_expert")] + [
++    "test_g1_refusal[kv_int4_unpack-f2_D_overflow]"]}
++CONTROL_TESTS["EF1_ubsan"] = CPU_TESTS["m13_extent_product_unchecked"] + [
+     f"test_g1_empty_same_as_b[{k}]" for k in (
+         "embedding-f09_empty_huge_view", "embedding_backward-f09_empty_huge_view", "mxfp4_linear-f09_empty_huge_view",
+-        "mxfp4_linear_expert-f09_empty_huge_view", "int4_linear_fused-f09_empty_huge_view")]}
++        "mxfp4_linear_expert-f09_empty_huge_view", "int4_linear_fused-f09_empty_huge_view")]
+ 
+ 
+ def tree(mid):
+diff --git a/scripts/eng6_probe.py b/scripts/eng6_probe.py
+index d23110363..10955a1b2 100644
+--- a/scripts/eng6_probe.py
++++ b/scripts/eng6_probe.py
+@@ -91,8 +91,12 @@ def run(pkg_parent, keys):
+     env = dict(os.environ, LD_PRELOAD=counter, TMPDIR=os.environ.get("TMPDIR", "/tmp/eng6_tmp"))
+     out = []
+     for key in keys:
+-        p = subprocess.run([sys.executable, "-B", "-P", os.path.abspath(__file__), "--child", pkg_parent, key],
+-                           env=env, capture_output=True, text=True, timeout=120)
++        try:
++            p = subprocess.run([sys.executable, "-B", "-P", os.path.abspath(__file__), "--child", pkg_parent, key],
++                               env=env, capture_output=True, text=True, timeout=300 if key.endswith("_heavy") else 120)
++        except subprocess.TimeoutExpired:
++            out.append({"key": key, "outcome": "child_timeout", "mutant_markers": []})
++            continue
+         line = [l for l in p.stdout.splitlines() if l.startswith("ENG6ROW ")]
+         if line:
+             rec = json.loads(line[-1][8:])
+diff --git a/scripts/eng6_rows.py b/scripts/eng6_rows.py
+index 4c2f7bc9c..5b2f29caf 100644
+--- a/scripts/eng6_rows.py
++++ b/scripts/eng6_rows.py
+@@ -308,9 +308,10 @@ ROWS.update({
+                                               "expect": ("empty_same_as_B", [2 ** 28, G30, 0, N], "float32")},
+     "embedding-f09_huge_zero_view": {"group": "F09", "entry": "embedding", "clause": "weight view [1, 2^62, 4, 0]",
+                                      "call": emb_zview((1, BIG, 4, 0), 3), "expect": OVF},
+-    "embedding_backward-f09_huge_zero_view": {"group": "F09", "entry": "embedding",
+-                                              "clause": "backward through weight view [1, 2^62, 4, 0]",
+-                                              "call": emb_back_zview((1, BIG, 4, 0)), "expect": OVF},
++    "embedding_backward-f09_huge_zero_view_refused_by_forward": {
++        "group": "F09", "entry": "embedding",
++        "clause": "weight view [1, 2^62, 4, 0]: the forward refuses it, so no backward node exists (ENG6-F2 F03)",
++        "call": emb_back_zview((1, BIG, 4, 0)), "expect": OVF},
+     "mxfp4_linear-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear", "clause": "x view [2^62, 4, 0, 32]",
+                                         "call": mx_zview((BIG, 4, 0, 32)), "expect": OVF},
+     "mxfp4_linear_expert-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear_expert",
+@@ -342,3 +343,126 @@ ROWS.update({
+                                     "call": emb_list(((0, 4), "float32"), []),
+                                     "expect": ("empty_same_as_B", [0, 4], "float32")},
+ })
++
++
++def E(tc, shape, dtype):
++    return tc.empty(tuple(shape), dtype=dtype, device="cpu")
++
++
++def gds_e(state, v, q):
++    def f(tc, H):
++        z = E(tc, (0,), "float32")
++        return tc.gated_delta_step(E(tc, q, "float32"), z, E(tc, v, "float32"), z, z, z, z, E(tc, state, "float32"))
++    return f
++
++
++def attn_e(entry, q, k, v):
++    def f(tc, H):
++        qt, kt, kqt, vt = E(tc, q, "float32"), E(tc, k, "float32"), E(tc, k, "float32"), E(tc, v, "float32")
++        if entry == "apa_selective_attention":
++            return tc._C.apa_selective_attention(qt, kt, kqt, vt, 0.125, 1.0, False)
++        if entry == "apa_selective_attention_sink":
++            return tc._C.apa_selective_attention_sink(qt, kt, kqt, vt, E(tc, (0,), "float32"), 0.125, 1.0, False)
++        if entry == "apa_selective_fwd_train":
++            return tc._C.apa_selective_fwd_train(qt, kt, kqt, vt, 0.125, 1.0, False)
++        lse = E(tc, q[:3], "float32")
++        return tc._C.apa_selective_bwd(qt, kt, kqt, vt, E(tc, tuple(q[:3]) + (v[3],), "float32"), lse, lse, 0.125,
++                                       False)
++    return f
++
++
++def heavy_rows(entry):
++    def f(tc, H):
++        x = tc._C.tensor(np.zeros((2 ** 31, 1), np.float16), "cpu", False)
++        if entry == "rms_norm":
++            return tc._C.rms_norm(x, tc._C.tensor(np.ones((1,), np.float32), "cpu", False), 1e-6)
++        return tc._C.argmax_last_axis(x)
++    return f
++
++
++def int4_k_overflow(entry):
++    def f(tc, H):
++        p, s, z = E(tc, (0, BIG), "uint8"), E(tc, (0, 1), "float16"), E(tc, (0,), "float16")
++        if entry == "int4_dequant":
++            return tc.int4_dequant(p, s, z, 128, "float16")
++        return getattr(tc, entry)(E(tc, (2, 0), "float32"), p, s, z, 128)
++    return f
++
++
++G58, I31, I32 = 2 ** 58, 2 ** 31, 2 ** 32
++OUTSIDE = "is outside [0, 2147483647]"
++K_OVF = "K (2 * packed.shape[1]) = 4611686018427387904 * 2 overflows int64"
++MX_OVF = "K (32 * blocks' group count G) = 288230376151711744 * 32 overflows int64"
++ROWS.update({
++    "gated_delta_step-f2_H_intmin_Hk_minus1": {
++        "group": "F2-F01", "entry": "gated_delta_step", "clause": "state [0, 2^31, 0, 0], v [0, 2^31, 0], q [0, 2^32-1, 0]",
++        "call": gds_e((0, I31, 0, 0), (0, I31, 0), (0, I32 - 1, 0)),
++        "expect": ("refuse", ["state.shape[1] = 2147483648", OUTSIDE])},
++    "gated_delta_step-f2_q_heads_2pow32": {
++        "group": "F2-F01", "entry": "gated_delta_step", "clause": "q.shape[1] = 2^32 (narrowed to 0)",
++        "call": gds_e((0, 2, 32, 4), (0, 2, 4), (0, I32, 32)),
++        "expect": ("refuse", ["q.shape[1] = 4294967296", OUTSIDE])},
++    "gated_delta_step-f2_q_heads_2pow32_minus1": {
++        "group": "F2-F01", "entry": "gated_delta_step", "clause": "q.shape[1] = 2^32 - 1 (narrowed to -1)",
++        "call": gds_e((0, 2, 32, 4), (0, 2, 4), (0, I32 - 1, 32)),
++        "expect": ("refuse", ["q.shape[1] = 4294967295", OUTSIDE])},
++    "gated_delta_step-f2_state_Dv_2pow32_plus4": {
++        "group": "F2-F01", "entry": "gated_delta_step", "clause": "state [1, 2, 0, 2^32 + 4] (Dv narrowed to 4)",
++        "call": gds_e((1, 2, 0, I32 + 4), (0, 2, 0), (0, 1, 0)),
++        "expect": ("refuse", ["state.shape[3] = 4294967300", OUTSIDE])},
++    "im2col-f2_H_2pow32_plus4": {
++        "group": "F2-F01", "entry": "im2col", "clause": "x [0, 1, 2^32 + 4, 4] (H narrowed to 4)",
++        "call": lambda tc, H: tc._C.im2col(E(tc, (0, 1, I32 + 4, 4), "float32"), 2, 2, 1, 1, 0, 0),
++        "expect": ("refuse", ["input extent 4294967300 exceeds 2147483647"])},
++    "max_pool2d-f2_W_2pow32_plus4": {
++        "group": "F2-F01", "entry": "max_pool2d", "clause": "x [0, 1, 4, 2^32 + 4] (W narrowed to 4)",
++        "call": lambda tc, H: tc._C.max_pool2d(E(tc, (0, 1, 4, I32 + 4), "float32"), 2, 2, 1, 1, 0, 0),
++        "expect": ("refuse", ["input extent 4294967300 exceeds 2147483647"])},
++    "im2col-f2_OH_2pow32_plus1": {
++        "group": "F2-F01", "entry": "im2col", "clause": "x [0, 1, 4, 4], padding 2^31 - 1 (OH = 2^32 + 1, narrowed to 1)",
++        "call": lambda tc, H: tc._C.im2col(E(tc, (0, 1, 4, 4), "float32"), 2, 2, 1, 1, I31 - 1, 0),
++        "expect": ("refuse", ["output extents (4294967297, 3) exceed 2147483647"])},
++    "apa_blend_softmax_sink-f2_rows_over_int_empty": {
++        "group": "F2-F01", "entry": "apa_blend_softmax_sink", "clause": "bulk [1, 1, 2^32 + 5, 0] (rows narrowed to 5)",
++        "call": lambda tc, H: tc._C.apa_blend_softmax_sink(E(tc, (1, 1, I32 + 5, 0), "float32"),
++                                                           E(tc, (1, 1, I32 + 5, 0), "float32"),
++                                                           E(tc, (1,), "float32"), 1.0),
++        "expect": ("empty_no_calls", [1, 1, I32 + 5, 0], "float32")},
++    "apa_selective_attention-f2_rows_2pow32_VD0": {
++        "group": "F2-F01", "entry": "apa_selective_attention", "clause": "q [2^11, 2^10, 2^11, 0], v [2^11, 1, 1, 0]",
++        "call": attn_e("apa_selective_attention", (2048, 1024, 2048, 0), (2048, 1, 1, 0), (2048, 1, 1, 0)),
++        "expect": ("same_as_B",)},
++    "apa_selective_fwd_train-f2_rows_2pow32": {
++        "group": "F2-F01", "entry": "apa_selective_fwd_train", "clause": "q [2^11, 2^10, 2^11, 0] (rows 2^32, narrowed to 0)",
++        "call": attn_e("apa_selective_fwd_train", (2048, 1024, 2048, 0), (2048, 1, 1, 0), (2048, 1, 1, 0)),
++        "expect": ("refuse", ["rows B * H * L = 4294967296", OUTSIDE])},
++    "rms_norm-f2_rows_2pow31_heavy": {
++        "group": "F2-F01", "entry": "rms_norm", "clause": "x float16 [2^31, 1] (4 GiB host; rows narrowed to INT_MIN)",
++        "call": heavy_rows("rms_norm"), "expect": ("refuse", ["rows (launch grid) = 2147483648", OUTSIDE])},
++    "argmax_last_axis-f2_rows_2pow31_heavy": {
++        "group": "F2-F01", "entry": "argmax_last_axis", "clause": "x float16 [2^31, 1] (4 GiB host)",
++        "call": heavy_rows("argmax"), "expect": ("refuse", ["rows (launch grid) = 2147483648", OUTSIDE])},
++    "mxfp4_linear-f2_K_overflow": {
++        "group": "F2-F02", "entry": "mxfp4_linear", "clause": "blocks [0, 2^58, 16] (32 * G overflows)",
++        "call": lambda tc, H: tc.mxfp4_linear(H((2, 32), "float32"), E(tc, (0, G58, 16), "uint8"),
++                                              E(tc, (0, G58), "uint8")),
++        "expect": ("refuse", [MX_OVF])},
++    "mxfp4_linear_expert-f2_K_overflow": {
++        "group": "F2-F02", "entry": "mxfp4_linear_expert", "clause": "blocks [1, 0, 2^58, 16], expert 0",
++        "call": lambda tc, H: tc.mxfp4_linear_expert(H((2, 32), "float32"), E(tc, (1, 0, G58, 16), "uint8"),
++                                                     E(tc, (1, 0, G58), "uint8"), 0),
++        "expect": ("refuse", [MX_OVF])},
++    "kv_int4_unpack-f2_D_overflow": {
++        "group": "F2-F02", "entry": "kv_int4_unpack", "clause": "packed [1, 1, 0, 2^62] (2 * packed.shape[3] overflows)",
++        "call": lambda tc, H: tc.kv_int4_unpack(E(tc, (1, 1, 0, BIG), "uint8"), E(tc, (1, 1, 0, 1), "float32"), 32, 0, 0,
++                                                "float32"),
++        "expect": ("refuse", ["D (2 * packed.shape[3]) = 4611686018427387904 * 2 overflows int64"])},
++})
++for _e in ("apa_selective_attention", "apa_selective_attention_sink", "apa_selective_fwd_train", "apa_selective_bwd"):
++    ROWS[f"{_e}-f2_q_heads_2pow32"] = {
++        "group": "F2-F01", "entry": _e, "clause": "q [0, 2^32, 1, 0] (H narrowed to 0)",
++        "call": attn_e(_e, (0, I32, 1, 0), (0, 1, 1, 0), (0, 1, 1, 4)),
++        "expect": ("refuse", ["q.shape[1] = 4294967296", OUTSIDE])}
++for _e in INT4:
++    ROWS[f"{_e}-f2_K_overflow"] = {"group": "F2-F02", "entry": _e, "clause": "packed [0, 2^62] (2 * packed.shape[1] overflows)",
++                                   "call": int4_k_overflow(_e), "expect": ("refuse", [K_OVF])}
+diff --git a/scripts/eng6_suite.py b/scripts/eng6_suite.py
+index b6880a977..4ab3bd5d0 100644
+--- a/scripts/eng6_suite.py
++++ b/scripts/eng6_suite.py
+@@ -1,8 +1,10 @@
+ """ENG6 G4 suite runner: production's test suite (tensor_cuda/tests + tests/) per test ID, for one build.
+ 
+-  python3 -B -P scripts/eng6_suite.py <series> <arm B|E|EF1> [--budget <seconds>]
++  python3 -B -P scripts/eng6_suite.py <series> <arm B|EF3> [--budget <seconds>]
+ 
+ ENG6-F1: the worktree's engine is Build EF1, so every run restores EF1 (RESTORE) and sha-checks against BUILD_EF1.json.
++ENG6-F2: the worktree's engine is Build EF3 (RESTORE); FILES adds gemm_apa.cu and the package __init__.py, the other
++sources that differ between Build B and EF3, so arms E and EF1 (whose suite_src lacks them) are no longer served.
+ 
+ Copied from ENG5-F2's scripts/eng5_f2_suite.py (tensor_fork_apa_wt_eng5), paths and arms changed. Before the run it
+ installs the arm's engine files and module into the worktree (L128; the suite has source-reading tests), each module
+@@ -32,11 +34,12 @@ PKG_PARENT = os.path.join(ROOT, "tensor_cuda")
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ MODULE = os.path.join(PKG_PARENT, "tensor_cuda", SO)
+ FILES = ["tensor_cuda/src/kernels.cu", "tensor_cuda/src/conv.cu", "tensor_cuda/src/bindings.cpp",
+-         "tensor_cuda/include/tc/core.h"]
+-SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E", "EF1": "artifacts/eng6/suite_src/EF1"}
++         "tensor_cuda/include/tc/core.h", "tensor_cuda/src/gemm_apa.cu", "tensor_cuda/tensor_cuda/__init__.py"]
++SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E", "EF1": "artifacts/eng6/suite_src/EF1",
++       "EF3": "artifacts/eng6/suite_src/EF3"}
+ RECEIPT = {"B": "artifacts/eng6/build/BUILD_B.json", "E": "artifacts/eng6/build/BUILD_E.json",
+-           "EF1": "artifacts/eng6/build/BUILD_EF1.json"}
+-RESTORE = "EF1"
++           "EF1": "artifacts/eng6/build/BUILD_EF1.json", "EF3": "artifacts/eng6/build/BUILD_EF3.json"}
++RESTORE = "EF3"
+ EXCLUDE = ["tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/test_terrain_render.py"]
+ SKIP_STATUS = ("artifacts/eng6/", "tensor_cuda/build-eng6/", "logs/eng6_", "scripts/eng6_",
+                "tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/support/eng6_free_inject.c") \
+diff --git a/tensor_cuda/tests/test_eng6_operand_contracts.py b/tensor_cuda/tests/test_eng6_operand_contracts.py
+index b28c0690e..4830cb8ee 100644
+--- a/tensor_cuda/tests/test_eng6_operand_contracts.py
++++ b/tensor_cuda/tests/test_eng6_operand_contracts.py
+@@ -2,8 +2,7 @@
+ admitted-metadata rows, through the public Python API with host operands, CUDA hidden, ENG3's CUDA call counter
+ preloaded. Each row runs in its own child (scripts/eng6_probe.py, rows in scripts/eng6_rows.py).
+ 
+-Build B's rows are ENG6-F1-A1's record artifacts/eng6/g1/B_cpu_probe_F1A1.json (the same probe on Build B, CUDA
+-hidden).
++Build B's rows are ENG6-F2's record artifacts/eng6/g1/B_cpu_probe_F2.json (the same probe on Build B, CUDA hidden).
+ Named assertions for the mutants: artifacts/eng6/MUTANTS.json. A precomputed record (ENG6_E_RECORD) is used only when
+ its module sha256 equals ENG6_E_RECORD_MODULE_SHA256 and the module under ENG6_PACKAGE_PARENT.
+ 
+@@ -27,12 +26,13 @@ import eng6_rows as rows  # noqa: E402
+ 
+ CPU_LANE = os.environ.get("CUDA_VISIBLE_DEVICES") == ""
+ pytestmark = pytest.mark.skipif(not CPU_LANE, reason="ENG6 G1 runs with CUDA hidden (L58)")
+-B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F1A1.json")
++B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F2.json")
+ REFUSE = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "refuse")
+ EMPTY = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty")
+ SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "same_as_B")
+ EMPTY_SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_same_as_B")
+ ZEROS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "zeros")
++EMPTY_NO_CALLS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_no_calls")
+ OVERFLOW = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] in ("overflow", "overflow_same_as_B"))
+ OVERFLOW_TEXT = "byte size overflows int64"
+ 
+@@ -119,6 +119,14 @@ def test_g1_zero_filled(key, e_rows, b_rows):
+     assert b_rows[two_stage]["values"] == e["values"], (key, b_rows[two_stage], e)
+ 
+ 
++@pytest.mark.parametrize("key", EMPTY_NO_CALLS)
++def test_g1_empty_no_calls(key, e_rows):
++    row, e = rows.ROWS[key], e_rows[key]
++    _, shape, dtype = row["expect"]
++    assert e["outcome"] == "returned" and e["result"] == {"shape": shape, "dtype": dtype, "device": "cpu"}, (key, e)
++    assert e.get("values", {}).get("nbytes") == 0 and e["cuda_calls"] == 0, (key, e)
++
++
+ @pytest.mark.parametrize("key", SAME)
+ def test_g1_admitted_unchanged(key, e_rows, b_rows):
+     e, b = e_rows[key], b_rows[key]

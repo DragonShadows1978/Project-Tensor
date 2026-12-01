@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="0.531" timestamp="2026-11-30T13:28:00.568265-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng6_operand_contracts" name="test_g1_refusal[embedding-e02_idx_uint8]" time="0.003"><failure message="AssertionError: ('idx must be int64', 'embedding: index out of range at position 0 (flat): value 132284107718912; weight has 3 rows, so indices must be in [0, 3)')&#10;assert 'idx must be int64' in 'embedding: index out of range at position 0 (flat): value 132284107718912; weight has 3 rows, so indices must be in [0, 3)'">key = 'embedding-e02_idx_uint8'
+e_rows = {'embedding-e02_idx_uint8': {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'exc_type': 'RuntimeError', 'key': 'embed...{'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'exc_type': 'RuntimeError', 'key': 'embedding-e02b_idx_float32', ...}}
+b_rows = {'avg_pool2d-admitted': {'cuda_calls': 5, 'cuda_calls_incl_operands': 5, 'exc_type': 'RuntimeError', 'key': 'avg_pool2...z_stride_zero': {'key': 'col2im-z_stride_zero', 'mutant_markers': [], 'outcome': 'signal', 'returncode': -8, ...}, ...}
+
+    @pytest.mark.parametrize("key", REFUSE)
+    def test_g1_refusal(key, e_rows, b_rows):
+        row, e = rows.ROWS[key], e_rows[key]
+        msg = e.get("message", "")
+        assert e["outcome"] == "raised" and e.get("exc_type") == "RuntimeError", (key, e)
+        assert msg.startswith(row["entry"] + ":"), msg
+        for s in row["expect"][1]:
+&gt;           assert s in msg, (s, msg)
+E           AssertionError: ('idx must be int64', 'embedding: index out of range at position 0 (flat): value 132284107718912; weight has 3 rows, so indices must be in [0, 3)')
+E           assert 'idx must be int64' in 'embedding: index out of range at position 0 (flat): value 132284107718912; weight has 3 rows, so indices must be in [0, 3)'
+
+tensor_cuda/tests/test_eng6_operand_contracts.py:59: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng6_operand_contracts" name="test_g1_refusal[embedding-e02b_idx_float32]" time="0.001"><failure message="AssertionError: ('idx must be int64', 'embedding: index out of range at position 0 (flat): value 4575657221408423936; weight has 3 rows, so indices must be in [0, 3)')&#10;assert 'idx must be int64' in 'embedding: index out of range at position 0 (flat): value 4575657221408423936; weight has 3 rows, so indices must be in [0, 3)'">key = 'embedding-e02b_idx_float32'
+e_rows = {'embedding-e02_idx_uint8': {'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'exc_type': 'RuntimeError', 'key': 'embed...{'cuda_calls': 0, 'cuda_calls_incl_operands': 0, 'exc_type': 'RuntimeError', 'key': 'embedding-e02b_idx_float32', ...}}
+b_rows = {'avg_pool2d-admitted': {'cuda_calls': 5, 'cuda_calls_incl_operands': 5, 'exc_type': 'RuntimeError', 'key': 'avg_pool2...z_stride_zero': {'key': 'col2im-z_stride_zero', 'mutant_markers': [], 'outcome': 'signal', 'returncode': -8, ...}, ...}
+
+    @pytest.mark.parametrize("key", REFUSE)
+    def test_g1_refusal(key, e_rows, b_rows):
+        row, e = rows.ROWS[key], e_rows[key]
+        msg = e.get("message", "")
+        assert e["outcome"] == "raised" and e.get("exc_type") == "RuntimeError", (key, e)
+        assert msg.startswith(row["entry"] + ":"), msg
+        for s in row["expect"][1]:
+&gt;           assert s in msg, (s, msg)
+E           AssertionError: ('idx must be int64', 'embedding: index out of range at position 0 (flat): value 4575657221408423936; weight has 3 rows, so indices must be in [0, 3)')
+E           assert 'idx must be int64' in 'embedding: index out of range at position 0 (flat): value 4575657221408423936; weight has 3 rows, so indices must be in [0, 3)'
+
+tensor_cuda/tests/test_eng6_operand_contracts.py:59: AssertionError</failure></testcase></testsuite></testsuites>

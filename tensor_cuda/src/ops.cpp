@@ -1310,7 +1310,11 @@ Tensor flatten(const Tensor& a, int start_dim, int end_dim) {
   Shape out;
   for (int d = 0; d < s; ++d) out.push_back(a.shape()[d]);
   int64_t merged = 1;
-  for (int d = s; d <= e; ++d) merged *= a.shape()[d];
+  for (int d = s; d <= e; ++d)
+    if (a.shape()[d] == 0) merged = 0;
+  for (int d = s; d <= e && merged != 0; ++d)
+    if (__builtin_mul_overflow(merged, a.shape()[d], &merged))
+      throw std::overflow_error("flatten: the merged extent product overflows int64; refused");
   out.push_back(merged);
   for (int d = e + 1; d < nd; ++d) out.push_back(a.shape()[d]);
   return reshape(a, out);

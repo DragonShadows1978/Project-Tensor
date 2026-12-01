@@ -1,0 +1,700 @@
+{
+ "written_utc": "2026-11-30T18:30:48.724394+00:00",
+ "order": "orders/ENG6_OPERAND_CONTRACTS.md (G2, G3, G4 GPU half, G5 GPU mutants, G7)",
+ "cwd": "this worktree's root (tensor_fork_apa_wt_eng6)",
+ "run_each_with": "python3 -B -P scripts/eng6_gpu_line.py run <line>",
+ "environment": "the lead's environment with the GPU visible; no ENG6 script removes or overrides CUDA_VISIBLE_DEVICES (the step refuses with exit 7 if it is empty)",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
+ "order_of_lines": "g2_*, g3_*, g7 first (they read the per-arm packages); the g4 series last (each B chunk installs Build B's engine files into the worktree and restores E's, sha-checked: L128)",
+ "after_lines_cpu": [
+  "python3 -B -P scripts/eng6_gpu_verdict.py g2compare artifacts/eng6/gpu/g2_B artifacts/eng6/gpu/g2_E artifacts/eng6/G2_COMPARE.json",
+  "python3 -B -P scripts/eng6_g4_compare.py artifacts/eng6/g4/gpu_B/outcomes.json artifacts/eng6/g4/gpu_E/outcomes.json artifacts/eng6/G4_GPU_COMPARE.json"
+ ],
+ "expected": {
+  "g2": "G2_COMPARE verdict PASS (every case bitwise equal, each side non-constant)",
+  "g3_E": "VERDICT PASS",
+  "g3_B": "RECORDED (reference: refused rows read outside weight, the counter is absent, the later entry reports the injected error)",
+  "g3_m05": "VERDICT KILLED (rule idx_refused)",
+  "g3_m06": "VERDICT KILLED (rule free_counted)",
+  "g3_m07": "VERDICT KILLED (rule later_entry_clean)",
+  "g4": "per-ID outcomes identical between gpu_B and gpu_E except INTENDED_CHANGES.json",
+  "g7": "REPORTED: added microseconds per call per shape (median of 5 paired repeats)"
+ },
+ "post_device_steps": "scripts/eng6_gpu_verdict.py (VERDICT.json written by the step); self-test on constructed results: artifacts/eng6/gpu_dry/VERDICT_SELFTEST.json; CPU drive of the step's children: artifacts/eng6/gpu_dry/CPU_DRIVE.json",
+ "lines": [
+  {
+   "line": "g2_B",
+   "description": "G2 on Build B: int4 (dequant / two-stage / fused GEMV and tile, x float32/float16/bfloat16, zeros and symmetric) and embedding (float32/float16/bfloat16 weights, ranks 1-3, backward) results",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g2_B",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g2_B -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g2_B",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g2_B/"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g2_B.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g2_E",
+   "description": "G2 on Build E: int4 (dequant / two-stage / fused GEMV and tile, x float32/float16/bfloat16, zeros and symmetric) and embedding (float32/float16/bfloat16 weights, ranks 1-3, backward) results",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g2_E",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g2_E -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g2_E",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g2_E/"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g2_E.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3_E",
+   "description": "G3 on E: device-index refusals (-1, V, V + 1000 at the first, middle, last position), backward after an in-place index change, cudaFree / cudaFreeAsync injection, a sticky trap",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3_E",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g3_E -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3_E",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3_E/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3_E.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3_B",
+   "description": "G3 on B: device-index refusals (-1, V, V + 1000 at the first, middle, last position), backward after an in-place index change, cudaFree / cudaFreeAsync injection, a sticky trap",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3_B",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g3_B -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3_B",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3_B/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3_B.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3_m05",
+   "description": "G3 on m05_range_check_skipped: device-index refusals (-1, V, V + 1000 at the first, middle, last position), backward after an in-place index change, cudaFree / cudaFreeAsync injection, a sticky trap",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3_m05",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g3_m05 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3_m05",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m05_range_check_skipped": "f27aa25bec5a4f060ac0dba52a04d66dc9bea956dd2944817643d1b1af3779ca"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3_m05/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3_m05.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3_m06",
+   "description": "G3 on m06_free_status_dropped: device-index refusals (-1, V, V + 1000 at the first, middle, last position), backward after an in-place index change, cudaFree / cudaFreeAsync injection, a sticky trap",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3_m06",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g3_m06 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3_m06",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m06_free_status_dropped": "3a6d8a6725058fc05268977633e38a5853a249a94fe2b2fdbb5d8402636bd39c"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3_m06/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3_m06.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3_m07",
+   "description": "G3 on m07_error_not_consumed: device-index refusals (-1, V, V + 1000 at the first, middle, last position), backward after an in-place index change, cudaFree / cudaFreeAsync injection, a sticky trap",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3_m07",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label eng6-g3_m07 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3_m07",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m07_error_not_consumed": "2def810423f1c74afff2fd8c11923b8090145af6a987149922cb1f39d3ec6964"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3_m07/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3_m07.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_01",
+   "description": "G4 production suite on Build B, chunk 1 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_01",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_01 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_01",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_01/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_01.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_02",
+   "description": "G4 production suite on Build B, chunk 2 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_02",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_02 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_02",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_02/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_02.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_03",
+   "description": "G4 production suite on Build B, chunk 3 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_03",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_03 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_03",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_03/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_03.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_04",
+   "description": "G4 production suite on Build B, chunk 4 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_04",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_04 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_04",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_04/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_04.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_05",
+   "description": "G4 production suite on Build B, chunk 5 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_05",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_05 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_05",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_05/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_05.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_06",
+   "description": "G4 production suite on Build B, chunk 6 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_06",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_06 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_06",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_06/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_06.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_07",
+   "description": "G4 production suite on Build B, chunk 7 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_07",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_07 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_07",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_07/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_07.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_08",
+   "description": "G4 production suite on Build B, chunk 8 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_08",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_08 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_08",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_08/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_08.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_09",
+   "description": "G4 production suite on Build B, chunk 9 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_09",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_09 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_09",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_09/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_09.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_B_10",
+   "description": "G4 production suite on Build B, chunk 10 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_B_10",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_B_10 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_B_10",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_B_10/",
+    "artifacts/eng6/g4/gpu_B/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_B_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_B/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_B_10.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_01",
+   "description": "G4 production suite on Build E, chunk 1 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_01",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_01 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_01",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_01/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_01.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_02",
+   "description": "G4 production suite on Build E, chunk 2 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_02",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_02 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_02",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_02/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_02.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_03",
+   "description": "G4 production suite on Build E, chunk 3 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_03",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_03 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_03",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_03/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_03.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_04",
+   "description": "G4 production suite on Build E, chunk 4 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_04",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_04 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_04",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_04/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_04.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_05",
+   "description": "G4 production suite on Build E, chunk 5 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_05",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_05 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_05",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_05/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_05.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_06",
+   "description": "G4 production suite on Build E, chunk 6 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_06",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_06 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_06",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_06/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_06.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_07",
+   "description": "G4 production suite on Build E, chunk 7 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_07",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_07 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_07",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_07/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_07.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_08",
+   "description": "G4 production suite on Build E, chunk 8 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_08",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_08 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_08",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_08/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_08.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_09",
+   "description": "G4 production suite on Build E, chunk 9 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_09",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_09 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_09",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_09/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_09.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g4_E_10",
+   "description": "G4 production suite on Build E, chunk 10 of at most 10 (330 s test budget; exits at once when complete)",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g4_E_10",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label eng6-g4_E_10 -- timeout 500s python3 -B -P scripts/eng6_gpu_step.py g4_E_10",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g4_E_10/",
+    "artifacts/eng6/g4/gpu_E/part_<n>/ (one per chunk that runs)",
+    "/tmp/eng6_tmp/pt/gpu_E_<n> (pytest basetemp)",
+    "artifacts/eng6/g4/gpu_E/progress.json and outcomes.json (updated per chunk)",
+    "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: L128)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g4_E_10.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g7",
+   "description": "G7 embedding forward timing, Build B and Build E in alternating processes, 5 paired repeats, 7 consumer shapes",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g7",
+   "forge_command": "forge-gpu-run --min 240 --max 540 --label eng6-g7 -- timeout 480s python3 -B -P scripts/eng6_gpu_step.py g7",
+   "min_s": 240,
+   "max_s": 540,
+   "inner_timeout_s": 480,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2",
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g7/"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g7.json",
+   "module_check_at_staging": "ok"
+  }
+ ]
+}

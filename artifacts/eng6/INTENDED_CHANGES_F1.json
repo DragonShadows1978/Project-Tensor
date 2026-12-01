@@ -1,0 +1,88 @@
+{
+ "order": "orders/ENG6_F1_REVIEW_FIXES.md (lead rulings F01, F02, F03, F05, F08, F09, F10); supplements artifacts/eng6/INTENDED_CHANGES.json",
+ "written": "2026-11-30T22:27:58.228840+00:00, before any Build EF1 after-run (G1 probe, G4 suite) of this round",
+ "reference": "Build B (production main 7a21f68e)",
+ "existing_test_edits": [],
+ "existing_test_edits_note": "No production test is edited. ENG6's own test file tensor_cuda/tests/test_eng6_operand_contracts.py and its row catalogue scripts/eng6_rows.py (not production tests) change: the q06_K_zero rows follow F01, F09 rows are added, the empty-result test asserts dtype, and ENG6_E_RECORD is bound to the expected module sha256 (F08).",
+ "superseded_entries": [
+  {
+   "id": "IC02",
+   "by": "F01 (R1 controls; supersedes Q2 for the int4 entries)",
+   "now": "int4_dequant with K = 0 returns Build B's empty [K, N] = [0, N] result; int4_linear with K = 0 returns Build B's zero-filled [M, N] (matmul's K = 0 path), bitwise; int4_linear_fused with K = 0 returns the same zero-filled [M, N] (IC-F1-01). Note: the ruling text says 'an empty [N, 0]'; Build B's int4_dequant result is the transposed [K, N] = [0, N] (kernels.cu, 'Output is the TRANSPOSED dequantized weight: (K, N)'), and 'production's result' controls"
+  },
+  {
+   "id": "IC12",
+   "by": "F10",
+   "now": "an index outside [0, V) in a CUDA idx is found by the gather kernel at its read; that element's weight row is not read and its output element not written; the call refuses after the kernel with the same message, and the output is discarded. A host idx is still checked by a host loop before any CUDA call (unchanged)"
+  },
+  {
+   "id": "IC13",
+   "by": "F10",
+   "now": "the backward's scatter checks each index at its read; a bad index's gradient row is not written; the call refuses after the kernel with the same message, and the gradient buffer is discarded"
+  },
+  {
+   "id": "IC20",
+   "by": "F10",
+   "now": "accepted CUDA-idx calls: one 32-byte record allocation, one cudaMemsetAsync, the gather (or scatter) launch, one 8-byte cudaMemcpy readback; the separate check kernel is gone. A refused call adds one 16-byte readback of the kernel's record (position and value), never of idx"
+  }
+ ],
+ "behaviour_changes": [
+  {
+   "id": "IC-F1-01",
+   "inputs": "int4_linear_fused with K = 2 * packed.shape[1] = 0 and a non-empty output",
+   "build_B": "returns an output it never wrote (INT4-K0-UNWRITTEN; on host operands measured as returned [2, 4] with 0 CUDA calls, artifacts/eng6/g1/B_cpu_probe.json)",
+   "build_E": "the zero-filled output from zeros_checked, the same bytes as the two-stage int4_linear K = 0 result (matmul's zeros_checked)",
+   "ruling": "F01"
+  },
+  {
+   "id": "IC-F1-02",
+   "inputs": "the three int4 entries with K = 0 and scales not [N, 0] (or a non-empty zeros not [N, 0])",
+   "build_B": "accepted; nothing reads scales or zeros at K = 0",
+   "build_E": "RuntimeError '<entry>: scales must be [N, K / group_size] = [N, 0] ...' (the Q1 shape clause at K = 0)",
+   "ruling": "F01 ('Every other Q1 clause stands')"
+  },
+  {
+   "id": "IC-F1-03",
+   "inputs": "rank-3 views of packed ([N, K / 2, 1]) or scales ([N, G, 1]) that carry the required bytes",
+   "build_B": "addressed flat; the same values as the rank-2 views",
+   "build_E": "RuntimeError '<entry>: packed must be rank 2 ...' / 'scales must be rank 2 ...'",
+   "ruling": "F02 (Q1 controls: rank-2 int4 operands)"
+  },
+  {
+   "id": "IC-F1-04",
+   "inputs": "a flat non-empty zeros [N * G] carrying the required bytes",
+   "build_B": "addressed flat; the same values as [N, G]",
+   "build_E": "RuntimeError '<entry>: zeros must be empty or [N, K / group_size] ...'",
+   "ruling": "F02 (Q1 controls)"
+  },
+  {
+   "id": "IC-F1-05",
+   "inputs": "embedding with an empty idx of a dtype other than int64 (V > 0)",
+   "build_B": "the empty result (no index is read)",
+   "build_E": "RuntimeError 'embedding: idx must be int64 (got ...)'",
+   "ruling": "F03 (E1 controls: an int64 index)"
+  },
+  {
+   "id": "IC-F1-06",
+   "inputs": "embedding with an index outside [0, V) and weight [V, 0] (row = 0)",
+   "build_B": "the empty-row result (no weight element is read)",
+   "build_E": "RuntimeError 'embedding: index out of range at position p (flat): value v; ...' (host idx: the host loop; CUDA idx: the gather kernel launched in record-only mode over the indices)",
+   "ruling": "F03 (E2 controls: an index inside [0, V))"
+  },
+  {
+   "id": "IC-F1-07",
+   "inputs": "mxfp4_linear / mxfp4_linear_expert with K = 0 and a zero-element x whose leading extents overflow when multiplied (x [2^62, 4, 0]: the only zero is K itself)",
+   "build_B": "host division by zero (SIGFPE)",
+   "build_E": "OverflowError 'numel_of: the element count of a shape overflows int64' from the checked leading-extent product, never a signed overflow (embedding V = 0 with an empty idx and int4_linear_fused K = 0 return their empty or zero results before any product)",
+   "ruling": "F09",
+   "measured_after_note": "added 2026-11-30T23:55:21.414008+00:00 after the after-runs, the original text unchanged: on host operands Build B does not divide by zero here (0 / K folds to 0) and raises OverflowError 'NDArray: byte size overflows int64 for shape [2^62, 4, N] ...' from the output allocation; EF1 raises OverflowError 'numel_of: the element count of a shape overflows int64' (N = 3 and N = 0). Both refuse with OverflowError; the message differs (artifacts/eng6/IC_F1_07_CHECK.txt)"
+  },
+  {
+   "id": "IC-F1-08",
+   "inputs": "tensor_cuda._C._storage_free_stats",
+   "build_B": "absent",
+   "build_E": "(failures, last_error) read from one atomic word holding the count and the last published error code; last = the last failure to publish",
+   "ruling": "F05"
+  }
+ ]
+}
