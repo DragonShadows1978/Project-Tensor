@@ -281,12 +281,17 @@ calls = []
 def zeros(*a, **k):
     calls.append("zeros")
     raise AssertionError("allocated")
+# Prior art: CPython extension initialization (PEP 489, 2015), applied to the base engine.
+spec = importlib.util.spec_from_file_location("_tensor_cuda", so)
+engine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(engine)
+assert callable(engine.empty) and hasattr(engine, "Tensor")
 if mode == "simulate_failure":
     real = importlib.util.module_from_spec
     def failing(spec):
         raise ImportError("simulated failure of the second initializer")
     importlib.util.module_from_spec = failing
-ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": types.SimpleNamespace(__file__=so),
+ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": engine,
       "zeros": zeros, "__all__": [], "apa_packed": None}
 result = {}
 try:

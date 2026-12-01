@@ -47,17 +47,31 @@ def collect(export, private, targets, importlib_mode):
 
 
 # Prior art: Python ast module (2.6, 2008) for structural identity of moved code.
+def passed(result):
+    root = result["root_collection"]
+    return bool("failed_ids" in root and root["errors"] == len(root["failed_ids"]) and result["moves"] and result["returned"] and root["collected"]
+                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not root["origin_errors"]
+                and result["origin_collection"]["exit"] == 0 and not result["origin_collection"]["missing"] and not result["origin_collection"]["errors"]
+                and all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"])
+                        for m in result["moves"])
+                and all(r["present"] and r["ast_equal"] for r in result["returned"])
+                and not result["lab_collection"]["exit"] and not result["lab_collection"]["missing"]
+                and not root["lab_ids_in_root"] and not root["moved_ids_in_root"])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("export", type=Path)
     parser.add_argument("scratch", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--baseline", type=Path, required=True)
-    parser.add_argument("--intended", default="artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
+    parser.add_argument("--intended", default="artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
     args = parser.parse_args()
     global BASELINE
     BASELINE = args.baseline.resolve()
     baseline_commit = json.loads(Path(f"{BASELINE}.export.json").read_text())["commit"]
+    if baseline_commit != "7a21f68e4509134ca301b625756552aabedeed85":
+        raise SystemExit("G4 requires Build B")
     export = args.export.resolve()
     record = json.loads(Path(f"{export}.export.json").read_text())
     intended = json.loads((export / args.intended).read_text())
@@ -116,6 +130,12 @@ def main():
     lab_files = sorted({lab for lab in labs.values()})
     lab_code, lab_collect = collect(export, args.scratch / "lab", lab_files, True)
     root_code, root_collect = collect(export, args.scratch / "root", [], False)
+    origins = sorted(moved)
+    origin_code, origin_collect = collect(export, args.scratch / "origins", origins, False)
+    origin_ids = {node.partition("::")[0] for node in origin_collect["collected"]}
+    registered = json.loads((export / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json").read_text())
+    allowed = {node for node, state in registered["before_outcomes"] if state == "failed"}
+    errors = {c["id"] for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"}
     lab_ids = set(lab_collect["collected"])
     root_ids = set(root_collect["collected"])
     expected_lab = {row["lab"] + "::" + row["id"].split("::", 1)[1] for row in intended if row["change"] == "retire-to-lab"}
@@ -126,16 +146,14 @@ def main():
         moves=moves, returned=returned, returned_guards=guards, top_level=top_level,
         lab_collection=dict(exit=lab_code, collected=len(lab_ids), missing=sorted(expected_lab - lab_ids),
                             extra=sorted(lab_ids - expected_lab), errors=lab_collect["collection_outcomes"]),
-        root_collection=dict(exit=root_code, collected=len(root_ids),
+        origin_collection=dict(exit=origin_code, missing=sorted(set(origins) - origin_ids),
+                               errors=[c for c in origin_collect["collection_outcomes"] if c["outcome"] == "failed"]),
+        root_collection=dict(origin_errors=sorted(errors & set(origins)), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
                              lab_ids_in_root=sorted(i for i in root_ids if "lab_test_" in i),
                              moved_ids_in_root=sorted(moved_ids & root_ids),
                              errors=len([c for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"])),
     )
-    result["passed"] = (all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"]) for m in moves)
-                        and all(r["present"] for r in returned)
-                        and not result["lab_collection"]["missing"]
-                        and not result["root_collection"]["lab_ids_in_root"]
-                        and not result["root_collection"]["moved_ids_in_root"])
+    result["passed"] = passed(result)
     with args.out.open("x") as file:
         json.dump(result, file, indent=2)
         file.write("\n")

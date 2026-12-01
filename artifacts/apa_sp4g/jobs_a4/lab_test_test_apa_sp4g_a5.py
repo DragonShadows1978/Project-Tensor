@@ -1,8 +1,4 @@
 """Historical pytest cases from tensor_cuda/tests/test_apa_sp4g_a5.py at 7a21f68e."""
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tensor_cuda/tests'))
 import copy, importlib.util, json, os, sys, time
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -17,7 +13,6 @@ import apa_sp4g_a5_gpu as gpu
 import apa_sp4g_a5_registry as registry
 from apa_sp4g_model import Model, scoring_blocks
 from apa_sp4g_a3_math import dense
-from test_apa_sp4g_a3 import T
 if os.environ.get('APA_SP4G_A5_MUTANT'):
     name,path = os.environ['APA_SP4G_A5_MUTANT'].split(':',1)
     spec = importlib.util.spec_from_file_location('a5_mutant',path)

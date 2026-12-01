@@ -22,7 +22,13 @@ def reason(report):
 def build_products(root):
     pybind = os.environ.get("TC_SIGNAL_PYBIND11_INCLUDE", str(root / "tensor_cuda/build/_deps/pybind11-src/include"))
     nonpacked = os.environ.get("APA_P1F1_NON_PACKED_MODULE", "")
-    return {"pybind11 headers": (Path(pybind) / "pybind11/pybind11.h").is_file(),
+    products = {}
+    protocol = root / "artifacts/apa_sp3/protocol_amendment.json"
+    if protocol.is_file():
+        spec = json.loads(protocol.read_bytes())
+        products["PROTOCOL-2 Hugging Face inputs"] = all(Path(k).parent.exists() for k in spec["input_sha256"])
+        products["MiniCPM3-4B Hugging Face snapshot"] = Path(spec["model"]["snapshot"]).exists()
+    return {**products, "pybind11 headers": (Path(pybind) / "pybind11/pybind11.h").is_file(),
             "non-packed module": bool(nonpacked) and Path(nonpacked).is_file()}
 
 
@@ -33,6 +39,7 @@ class Receipt:
         self.root = root
         self.active = "session"
         self.items = []
+        self.collection_finished = False
         self.phases = []
         self.collection = []
         self.reads = set()
@@ -65,6 +72,7 @@ class Receipt:
             self.active = prior
 
     def pytest_collection_finish(self, session):
+        self.collection_finished = True
         self.items = [item.nodeid for item in session.items]
 
     def pytest_collectreport(self, report):
@@ -104,11 +112,17 @@ def main():
     command += args.targets
     code = pytest.main(command, plugins=[receipt])
     result = {"exit": int(code), "root": str(Path.cwd()), "build_products": build_products(Path.cwd()),
-              "collected": receipt.items, "collection_outcomes": receipt.collection,
+              "collection_finished": receipt.collection_finished, "collected": receipt.items, "collection_outcomes": receipt.collection,
               "phases": receipt.phases, "read_attempts": sorted(receipt.reads)}
     engine = sys.modules.get("tensor_cuda")
     if engine is not None and hasattr(engine, "_C"):
         result["engine"] = engine._C.__file__
+    identity = Path(str(Path.cwd()) + ".export.json")
+    if identity.is_file():
+        metadata = json.loads(identity.read_bytes())
+        result["commit"] = metadata["commit"]
+        result["patch_sha256"] = (metadata.get("patch") or {}).get("sha256")
+        result["driver_sha256"] = metadata.get("driver_sha256")
     with args.out.open("x") as out:
         json.dump(result, out, indent=2)
         out.write("\n")

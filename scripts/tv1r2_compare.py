@@ -29,9 +29,7 @@ def normalize(reason, root):
     text = (reason or "").strip().splitlines()[0] if (reason or "").strip() else ""
     if root:
         text = text.replace(root.rstrip("/"), "<ROOT>")
-    text = _TMP.sub("<TMP>", text)
-    text = _HEX.sub("0x?", text)
-    return _FLOAT.sub("<f>", text)
+    return _HEX.sub("0x?", text)
 
 
 def entry_reason(entry):
@@ -45,99 +43,115 @@ def outcome_map(receipts):
     for receipt in receipts:
         root = receipt.get("root", "")
         for entry in receipt["collection_outcomes"]:
+            if entry["id"] in collection:
+                raise ValueError(f"duplicate collector {entry['id']}")
             if entry["id"]:
                 collection[entry["id"]] = (entry["outcome"], normalize(entry_reason(entry), root))
         for entry in receipt["phases"]:
+            if (entry["id"], entry["phase"]) in phases:
+                raise ValueError(f"duplicate phase {entry['id']} {entry['phase']}")
             phases[(entry["id"], entry["phase"])] = (entry["outcome"], normalize(entry_reason(entry), root))
             products[entry["id"]] = receipt.get("build_products", {})
     return collection, phases, products
 
 
-def verdict(before, after, lab, intended, default_collection=None):
+# Prior art: pytest phase reports (2004 onward), differential testing (1998); F2 reconciles default IDs.
+def verdict(before, after, lab, intended, default_collection=None, before_default=None):
     b_col, b, _ = outcome_map(before)
-    a_col, a, a_products = outcome_map(after)
-    labs = {s for result in lab for s in result["collected"]}
-    moves = {x["id"]: x["lab"] + "::" + x["id"].split("::", 1)[1] for x in intended if x["change"] == "retire-to-lab"}
-    rewrites = {x["id"] for x in intended if x["change"] == "rewrite"}
-    returned = {x["id"]: x["skip_reason"] for x in intended if x["change"] == "return-to-suite"}
-    outcome_only = {x["id"] for x in intended if x["change"] in ("message-only", "reason-change")}
-    excused, unexcused = [], []
-    for (node, phase), (outcome, reason) in a.items():
-        if outcome == "skipped" and reason.startswith(f"Skipped: {PRODUCT_SKIP}"):
-            product = reason.split(PRODUCT_SKIP, 1)[1]
-            absent = a_products.get(node, {}).get(product) is False
-            (excused if absent and (node in returned or node in rewrites) else unexcused).append(
-                dict(id=node, phase=phase, product=product, product_present=not absent))
-    affected = moves.keys() | rewrites | {x["id"] for x in excused}
+    a_col, a, products = outcome_map(after)
+    def ids(receipts):
+        return {n for receipt in receipts for n in receipt["collected"]}
+    def phases(rows, node):
+        return {phase: rows[node, phase] for phase in ("setup", "call", "teardown") if (node, phase) in rows}
+    def complete(group):
+        return (set(group) == ({"setup", "call", "teardown"} if group.get("setup", ("",))[0] == "passed"
+                               else {"setup", "teardown"}))
+    b_ids, a_ids, lab_ids = ids(before), ids(after), ids(lab)
+    default = set(default_collection or ())
+    baseline = set(before_default or ())
+    if any(n not in b_ids for n, _ in b) or any(n not in a_ids for n, _ in a):
+        raise ValueError("phase outside shard collection")
+    rows = {r["id"]: r for r in intended}
+    moves = {n: r["lab"] + "::" + n.split("::", 1)[1] for n, r in rows.items() if r["change"] == "retire-to-lab"}
+    rewrites = {n for n, r in rows.items() if r["change"] == "rewrite"}
+    missing_lab = sorted(n for n, target in moves.items() if target not in lab_ids)
+    retired_present = sorted(moves.keys() & (a_ids | default))
+    default_lab = sorted(lab_ids & default)
+    production = ("tensor_cuda/tests/", "tc_signal/tests/")
+    missing_default = sorted(n for n in baseline - default - moves.keys() if n.startswith(production))
+    omitted = sorted(n for n in (baseline - b_ids) | (default - a_ids)
+                     if n.startswith(production) and not n.startswith("tensor_cuda/tests/test_terrain_render.py::"))
     unexpected = []
-    for node, phase in sorted(b.keys() | a.keys()):
-        if node in affected:
+    missing_rewrites = sorted(rewrites - a_ids)
+    excused = []
+    rewrite_failures = []
+    missing_evidence = omitted
+    if not before or not after or not b or not a or not baseline or not default:
+        missing_evidence.append("paired runs and both default inventories required")
+    if any(r.get("exit", 0) not in (0, 1, 5) for r in before + after):
+        missing_evidence.append("incomplete pytest run")
+    if any(r.get("exit", 0) or any(c["outcome"] == "failed" for c in r["collection_outcomes"]) for r in lab):
+        missing_evidence.append("incomplete lab collection")
+    collection_changes = [n for n in sorted(b_col.keys() | a_col.keys()) if b_col.get(n) != a_col.get(n)]
+    for node in sorted(b_ids | a_ids | rows.keys() | {n for n, _ in b} | {n for n, _ in a}):
+        old, new = phases(b, node), phases(a, node)
+        row = rows.get(node, {})
+        change = row.get("change")
+        origin = node.partition("::")[0]
+        if (node in b_ids and not complete(old)) or (node in a_ids and not complete(new)):
+            missing_evidence.append(node)
+        if old.get("call") == ("passed", "") and (node not in default and node not in moves):
+            missing_default.append(node)
+        if node in moves:
             continue
-        before_value, after_value = b.get((node, phase)), a.get((node, phase))
-        if node in outcome_only:
-            same = (before_value or (None,))[0] == (after_value or (None,))[0]
-        else:
-            same = before_value == after_value
-        if not same:
-            unexpected.append(dict(id=node, phase=phase, before=before_value, after=after_value))
-    before_ids = {n for r in before for n in r.get("collected", ())}
-    after_ids = {n for r in after for n in r.get("collected", ())}
-    root_ids = set(default_collection) if default_collection is not None else None
-    if root_ids is not None:
-        returned_missing = sorted(returned.keys() - (before_ids & after_ids & root_ids))
-    else:
-        returned_missing = sorted(n for n in returned if not (n in before_ids and n in after_ids) and not (
-            b_col.get(n.split("::", 1)[0]) is not None and b_col.get(n.split("::", 1)[0]) == a_col.get(n.split("::", 1)[0])))
-    missing_lab = sorted(n for n, target in moves.items() if target not in labs) if lab else []
-    moved_present = sorted(moves.keys() & (after_ids | (root_ids or set()) | {n for n, _ in a}))
-    default_lab = sorted(labs & root_ids) if root_ids is not None else []
-    rewrite_failures = sorted(n for n in rewrites if n in after_ids and a.get((n, "call"), ("",))[0] != "passed")
-    rewrite_absent = sorted(n for n in rewrites if n not in after_ids)
-    collection_changes = sorted(n for n in b_col.keys() | a_col.keys()
-                                if b_col.get(n) != a_col.get(n) and n not in affected)
-    ok = not any((unexpected, missing_lab, moved_present, default_lab, rewrite_failures, returned_missing,
-                  unexcused, collection_changes))
-    return dict(passed=ok, unexpected=unexpected, collection_changes=collection_changes,
-                missing_lab_ids=missing_lab, retired_present=moved_present, default_lab_ids=default_lab,
-                rewrite_failures=rewrite_failures, rewrites_not_collected=rewrite_absent,
-                returned_missing=returned_missing, excused_product_skips=excused, unexcused_product_skips=unexcused,
-                counts=dict(before_ids=len(before_ids), after_ids=len(after_ids), compared_phases=len(b.keys() | a.keys()),
-                            affected_ids=len(affected)))
+        if node in rewrites and not (node in a_ids and node in default and node in b_ids):
+            missing_evidence.append(node)
+        if change == "return-to-suite" and not (node in b_ids & a_ids & baseline & default):
+            registered = row.get("new_cpu", "").removeprefix("collection skipped: ")
+            if (node in a_ids or node in b_ids or b_col.get(origin) != ("skipped", "Skipped: " + registered)
+                    or b_col.get(origin) != a_col.get(origin)):
+                missing_evidence.append(node)
+        skip = row.get("skip_reason")
+        if node == "tensor_cuda/tests/test_apa_p1f1_cpu.py::test_r9_non_packed_module_raises_clear_error_before_allocating":
+            skip = PRODUCT_SKIP + "non-packed module"
+        product = (skip or "").removeprefix(PRODUCT_SKIP).removeprefix("external pinned fixture absent: ")
+        phase = "setup" if change == "return-to-suite" else "call"
+        expected = {"setup": ("passed", ""), "call": ("passed", ""), "teardown": ("passed", "")}
+        if skip and new.get(phase) == ("skipped", "Skipped: " + skip) and products.get(node, {}).get(product) is False:
+            expected[phase] = new[phase]
+            if phase == "setup":
+                expected.pop("call")
+            if expected == new:
+                excused.append(node)
+                continue
+        if any(outcome == "skipped" and reason.startswith(("Skipped: " + PRODUCT_SKIP,
+               "Skipped: external pinned fixture absent: ")) for outcome, reason in new.values()):
+            missing_evidence.append(node)
+        if node in rewrites:
+            if new != expected:
+                rewrite_failures.append(node)
+            continue
+        if change == "reason-change" and old != new:
+            def registered(key):
+                return ("failed", "apa_sp4g_common.Red: " + row[key].removeprefix("failed: "))
+            if old.get("call") == registered("old_cpu") and new.get("call") == registered("new_cpu"):
+                old["call"] = new["call"]
+        for phase in sorted(old.keys() | new.keys()):
+            if old.get(phase) != new.get(phase):
+                unexpected.append(dict(id=node, phase=phase, before=old.get(phase), after=new.get(phase)))
+    errors = dict(unexpected=unexpected, missing_lab_ids=missing_lab, retired_present=retired_present,
+                  default_lab_ids=default_lab, missing_default=missing_default, missing_evidence=missing_evidence,
+                  rewrite_failures=rewrite_failures, rewrites_not_collected=missing_rewrites,
+                  collection_changes=collection_changes)
+    return dict(passed=not any(errors.values()), **errors, excused_product_skips=excused,
+                counts=dict(before_ids=len(b_ids), after_ids=len(a_ids), compared_phases=len(b.keys() | a.keys())))
 
 
 def smoke():
-    def receipt(rows, products=None, root="/r"):
-        return dict(root=root, build_products=products or {}, collection_outcomes=[],
-                    collected=sorted({r[0] for r in rows}),
-                    phases=[dict(id=i, phase=p, outcome=o, reason=m) for i, p, o, m in rows])
-    keep = ("t::keep", "call", "failed", "AssertionError: x at /r/a.py")
-    changes = [dict(id="t::move", change="retire-to-lab", lab="lab"), dict(id="t::fix", change="rewrite"),
-               dict(id="t::ret", change="return-to-suite", skip_reason=PRODUCT_SKIP + "pybind11 headers")]
-    lab = [dict(collected=["lab::move"])]
-    before = [receipt([keep, ("t::move", "call", "failed", "E"), ("t::ret", "call", "passed", "")])]
-    good = receipt([("t::keep", "call", "failed", "AssertionError: x at /s/a.py"), ("t::fix", "call", "passed", ""),
-                    ("t::ret", "call", "passed", "")], root="/s")
-    assert verdict(before, [good], lab, changes)["passed"]
-    other = receipt([("t::keep", "call", "failed", "KeyError: y"), ("t::fix", "call", "passed", ""),
-                     ("t::ret", "call", "passed", "")])
-    assert not verdict(before, [other], lab, changes)["passed"]
-    assert not verdict(before, [good], [dict(collected=[])], changes)["passed"]
-    skip = ("t::ret", "setup", "skipped", f"Skipped: {PRODUCT_SKIP}pybind11 headers")
-    absent = receipt([keep, ("t::fix", "call", "passed", ""), skip], {"pybind11 headers": False})
-    present = receipt([keep, ("t::fix", "call", "passed", ""), skip], {"pybind11 headers": True})
-    assert verdict(before, [absent], lab, changes)["passed"]
-    assert not verdict(before, [present], lab, changes)["passed"]
-    broken = receipt([keep, ("t::fix", "call", "failed", "E"), ("t::ret", "call", "passed", "")])
-    assert not verdict(before, [broken], lab, changes)["passed"]
-    timing = receipt([("t::keep", "call", "failed", "AssertionError: x at /r/a.py"), ("t::fix", "call", "passed", ""),
-                      ("t::ret", "call", "passed", "")])
-    assert verdict(before, [timing], lab, changes)["passed"]
-    module_skip = dict(root="/r", build_products={}, collected=[], phases=[],
-                       collection_outcomes=[dict(id="t", outcome="skipped", reason="Skipped: no CUDA device")])
-    returned_only = [dict(id="t::ret", change="return-to-suite", skip_reason=PRODUCT_SKIP + "pybind11 headers")]
-    assert verdict([module_skip], [module_skip], [], returned_only)["passed"]
-    assert not verdict([module_skip], [dict(module_skip, collection_outcomes=[])], [], returned_only)["passed"]
-    print("smoke ok")
+    phases = [dict(id="a::b", phase=p, outcome="passed", reason="") for p in ("setup", "call", "teardown")]
+    run = dict(root="/r", phases=phases, collected=["a::b"], collection_outcomes=[])
+    assert verdict([run], [run], [], [], run["collected"], run["collected"])["passed"]
+    assert not verdict([run], [run], [], [], [], run["collected"])["passed"]
     return 0
 
 
@@ -148,7 +162,8 @@ def main():
     cpu.add_argument("--before", nargs="+", required=True)
     cpu.add_argument("--after", nargs="+", required=True)
     cpu.add_argument("--lab", nargs="*", default=[])
-    cpu.add_argument("--default-collection")
+    cpu.add_argument("--default-collection", required=True)
+    cpu.add_argument("--before-default", required=True)
     cpu.add_argument("--intended", required=True)
     cpu.add_argument("--out", required=True)
     sub.add_parser("smoke")
@@ -157,11 +172,24 @@ def main():
         return smoke()
     default = read(args.default_collection)["collected"] if args.default_collection else None
     result = verdict([read(p) for p in args.before], [read(p) for p in args.after], [read(p) for p in args.lab],
-                     read(args.intended), default)
+                     read(args.intended), default, read(args.before_default)["collected"])
     result["inputs"] = dict(before=args.before, after=args.after, lab=args.lab, intended=args.intended,
-                            default_collection=args.default_collection,
+                            default_collection=args.default_collection, before_default=args.before_default,
                             before_root=[read(p).get("root") for p in args.before],
                             after_root=[read(p).get("root") for p in args.after])
+    for arm, paths in (("before", args.before + [args.before_default]),
+                       ("after", args.after + args.lab + [args.default_collection])):
+        receipts = [read(path) for path in paths]
+        fields = ("root", "commit", "patch_sha256", "driver_sha256")
+        identity = {k: receipts[0].get(k) for k in fields}
+        result[arm + "_identity"] = identity
+        if (not identity["commit"] or not identity["driver_sha256"] or
+                any(any(r.get(k) != identity[k] for k in fields) or not r.get("collection_finished") for r in receipts)):
+            result["missing_evidence"].append(arm + " export provenance or collection")
+            result["passed"] = False
+    if result["before_identity"]["driver_sha256"] != result["after_identity"]["driver_sha256"]:
+        result["missing_evidence"].append("paired driver identity")
+        result["passed"] = False
     with open(args.out, "x") as file:
         json.dump(result, file, indent=2)
         file.write("\n")

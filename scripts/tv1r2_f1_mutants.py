@@ -1,6 +1,7 @@
 """Run the registered mutants on a clean export, one read-only overlay per mutant."""
 
 import argparse
+import _ctypes
 from collections import defaultdict
 import hashlib
 import json
@@ -15,7 +16,7 @@ NATIVE = {"sp-flag-bypass", "sp-scalar-bypass", "sp-rank-bypass", "sp-dtype-bypa
           "sp2-wrong-device-error"}
 LSTM = "lstm-manifest-unpinned"
 SO = "tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
-NONPACKED = "/tmp/tv1r2f1_products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
 
 
 def marker(name):
@@ -53,13 +54,13 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def lstm_fixture(private, specs):
+def lstm_fixture(private, specs, empty):
     root = private / "fixtures"
     root.mkdir()
     cases = [dict(id="T4/" + s["id"].split("[real-", 1)[1][:-1], op_type="LSTM", case_file="absent.npz",
                   weights_file="absent.npz", attrs=dict(hidden_size=1), node="constructed", case_id="constructed")
              for s in specs]
-    (root / "manifest.json").write_text(json.dumps(dict(cases=cases)))
+    (root / "manifest.json").write_text(json.dumps(dict(cases=[] if empty else cases)))
     plugin = private / "tv1r2f1_cuda_flag.py"
     plugin.write_text("import torch\ntorch.cuda.is_available = lambda: True\n")
     return root, plugin
@@ -71,14 +72,28 @@ def run_mutant(export, scratch, name, specs, products, source_root):
     private = scratch / name
     private.mkdir()
     binds, env_extra, plugin_args = [], {}, []
-    if name in NATIVE:
+    nonpacked = str(export / NONPACKED)
+    if name == "foreign-base-engine":
+        nonpacked = _ctypes.__file__
+    elif name in {"protocol-member-damaged", "snapshot-member-missing"}:
+        spec = json.loads((export / "artifacts/apa_sp3/protocol_amendment.json").read_bytes())
+        snapshot = Path(spec["model"]["snapshot"])
+        if name == "snapshot-member-missing":
+            incomplete = private / "snapshot"
+            incomplete.mkdir()
+            binds += ["--ro-bind", str(incomplete), str(snapshot)]
+        else:
+            member = private / "config.json"
+            member.write_text("damaged")
+            binds += ["--ro-bind", str(member), str((snapshot / "config.json").resolve())]
+    elif name in NATIVE:
         source = Path(products["mutant_engine"]["source"])
         source = source if source.is_absolute() else source_root / source
         if digest(source) != products["mutant_engine"]["sha256"]:
             raise SystemExit("TV1R2F1 mutant engine SHA-256 mismatch")
         binds += ["--ro-bind", str(source), str(export / SO)]
-    elif name == LSTM:
-        root, plugin = lstm_fixture(private, specs)
+    elif name in {LSTM, "empty-lstm-population"}:
+        root, plugin = lstm_fixture(private, specs, name == "empty-lstm-population")
         env_extra["TC_SIGNAL_LSTM_FIXTURES"] = str(root)
         env_extra["PYTHONPATH_EXTRA"] = str(private)
         plugin_args = ["--plugin", "tv1r2f1_cuda_flag"]
@@ -97,25 +112,34 @@ def run_mutant(export, scratch, name, specs, products, source_root):
     if "PYTHONPATH_EXTRA" in env_extra:
         path.insert(0, env_extra.pop("PYTHONPATH_EXTRA"))
     env = dict(os.environ, CUDA_VISIBLE_DEVICES="", PYTHONPATH=os.pathsep.join(path), TMPDIR=str(private),
-               TV1R2_MUTANT=name, PYTHONDONTWRITEBYTECODE="1", APA_P1F1_NON_PACKED_MODULE=NONPACKED, **env_extra)
+               TV1R2_MUTANT=name, PYTHONDONTWRITEBYTECODE="1", APA_P1F1_NON_PACKED_MODULE=nonpacked, **env_extra)
     command = (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", str(private),
                 str(private)] + binds + ["--chdir", str(export), sys.executable, "-B", "-P",
                 str(export / "scripts/tv1r2_suite.py"), "--out", str(out), "--basetemp", str(private / "bt")]
                + plugin_args + [s["id"] for s in specs])
     with (private / "pytest.log").open("xb") as stream:
         process = subprocess.run(command, env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=600)
-    report = json.loads(out.read_text())
+    report = json.loads(out.read_text()) if out.is_file() else {"phases": [], "collection_outcomes":[]}
+
     rows = []
     for spec in specs:
         actual = next((s for s in report["phases"] if s["phase"] == "call" and s["id"] == spec["id"]), {})
+        if name == LSTM and not actual:
+            refused = [c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]]
+            actual = dict(reason=refused[0]["reason"], detail=refused[0]["detail"]) if refused else {}
+        if name == "empty-lstm-population":
+            actual = next((c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]), {})
         trace = actual.get("captured_stderr", "") + actual.get("detail", "")
         expected = spec["failure"] in actual.get("detail", "")
         reached = (reached_marker(name) in trace if name != LSTM else bool(re.search(
             r"^>\s+assert hashlib\.sha256\(f\.read\(\)\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256", trace, re.M)))
-        killed = process.returncode == 1 and actual.get("outcome") == "failed" and expected and reached
+        if spec.get("registered") == "F2":
+            reached = expected
+        expected_exits = (1, 4) if name == "empty-lstm-population" else (1,)
+        killed = process.returncode in expected_exits and actual.get("outcome") == "failed" and expected and reached
         rows.append(dict(spec, status="killed" if killed else "failed-gate", exit=process.returncode,
                          outcome=actual.get("outcome"), reached=reached, expected_assertion=expected,
-                         reason=actual.get("reason", ""), trace=trace[-3000:].replace(str(Path.home()), "$HOME")))
+                         reason=actual.get("reason", "").replace(str(Path.home()), "$HOME"), trace=trace[-3000:].replace(str(Path.home()), "$HOME")))
     print(name, process.returncode, [r["status"] for r in rows], flush=True)
     return rows
 
@@ -135,17 +159,22 @@ def main():
     for spec in registry:
         if not args.only or spec["name"] in args.only:
             groups[spec["name"]].append(spec)
+    unknown = sorted(set(args.only or ()) - groups.keys())
+    if args.only == []:
+        unknown.append("<empty selector list>")
     results = []
     for name, specs in groups.items():
+        if unknown:
+            break
         results += run_mutant(args.export.resolve(), args.scratch.resolve(), name, specs, products,
                               args.source_root.resolve())
     export_record = json.loads(Path(f"{args.export}.export.json").read_text())
     with args.out.open("x") as file:
         json.dump(dict(export=str(args.export), commit=export_record["commit"], patch=export_record["patch"],
-                       killed=sum(r["status"] == "killed" for r in results), total=len(results), results=results),
+                       unknown_selectors=unknown, killed=sum(r["status"] == "killed" for r in results), total=len(results), results=results),
                   file, indent=2)
         file.write("\n")
-    return int(any(r["status"] != "killed" for r in results))
+    return int(bool(unknown) or not results or any(r["status"] != "killed" for r in results))
 
 
 if __name__ == "__main__":

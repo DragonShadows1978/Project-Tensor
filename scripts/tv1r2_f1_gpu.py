@@ -13,10 +13,11 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT / "artifacts/tv1r2"
+REPO = Path(os.environ.get("TV1R2_SOURCE_ROOT", ROOT))
+ART = REPO / "artifacts/tv1r2"
 STEP = "scripts/tv1r2_f1_gpu.py"
 BEFORE_COMMIT = "7a21f68e"
-NONPACKED = "/tmp/tv1r2f1_products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
 
 
 def load(name):
@@ -37,23 +38,23 @@ def write(path, value):
 
 
 def sha(text):
-    return subprocess.run(["git", "-C", str(ROOT), "rev-parse", text], capture_output=True, text=True,
+    return subprocess.run(["git", "-C", str(REPO), "rev-parse", text], capture_output=True, text=True,
                           check=True).stdout.strip()
 
 
 def exports(plan):
-    after = f"/tmp/tv1r2f1_export_{plan['commit'][:12]}"
+    after = f"/tmp/tv1r2f2_export_{plan['commit'][:12]}"
     if plan["patch"]:
         after += f"_p{plan['patch_sha256'][:12]}"
-    return dict(before=Path(f"/tmp/tv1r2f1_export_{plan['before_commit'][:12]}"), after=Path(after))
+    return dict(before=Path(f"/tmp/tv1r2f2_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
 
 
 def ensure_exports(plan):
     maker = load("tv1r2_f1_export")
     paths = exports(plan)
-    for arm, commit, patch in (("before", plan["before_commit"], None), ("after", plan["commit"], plan["patch"])):
+    for arm, commit, patch in (("after", plan["commit"], plan["patch"]), ("before", plan["before_commit"], None)):
         if not paths[arm].exists():
-            maker.make(commit, paths[arm], str(ROOT / patch) if patch else None, arm)
+            maker.make(commit, paths[arm], str(REPO / patch) if patch else None, arm, paths["after"] / maker.DRIVER)
         check_export(plan, paths[arm], arm)
     return paths
 
@@ -66,14 +67,44 @@ def check_export(plan, path, arm):
     if arm == "after" and (record["patch"] or {}).get("sha256") != (plan["patch_sha256"] or None):
         raise SystemExit(f"TV1R2F1 export patch mismatch {path}")
     maker = load("tv1r2_f1_export")
-    for name, product in record["products"].items():
-        if maker.digest(product["target"]) != product["sha256"]:
-            raise SystemExit(f"TV1R2F1 product SHA-256 mismatch {name} {product['target']}")
+    patch = (REPO / plan["patch"]) if arm == "after" and plan.get("patch") else None
+    if (maker.digest(patch) if patch else None) != (plan.get("patch_sha256") if arm == "after" else None):
+        raise SystemExit("patch bytes differ from plan")
+    tree = maker.check_tree(path, commit, patch)
+    if tree != sorted(record["tree"]):
+        raise SystemExit("export inventory differs from commit")
+    if maker.digest(path / maker.DRIVER) != plan["driver_sha256"]:
+        raise SystemExit("suite driver SHA-256 mismatch")
+    allowed = set(tree) | {maker.DRIVER}
+    specs = maker.product_specs(arm)
+    if set(record["products"]) != set(specs):
+        raise SystemExit("export products differ from registration")
+    for name, spec in specs.items():
+        target = path / spec["target"]
+        if maker.digest(target) != spec["sha256"]:
+            raise SystemExit(f"product SHA-256 mismatch {name}")
+        if target.is_dir():
+            allowed.update(str(f.relative_to(path)) for f in target.rglob("*") if f.is_file())
+        else:
+            allowed.add(str(target.relative_to(path)))
+    for base, dirs, names in os.walk(path):
+        for name in names + [d for d in dirs if (Path(base)/d).is_symlink()]:
+            rel = str((Path(base)/name).relative_to(path))
+            if rel not in allowed:
+                raise SystemExit(f"undeclared export file {rel}")
+
+
+def binding(plan, line, plan_path):
+    arm = "before" if plan["lines"][line]["arm"] == "before" else "after"
+    return dict(line=line, export=str(exports(plan)[arm]), commit=plan["before_commit" if arm=="before" else "commit"],
+                patch_sha256=None if arm=="before" else plan["patch_sha256"], driver_sha256=plan["driver_sha256"],
+                plan_sha256=hashlib.sha256((REPO / plan_path).read_bytes()).hexdigest())
 
 
 def forge(line, plan_path):
+    exported_step = exports(read(REPO / plan_path))["after"] / STEP
     return ["forge-gpu-run", "--min", "480", "--max", "540", "--label", f"tv1r2-{line}", "--",
-            "timeout", "500s", "python3", "-B", "-P", STEP, "--plan", plan_path, "step", line]
+            "timeout", "500s", "env", f"TV1R2_SOURCE_ROOT={REPO}", "python3", "-B", "-P", str(exported_step), "--plan", plan_path, "step", line]
 
 
 def directory(line):
@@ -82,67 +113,70 @@ def directory(line):
 
 # Prior art: Project-Tensor ENG5-S (2026) leased GPU line wrapper with a pre-lease SHA check.
 def stage(args):
-    old = read(ART / "GPU_PLAN.json")
+    old = read(ROOT / "artifacts/tv1r2/GPU_PLAN.json")
     commit = sha(args.commit)
-    patch_sha = load("tv1r2_f1_export").digest(ROOT / args.patch) if args.patch else None
+    patch_sha = load("tv1r2_f1_export").digest(REPO / args.patch) if args.patch else None
     lines = {}
     for name, shard in old["lines"].items():
-        lines["f1-" + name] = dict(arm=shard["arm"], files=shard["files"])
-    plan = dict(commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
-                lines=lines, intended="artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
+        lines["f2-" + name] = dict(arm=shard["arm"], files=shard["files"])
+    intended = "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json"
+    lines["f2-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
+    plan = dict(driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
+                lines=lines, intended=intended)
     plan_path = Path(args.plan)
-    write(ROOT / plan_path, plan)
+    write(REPO / plan_path, plan)
     paths = ensure_exports(plan)
     rows = []
-    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f1_scratch/forge-stage.log")
+    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f2_scratch/forge.log")
     for line, shard in lines.items():
         command = forge(line, str(plan_path))
         env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=log)
-        process = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30, cwd=ROOT)
-        record = dict(line=line, case=shard, forge_exit=process.returncode, inner_timeout_exit=None,
+        process = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30, cwd=REPO)
+        record = dict(binding=binding(plan, line, plan_path), line=line, case=shard, forge_exit=process.returncode, inner_timeout_exit=None,
                       stdout=process.stdout, stderr=process.stderr,
                       log_sha256=hashlib.sha256((process.stdout + process.stderr).encode()).hexdigest(),
                       lead_command=f"python3 -B -P {STEP} --plan {plan_path} run {line}",
-                      forge_command=shlex.join(command), step_script=STEP,
-                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f1_gpu_{line}/"])
+                      forge_command=shlex.join(command), step_script=str(paths["after"] / STEP),
+                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f2_gpu_{line}/"])
         rows.append(record)
         if process.returncode != 78 or "forge-gpu-run: DRY RUN " not in process.stdout:
             break
     lease = next(i for i, code in enumerate((ROOT / STEP).read_text().splitlines(), 1)
                  if 'subprocess.run(["forge-gpu-lease-check", "--require-held"]' in code)
-    out = ROOT / plan_path.with_name(plan_path.stem.replace("GPU_PLAN", "GPU_LINES") + ".json")
+    dispatch = shlex.join(["env", f"TV1R2_SOURCE_ROOT={REPO}", "python3", "-B", "-P", str(paths["after"] / STEP)])
+    out = REPO / plan_path.with_name(plan_path.stem.replace("GPU_PLAN", "GPU_LINES") + ".json")
     write(out, dict(plan=str(plan_path), commit=commit, patch=args.patch, patch_sha256=patch_sha,
                     exports={k: str(v) for k, v in paths.items()}, lease_check=f"{STEP}:{lease}", lines=rows,
-                    comparison=f"python3 -B -P {STEP} --plan {plan_path} compare",
-                    post_device_smoke=f"python3 -B -P {STEP} smoke",
+                    comparison=f"{dispatch} --plan {plan_path} compare",
+                    post_device_smoke=f"{dispatch} smoke",
                     scope="Lead runs each line in its own scope with MemoryMax=12G and OOMPolicy=continue."))
-    bad = [r["line"] for r in rows if r["forge_exit"] != 78]
+    bad = [r["line"] for r in rows if r["forge_exit"] != 78 or "forge-gpu-run: DRY RUN " not in r["stdout"]]
     print(json.dumps(dict(lines=len(rows), staged=len(lines), non_78=bad)))
     return int(bool(bad) or len(rows) != len(lines))
 
 
 def run(args):
-    plan = read(ROOT / args.plan)
+    plan = read(REPO / args.plan)
     out = directory(args.line)
     if out.exists():
         raise SystemExit(f"TV1R2F1 output exists {out}")
     ensure_exports(plan)
-    private = Path(f"/tmp/tv1r2f1_gpu_{args.line}")
+    private = Path(f"/tmp/tv1r2f2_gpu_{args.line}")
     private.mkdir()
     env = dict(os.environ, FORGE_GPU_DRY_RUN="0", FORGE_GPU_RUN_LOG=str(private / "forge.log"), TMPDIR=str(private))
-    process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=ROOT)
+    process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=REPO)
     out.mkdir(parents=True, exist_ok=True)
     log = out / "run.log"
     with log.open("xb") as file:
         file.write(process.stdout + process.stderr)
     marker = out / "step_exit.json"
-    inner = read(marker) if marker.exists() else None
+    inner = read(marker)["exit"] if marker.exists() else None
     wrapper = private / "forge.log"
     if process.returncode == 124 and wrapper.is_file():
         fields = wrapper.read_text().splitlines()[-1].split("\t")
         if fields[-2:] == ["ran", "124"]:
             inner = 124
-    write(out / "RESULT.json", dict(forge_exit=process.returncode, inner_timeout_exit=inner,
+    write(out / "RESULT.json", dict(binding=binding(plan, args.line, args.plan), forge_exit=process.returncode, inner_timeout_exit=inner,
                                    log_sha256=hashlib.sha256(log.read_bytes()).hexdigest(),
                                    timed_out=process.returncode == 124))
     return process.returncode
@@ -152,7 +186,7 @@ def step(args):
     check = subprocess.run(["forge-gpu-lease-check", "--require-held"], timeout=15)
     if check.returncode or os.environ.get("CUDA_VISIBLE_DEVICES") == "":
         raise SystemExit("TV1R2F1 requires a held lease with CUDA visible")
-    plan = read(ROOT / args.plan)
+    plan = read(REPO / args.plan)
     shard = plan["lines"][args.line]
     paths = exports(plan)
     arm = "after" if shard["arm"] in ("after", "lab") else "before"
@@ -164,7 +198,7 @@ def step(args):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(export / "tensor_cuda"), str(export / "tc_signal"),
                                                        str(export))),
                PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1",
-               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", APA_P1F1_NON_PACKED_MODULE=NONPACKED)
+               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", APA_P1F1_NON_PACKED_MODULE=str(export / NONPACKED))
     for api in (2, 3):
         for batch in (1, 2):
             env.setdefault(f"TC_BWD_R{api}_BP{batch}_FIXTURES", f"/mnt/ForgeRealm/Project-Voice/artifacts/bp{batch}/fixtures")
@@ -187,81 +221,117 @@ def step(args):
         process = subprocess.run(overlay + runner + ["--out", str(result), "--basetemp", str(private / "pytest")]
                                  + shard["files"], env=env)
         code = 0 if result.is_file() and process.returncode in (0, 1, 5) else 1
-    write(out / "step_exit.json", code)
+    if args.line == "f2-before-01":
+        default = out / "default_collection.json"
+        proc = subprocess.run(overlay + runner + ["--out", str(default), "--basetemp", str(private / "default-bt"),
+                                                  "--collect"], env=env)
+        code = code or int(not default.is_file() or proc.returncode not in (0, 1))
+    files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (result, out / "default_collection.json")
+             if p.exists()}
+    write(out / "step_exit.json", dict(exit=code, binding=binding(plan, args.line, args.plan), files=files))
     check_export(plan, export, arm)
     return code
 
 
-def compare(args, base=None, out=None):
-    plan = read(ROOT / args.plan)
-    base = base or ART / "gpu"
+def compare(args):
+    plan = read(REPO / args.plan)
+    for arm, path in exports(plan).items():
+        check_export(plan, path, arm)
+    if ROOT != exports(plan)["after"]:
+        raise SystemExit("run the comparison command recorded in GPU_LINES_F2")
+    return compare_shards(args, ART / "gpu", ART / "f2/G3_GPU_COMPARE_F2.json")
+
+
+def compare_shards(args, base, out):
+    plan = read(REPO / args.plan)
     groups = {"before": [], "after": [], "lab": []}
-    default = []
+    default = {}
     for line, shard in plan["lines"].items():
         result = read(base / line / "RESULT.json")
         if result["forge_exit"] != 0 or result["inner_timeout_exit"] != 0:
             raise SystemExit(f"GPU line did not complete {line}")
-        groups[shard["arm"]].append(read(base / line / "outcomes.json"))
-        if shard["arm"] == "lab":
-            default.extend(read(base / line / "default_collection.json")["collected"])
+        marker = read(base / line / "step_exit.json")
+        expected = binding(plan, line, args.plan)
+        if marker["exit"] != 0 or marker["binding"] != expected or result["binding"] != expected:
+            raise SystemExit(f"shard identity mismatch {line}")
+        required = ["outcomes.json"]
+        if line == "f2-before-01" or shard["arm"] == "lab":
+            required.append("default_collection.json")
+        for name in required:
+            path = base / line / name
+            if marker["files"].get(name) != hashlib.sha256(path.read_bytes()).hexdigest():
+                raise SystemExit(f"shard receipt mismatch {line}/{name}")
+        outcome = read(base / line / "outcomes.json")
+        if not outcome.get("collection_finished") or outcome.get("root") != expected["export"]:
+            raise SystemExit(f"incomplete shard collection {line}")
+        groups[shard["arm"]].append(outcome)
+        if "default_collection.json" in required:
+            default[shard["arm"]] = read(base / line / "default_collection.json")["collected"]
     verdict = load("tv1r2_compare").verdict(groups["before"], groups["after"], groups["lab"],
-                                            read(ROOT / plan["intended"]), default)
-    verdict["plan"] = args.plan
-    write(out or ART / "f1/G3_GPU_COMPARE_F1.json", verdict)
+                                            read(exports(plan)["after"] / plan["intended"]), default["lab"], default["before"])
+    verdict.update(plan=args.plan, commit=plan["commit"], patch_sha256=plan["patch_sha256"],
+                   exports={k:str(v) for k,v in exports(plan).items()})
+    write(out, verdict)
     return int(not verdict["passed"])
 
 
 def smoke(args):
-    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f1_smoke_", dir="/tmp"))
-    registered = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
-    moved = next(r for r in registered if r["change"] == "retire-to-lab")
-    returned = next(r for r in registered if r["change"] == "return-to-suite")
-    rewrite = next(r for r in registered if r["change"] == "rewrite")
+    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f2_smoke_", dir="/tmp"))
+    rows = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
+    selected = [next(r for r in rows if r["change"] == change) for change in ("retire-to-lab", "return-to-suite", "rewrite")]
+    moved, returned, rewrite = (r["id"] for r in selected)
+    lab = selected[0]["lab"] + "::" + moved.split("::", 1)[1]
     intended = scratch / "intended.json"
-    intended.write_text(json.dumps([moved, returned, rewrite]))
-    lab_id = moved["lab"] + "::" + moved["id"].split("::", 1)[1]
-    product = "TensorCUDA build product absent: pybind11 headers"
-
-    def receipt(phases, products):
-        return dict(root="/x", build_products=products, collection_outcomes=[],
-                    collected=sorted({p[0] for p in phases}),
-                    phases=[dict(id=i, phase=ph, outcome=o, reason=m) for i, ph, o, m in phases])
-
-    def lay(case, after_phases, products, lab_ids):
-        base = scratch / case / "gpu"
-        lines = {"s-before": "before", "s-after": "after", "s-lab": "lab"}
-        content = {"s-before": receipt([("k::keep", "call", "passed", ""), (returned["id"], "call", "passed", ""),
-                                        (moved["id"], "call", "failed", "E")], products),
-                   "s-after": receipt(after_phases, products),
-                   "s-lab": dict(collected=lab_ids, collection_outcomes=[], phases=[])}
-        for line in lines:
-            (base / line).mkdir(parents=True)
-            (base / line / "RESULT.json").write_text(json.dumps(dict(forge_exit=0, inner_timeout_exit=0)))
-            (base / line / "outcomes.json").write_text(json.dumps(content[line]))
-        (base / "s-lab" / "default_collection.json").write_text(
-            json.dumps(dict(collected=["k::keep", returned["id"], rewrite["id"]])))
-        plan_path = scratch / case / "plan.json"
-        plan_path.write_text(json.dumps(dict(lines={k: dict(arm=v, files=[]) for k, v in lines.items()},
-                                             intended=str(intended))))
-        return compare(argparse.Namespace(plan=str(plan_path)), base, scratch / case / "compare.json")
-
-    good = [("k::keep", "call", "passed", ""), (returned["id"], "call", "passed", ""),
-            (rewrite["id"], "call", "passed", "")]
-    assert lay("match", good, {"pybind11 headers": True}, [lab_id]) == 0
-    assert lay("lab-missing", good, {"pybind11 headers": True}, []) == 1
-    skipped = [good[0], (returned["id"], "setup", "skipped", f"Skipped: {product}"), good[2]]
-    assert lay("skip-present", skipped, {"pybind11 headers": True}, [lab_id]) == 1
-    assert lay("reason", [("k::keep", "call", "failed", "RuntimeError: other"), good[1], good[2]],
-               {"pybind11 headers": True}, [lab_id]) == 1
-    assert lay("rewrite-fails", [good[0], good[1], (rewrite["id"], "call", "failed", "E")],
-               {"pybind11 headers": True}, [lab_id]) == 1
-    print("smoke ok", scratch)
-    return 0
+    write(intended, selected)
+    for case in ("match", "no-lab", "wrong-skip", "reason", "rewrite-fails", "stale-shard"):
+        base = scratch / case
+        base.mkdir()
+        plan_path = base / "plan.json"
+        plan = dict(commit="after", before_commit="before", patch=None, patch_sha256=None,
+                    driver_sha256="driver", intended=str(intended),
+                    lines={"f2-" + arm + "-01": dict(arm=arm) for arm in ("before", "after", "lab")})
+        write(plan_path, plan)
+        for line, shard in plan["lines"].items():
+            arm = shard["arm"]
+            out = base / line
+            out.mkdir()
+            nodes = {"before":[moved, returned, rewrite, "keep"], "after":[returned, rewrite, "keep"],
+                     "lab":[] if case == "no-lab" else [lab]}[arm]
+            phases = [dict(id=n, phase=p, outcome="passed", reason="") for n in nodes
+                      for p in ("setup", "call", "teardown") if arm != "lab"]
+            if arm == "after":
+                for phase in phases:
+                    if phase["phase"] != "call":
+                        continue
+                    if (case, phase["id"]) in (("reason", "keep"), ("rewrite-fails", rewrite)):
+                        phase.update(outcome="failed", reason="unrelated")
+                    if case == "wrong-skip" and phase["id"] == returned:
+                        phase.update(outcome="skipped", reason="Skipped: TensorCUDA build product absent: non-packed module")
+            receipt = dict(root=binding(plan,line,plan_path)["export"], collection_finished=True, collected=nodes, collection_outcomes=[], phases=phases)
+            write(out / "outcomes.json", receipt)
+            names = ["outcomes.json"]
+            if arm != "after":
+                write(out / "default_collection.json", dict(collected=nodes if arm=="before" else [returned,rewrite,"keep"]))
+                names.append("default_collection.json")
+            identity = binding(plan, line, plan_path)
+            write(out / "RESULT.json", dict(binding=identity, forge_exit=0, inner_timeout_exit=0))
+            if case == "stale-shard" and arm == "after":
+                identity["commit"] = "stale"
+            write(out / "step_exit.json", dict(exit=0, binding=identity,
+                  files={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names}))
+        try:
+            code = compare_shards(argparse.Namespace(plan=str(plan_path)), base, base / "compare.json")
+        except SystemExit as exc:
+            if case != "stale-shard" or "shard identity mismatch" not in str(exc):
+                raise
+            code = 1
+        assert code == int(case != "match"), case
+    return load("tv1r2_compare").smoke()
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", default="artifacts/tv1r2/f1/GPU_PLAN_F1.json")
+    parser.add_argument("--plan", default="artifacts/tv1r2/f2/GPU_PLAN_F2.json")
     sub = parser.add_subparsers(dest="action", required=True)
     staged = sub.add_parser("stage")
     staged.add_argument("--commit", default="HEAD")

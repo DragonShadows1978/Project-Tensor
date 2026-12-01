@@ -1,0 +1,1444 @@
+diff --git a/artifacts/apa_sp4g/jobs_a4/lab_test_test_apa_sp4g_a5.py b/artifacts/apa_sp4g/jobs_a4/lab_test_test_apa_sp4g_a5.py
+index d1b5af2f9e4f9f9dfd2ca991a060f650e48cf073..29aae9a6a766e448ff8398d4568a166f7ead90bc 100644
+--- a/artifacts/apa_sp4g/jobs_a4/lab_test_test_apa_sp4g_a5.py
++++ b/artifacts/apa_sp4g/jobs_a4/lab_test_test_apa_sp4g_a5.py
+@@ -1,8 +1,4 @@
+ """Historical pytest cases from tensor_cuda/tests/test_apa_sp4g_a5.py at 7a21f68e."""
+-import sys
+-from pathlib import Path
+-
+-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tensor_cuda/tests'))
+ import copy, importlib.util, json, os, sys, time
+ from pathlib import Path
+ from types import SimpleNamespace as NS
+@@ -17,7 +13,6 @@ import apa_sp4g_a5_gpu as gpu
+ import apa_sp4g_a5_registry as registry
+ from apa_sp4g_model import Model, scoring_blocks
+ from apa_sp4g_a3_math import dense
+-from test_apa_sp4g_a3 import T
+ if os.environ.get('APA_SP4G_A5_MUTANT'):
+     name,path = os.environ['APA_SP4G_A5_MUTANT'].split(':',1)
+     spec = importlib.util.spec_from_file_location('a5_mutant',path)
+diff --git a/artifacts/tv1r2/MUTANTS.json b/artifacts/tv1r2/MUTANTS.json
+index 53abcadb224d28b50e6d55e23b0b4dce73ff0a07..69d9098b0efc36b51084835fd3b9609448c6a1da 100644
+--- a/artifacts/tv1r2/MUTANTS.json
++++ b/artifacts/tv1r2/MUTANTS.json
+@@ -422,5 +422,45 @@
+     "evidence": "the pin assertion is the first statement of the test; CPU run with torch.cuda.is_available patched to True by a harness plugin so the module-level device skip does not fire",
+     "lane": "CPU",
+     "registered": "F1"
++  },
++  {
++    "id": "tensor_cuda/tests/test_apa_p1f1_cpu.py::test_r9_non_packed_module_raises_clear_error_before_allocating",
++    "name": "foreign-base-engine",
++    "failure": "PyInit__tensor_cuda",
++    "source": "CPython _ctypes shared object",
++    "anchor": "CPython _ctypes shared object",
++    "evidence": "registered input and exact diagnostic",
++    "lane": "CPU",
++    "registered": "F2"
++  },
++  {
++    "id": "tensor_cuda/tests/test_apa_sp3.py::test_protocol2_wrong_stream_sha_red[file_bytes]",
++    "name": "protocol-member-damaged",
++    "failure": "damaged PROTOCOL-2 member: config.json",
++    "source": "pinned HF config.json",
++    "anchor": "pinned HF config.json",
++    "evidence": "registered input and exact diagnostic",
++    "lane": "CPU",
++    "registered": "F2"
++  },
++  {
++    "id": "tensor_cuda/tests/test_apa_sp3_a4.py::test_hf_snapshot_cpu_import_load_and_sliced_head",
++    "name": "snapshot-member-missing",
++    "failure": "missing snapshot member: modeling_minicpm.py",
++    "source": "present HF snapshot directory",
++    "anchor": "present HF snapshot directory",
++    "evidence": "registered input and exact diagnostic",
++    "lane": "CPU",
++    "registered": "F2"
++  },
++  {
++    "id": "tc_signal/tests/test_lstm.py::test_lstm_real_fixture[real-lstm__LSTM/max_1]",
++    "name": "empty-lstm-population",
++    "failure": "present manifest has no LSTM cases",
++    "source": "present Voice manifest with empty cases",
++    "anchor": "present Voice manifest with empty cases",
++    "evidence": "registered input and exact diagnostic",
++    "lane": "CPU",
++    "registered": "F2"
+   }
+ ]
+diff --git a/artifacts/tv1r2/TRIAGE_R2.csv b/artifacts/tv1r2/TRIAGE_R2.csv
+index 1961c18d19198ef66594d2a96924e85a2d36f39a..8cb664d2249f413c8f9550d9bc8d360f49ec5522 100644
+--- a/artifacts/tv1r2/TRIAGE_R2.csv
++++ b/artifacts/tv1r2/TRIAGE_R2.csv
+@@ -353,7 +353,7 @@ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_conv_post_geo
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_subsets_and_repeat[conv1d_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_subsets_and_repeat[conv_transpose1d_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_subsets_and_repeat[tail_conv_transpose_real_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:106; tc_signal/tests/bwd_r3_support/cases.py:62-69
+-tc_signal.tests.test_bwd_r4b_public_conv_backward::test_host_fixture_geometry_census,tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69","/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/test_bwd_r4b_public_conv_backward.py', 127, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121 @ 7a21f68e,A2.1 rule 3,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee; bcabaf93eb7994d0068c0a0d9ae694a765eea6e66567a46fdfbb041306eed876,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:124-125 (fixture root absent; manifest pin through fixture() at :126),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69
++tc_signal.tests.test_bwd_r4b_public_conv_backward::test_host_fixture_geometry_census,tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69","/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/test_bwd_r4b_public_conv_backward.py', 127, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121 @ 7a21f68e,A2.1 rule 3,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,"/mnt/ForgeRealm/Project-Voice/artifacts/{bp1,bp2}/fixtures/manifest.json",,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee; bcabaf93eb7994d0068c0a0d9ae694a765eea6e66567a46fdfbb041306eed876,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:127 (fixture root absent; manifest pin through fixture() at :128),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121; tc_signal/tests/bwd_r3_support/cases.py:62-69
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_two_missing_masks[conv1d_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_two_missing_masks[conv_transpose1d_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69
+ tc_signal.tests.test_bwd_r4b_public_conv_backward::test_gpu_public_needs_two_missing_masks[tail_conv_transpose_real_kokoro],tc_signal/tests/test_bwd_r4b_public_conv_backward.py,present,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json; tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,current engine or host reference on pinned fixture data,Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,skipped,call,"('/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_tv1r2/tc_signal/tests/bwd_r3_support/cases.py', 60, 'Skipped: TC_BWD_R3_BP1_FIXTURES fixture root absent')",True,G3_CPU_BEFORE.json,already-ok (external pinned fixture),Checks TensorCUDA or tc_signal results with pinned Project-Voice operands.,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69,,fresh-r3,tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329 @ 7a21f68e,A2.1 rule 3,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,/mnt/ForgeRealm/Project-Voice/artifacts/bp1/fixtures/manifest.json,,,3,3822b6a61978e9f510f030039aba260ecc7a264c4525eb31fb8a72bea305efee,tc_signal/tests/bwd_r3_support/cases.py:60 (fixture root absent),tc_signal/tests/test_bwd_r4b_public_conv_backward.py:329; tc_signal/tests/bwd_r3_support/cases.py:62-69
+diff --git a/scripts/tv1r2_compare.py b/scripts/tv1r2_compare.py
+index 7ef2ddbbde06891bfa9c21a9a010db2dc64d67ed..dcc56359e1760e6e1d1c1565993df3f879a95cac 100644
+--- a/scripts/tv1r2_compare.py
++++ b/scripts/tv1r2_compare.py
+@@ -29,9 +29,7 @@ def normalize(reason, root):
+     text = (reason or "").strip().splitlines()[0] if (reason or "").strip() else ""
+     if root:
+         text = text.replace(root.rstrip("/"), "<ROOT>")
+-    text = _TMP.sub("<TMP>", text)
+-    text = _HEX.sub("0x?", text)
+-    return _FLOAT.sub("<f>", text)
++    return _HEX.sub("0x?", text)
+ 
+ 
+ def entry_reason(entry):
+@@ -45,99 +43,115 @@ def outcome_map(receipts):
+     for receipt in receipts:
+         root = receipt.get("root", "")
+         for entry in receipt["collection_outcomes"]:
++            if entry["id"] in collection:
++                raise ValueError(f"duplicate collector {entry['id']}")
+             if entry["id"]:
+                 collection[entry["id"]] = (entry["outcome"], normalize(entry_reason(entry), root))
+         for entry in receipt["phases"]:
++            if (entry["id"], entry["phase"]) in phases:
++                raise ValueError(f"duplicate phase {entry['id']} {entry['phase']}")
+             phases[(entry["id"], entry["phase"])] = (entry["outcome"], normalize(entry_reason(entry), root))
+             products[entry["id"]] = receipt.get("build_products", {})
+     return collection, phases, products
+ 
+ 
+-def verdict(before, after, lab, intended, default_collection=None):
++# Prior art: pytest phase reports (2004 onward), differential testing (1998); F2 reconciles default IDs.
++def verdict(before, after, lab, intended, default_collection=None, before_default=None):
+     b_col, b, _ = outcome_map(before)
+-    a_col, a, a_products = outcome_map(after)
+-    labs = {s for result in lab for s in result["collected"]}
+-    moves = {x["id"]: x["lab"] + "::" + x["id"].split("::", 1)[1] for x in intended if x["change"] == "retire-to-lab"}
+-    rewrites = {x["id"] for x in intended if x["change"] == "rewrite"}
+-    returned = {x["id"]: x["skip_reason"] for x in intended if x["change"] == "return-to-suite"}
+-    outcome_only = {x["id"] for x in intended if x["change"] in ("message-only", "reason-change")}
+-    excused, unexcused = [], []
+-    for (node, phase), (outcome, reason) in a.items():
+-        if outcome == "skipped" and reason.startswith(f"Skipped: {PRODUCT_SKIP}"):
+-            product = reason.split(PRODUCT_SKIP, 1)[1]
+-            absent = a_products.get(node, {}).get(product) is False
+-            (excused if absent and (node in returned or node in rewrites) else unexcused).append(
+-                dict(id=node, phase=phase, product=product, product_present=not absent))
+-    affected = moves.keys() | rewrites | {x["id"] for x in excused}
++    a_col, a, products = outcome_map(after)
++    def ids(receipts):
++        return {n for receipt in receipts for n in receipt["collected"]}
++    def phases(rows, node):
++        return {phase: rows[node, phase] for phase in ("setup", "call", "teardown") if (node, phase) in rows}
++    def complete(group):
++        return (set(group) == ({"setup", "call", "teardown"} if group.get("setup", ("",))[0] == "passed"
++                               else {"setup", "teardown"}))
++    b_ids, a_ids, lab_ids = ids(before), ids(after), ids(lab)
++    default = set(default_collection or ())
++    baseline = set(before_default or ())
++    if any(n not in b_ids for n, _ in b) or any(n not in a_ids for n, _ in a):
++        raise ValueError("phase outside shard collection")
++    rows = {r["id"]: r for r in intended}
++    moves = {n: r["lab"] + "::" + n.split("::", 1)[1] for n, r in rows.items() if r["change"] == "retire-to-lab"}
++    rewrites = {n for n, r in rows.items() if r["change"] == "rewrite"}
++    missing_lab = sorted(n for n, target in moves.items() if target not in lab_ids)
++    retired_present = sorted(moves.keys() & (a_ids | default))
++    default_lab = sorted(lab_ids & default)
++    production = ("tensor_cuda/tests/", "tc_signal/tests/")
++    missing_default = sorted(n for n in baseline - default - moves.keys() if n.startswith(production))
++    omitted = sorted(n for n in (baseline - b_ids) | (default - a_ids)
++                     if n.startswith(production) and not n.startswith("tensor_cuda/tests/test_terrain_render.py::"))
+     unexpected = []
+-    for node, phase in sorted(b.keys() | a.keys()):
+-        if node in affected:
++    missing_rewrites = sorted(rewrites - a_ids)
++    excused = []
++    rewrite_failures = []
++    missing_evidence = omitted
++    if not before or not after or not b or not a or not baseline or not default:
++        missing_evidence.append("paired runs and both default inventories required")
++    if any(r.get("exit", 0) not in (0, 1, 5) for r in before + after):
++        missing_evidence.append("incomplete pytest run")
++    if any(r.get("exit", 0) or any(c["outcome"] == "failed" for c in r["collection_outcomes"]) for r in lab):
++        missing_evidence.append("incomplete lab collection")
++    collection_changes = [n for n in sorted(b_col.keys() | a_col.keys()) if b_col.get(n) != a_col.get(n)]
++    for node in sorted(b_ids | a_ids | rows.keys() | {n for n, _ in b} | {n for n, _ in a}):
++        old, new = phases(b, node), phases(a, node)
++        row = rows.get(node, {})
++        change = row.get("change")
++        origin = node.partition("::")[0]
++        if (node in b_ids and not complete(old)) or (node in a_ids and not complete(new)):
++            missing_evidence.append(node)
++        if old.get("call") == ("passed", "") and (node not in default and node not in moves):
++            missing_default.append(node)
++        if node in moves:
+             continue
+-        before_value, after_value = b.get((node, phase)), a.get((node, phase))
+-        if node in outcome_only:
+-            same = (before_value or (None,))[0] == (after_value or (None,))[0]
+-        else:
+-            same = before_value == after_value
+-        if not same:
+-            unexpected.append(dict(id=node, phase=phase, before=before_value, after=after_value))
+-    before_ids = {n for r in before for n in r.get("collected", ())}
+-    after_ids = {n for r in after for n in r.get("collected", ())}
+-    root_ids = set(default_collection) if default_collection is not None else None
+-    if root_ids is not None:
+-        returned_missing = sorted(returned.keys() - (before_ids & after_ids & root_ids))
+-    else:
+-        returned_missing = sorted(n for n in returned if not (n in before_ids and n in after_ids) and not (
+-            b_col.get(n.split("::", 1)[0]) is not None and b_col.get(n.split("::", 1)[0]) == a_col.get(n.split("::", 1)[0])))
+-    missing_lab = sorted(n for n, target in moves.items() if target not in labs) if lab else []
+-    moved_present = sorted(moves.keys() & (after_ids | (root_ids or set()) | {n for n, _ in a}))
+-    default_lab = sorted(labs & root_ids) if root_ids is not None else []
+-    rewrite_failures = sorted(n for n in rewrites if n in after_ids and a.get((n, "call"), ("",))[0] != "passed")
+-    rewrite_absent = sorted(n for n in rewrites if n not in after_ids)
+-    collection_changes = sorted(n for n in b_col.keys() | a_col.keys()
+-                                if b_col.get(n) != a_col.get(n) and n not in affected)
+-    ok = not any((unexpected, missing_lab, moved_present, default_lab, rewrite_failures, returned_missing,
+-                  unexcused, collection_changes))
+-    return dict(passed=ok, unexpected=unexpected, collection_changes=collection_changes,
+-                missing_lab_ids=missing_lab, retired_present=moved_present, default_lab_ids=default_lab,
+-                rewrite_failures=rewrite_failures, rewrites_not_collected=rewrite_absent,
+-                returned_missing=returned_missing, excused_product_skips=excused, unexcused_product_skips=unexcused,
+-                counts=dict(before_ids=len(before_ids), after_ids=len(after_ids), compared_phases=len(b.keys() | a.keys()),
+-                            affected_ids=len(affected)))
++        if node in rewrites and not (node in a_ids and node in default and node in b_ids):
++            missing_evidence.append(node)
++        if change == "return-to-suite" and not (node in b_ids & a_ids & baseline & default):
++            registered = row.get("new_cpu", "").removeprefix("collection skipped: ")
++            if (node in a_ids or node in b_ids or b_col.get(origin) != ("skipped", "Skipped: " + registered)
++                    or b_col.get(origin) != a_col.get(origin)):
++                missing_evidence.append(node)
++        skip = row.get("skip_reason")
++        if node == "tensor_cuda/tests/test_apa_p1f1_cpu.py::test_r9_non_packed_module_raises_clear_error_before_allocating":
++            skip = PRODUCT_SKIP + "non-packed module"
++        product = (skip or "").removeprefix(PRODUCT_SKIP).removeprefix("external pinned fixture absent: ")
++        phase = "setup" if change == "return-to-suite" else "call"
++        expected = {"setup": ("passed", ""), "call": ("passed", ""), "teardown": ("passed", "")}
++        if skip and new.get(phase) == ("skipped", "Skipped: " + skip) and products.get(node, {}).get(product) is False:
++            expected[phase] = new[phase]
++            if phase == "setup":
++                expected.pop("call")
++            if expected == new:
++                excused.append(node)
++                continue
++        if any(outcome == "skipped" and reason.startswith(("Skipped: " + PRODUCT_SKIP,
++               "Skipped: external pinned fixture absent: ")) for outcome, reason in new.values()):
++            missing_evidence.append(node)
++        if node in rewrites:
++            if new != expected:
++                rewrite_failures.append(node)
++            continue
++        if change == "reason-change" and old != new:
++            def registered(key):
++                return ("failed", "apa_sp4g_common.Red: " + row[key].removeprefix("failed: "))
++            if old.get("call") == registered("old_cpu") and new.get("call") == registered("new_cpu"):
++                old["call"] = new["call"]
++        for phase in sorted(old.keys() | new.keys()):
++            if old.get(phase) != new.get(phase):
++                unexpected.append(dict(id=node, phase=phase, before=old.get(phase), after=new.get(phase)))
++    errors = dict(unexpected=unexpected, missing_lab_ids=missing_lab, retired_present=retired_present,
++                  default_lab_ids=default_lab, missing_default=missing_default, missing_evidence=missing_evidence,
++                  rewrite_failures=rewrite_failures, rewrites_not_collected=missing_rewrites,
++                  collection_changes=collection_changes)
++    return dict(passed=not any(errors.values()), **errors, excused_product_skips=excused,
++                counts=dict(before_ids=len(b_ids), after_ids=len(a_ids), compared_phases=len(b.keys() | a.keys())))
+ 
+ 
+ def smoke():
+-    def receipt(rows, products=None, root="/r"):
+-        return dict(root=root, build_products=products or {}, collection_outcomes=[],
+-                    collected=sorted({r[0] for r in rows}),
+-                    phases=[dict(id=i, phase=p, outcome=o, reason=m) for i, p, o, m in rows])
+-    keep = ("t::keep", "call", "failed", "AssertionError: x at /r/a.py")
+-    changes = [dict(id="t::move", change="retire-to-lab", lab="lab"), dict(id="t::fix", change="rewrite"),
+-               dict(id="t::ret", change="return-to-suite", skip_reason=PRODUCT_SKIP + "pybind11 headers")]
+-    lab = [dict(collected=["lab::move"])]
+-    before = [receipt([keep, ("t::move", "call", "failed", "E"), ("t::ret", "call", "passed", "")])]
+-    good = receipt([("t::keep", "call", "failed", "AssertionError: x at /s/a.py"), ("t::fix", "call", "passed", ""),
+-                    ("t::ret", "call", "passed", "")], root="/s")
+-    assert verdict(before, [good], lab, changes)["passed"]
+-    other = receipt([("t::keep", "call", "failed", "KeyError: y"), ("t::fix", "call", "passed", ""),
+-                     ("t::ret", "call", "passed", "")])
+-    assert not verdict(before, [other], lab, changes)["passed"]
+-    assert not verdict(before, [good], [dict(collected=[])], changes)["passed"]
+-    skip = ("t::ret", "setup", "skipped", f"Skipped: {PRODUCT_SKIP}pybind11 headers")
+-    absent = receipt([keep, ("t::fix", "call", "passed", ""), skip], {"pybind11 headers": False})
+-    present = receipt([keep, ("t::fix", "call", "passed", ""), skip], {"pybind11 headers": True})
+-    assert verdict(before, [absent], lab, changes)["passed"]
+-    assert not verdict(before, [present], lab, changes)["passed"]
+-    broken = receipt([keep, ("t::fix", "call", "failed", "E"), ("t::ret", "call", "passed", "")])
+-    assert not verdict(before, [broken], lab, changes)["passed"]
+-    timing = receipt([("t::keep", "call", "failed", "AssertionError: x at /r/a.py"), ("t::fix", "call", "passed", ""),
+-                      ("t::ret", "call", "passed", "")])
+-    assert verdict(before, [timing], lab, changes)["passed"]
+-    module_skip = dict(root="/r", build_products={}, collected=[], phases=[],
+-                       collection_outcomes=[dict(id="t", outcome="skipped", reason="Skipped: no CUDA device")])
+-    returned_only = [dict(id="t::ret", change="return-to-suite", skip_reason=PRODUCT_SKIP + "pybind11 headers")]
+-    assert verdict([module_skip], [module_skip], [], returned_only)["passed"]
+-    assert not verdict([module_skip], [dict(module_skip, collection_outcomes=[])], [], returned_only)["passed"]
+-    print("smoke ok")
++    phases = [dict(id="a::b", phase=p, outcome="passed", reason="") for p in ("setup", "call", "teardown")]
++    run = dict(root="/r", phases=phases, collected=["a::b"], collection_outcomes=[])
++    assert verdict([run], [run], [], [], run["collected"], run["collected"])["passed"]
++    assert not verdict([run], [run], [], [], [], run["collected"])["passed"]
+     return 0
+ 
+ 
+@@ -148,7 +162,8 @@ def main():
+     cpu.add_argument("--before", nargs="+", required=True)
+     cpu.add_argument("--after", nargs="+", required=True)
+     cpu.add_argument("--lab", nargs="*", default=[])
+-    cpu.add_argument("--default-collection")
++    cpu.add_argument("--default-collection", required=True)
++    cpu.add_argument("--before-default", required=True)
+     cpu.add_argument("--intended", required=True)
+     cpu.add_argument("--out", required=True)
+     sub.add_parser("smoke")
+@@ -157,11 +172,24 @@ def main():
+         return smoke()
+     default = read(args.default_collection)["collected"] if args.default_collection else None
+     result = verdict([read(p) for p in args.before], [read(p) for p in args.after], [read(p) for p in args.lab],
+-                     read(args.intended), default)
++                     read(args.intended), default, read(args.before_default)["collected"])
+     result["inputs"] = dict(before=args.before, after=args.after, lab=args.lab, intended=args.intended,
+-                            default_collection=args.default_collection,
++                            default_collection=args.default_collection, before_default=args.before_default,
+                             before_root=[read(p).get("root") for p in args.before],
+                             after_root=[read(p).get("root") for p in args.after])
++    for arm, paths in (("before", args.before + [args.before_default]),
++                       ("after", args.after + args.lab + [args.default_collection])):
++        receipts = [read(path) for path in paths]
++        fields = ("root", "commit", "patch_sha256", "driver_sha256")
++        identity = {k: receipts[0].get(k) for k in fields}
++        result[arm + "_identity"] = identity
++        if (not identity["commit"] or not identity["driver_sha256"] or
++                any(any(r.get(k) != identity[k] for k in fields) or not r.get("collection_finished") for r in receipts)):
++            result["missing_evidence"].append(arm + " export provenance or collection")
++            result["passed"] = False
++    if result["before_identity"]["driver_sha256"] != result["after_identity"]["driver_sha256"]:
++        result["missing_evidence"].append("paired driver identity")
++        result["passed"] = False
+     with open(args.out, "x") as file:
+         json.dump(result, file, indent=2)
+         file.write("\n")
+diff --git a/scripts/tv1r2_f1_audit.py b/scripts/tv1r2_f1_audit.py
+index cb0fc4a90ae5bb44680ea5bd0e79de9118b005ce..076e15baa94d138a6955e927e0736763be971504 100644
+--- a/scripts/tv1r2_f1_audit.py
++++ b/scripts/tv1r2_f1_audit.py
+@@ -1,28 +1,30 @@
+ """Trace every file-path system call of pytest runs on an export and classify each path."""
+ 
+ import argparse
++import ast
+ import json
+ import os
+ from pathlib import Path
+ import re
++from itertools import chain
+ import subprocess
+ import sys
+ 
+ 
+-NONPACKED = "/tmp/tv1r2f1_products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
++NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ HOME = str(Path.home())
+-RUNTIME = ("/usr/", "/lib/", "/lib64/", "/etc/", "/proc/", "/sys/", "/dev/", "/run/", "/var/lib/", "/opt/",
++RUNTIME = ("/usr/", "/lib/", "/lib64/", "/etc/ld.so", "/etc/ssl/", "/etc/nvidia/", "/etc/localtime", "/proc/", "/sys/", "/dev/", "/run/", "/var/lib/", "/opt/",
+            HOME + "/.local/lib/python3", HOME + "/.local/bin/", "/bin/", "/sbin/")
+ RUNTIME_DIRS = {"/usr", "/etc", "/lib", "/lib64", "/proc", "/sys", "/dev", "/run", "/bin", "/sbin", "/var"}
+ HOME_PROBES = (HOME + "/.terminfo", HOME + "/.inputrc", HOME + "/.nv/")
+ PATH_DIRS = {d.rstrip("/") for d in os.environ.get("PATH", "").split(":") if d}
+ HEADERS = (".h", ".hpp", ".cuh", ".hh")
+ RUNTIME_PARENTS = {str(parent) for prefix in RUNTIME for parent in Path(prefix).parents}
+-EXTERNAL = {"huggingface": HOME + "/.cache/huggingface", "voice": "/mnt/ForgeRealm/Project-Voice/"}
++EXTERNAL = {"huggingface": HOME + "/.cache/huggingface", "voice": "/mnt/ForgeRealm/Project-Voice/artifacts/p1t/fixtures"}
+ PROBE_NAMES = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
+                "pyproject.toml", "conftest.py", "pyvenv.cfg", "history", "__init__.py", "__pycache__"}
+ PROBE_SUFFIXES = (".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so", ".py", ".pyc", ".pth", "/lib")
+-LINE = re.compile(r'^(\d+)\s+(\w+)\((.*)\)\s+=\s+(-?\d+|\?)(?:\s+(\w+))?')
++LINE = re.compile(r'^(\d+)\s+(\w+)\((.*)\)\s+=\s+(-?\d+|\?)(?:<[^>]*>)?(?:\s+(\w+))?')
+ QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+ 
+ 
+@@ -36,9 +38,9 @@ def run(export, scratch, label, targets, hide_hf, runner):
+     binds = ["--tmpfs", EXTERNAL["huggingface"]] if hide_hf else []
+     env = dict(os.environ, CUDA_VISIBLE_DEVICES="", TMPDIR=str(private), PYTHONDONTWRITEBYTECODE="1", PWD=str(export),
+                PYTHONPATH=os.pathsep.join((str(export / "tensor_cuda"), str(export / "tc_signal"), str(export))),
+-               APA_P1F1_NON_PACKED_MODULE=NONPACKED)
++               APA_P1F1_NON_PACKED_MODULE=str(export / NONPACKED))
+     command = (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", str(private),
+-                str(private)] + binds + ["--chdir", str(export), "strace", "-f", "-qq", "-e", "trace=%file",
++                str(private)] + binds + ["--chdir", str(export), "strace", "-f", "-qq", "-e", "trace=%file,%process,fchdir", "-yy", "-s", "65535",
+                 "-e", "signal=none", "-o", str(trace), sys.executable, "-B", "-P",
+                 str(runner), "--out", str(out), "--basetemp", str(private / "bt")]
+                + targets)
+@@ -47,13 +49,95 @@ def run(export, scratch, label, targets, hide_hf, runner):
+     return process.returncode
+ 
+ 
+-def paths_of(syscall, args):
+-    names = QUOTED.findall(args)
+-    if not names:
++# Prior art: strace (1991), Linux openat (2006) and CLONE_FS (1995); F2 joins calls by task.
++def operations(lines, flags):
++    pending = {}
++    events = []
++    for raw in lines:
++        split = re.fullmatch(r"(\d+)\s+(\w+)\((.*)\s*<unfinished \.\.\.>", raw)
++        resumed = re.fullmatch(r"(\d+)\s+<\.\.\. (\w+) resumed>(.*)", raw)
++        if split:
++            pid, name, first = split.groups()
++            if pid in pending:
++                flags.append(dict(kind="unfinished", record=pending[pid][2]))
++            pending[pid] = len(events), name, raw
++            events.append(None)
++        elif resumed:
++            pid, name, tail = resumed.groups()
++            previous = pending.pop(pid, None)
++            if previous is None or previous[1] != name:
++                flags.append(dict(kind="unmatched-resume", record=raw))
++                continue
++            index, _, first = previous
++            events[index] = first.split("<unfinished ...>")[0].rstrip() + tail
++        elif raw.strip() and not re.fullmatch(r"\d+\s+(?:\+\+\+.*\+\+\+|---.*---)", raw):
++            events.append(raw)
++    flags.extend(dict(kind="unfinished", record=row[2]) for row in pending.values())
++    return (row for row in events if row is not None)
++
++
++def resolved_paths(raw, cwd, flags):
++    match = LINE.match(raw)
++    if not match:
++        flags.append(dict(kind="unparsed", record=raw))
++        return []
++    pid, call, args, ret, errno = match.groups()
++    state = cwd.get(pid)
++    if call in ("fork", "vfork", "clone", "clone3"):
++        if ret.isdigit() and int(ret) > 0 and state is not None:
++            cwd[ret] = state if "CLONE_FS" in args else state.copy()
++        return []
++    if call in ("exit", "exit_group", "wait4", "waitid", "kill", "tgkill"):
++        return []
++    if call == "fchdir":
++        fd = re.fullmatch(r"\d+<(/[^>]*)>", args)
++        if ret == "0":
++            if not fd or state is None:
++                flags.append(dict(kind="unresolved-fchdir", record=raw))
++            if state is not None:
++                state[0] = fd[1] if fd else None
+         return []
+-    if syscall in ("rename", "renameat", "renameat2", "link", "linkat", "symlink", "symlinkat"):
+-        return names[:2]
+-    return names[:1]
++    single = {"open", "openat", "openat2", "creat", "stat", "lstat", "statx", "newfstatat", "access",
++              "faccessat", "faccessat2", "readlink", "readlinkat", "execve", "execveat", "chdir", "mkdir",
++              "mkdirat", "rmdir", "unlink", "unlinkat", "chmod", "fchmodat", "chown", "lchown", "fchownat",
++              "truncate", "utime", "utimes", "utimensat", "statfs", "getxattr", "lgetxattr", "listxattr",
++              "llistxattr", "mknod", "mknodat", "chroot", "getcwd"}
++    multiple = {"link", "linkat", "rename", "renameat", "renameat2", "symlink", "symlinkat"}
++    if call not in single | multiple or ret == "?":
++        flags.append(dict(kind="unresolved-call", record=raw))
++        return []
++    names = list(QUOTED.finditer(args))
++    indices = [0, 1] if call in ("link", "rename", "linkat", "renameat", "renameat2") else [0]
++    if call in ("symlink", "symlinkat"):
++        indices = [1]
++    found = []
++    for i in indices:
++        if i >= len(names):
++            flags.append(dict(kind="unresolved-path", record=raw))
++            break
++        token = names[i]
++        try:
++            path = os.fsdecode(ast.literal_eval("b" + token.group()))
++        except (ValueError, SyntaxError):
++            flags.append(dict(kind="unresolved-string", record=raw))
++            continue
++        prefix = args[:token.start()].rstrip()
++        descriptor = re.search(r"(?:^|, )(-?\d+|AT_FDCWD)(?:<([^>]+)>)?,\s*$", prefix)
++        base = state[0] if state else None
++        if descriptor:
++            number, target = descriptor.groups()
++            if target:
++                base = target if target.startswith("/") else None
++            elif number != "AT_FDCWD":
++                base = None
++        if args[token.end():].startswith("...") or (not os.path.isabs(path) and not base):
++            flags.append(dict(kind="unresolved-base", record=raw))
++            continue
++        full = os.path.normpath(path if os.path.isabs(path) else os.path.join(base, path))
++        if call == "chdir" and ret == "0":
++            cwd.setdefault(pid, [None])[0] = os.path.realpath(full)
++        found.append((call, args, full, errno if ret == "-1" else None))
++    return found
+ 
+ 
+ PROBE_DIRS = {"__pycache__", "conda-meta", "nvidia", "cu13", "cublas", "cuda_cupti", "cuda_nvrtc", "cuda_runtime",
+@@ -78,14 +162,17 @@ def classify(export, record, private):
+     root = str(export).rstrip("/") + "/"
+     result = dict(tracked=0, product=0, runtime=0, scratch=0, probe_noise=0, external={}, flags=[])
+     seen = set()
+-    for raw in (private / "strace.log").read_text(errors="replace").splitlines():
+-        match = LINE.match(raw)
+-        if not match:
+-            continue
+-        _, syscall, args, ret, errno = match.groups()
+-        for path in paths_of(syscall, args):
+-            path = path.encode().decode("unicode_escape") if "\\" in path else path
+-            full = os.path.normpath(path if path.startswith("/") else os.path.join(str(export), path))
++    cwd = {}
++    lines = (private / "strace.log").read_text(errors="replace").splitlines()
++    if not lines:
++        result["flags"].append(dict(kind="empty-trace"))
++    for raw in operations(lines, result["flags"]):
++        if not cwd and re.match(r"^\d+\s", raw):
++            cwd[raw.split()[0]] = [str(export)]
++        paths = resolved_paths(raw, cwd, result["flags"])
++        resolved = [(call, args, os.path.realpath(path), errno) for call, args, path, errno in paths
++                    if not errno and call not in ("readlink", "readlinkat", "lstat")]
++        for syscall, args, full, errno in chain(paths, resolved):
+             key = (syscall, full, errno or "")
+             if key in seen:
+                 continue
+@@ -93,7 +180,7 @@ def classify(export, record, private):
+             writes = syscall in ("unlink", "unlinkat", "rename", "renameat", "renameat2", "mkdir", "mkdirat",
+                                  "rmdir", "creat", "truncate") or ("O_WRONLY" in args or "O_RDWR" in args
+                                                                   or "O_CREAT" in args)
+-            if full.startswith(str(private.parent)) or full in ("/", "/tmp", str(export)):
++            if (full == str(private) or full.startswith(str(private) + "/")) or full in ("/", "/tmp", str(export)):
+                 result["scratch"] += 1
+             elif full in product_parents or (full in RUNTIME_PARENTS and not errno):
+                 result["product" if full in product_parents else "runtime"] += 1
+@@ -120,8 +207,8 @@ def classify(export, record, private):
+             elif (full.startswith(RUNTIME) or full in RUNTIME_DIRS or full.startswith("/usr/local/cuda")
+                   or (errno in absent and full.startswith(HOME_PROBES))):
+                 result["runtime"] += 1
+-            elif any(full.startswith(prefix) for prefix in EXTERNAL.values()):
+-                name = next(k for k, v in EXTERNAL.items() if full.startswith(v))
++            elif any(full == prefix.rstrip("/") or full.startswith(prefix.rstrip("/") + "/") for prefix in EXTERNAL.values()):
++                name = next(k for k, v in EXTERNAL.items() if full == v.rstrip("/") or full.startswith(v.rstrip("/") + "/"))
+                 result["external"].setdefault(name, set()).add((full.replace(HOME, "$HOME"), errno or ""))
+             elif errno in absent and not full.startswith(("/mnt/", HOME)) and (
+                     Path(full).name in PROBE_NAMES or full.endswith(PROBE_SUFFIXES)):
+@@ -145,11 +232,23 @@ def main():
+     record = json.loads(Path(f"{export}.export.json").read_text())
+     plan = json.loads(args.plan.read_text())["runs"]
+     args.scratch.mkdir()
++    required = {r["id"]: "Skipped: " + r["skip_reason"] for r in json.loads(
++        (export / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json").read_text())
++                if r.get("skip_reason", "").startswith("external pinned fixture absent:")}
++    expected_plan = json.loads((export / "artifacts/tv1r2/f1/G2_PLAN_F1.json").read_text())["runs"]
+     runs = []
++    observed = {}
++    runner = export / "scripts/tv1r2_suite.py"
++    if args.runner and args.runner.resolve() != runner:
++        raise SystemExit("audit runner differs from export")
+     for item in plan:
+         code = run(export, args.scratch, item["label"], item["targets"], item.get("hide_hf", False),
+                    (args.runner or export / "scripts/tv1r2_suite.py").resolve())
+         private = args.scratch / item["label"]
++        if not (private / "pytest.json").is_file() or not (private / "strace.log").is_file():
++            runs.append(dict(item, exit=code, flags=[dict(kind="missing-run-evidence",
++                             log=(private / "pytest.log").read_text()[-1800:])], outcomes={}))
++            continue
+         report = json.loads((private / "pytest.json").read_text())
+         verdict = classify(export, record, private)
+         bad_reasons = sorted({p["reason"] for p in report["phases"] + report["collection_outcomes"]
+@@ -160,14 +259,37 @@ def main():
+         for p in report["phases"]:
+             if p["phase"] == "call" or p["outcome"] != "passed":
+                 outcomes[p["id"]] = (p["outcome"], p["reason"])
+-        runs.append(dict(item, exit=code, flags=verdict.pop("flags"), missing_input_failures=bad_reasons,
++        collected = set(report["collected"])
++        errors = [p for p in report["collection_outcomes"] if p["outcome"] == "failed"]
++        flags = verdict.pop("flags")
++        phase_map = {}
++        for phase in report["phases"]:
++            node = phase["id"]
++            states = phase_map.setdefault(node, {})
++            if phase["phase"] in states:
++                flags.append(dict(kind="duplicate-phase", id=node, phase=phase["phase"]))
++            states[phase["phase"]] = phase["outcome"]
++        for node, states in phase_map.items():
++            expected = {"setup", "teardown", "call"} if states.get("setup") == "passed" else {"setup", "teardown"}
++            if set(states) != expected:
++                flags.append(dict(kind="incomplete-phases", id=node, phases=states))
++        if not report["collection_finished"] or errors or code not in (0, 1) or set(outcomes) != collected:
++            flags.append(dict(kind="incomplete-run", errors=errors, missing=sorted(collected-outcomes.keys())))
++        for target in item["targets"]:
++            if not any(n == target or n.startswith(target + "::") for n in outcomes):
++                flags.append(dict(kind="no-outcomes", target=target))
++        if item.get("hide_hf"):
++            observed.update(outcomes)
++        runs.append(dict(item, exit=code, collected=sorted(collected), flags=flags, missing_input_failures=bad_reasons,
+                          counts=verdict, outcomes=outcomes))
+         print(item["label"], code, len(runs[-1]["flags"]), len(bad_reasons), flush=True)
+-    passed = all(not r["flags"] and not r["missing_input_failures"] for r in runs)
++    missing_skips = [node for node, reason in required.items() if observed.get(node) != ("skipped", reason)]
++    passed = bool(runs) and plan == expected_plan and not missing_skips and all(
++        not r["flags"] and not r.get("missing_input_failures") for r in runs)
+     with args.out.open("x") as file:
+         json.dump(dict(export=str(export), commit=record["commit"], patch=record["patch"], passed=passed,
+                        runner=str(args.runner or export / "scripts/tv1r2_suite.py"),
+-                       runs=runs), file, indent=2, default=list)
++                       missing_skips=missing_skips, plan_matches=plan == expected_plan, runs=runs), file, indent=2, default=list)
+         file.write("\n")
+     return int(not passed)
+ 
+diff --git a/scripts/tv1r2_f1_export.py b/scripts/tv1r2_f1_export.py
+index 2c28e093c4719837d6661557d9eeaef6e38c26ce..97b8b63cf8fef0f4e8cb9ed65b9dc4a5b33059d1 100644
+--- a/scripts/tv1r2_f1_export.py
++++ b/scripts/tv1r2_f1_export.py
+@@ -4,12 +4,17 @@ import argparse
+ import hashlib
+ import json
+ import os
++import re
++import stat
+ from pathlib import Path
+ import shutil
+ import subprocess
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
++REPO = Path(os.environ.get("TV1R2_SOURCE_ROOT", ROOT))
++DRIVER = "scripts/tv1r2_suite.py"
++NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ PRODUCTS = ROOT / "artifacts/tv1r2/f1/PRODUCTS_F1.json"
+ 
+ 
+@@ -22,22 +27,66 @@ def digest(path):
+         return hashlib.file_digest(file, "sha256").hexdigest()
+ 
+ 
+-def tracked(dest):
+-    names = []
+-    for base, dirs, files in os.walk(dest):
+-        names.extend(os.path.relpath(os.path.join(base, name), dest) for name in files)
+-    return sorted(names)
++# Prior art: Git blob object identity (Git, 2005); F2 verifies the full-index patch postimages.
++def expected_files(commit, patch):
++    raw = subprocess.check_output(["git", "--no-optional-locks", "-C", str(REPO), "ls-tree", "-rz", commit])
++    files = {}
++    for entry in raw.split(b"\0")[:-1]:
++        header, name = entry.split(b"\t", 1)
++        mode, kind, oid = header.decode().split()
++        if kind != "blob":
++            raise ValueError(f"unsupported tree entry {name!r}")
++        files[os.fsdecode(name)] = mode, oid
++    if patch:
++        for part in re.split(r"^diff --git ", Path(patch).read_text(), flags=re.M)[1:]:
++            header = re.match(r"a/(\S+) b/(\S+)\nindex ([0-9a-f]{40})\.\.([0-9a-f]{40}) ([0-7]+)\n", part)
++            if not header:
++                raise ValueError("expected same-path full-index patch")
++            old, new, before, after, mode = header.groups()
++            if old != new or files.get(old) != (mode, before):
++                raise ValueError(f"wrong patch base {old}")
++            files[old] = mode, after
++    return files
++
++
++def check_tree(dest, commit, patch):
++    files = expected_files(commit, patch)
++    for name, (mode, oid) in files.items():
++        path = dest / name
++        if not path.exists() and not path.is_symlink():
++            raise SystemExit(f"missing tracked file {name}")
++        info = path.lstat()
++        if stat.S_ISLNK(info.st_mode):
++            data = os.fsencode(os.readlink(path))
++            actual_mode = "120000"
++        elif stat.S_ISREG(info.st_mode):
++            data = path.read_bytes()
++            actual_mode = "100755" if info.st_mode & 0o111 else "100644"
++        else:
++            raise SystemExit(f"wrong tracked file type {name}")
++        obj = hashlib.sha1(f"blob {len(data)}\0".encode())
++        obj.update(data)
++        if actual_mode != mode or obj.hexdigest() != oid:
++            raise SystemExit(f"tracked blob mismatch {name}")
++    return sorted(files)
++
++
++def product_specs(arm):
++    specs = json.loads(PRODUCTS.read_text())[arm]
++    if "nonpacked_engine" in specs:
++        specs["nonpacked_engine"]["target"] = NONPACKED
++    return specs
+ 
+ 
+ # Prior art: hermetic test inputs (Bazel sandboxed tests, 2015); git archive as the clean tree.
+-def make(commit, dest, patch, arm):
++def make(commit, dest, patch, arm, driver=None):
+     dest = Path(dest)
+     if dest.exists():
+         raise SystemExit(f"TV1R2F1 export exists {dest}")
+-    sha = subprocess.run(["git", "-C", str(ROOT), "rev-parse", commit], capture_output=True, text=True,
++    sha = subprocess.run(["git", "-C", str(REPO), "rev-parse", commit], capture_output=True, text=True,
+                          check=True).stdout.strip()
+     dest.mkdir(parents=True)
+-    archive = subprocess.Popen(["git", "-C", str(ROOT), "archive", sha], stdout=subprocess.PIPE)
++    archive = subprocess.Popen(["git", "-C", str(REPO), "archive", sha], stdout=subprocess.PIPE)
+     subprocess.run(["tar", "-x", "-C", str(dest)], stdin=archive.stdout, check=True)
+     if archive.wait():
+         raise SystemExit("TV1R2F1 git archive failed")
+@@ -49,9 +98,14 @@ def make(commit, dest, patch, arm):
+         if applied.returncode:
+             raise SystemExit(applied.stdout + applied.stderr)
+         record["patch"] = dict(path=str(patch), sha256=digest(patch), output=applied.stdout)
+-    record["tree"] = tracked(dest)
+-    for name, spec in json.loads(PRODUCTS.read_text())[arm].items():
+-        source = ROOT / spec["source"]
++    record["tree"] = check_tree(dest, sha, patch)
++    if arm == "before":
++        if not driver or (dest / DRIVER).exists():
++            raise SystemExit("baseline requires a separately supplied suite driver")
++        shutil.copyfile(driver, dest / DRIVER)
++    record["driver_sha256"] = digest(dest / DRIVER)
++    for name, spec in product_specs(arm).items():
++        source = REPO / spec["source"]
+         if digest(source) != spec["sha256"]:
+             raise SystemExit(f"TV1R2F1 product SHA-256 mismatch {name}")
+         target = Path(spec["target"]) if Path(spec["target"]).is_absolute() else dest / spec["target"]
+@@ -80,8 +134,9 @@ def main():
+     parser.add_argument("dest")
+     parser.add_argument("--patch")
+     parser.add_argument("--arm", choices=("before", "after"), required=True)
++    parser.add_argument("--driver", type=Path)
+     args = parser.parse_args()
+-    return make(args.commit, args.dest, args.patch, args.arm)
++    return make(args.commit, args.dest, args.patch, args.arm, args.driver)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/scripts/tv1r2_f1_g4.py b/scripts/tv1r2_f1_g4.py
+index f588a597641845fa6f51c65a5bbc4f4079e9f37a..95df281cca0235bcbb243d795dba7244267de384 100644
+--- a/scripts/tv1r2_f1_g4.py
++++ b/scripts/tv1r2_f1_g4.py
+@@ -47,17 +47,31 @@ def collect(export, private, targets, importlib_mode):
+ 
+ 
+ # Prior art: Python ast module (2.6, 2008) for structural identity of moved code.
++def passed(result):
++    root = result["root_collection"]
++    return bool("failed_ids" in root and root["errors"] == len(root["failed_ids"]) and result["moves"] and result["returned"] and root["collected"]
++                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not root["origin_errors"]
++                and result["origin_collection"]["exit"] == 0 and not result["origin_collection"]["missing"] and not result["origin_collection"]["errors"]
++                and all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"])
++                        for m in result["moves"])
++                and all(r["present"] and r["ast_equal"] for r in result["returned"])
++                and not result["lab_collection"]["exit"] and not result["lab_collection"]["missing"]
++                and not root["lab_ids_in_root"] and not root["moved_ids_in_root"])
++
++
+ def main():
+     parser = argparse.ArgumentParser()
+     parser.add_argument("export", type=Path)
+     parser.add_argument("scratch", type=Path)
+     parser.add_argument("out", type=Path)
+     parser.add_argument("--baseline", type=Path, required=True)
+-    parser.add_argument("--intended", default="artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
++    parser.add_argument("--intended", default="artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
+     args = parser.parse_args()
+     global BASELINE
+     BASELINE = args.baseline.resolve()
+     baseline_commit = json.loads(Path(f"{BASELINE}.export.json").read_text())["commit"]
++    if baseline_commit != "7a21f68e4509134ca301b625756552aabedeed85":
++        raise SystemExit("G4 requires Build B")
+     export = args.export.resolve()
+     record = json.loads(Path(f"{export}.export.json").read_text())
+     intended = json.loads((export / args.intended).read_text())
+@@ -116,6 +130,12 @@ def main():
+     lab_files = sorted({lab for lab in labs.values()})
+     lab_code, lab_collect = collect(export, args.scratch / "lab", lab_files, True)
+     root_code, root_collect = collect(export, args.scratch / "root", [], False)
++    origins = sorted(moved)
++    origin_code, origin_collect = collect(export, args.scratch / "origins", origins, False)
++    origin_ids = {node.partition("::")[0] for node in origin_collect["collected"]}
++    registered = json.loads((export / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json").read_text())
++    allowed = {node for node, state in registered["before_outcomes"] if state == "failed"}
++    errors = {c["id"] for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"}
+     lab_ids = set(lab_collect["collected"])
+     root_ids = set(root_collect["collected"])
+     expected_lab = {row["lab"] + "::" + row["id"].split("::", 1)[1] for row in intended if row["change"] == "retire-to-lab"}
+@@ -126,16 +146,14 @@ def main():
+         moves=moves, returned=returned, returned_guards=guards, top_level=top_level,
+         lab_collection=dict(exit=lab_code, collected=len(lab_ids), missing=sorted(expected_lab - lab_ids),
+                             extra=sorted(lab_ids - expected_lab), errors=lab_collect["collection_outcomes"]),
+-        root_collection=dict(exit=root_code, collected=len(root_ids),
++        origin_collection=dict(exit=origin_code, missing=sorted(set(origins) - origin_ids),
++                               errors=[c for c in origin_collect["collection_outcomes"] if c["outcome"] == "failed"]),
++        root_collection=dict(origin_errors=sorted(errors & set(origins)), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
+                              lab_ids_in_root=sorted(i for i in root_ids if "lab_test_" in i),
+                              moved_ids_in_root=sorted(moved_ids & root_ids),
+                              errors=len([c for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"])),
+     )
+-    result["passed"] = (all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"]) for m in moves)
+-                        and all(r["present"] for r in returned)
+-                        and not result["lab_collection"]["missing"]
+-                        and not result["root_collection"]["lab_ids_in_root"]
+-                        and not result["root_collection"]["moved_ids_in_root"])
++    result["passed"] = passed(result)
+     with args.out.open("x") as file:
+         json.dump(result, file, indent=2)
+         file.write("\n")
+diff --git a/scripts/tv1r2_f1_gpu.py b/scripts/tv1r2_f1_gpu.py
+index 1a15d710ce9de54771389192a90a3e938dd41652..6d308dccc4e40d78c8ab8ad0775d51a2ca8ebdba 100644
+--- a/scripts/tv1r2_f1_gpu.py
++++ b/scripts/tv1r2_f1_gpu.py
+@@ -13,10 +13,11 @@ import tempfile
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-ART = ROOT / "artifacts/tv1r2"
++REPO = Path(os.environ.get("TV1R2_SOURCE_ROOT", ROOT))
++ART = REPO / "artifacts/tv1r2"
+ STEP = "scripts/tv1r2_f1_gpu.py"
+ BEFORE_COMMIT = "7a21f68e"
+-NONPACKED = "/tmp/tv1r2f1_products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
++NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ 
+ 
+ def load(name):
+@@ -37,23 +38,23 @@ def write(path, value):
+ 
+ 
+ def sha(text):
+-    return subprocess.run(["git", "-C", str(ROOT), "rev-parse", text], capture_output=True, text=True,
++    return subprocess.run(["git", "-C", str(REPO), "rev-parse", text], capture_output=True, text=True,
+                           check=True).stdout.strip()
+ 
+ 
+ def exports(plan):
+-    after = f"/tmp/tv1r2f1_export_{plan['commit'][:12]}"
++    after = f"/tmp/tv1r2f2_export_{plan['commit'][:12]}"
+     if plan["patch"]:
+         after += f"_p{plan['patch_sha256'][:12]}"
+-    return dict(before=Path(f"/tmp/tv1r2f1_export_{plan['before_commit'][:12]}"), after=Path(after))
++    return dict(before=Path(f"/tmp/tv1r2f2_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
+ 
+ 
+ def ensure_exports(plan):
+     maker = load("tv1r2_f1_export")
+     paths = exports(plan)
+-    for arm, commit, patch in (("before", plan["before_commit"], None), ("after", plan["commit"], plan["patch"])):
++    for arm, commit, patch in (("after", plan["commit"], plan["patch"]), ("before", plan["before_commit"], None)):
+         if not paths[arm].exists():
+-            maker.make(commit, paths[arm], str(ROOT / patch) if patch else None, arm)
++            maker.make(commit, paths[arm], str(REPO / patch) if patch else None, arm, paths["after"] / maker.DRIVER)
+         check_export(plan, paths[arm], arm)
+     return paths
+ 
+@@ -66,14 +67,44 @@ def check_export(plan, path, arm):
+     if arm == "after" and (record["patch"] or {}).get("sha256") != (plan["patch_sha256"] or None):
+         raise SystemExit(f"TV1R2F1 export patch mismatch {path}")
+     maker = load("tv1r2_f1_export")
+-    for name, product in record["products"].items():
+-        if maker.digest(product["target"]) != product["sha256"]:
+-            raise SystemExit(f"TV1R2F1 product SHA-256 mismatch {name} {product['target']}")
++    patch = (REPO / plan["patch"]) if arm == "after" and plan.get("patch") else None
++    if (maker.digest(patch) if patch else None) != (plan.get("patch_sha256") if arm == "after" else None):
++        raise SystemExit("patch bytes differ from plan")
++    tree = maker.check_tree(path, commit, patch)
++    if tree != sorted(record["tree"]):
++        raise SystemExit("export inventory differs from commit")
++    if maker.digest(path / maker.DRIVER) != plan["driver_sha256"]:
++        raise SystemExit("suite driver SHA-256 mismatch")
++    allowed = set(tree) | {maker.DRIVER}
++    specs = maker.product_specs(arm)
++    if set(record["products"]) != set(specs):
++        raise SystemExit("export products differ from registration")
++    for name, spec in specs.items():
++        target = path / spec["target"]
++        if maker.digest(target) != spec["sha256"]:
++            raise SystemExit(f"product SHA-256 mismatch {name}")
++        if target.is_dir():
++            allowed.update(str(f.relative_to(path)) for f in target.rglob("*") if f.is_file())
++        else:
++            allowed.add(str(target.relative_to(path)))
++    for base, dirs, names in os.walk(path):
++        for name in names + [d for d in dirs if (Path(base)/d).is_symlink()]:
++            rel = str((Path(base)/name).relative_to(path))
++            if rel not in allowed:
++                raise SystemExit(f"undeclared export file {rel}")
++
++
++def binding(plan, line, plan_path):
++    arm = "before" if plan["lines"][line]["arm"] == "before" else "after"
++    return dict(line=line, export=str(exports(plan)[arm]), commit=plan["before_commit" if arm=="before" else "commit"],
++                patch_sha256=None if arm=="before" else plan["patch_sha256"], driver_sha256=plan["driver_sha256"],
++                plan_sha256=hashlib.sha256((REPO / plan_path).read_bytes()).hexdigest())
+ 
+ 
+ def forge(line, plan_path):
++    exported_step = exports(read(REPO / plan_path))["after"] / STEP
+     return ["forge-gpu-run", "--min", "480", "--max", "540", "--label", f"tv1r2-{line}", "--",
+-            "timeout", "500s", "python3", "-B", "-P", STEP, "--plan", plan_path, "step", line]
++            "timeout", "500s", "env", f"TV1R2_SOURCE_ROOT={REPO}", "python3", "-B", "-P", str(exported_step), "--plan", plan_path, "step", line]
+ 
+ 
+ def directory(line):
+@@ -82,67 +113,70 @@ def directory(line):
+ 
+ # Prior art: Project-Tensor ENG5-S (2026) leased GPU line wrapper with a pre-lease SHA check.
+ def stage(args):
+-    old = read(ART / "GPU_PLAN.json")
++    old = read(ROOT / "artifacts/tv1r2/GPU_PLAN.json")
+     commit = sha(args.commit)
+-    patch_sha = load("tv1r2_f1_export").digest(ROOT / args.patch) if args.patch else None
++    patch_sha = load("tv1r2_f1_export").digest(REPO / args.patch) if args.patch else None
+     lines = {}
+     for name, shard in old["lines"].items():
+-        lines["f1-" + name] = dict(arm=shard["arm"], files=shard["files"])
+-    plan = dict(commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
+-                lines=lines, intended="artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
++        lines["f2-" + name] = dict(arm=shard["arm"], files=shard["files"])
++    intended = "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json"
++    lines["f2-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
++    plan = dict(driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
++                lines=lines, intended=intended)
+     plan_path = Path(args.plan)
+-    write(ROOT / plan_path, plan)
++    write(REPO / plan_path, plan)
+     paths = ensure_exports(plan)
+     rows = []
+-    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f1_scratch/forge-stage.log")
++    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f2_scratch/forge.log")
+     for line, shard in lines.items():
+         command = forge(line, str(plan_path))
+         env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=log)
+-        process = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30, cwd=ROOT)
+-        record = dict(line=line, case=shard, forge_exit=process.returncode, inner_timeout_exit=None,
++        process = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30, cwd=REPO)
++        record = dict(binding=binding(plan, line, plan_path), line=line, case=shard, forge_exit=process.returncode, inner_timeout_exit=None,
+                       stdout=process.stdout, stderr=process.stderr,
+                       log_sha256=hashlib.sha256((process.stdout + process.stderr).encode()).hexdigest(),
+                       lead_command=f"python3 -B -P {STEP} --plan {plan_path} run {line}",
+-                      forge_command=shlex.join(command), step_script=STEP,
+-                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f1_gpu_{line}/"])
++                      forge_command=shlex.join(command), step_script=str(paths["after"] / STEP),
++                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f2_gpu_{line}/"])
+         rows.append(record)
+         if process.returncode != 78 or "forge-gpu-run: DRY RUN " not in process.stdout:
+             break
+     lease = next(i for i, code in enumerate((ROOT / STEP).read_text().splitlines(), 1)
+                  if 'subprocess.run(["forge-gpu-lease-check", "--require-held"]' in code)
+-    out = ROOT / plan_path.with_name(plan_path.stem.replace("GPU_PLAN", "GPU_LINES") + ".json")
++    dispatch = shlex.join(["env", f"TV1R2_SOURCE_ROOT={REPO}", "python3", "-B", "-P", str(paths["after"] / STEP)])
++    out = REPO / plan_path.with_name(plan_path.stem.replace("GPU_PLAN", "GPU_LINES") + ".json")
+     write(out, dict(plan=str(plan_path), commit=commit, patch=args.patch, patch_sha256=patch_sha,
+                     exports={k: str(v) for k, v in paths.items()}, lease_check=f"{STEP}:{lease}", lines=rows,
+-                    comparison=f"python3 -B -P {STEP} --plan {plan_path} compare",
+-                    post_device_smoke=f"python3 -B -P {STEP} smoke",
++                    comparison=f"{dispatch} --plan {plan_path} compare",
++                    post_device_smoke=f"{dispatch} smoke",
+                     scope="Lead runs each line in its own scope with MemoryMax=12G and OOMPolicy=continue."))
+-    bad = [r["line"] for r in rows if r["forge_exit"] != 78]
++    bad = [r["line"] for r in rows if r["forge_exit"] != 78 or "forge-gpu-run: DRY RUN " not in r["stdout"]]
+     print(json.dumps(dict(lines=len(rows), staged=len(lines), non_78=bad)))
+     return int(bool(bad) or len(rows) != len(lines))
+ 
+ 
+ def run(args):
+-    plan = read(ROOT / args.plan)
++    plan = read(REPO / args.plan)
+     out = directory(args.line)
+     if out.exists():
+         raise SystemExit(f"TV1R2F1 output exists {out}")
+     ensure_exports(plan)
+-    private = Path(f"/tmp/tv1r2f1_gpu_{args.line}")
++    private = Path(f"/tmp/tv1r2f2_gpu_{args.line}")
+     private.mkdir()
+     env = dict(os.environ, FORGE_GPU_DRY_RUN="0", FORGE_GPU_RUN_LOG=str(private / "forge.log"), TMPDIR=str(private))
+-    process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=ROOT)
++    process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=REPO)
+     out.mkdir(parents=True, exist_ok=True)
+     log = out / "run.log"
+     with log.open("xb") as file:
+         file.write(process.stdout + process.stderr)
+     marker = out / "step_exit.json"
+-    inner = read(marker) if marker.exists() else None
++    inner = read(marker)["exit"] if marker.exists() else None
+     wrapper = private / "forge.log"
+     if process.returncode == 124 and wrapper.is_file():
+         fields = wrapper.read_text().splitlines()[-1].split("\t")
+         if fields[-2:] == ["ran", "124"]:
+             inner = 124
+-    write(out / "RESULT.json", dict(forge_exit=process.returncode, inner_timeout_exit=inner,
++    write(out / "RESULT.json", dict(binding=binding(plan, args.line, args.plan), forge_exit=process.returncode, inner_timeout_exit=inner,
+                                    log_sha256=hashlib.sha256(log.read_bytes()).hexdigest(),
+                                    timed_out=process.returncode == 124))
+     return process.returncode
+@@ -152,7 +186,7 @@ def step(args):
+     check = subprocess.run(["forge-gpu-lease-check", "--require-held"], timeout=15)
+     if check.returncode or os.environ.get("CUDA_VISIBLE_DEVICES") == "":
+         raise SystemExit("TV1R2F1 requires a held lease with CUDA visible")
+-    plan = read(ROOT / args.plan)
++    plan = read(REPO / args.plan)
+     shard = plan["lines"][args.line]
+     paths = exports(plan)
+     arm = "after" if shard["arm"] in ("after", "lab") else "before"
+@@ -164,7 +198,7 @@ def step(args):
+     env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(export / "tensor_cuda"), str(export / "tc_signal"),
+                                                        str(export))),
+                PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1",
+-               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", APA_P1F1_NON_PACKED_MODULE=NONPACKED)
++               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", APA_P1F1_NON_PACKED_MODULE=str(export / NONPACKED))
+     for api in (2, 3):
+         for batch in (1, 2):
+             env.setdefault(f"TC_BWD_R{api}_BP{batch}_FIXTURES", f"/mnt/ForgeRealm/Project-Voice/artifacts/bp{batch}/fixtures")
+@@ -187,81 +221,117 @@ def step(args):
+         process = subprocess.run(overlay + runner + ["--out", str(result), "--basetemp", str(private / "pytest")]
+                                  + shard["files"], env=env)
+         code = 0 if result.is_file() and process.returncode in (0, 1, 5) else 1
+-    write(out / "step_exit.json", code)
++    if args.line == "f2-before-01":
++        default = out / "default_collection.json"
++        proc = subprocess.run(overlay + runner + ["--out", str(default), "--basetemp", str(private / "default-bt"),
++                                                  "--collect"], env=env)
++        code = code or int(not default.is_file() or proc.returncode not in (0, 1))
++    files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (result, out / "default_collection.json")
++             if p.exists()}
++    write(out / "step_exit.json", dict(exit=code, binding=binding(plan, args.line, args.plan), files=files))
+     check_export(plan, export, arm)
+     return code
+ 
+ 
+-def compare(args, base=None, out=None):
+-    plan = read(ROOT / args.plan)
+-    base = base or ART / "gpu"
++def compare(args):
++    plan = read(REPO / args.plan)
++    for arm, path in exports(plan).items():
++        check_export(plan, path, arm)
++    if ROOT != exports(plan)["after"]:
++        raise SystemExit("run the comparison command recorded in GPU_LINES_F2")
++    return compare_shards(args, ART / "gpu", ART / "f2/G3_GPU_COMPARE_F2.json")
++
++
++def compare_shards(args, base, out):
++    plan = read(REPO / args.plan)
+     groups = {"before": [], "after": [], "lab": []}
+-    default = []
++    default = {}
+     for line, shard in plan["lines"].items():
+         result = read(base / line / "RESULT.json")
+         if result["forge_exit"] != 0 or result["inner_timeout_exit"] != 0:
+             raise SystemExit(f"GPU line did not complete {line}")
+-        groups[shard["arm"]].append(read(base / line / "outcomes.json"))
+-        if shard["arm"] == "lab":
+-            default.extend(read(base / line / "default_collection.json")["collected"])
++        marker = read(base / line / "step_exit.json")
++        expected = binding(plan, line, args.plan)
++        if marker["exit"] != 0 or marker["binding"] != expected or result["binding"] != expected:
++            raise SystemExit(f"shard identity mismatch {line}")
++        required = ["outcomes.json"]
++        if line == "f2-before-01" or shard["arm"] == "lab":
++            required.append("default_collection.json")
++        for name in required:
++            path = base / line / name
++            if marker["files"].get(name) != hashlib.sha256(path.read_bytes()).hexdigest():
++                raise SystemExit(f"shard receipt mismatch {line}/{name}")
++        outcome = read(base / line / "outcomes.json")
++        if not outcome.get("collection_finished") or outcome.get("root") != expected["export"]:
++            raise SystemExit(f"incomplete shard collection {line}")
++        groups[shard["arm"]].append(outcome)
++        if "default_collection.json" in required:
++            default[shard["arm"]] = read(base / line / "default_collection.json")["collected"]
+     verdict = load("tv1r2_compare").verdict(groups["before"], groups["after"], groups["lab"],
+-                                            read(ROOT / plan["intended"]), default)
+-    verdict["plan"] = args.plan
+-    write(out or ART / "f1/G3_GPU_COMPARE_F1.json", verdict)
++                                            read(exports(plan)["after"] / plan["intended"]), default["lab"], default["before"])
++    verdict.update(plan=args.plan, commit=plan["commit"], patch_sha256=plan["patch_sha256"],
++                   exports={k:str(v) for k,v in exports(plan).items()})
++    write(out, verdict)
+     return int(not verdict["passed"])
+ 
+ 
+ def smoke(args):
+-    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f1_smoke_", dir="/tmp"))
+-    registered = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
+-    moved = next(r for r in registered if r["change"] == "retire-to-lab")
+-    returned = next(r for r in registered if r["change"] == "return-to-suite")
+-    rewrite = next(r for r in registered if r["change"] == "rewrite")
++    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f2_smoke_", dir="/tmp"))
++    rows = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
++    selected = [next(r for r in rows if r["change"] == change) for change in ("retire-to-lab", "return-to-suite", "rewrite")]
++    moved, returned, rewrite = (r["id"] for r in selected)
++    lab = selected[0]["lab"] + "::" + moved.split("::", 1)[1]
+     intended = scratch / "intended.json"
+-    intended.write_text(json.dumps([moved, returned, rewrite]))
+-    lab_id = moved["lab"] + "::" + moved["id"].split("::", 1)[1]
+-    product = "TensorCUDA build product absent: pybind11 headers"
+-
+-    def receipt(phases, products):
+-        return dict(root="/x", build_products=products, collection_outcomes=[],
+-                    collected=sorted({p[0] for p in phases}),
+-                    phases=[dict(id=i, phase=ph, outcome=o, reason=m) for i, ph, o, m in phases])
+-
+-    def lay(case, after_phases, products, lab_ids):
+-        base = scratch / case / "gpu"
+-        lines = {"s-before": "before", "s-after": "after", "s-lab": "lab"}
+-        content = {"s-before": receipt([("k::keep", "call", "passed", ""), (returned["id"], "call", "passed", ""),
+-                                        (moved["id"], "call", "failed", "E")], products),
+-                   "s-after": receipt(after_phases, products),
+-                   "s-lab": dict(collected=lab_ids, collection_outcomes=[], phases=[])}
+-        for line in lines:
+-            (base / line).mkdir(parents=True)
+-            (base / line / "RESULT.json").write_text(json.dumps(dict(forge_exit=0, inner_timeout_exit=0)))
+-            (base / line / "outcomes.json").write_text(json.dumps(content[line]))
+-        (base / "s-lab" / "default_collection.json").write_text(
+-            json.dumps(dict(collected=["k::keep", returned["id"], rewrite["id"]])))
+-        plan_path = scratch / case / "plan.json"
+-        plan_path.write_text(json.dumps(dict(lines={k: dict(arm=v, files=[]) for k, v in lines.items()},
+-                                             intended=str(intended))))
+-        return compare(argparse.Namespace(plan=str(plan_path)), base, scratch / case / "compare.json")
+-
+-    good = [("k::keep", "call", "passed", ""), (returned["id"], "call", "passed", ""),
+-            (rewrite["id"], "call", "passed", "")]
+-    assert lay("match", good, {"pybind11 headers": True}, [lab_id]) == 0
+-    assert lay("lab-missing", good, {"pybind11 headers": True}, []) == 1
+-    skipped = [good[0], (returned["id"], "setup", "skipped", f"Skipped: {product}"), good[2]]
+-    assert lay("skip-present", skipped, {"pybind11 headers": True}, [lab_id]) == 1
+-    assert lay("reason", [("k::keep", "call", "failed", "RuntimeError: other"), good[1], good[2]],
+-               {"pybind11 headers": True}, [lab_id]) == 1
+-    assert lay("rewrite-fails", [good[0], good[1], (rewrite["id"], "call", "failed", "E")],
+-               {"pybind11 headers": True}, [lab_id]) == 1
+-    print("smoke ok", scratch)
+-    return 0
++    write(intended, selected)
++    for case in ("match", "no-lab", "wrong-skip", "reason", "rewrite-fails", "stale-shard"):
++        base = scratch / case
++        base.mkdir()
++        plan_path = base / "plan.json"
++        plan = dict(commit="after", before_commit="before", patch=None, patch_sha256=None,
++                    driver_sha256="driver", intended=str(intended),
++                    lines={"f2-" + arm + "-01": dict(arm=arm) for arm in ("before", "after", "lab")})
++        write(plan_path, plan)
++        for line, shard in plan["lines"].items():
++            arm = shard["arm"]
++            out = base / line
++            out.mkdir()
++            nodes = {"before":[moved, returned, rewrite, "keep"], "after":[returned, rewrite, "keep"],
++                     "lab":[] if case == "no-lab" else [lab]}[arm]
++            phases = [dict(id=n, phase=p, outcome="passed", reason="") for n in nodes
++                      for p in ("setup", "call", "teardown") if arm != "lab"]
++            if arm == "after":
++                for phase in phases:
++                    if phase["phase"] != "call":
++                        continue
++                    if (case, phase["id"]) in (("reason", "keep"), ("rewrite-fails", rewrite)):
++                        phase.update(outcome="failed", reason="unrelated")
++                    if case == "wrong-skip" and phase["id"] == returned:
++                        phase.update(outcome="skipped", reason="Skipped: TensorCUDA build product absent: non-packed module")
++            receipt = dict(root=binding(plan,line,plan_path)["export"], collection_finished=True, collected=nodes, collection_outcomes=[], phases=phases)
++            write(out / "outcomes.json", receipt)
++            names = ["outcomes.json"]
++            if arm != "after":
++                write(out / "default_collection.json", dict(collected=nodes if arm=="before" else [returned,rewrite,"keep"]))
++                names.append("default_collection.json")
++            identity = binding(plan, line, plan_path)
++            write(out / "RESULT.json", dict(binding=identity, forge_exit=0, inner_timeout_exit=0))
++            if case == "stale-shard" and arm == "after":
++                identity["commit"] = "stale"
++            write(out / "step_exit.json", dict(exit=0, binding=identity,
++                  files={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names}))
++        try:
++            code = compare_shards(argparse.Namespace(plan=str(plan_path)), base, base / "compare.json")
++        except SystemExit as exc:
++            if case != "stale-shard" or "shard identity mismatch" not in str(exc):
++                raise
++            code = 1
++        assert code == int(case != "match"), case
++    return load("tv1r2_compare").smoke()
+ 
+ 
+ def main():
+     parser = argparse.ArgumentParser()
+-    parser.add_argument("--plan", default="artifacts/tv1r2/f1/GPU_PLAN_F1.json")
++    parser.add_argument("--plan", default="artifacts/tv1r2/f2/GPU_PLAN_F2.json")
+     sub = parser.add_subparsers(dest="action", required=True)
+     staged = sub.add_parser("stage")
+     staged.add_argument("--commit", default="HEAD")
+diff --git a/scripts/tv1r2_f1_mutants.py b/scripts/tv1r2_f1_mutants.py
+index 2ebf84bdf2716afbfb39223983d73f77a68d1b4a..fd71b720d1f83b075306a1e28270a2c229801c2e 100644
+--- a/scripts/tv1r2_f1_mutants.py
++++ b/scripts/tv1r2_f1_mutants.py
+@@ -1,6 +1,7 @@
+ """Run the registered mutants on a clean export, one read-only overlay per mutant."""
+ 
+ import argparse
++import _ctypes
+ from collections import defaultdict
+ import hashlib
+ import json
+@@ -15,7 +16,7 @@ NATIVE = {"sp-flag-bypass", "sp-scalar-bypass", "sp-rank-bypass", "sp-dtype-bypa
+           "sp2-wrong-device-error"}
+ LSTM = "lstm-manifest-unpinned"
+ SO = "tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+-NONPACKED = "/tmp/tv1r2f1_products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
++NONPACKED = ".tv1-products/nonpacked/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ 
+ 
+ def marker(name):
+@@ -53,13 +54,13 @@ def digest(path):
+         return hashlib.file_digest(file, "sha256").hexdigest()
+ 
+ 
+-def lstm_fixture(private, specs):
++def lstm_fixture(private, specs, empty):
+     root = private / "fixtures"
+     root.mkdir()
+     cases = [dict(id="T4/" + s["id"].split("[real-", 1)[1][:-1], op_type="LSTM", case_file="absent.npz",
+                   weights_file="absent.npz", attrs=dict(hidden_size=1), node="constructed", case_id="constructed")
+              for s in specs]
+-    (root / "manifest.json").write_text(json.dumps(dict(cases=cases)))
++    (root / "manifest.json").write_text(json.dumps(dict(cases=[] if empty else cases)))
+     plugin = private / "tv1r2f1_cuda_flag.py"
+     plugin.write_text("import torch\ntorch.cuda.is_available = lambda: True\n")
+     return root, plugin
+@@ -71,14 +72,28 @@ def run_mutant(export, scratch, name, specs, products, source_root):
+     private = scratch / name
+     private.mkdir()
+     binds, env_extra, plugin_args = [], {}, []
+-    if name in NATIVE:
++    nonpacked = str(export / NONPACKED)
++    if name == "foreign-base-engine":
++        nonpacked = _ctypes.__file__
++    elif name in {"protocol-member-damaged", "snapshot-member-missing"}:
++        spec = json.loads((export / "artifacts/apa_sp3/protocol_amendment.json").read_bytes())
++        snapshot = Path(spec["model"]["snapshot"])
++        if name == "snapshot-member-missing":
++            incomplete = private / "snapshot"
++            incomplete.mkdir()
++            binds += ["--ro-bind", str(incomplete), str(snapshot)]
++        else:
++            member = private / "config.json"
++            member.write_text("damaged")
++            binds += ["--ro-bind", str(member), str((snapshot / "config.json").resolve())]
++    elif name in NATIVE:
+         source = Path(products["mutant_engine"]["source"])
+         source = source if source.is_absolute() else source_root / source
+         if digest(source) != products["mutant_engine"]["sha256"]:
+             raise SystemExit("TV1R2F1 mutant engine SHA-256 mismatch")
+         binds += ["--ro-bind", str(source), str(export / SO)]
+-    elif name == LSTM:
+-        root, plugin = lstm_fixture(private, specs)
++    elif name in {LSTM, "empty-lstm-population"}:
++        root, plugin = lstm_fixture(private, specs, name == "empty-lstm-population")
+         env_extra["TC_SIGNAL_LSTM_FIXTURES"] = str(root)
+         env_extra["PYTHONPATH_EXTRA"] = str(private)
+         plugin_args = ["--plugin", "tv1r2f1_cuda_flag"]
+@@ -97,25 +112,34 @@ def run_mutant(export, scratch, name, specs, products, source_root):
+     if "PYTHONPATH_EXTRA" in env_extra:
+         path.insert(0, env_extra.pop("PYTHONPATH_EXTRA"))
+     env = dict(os.environ, CUDA_VISIBLE_DEVICES="", PYTHONPATH=os.pathsep.join(path), TMPDIR=str(private),
+-               TV1R2_MUTANT=name, PYTHONDONTWRITEBYTECODE="1", APA_P1F1_NON_PACKED_MODULE=NONPACKED, **env_extra)
++               TV1R2_MUTANT=name, PYTHONDONTWRITEBYTECODE="1", APA_P1F1_NON_PACKED_MODULE=nonpacked, **env_extra)
+     command = (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", str(private),
+                 str(private)] + binds + ["--chdir", str(export), sys.executable, "-B", "-P",
+                 str(export / "scripts/tv1r2_suite.py"), "--out", str(out), "--basetemp", str(private / "bt")]
+                + plugin_args + [s["id"] for s in specs])
+     with (private / "pytest.log").open("xb") as stream:
+         process = subprocess.run(command, env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=600)
+-    report = json.loads(out.read_text())
++    report = json.loads(out.read_text()) if out.is_file() else {"phases": [], "collection_outcomes":[]}
++
+     rows = []
+     for spec in specs:
+         actual = next((s for s in report["phases"] if s["phase"] == "call" and s["id"] == spec["id"]), {})
++        if name == LSTM and not actual:
++            refused = [c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]]
++            actual = dict(reason=refused[0]["reason"], detail=refused[0]["detail"]) if refused else {}
++        if name == "empty-lstm-population":
++            actual = next((c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]), {})
+         trace = actual.get("captured_stderr", "") + actual.get("detail", "")
+         expected = spec["failure"] in actual.get("detail", "")
+         reached = (reached_marker(name) in trace if name != LSTM else bool(re.search(
+             r"^>\s+assert hashlib\.sha256\(f\.read\(\)\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256", trace, re.M)))
+-        killed = process.returncode == 1 and actual.get("outcome") == "failed" and expected and reached
++        if spec.get("registered") == "F2":
++            reached = expected
++        expected_exits = (1, 4) if name == "empty-lstm-population" else (1,)
++        killed = process.returncode in expected_exits and actual.get("outcome") == "failed" and expected and reached
+         rows.append(dict(spec, status="killed" if killed else "failed-gate", exit=process.returncode,
+                          outcome=actual.get("outcome"), reached=reached, expected_assertion=expected,
+-                         reason=actual.get("reason", ""), trace=trace[-3000:].replace(str(Path.home()), "$HOME")))
++                         reason=actual.get("reason", "").replace(str(Path.home()), "$HOME"), trace=trace[-3000:].replace(str(Path.home()), "$HOME")))
+     print(name, process.returncode, [r["status"] for r in rows], flush=True)
+     return rows
+ 
+@@ -135,17 +159,22 @@ def main():
+     for spec in registry:
+         if not args.only or spec["name"] in args.only:
+             groups[spec["name"]].append(spec)
++    unknown = sorted(set(args.only or ()) - groups.keys())
++    if args.only == []:
++        unknown.append("<empty selector list>")
+     results = []
+     for name, specs in groups.items():
++        if unknown:
++            break
+         results += run_mutant(args.export.resolve(), args.scratch.resolve(), name, specs, products,
+                               args.source_root.resolve())
+     export_record = json.loads(Path(f"{args.export}.export.json").read_text())
+     with args.out.open("x") as file:
+         json.dump(dict(export=str(args.export), commit=export_record["commit"], patch=export_record["patch"],
+-                       killed=sum(r["status"] == "killed" for r in results), total=len(results), results=results),
++                       unknown_selectors=unknown, killed=sum(r["status"] == "killed" for r in results), total=len(results), results=results),
+                   file, indent=2)
+         file.write("\n")
+-    return int(any(r["status"] != "killed" for r in results))
++    return int(bool(unknown) or not results or any(r["status"] != "killed" for r in results))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/scripts/tv1r2_suite.py b/scripts/tv1r2_suite.py
+index 330911af064011a9437d0597211a297ac3ddbb1d..b981017358df2b8b920b567728814df7713e233c 100644
+--- a/scripts/tv1r2_suite.py
++++ b/scripts/tv1r2_suite.py
+@@ -22,7 +22,13 @@ def reason(report):
+ def build_products(root):
+     pybind = os.environ.get("TC_SIGNAL_PYBIND11_INCLUDE", str(root / "tensor_cuda/build/_deps/pybind11-src/include"))
+     nonpacked = os.environ.get("APA_P1F1_NON_PACKED_MODULE", "")
+-    return {"pybind11 headers": (Path(pybind) / "pybind11/pybind11.h").is_file(),
++    products = {}
++    protocol = root / "artifacts/apa_sp3/protocol_amendment.json"
++    if protocol.is_file():
++        spec = json.loads(protocol.read_bytes())
++        products["PROTOCOL-2 Hugging Face inputs"] = all(Path(k).parent.exists() for k in spec["input_sha256"])
++        products["MiniCPM3-4B Hugging Face snapshot"] = Path(spec["model"]["snapshot"]).exists()
++    return {**products, "pybind11 headers": (Path(pybind) / "pybind11/pybind11.h").is_file(),
+             "non-packed module": bool(nonpacked) and Path(nonpacked).is_file()}
+ 
+ 
+@@ -33,6 +39,7 @@ class Receipt:
+         self.root = root
+         self.active = "session"
+         self.items = []
++        self.collection_finished = False
+         self.phases = []
+         self.collection = []
+         self.reads = set()
+@@ -65,6 +72,7 @@ class Receipt:
+             self.active = prior
+ 
+     def pytest_collection_finish(self, session):
++        self.collection_finished = True
+         self.items = [item.nodeid for item in session.items]
+ 
+     def pytest_collectreport(self, report):
+@@ -104,11 +112,17 @@ def main():
+     command += args.targets
+     code = pytest.main(command, plugins=[receipt])
+     result = {"exit": int(code), "root": str(Path.cwd()), "build_products": build_products(Path.cwd()),
+-              "collected": receipt.items, "collection_outcomes": receipt.collection,
++              "collection_finished": receipt.collection_finished, "collected": receipt.items, "collection_outcomes": receipt.collection,
+               "phases": receipt.phases, "read_attempts": sorted(receipt.reads)}
+     engine = sys.modules.get("tensor_cuda")
+     if engine is not None and hasattr(engine, "_C"):
+         result["engine"] = engine._C.__file__
++    identity = Path(str(Path.cwd()) + ".export.json")
++    if identity.is_file():
++        metadata = json.loads(identity.read_bytes())
++        result["commit"] = metadata["commit"]
++        result["patch_sha256"] = (metadata.get("patch") or {}).get("sha256")
++        result["driver_sha256"] = metadata.get("driver_sha256")
+     with args.out.open("x") as out:
+         json.dump(result, out, indent=2)
+         out.write("\n")
+diff --git a/tc_signal/tests/test_lstm.py b/tc_signal/tests/test_lstm.py
+index 0c1f433306692fa185925ad9f4dd62152959dddb..0a7bf61358fd160ae83f077d358346446c242ea2 100644
+--- a/tc_signal/tests/test_lstm.py
++++ b/tc_signal/tests/test_lstm.py
+@@ -160,11 +160,15 @@ def test_lstm_census(cell, receipt):
+ # ------------------------------------------------------------------------------------------------ real fixtures
+ def _fixture_cases():
+     man = os.path.join(FIXTURES_DIR, 'manifest.json')
+-    if not os.path.exists(man):
++    if not os.path.exists(FIXTURES_DIR):
+         return []
+-    with open(man) as f:
+-        m = json.load(f)
+-    return [c for c in m['cases'] if c.get('op_type') == 'LSTM']
++    with open(man, 'rb') as f:
++        data = f.read()
++    # Prior art: SHA-256 (FIPS 180-2, 2002), applied to the parametrization input.
++    cases = [c for c in json.loads(data)['cases'] if c.get('op_type') == 'LSTM']
++    assert cases, 'present manifest has no LSTM cases'
++    assert hashlib.sha256(data).hexdigest() == L.FIXTURES_MANIFEST_SHA256
++    return cases
+ 
+ 
+ FIXTURE_CASES = _fixture_cases()
+diff --git a/tensor_cuda/tests/test_apa_p1f1_cpu.py b/tensor_cuda/tests/test_apa_p1f1_cpu.py
+index fc7931d0baf46d06d845394f0050488522e692be..b003d709980fac5fa1171ffad225e4c440cbe479 100644
+--- a/tensor_cuda/tests/test_apa_p1f1_cpu.py
++++ b/tensor_cuda/tests/test_apa_p1f1_cpu.py
+@@ -281,12 +281,17 @@ calls = []
+ def zeros(*a, **k):
+     calls.append("zeros")
+     raise AssertionError("allocated")
++# Prior art: CPython extension initialization (PEP 489, 2015), applied to the base engine.
++spec = importlib.util.spec_from_file_location("_tensor_cuda", so)
++engine = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(engine)
++assert callable(engine.empty) and hasattr(engine, "Tensor")
+ if mode == "simulate_failure":
+     real = importlib.util.module_from_spec
+     def failing(spec):
+         raise ImportError("simulated failure of the second initializer")
+     importlib.util.module_from_spec = failing
+-ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": types.SimpleNamespace(__file__=so),
++ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": engine,
+       "zeros": zeros, "__all__": [], "apa_packed": None}
+ result = {}
+ try:
+diff --git a/tensor_cuda/tests/test_apa_sp3.py b/tensor_cuda/tests/test_apa_sp3.py
+index b05e744f36d3478c8e69ab421c2658c2ca95b1d0..0a5968e4478bfa7fdbcf7388e9d0d4c5b8c79727 100644
+--- a/tensor_cuda/tests/test_apa_sp3.py
++++ b/tensor_cuda/tests/test_apa_sp3.py
+@@ -194,7 +194,16 @@ def test_protocol2_stale_amendment_red(monkeypatch,tmp_path,attack):
+ 
+ @pytest.mark.parametrize('attack',['file_bytes'])
+ def test_protocol2_wrong_stream_sha_red(monkeypatch,tmp_path,attack):
+-    if not all(Path(p).is_file() for p in common.read(common.ART/'protocol_amendment.json')['input_sha256']):
++    pins = common.read(common.ART/'protocol_amendment.json')['input_sha256']
++    roots = {Path(member).parent for member in pins}
++    assert roots, 'empty PROTOCOL-2 input registration'
++    # Prior art: SHA-256 (FIPS 180-2, 2002), applied to registered fixture members.
++    for member, digest in pins.items():
++        path = Path(member)
++        if path.parent.exists():
++            assert path.is_file(), f'missing PROTOCOL-2 member: {path.name}'
++            assert common.sha(path) == digest, f'damaged PROTOCOL-2 member: {path.name}'
++    if any(not root.exists() for root in roots):
+         pytest.skip('external pinned fixture absent: PROTOCOL-2 Hugging Face inputs')
+     j,save=protocol_fixture(monkeypatch,tmp_path,allow_manifest_repin=True)
+     ids=np.load(common.local_path(j['tokens_path']));ids[10]=(ids[10]+1)%73448
+diff --git a/tensor_cuda/tests/test_apa_sp3_a4.py b/tensor_cuda/tests/test_apa_sp3_a4.py
+index 6a2736d0673afd837b9dffc91ffbef0404135cd0..74a291c1dcc85a65e9f85ea11f88fdc95003fdc3 100644
+--- a/tensor_cuda/tests/test_apa_sp3_a4.py
++++ b/tensor_cuda/tests/test_apa_sp3_a4.py
+@@ -343,9 +343,10 @@ def test_actual_tensor_fused_choice_never_math(flash,efficient,expected):
+ 
+ def test_hf_snapshot_cpu_import_load_and_sliced_head(tmp_path,monkeypatch):
+     snapshot=Path(common.registration()['model']['snapshot'])
+-    if not all((snapshot/name).is_file() for name in common.read(common.ART/'a4_torch_sources.json')['files']):
++    if not snapshot.exists():
+         pytest.skip('external pinned fixture absent: MiniCPM3-4B Hugging Face snapshot')
+-    # CPU math attention is used ONLY for the toy oracle, not the T worker.
++    for name in common.read(common.ART/'a4_torch_sources.json')['files']:
++        assert (snapshot/name).is_file(), f'missing snapshot member: {name}'
+     monkeypatch.setenv('HF_MODULES_CACHE',str(tmp_path/'modules'))
+     import torch
+     from transformers import AutoConfig

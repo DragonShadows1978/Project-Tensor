@@ -194,7 +194,16 @@ def test_protocol2_stale_amendment_red(monkeypatch,tmp_path,attack):
 
 @pytest.mark.parametrize('attack',['file_bytes'])
 def test_protocol2_wrong_stream_sha_red(monkeypatch,tmp_path,attack):
-    if not all(Path(p).is_file() for p in common.read(common.ART/'protocol_amendment.json')['input_sha256']):
+    pins = common.read(common.ART/'protocol_amendment.json')['input_sha256']
+    roots = {Path(member).parent for member in pins}
+    assert roots, 'empty PROTOCOL-2 input registration'
+    # Prior art: SHA-256 (FIPS 180-2, 2002), applied to registered fixture members.
+    for member, digest in pins.items():
+        path = Path(member)
+        if path.parent.exists():
+            assert path.is_file(), f'missing PROTOCOL-2 member: {path.name}'
+            assert common.sha(path) == digest, f'damaged PROTOCOL-2 member: {path.name}'
+    if any(not root.exists() for root in roots):
         pytest.skip('external pinned fixture absent: PROTOCOL-2 Hugging Face inputs')
     j,save=protocol_fixture(monkeypatch,tmp_path,allow_manifest_repin=True)
     ids=np.load(common.local_path(j['tokens_path']));ids[10]=(ids[10]+1)%73448

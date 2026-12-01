@@ -160,11 +160,15 @@ def test_lstm_census(cell, receipt):
 # ------------------------------------------------------------------------------------------------ real fixtures
 def _fixture_cases():
     man = os.path.join(FIXTURES_DIR, 'manifest.json')
-    if not os.path.exists(man):
+    if not os.path.exists(FIXTURES_DIR):
         return []
-    with open(man) as f:
-        m = json.load(f)
-    return [c for c in m['cases'] if c.get('op_type') == 'LSTM']
+    with open(man, 'rb') as f:
+        data = f.read()
+    # Prior art: SHA-256 (FIPS 180-2, 2002), applied to the parametrization input.
+    cases = [c for c in json.loads(data)['cases'] if c.get('op_type') == 'LSTM']
+    assert cases, 'present manifest has no LSTM cases'
+    assert hashlib.sha256(data).hexdigest() == L.FIXTURES_MANIFEST_SHA256
+    return cases
 
 
 FIXTURE_CASES = _fixture_cases()
