@@ -6,14 +6,13 @@ import json
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-R = ROOT / "artifacts/eng7/r2"
+R = ROOT / "artifacts/eng7/r3"
 FILES = ["tensor_cuda/tensor_cuda/nn.py", "tensor_cuda/src/kernels.cu",
          "tensor_cuda/include/tc/core.h", "tensor_cuda/src/matmul.cu", "tensor_cuda/src/gemm_apa.cu"]
-TEST = "tensor_cuda/tests/test_eng7_px_visibility.py"
 
 
-def original(path):
-    return subprocess.check_output(["git", "--no-optional-locks", "show", "HEAD:" + path], cwd=ROOT).decode()
+def original(revision, path):
+    return subprocess.check_output(["git", "--no-optional-locks", "show", revision + ":" + path], cwd=ROOT).decode()
 
 
 def region(text, start, end):
@@ -22,10 +21,12 @@ def region(text, start, end):
 
 # DeMillo, Lipton and Sayward (1978), mutation testing. ENG7 reuses the original ENG6 source text.
 def main():
-    base = {p: original(p) for p in FILES}
-    patch = {p: (ROOT / p).read_text() for p in FILES}
-    base[TEST] = ""
-    patch[TEST] = (ROOT / TEST).read_text()
+    callers = ["tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/functional.py",
+               "tensor_cuda/tensor_cuda/quant.py"]
+    paths = FILES + callers
+    base = {p: original("be1ef7b55", p) for p in paths}
+    registered = {p: original("cd9b1b66c", p) for p in paths}
+    patch = {p: (ROOT / p).read_text() for p in paths}
     entries = {}
     for arm in ["P", "M01", "M02", "M03", "M04", "M05"]:
         arm_files = dict(patch)
@@ -45,11 +46,12 @@ def main():
                 arm_files[gemm] = base[gemm].replace(region(base[gemm], begin, end),
                                                      region(patch[gemm], begin, end))
             else:
-                arm_files[core], arm_files[mm] = base[core], base[mm]
+                for p in [core, mm, *callers]:
+                    arm_files[p] = base[p]
                 arm_files[gemm] = patch[gemm].replace(region(patch[gemm], begin, end),
                                                       region(base[gemm], begin, end))
-        diff = "".join("".join(difflib.unified_diff(base[p].splitlines(True), s.splitlines(True),
-                                  fromfile="/dev/null" if p == TEST else "a/" + p, tofile="b/" + p))
+        diff = "".join("".join(difflib.unified_diff(registered[p].splitlines(True), s.splitlines(True),
+                                  fromfile="a/" + p, tofile="b/" + p))
                        for p, s in arm_files.items()).encode()
         with (R / (arm + ".patch")).open("xb") as f:
             f.write(diff)

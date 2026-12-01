@@ -280,20 +280,29 @@ void pv_check(cudaError_t status) {
   if (status != cudaSuccess) throw std::runtime_error(std::string("causal PV: ") + cudaGetErrorString(status));
 }
 
+// ENG7 SB2 (2026), IEEE 754 exponent test. A2 shares the scan across causal PV callers.
+template<class Word>
+std::vector<int> nonfinite_keys(const NDArray& value, int keys, int cols, Word exponent, int first_key) {
+  int grid = (int)std::min<int64_t>(65535, (value.numel() - 1) / 256 + 1);
+  NDArray flags = zeros_checked({keys}, DType::Float32, value.device, "causal PV key flags");
+  mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
+      static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent);
+  cuda_check_last("causal PV mark keys");
+  std::vector<unsigned int> host(keys - first_key);
+  pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key,
+                      host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost));
+  std::vector<int> exceptional;
+  for (int k = first_key; k < keys; ++k) if (host[k - first_key]) exceptional.push_back(k);
+  return exceptional;
+}
+
 // Dao et al. (2022), predicate masking. ENG7 groups equal visibility of exceptional V keys around the original GEMM.
 template<class Word>
 NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
                         int64_t first, int window, const MatmulOperandPlan& plan, Word exponent) {
   int keys = plan.k, cols = plan.n;
   int grid = (int)std::min<int64_t>(65535, (value.numel() - 1) / 256 + 1);
-  NDArray flags = zeros_checked({keys}, DType::Float32, value.device, "causal PV key flags");
-  mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
-      static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent);
-  cuda_check_last("causal PV mark keys");
-  std::vector<unsigned int> host(keys);
-  pv_check(cudaMemcpy(host.data(), flags.data_ptr(), keys * sizeof(unsigned int), cudaMemcpyDeviceToHost));
-  std::vector<int> exceptional;
-  for (int k = 0; k < keys; ++k) if (host[k]) exceptional.push_back(k);
+  auto exceptional = nonfinite_keys(value, keys, cols, exponent, 0);
   if (exceptional.empty()) return matmul(weights, value);
   NDArray filtered(value.shape, value.dtype, value.device);
   NDArray out(plan.out_shape, weights.dtype, weights.device);
@@ -331,6 +340,17 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
   return out;
 }
 } // namespace
+
+std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& value) {
+  const auto plan = matmul_operand_plan(weights, value, false);
+  if (plan.issue != MatmulOperandIssue::None || !value.device.is_cuda() || plan.m < 2 ||
+      plan.k < plan.m || !plan.n || !plan.batch) return {};
+  int first_key = static_cast<int>(plan.k - plan.m + 1);
+  if (value.dtype == DType::Float32)
+    return nonfinite_keys(value, plan.k, plan.n, uint32_t(0x7f800000), first_key);
+  return nonfinite_keys(value, plan.k, plan.n,
+                        uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80), first_key);
+}
 
 NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
                   int64_t first_query, int window) {

@@ -7,9 +7,9 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-R = ROOT / "artifacts/eng7/r2"
+R = ROOT / "artifacts/eng7/r3"
 NAMES = """TransformerEncoderLayer self_attn MultiheadAttention scaled_dot_product_attention
-apa_quant_attention causal_softmax causal_pv causal_pv_typed select_values mark_nonfinite_keys
+apa_quant_attention _causal_pv masked_nonfinite_keys _masked_nonfinite_keys nonfinite_keys causal_softmax causal_pv causal_pv_typed select_values mark_nonfinite_keys
 apa_selective_train apa_selective_fwd_train_variant apa_selective_fwd_bk4 bp_kernel_4_diagnostic
 bp_kernel_4_set_variant bk4::forward apa_blend_softmax apa_blend_softmax_sink
 apa_blend_softmax_kernel2 apa_blend_softmax_sink_kernel apa_gemm_selective_attention
@@ -73,8 +73,17 @@ def main():
     result = dict(fields=["file", "line", "role", "symbols"], roots={k:len(v) for k,v in groups.items()},
                   coverage="Textual references include declarations, imports, strings, aliases at binding, comments "
                            "and calls. Dynamic dispatch is qualified by the PX1 trace. Consumer roots searched by rg.",
-                  caller_refs=groups)
+                  roles={k: Counter(row[2] for row in rows) for k, rows in groups.items()}, caller_refs=groups)
     (R / "CALLERS.json").write_text(json.dumps(result, separators=(",",":")) + "\n")
+    a02 = {"scaled_dot_product_attention", "apa_quant_attention", "_causal_pv", "_masked_nonfinite_keys",
+           "masked_nonfinite_keys", "nonfinite_keys", "mark_nonfinite_keys"}
+    with (R / "A02_CALLERS.tsv").open("w") as f:
+        f.write("root\trole\tfile:line\tsymbols\n")
+        for root, rows in groups.items():
+            for file, line, category, names in rows:
+                hits = sorted(a02.intersection(names))
+                if hits:
+                    f.write(f"{root}\t{category}\t{file}:{line}\t{','.join(hits)}\n")
     run = json.loads((R / "GPU_LINES.json").read_text())
     ids = json.loads((R / "G4_P_CPU.json").read_text())["ids"]
     coverage = dict(G1=json.loads((R / "G1_P.json").read_text())["ids"], G4_cpu_ids=sorted(ids),

@@ -328,4 +328,4 @@ def apa_quant_attention(query, key, value, *, bulk_bits=2, refine_percentile=0.1
 
     # APA-MF2.2 Amendment 2: a row whose every score is -inf returns 0, not NaN.
     weights = F._guarded_softmax(scores, lambda s: s.softmax(-1))
-    return tc.matmul(weights, value)
+    return F._causal_pv(weights, value) if is_causal else tc.matmul(weights, value)

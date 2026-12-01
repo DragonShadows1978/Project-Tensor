@@ -7,10 +7,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
-RECEIPTS = ROOT / "artifacts/eng7/r2"
-TMP = Path("/tmp/eng7_scratch/r2")
+RECEIPTS = ROOT / "artifacts/eng7/r3"
+TMP = Path("/tmp/eng7_scratch/r3")
 PYB = TMP / "pybind11"
 DEPENDENCY = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
 GIT = ["git", "--no-optional-locks"]
@@ -22,11 +23,16 @@ def sha(path):
 
 
 def guard():
-    mem = next(int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()
-               if line.startswith("MemAvailable:"))
-    disk = {str(p): shutil.disk_usage(p).free for p in (ROOT, TMP)}
-    if mem < 12 * 2**30 or disk[str(ROOT)] < 25 * 10**9 or disk[str(TMP)] < 20 * 10**9:
-        raise SystemExit(f"resource floor: {mem=} {disk=}")
+    while True:
+        mem = next(int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()
+                   if line.startswith("MemAvailable:"))
+        disk = {str(p): shutil.disk_usage(p).free for p in (ROOT, TMP)}
+        if disk[str(TMP)] < 20 * 10**9 or mem < 12 * 2**30:
+            raise SystemExit(f"resource floor: {mem=} {disk=}")
+        if disk[str(ROOT)] >= 20 * 10**9:
+            break
+        print("NVMe floor, waiting", disk, flush=True)
+        time.sleep(60)
     if os.environ["CUDA_VISIBLE_DEVICES"] != "" or not Path(os.environ["TMPDIR"]).is_relative_to(TMP.parent):
         raise SystemExit("wrong build environment")
     return {"MemAvailable": mem, "free_bytes": disk}
@@ -50,16 +56,15 @@ def main(arm, lead_commit=None):
     resources = guard()
     if not PYB.exists():
         archive(DEPENDENCY, "v2.12.0", PYB)
-    ref = lead_commit or ("be1ef7b55" if arm == "B" else "423ec3b5f")
+    ref = lead_commit or ("be1ef7b55" if arm == "B" else "cd9b1b66c")
     rev = subprocess.check_output(GIT + ["rev-parse", ref], cwd=ROOT, text=True).strip()
     committed = arm == "L160"
     if committed:
         arm += "_" + rev[:12]
     tree = TMP / arm
-    if committed and tree.exists():
+    if tree.exists():
         raise FileExistsError(tree)
-    if not tree.exists():
-        archive(ROOT, rev, tree, *([] if committed or arm in {"B", "P"} else ["tensor_cuda", "scripts/eng6_suite.py", "artifacts/apa_sp2", "artifacts/apa_p1d"]))
+    archive(ROOT, rev, tree, *([] if committed or arm in {"B", "P"} else ["tensor_cuda", "scripts/eng6_suite.py", "artifacts/apa_sp2", "artifacts/apa_p1d"]))
     patch = RECEIPTS / (("P" if committed else arm) + ".patch")
     if committed:
         registered = json.loads((RECEIPTS / "BUILD_P.json").read_text())
@@ -71,7 +76,7 @@ def main(arm, lead_commit=None):
             raise ValueError("lead archive G1 test drift")
     elif arm != "B":
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", patch], cwd=tree, check=True)
-    build = ROOT / "tensor_cuda/build-eng7" / arm
+    build = ROOT / "tensor_cuda/build-eng7/r3" / arm
     src = tree / "tensor_cuda"
     args = ["cmake", "-S", str(src), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_CUDA_ARCHITECTURES=89", "-DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc",
@@ -89,15 +94,26 @@ def main(arm, lead_commit=None):
                         status = proc.wait(timeout=10)
                         break
                     except subprocess.TimeoutExpired:
-                        if shutil.disk_usage(ROOT).free < 25 * 10**9 or shutil.disk_usage(TMP).free < 20 * 10**9:
+                        if shutil.disk_usage(TMP).free < 20 * 10**9:
                             os.killpg(proc.pid, signal.SIGTERM)
-                            raise SystemExit("registered disk floor reached during build")
+                            raise SystemExit("registered /tmp floor reached during build")
+                        if shutil.disk_usage(ROOT).free < 20 * 10**9:
+                            os.killpg(proc.pid, signal.SIGSTOP)
+                            while shutil.disk_usage(ROOT).free < 20 * 10**9:
+                                if shutil.disk_usage(TMP).free < 20 * 10**9:
+                                    os.killpg(proc.pid, signal.SIGCONT)
+                                    os.killpg(proc.pid, signal.SIGTERM)
+                                    raise SystemExit("registered /tmp floor while waiting")
+                                time.sleep(10)
+                            os.killpg(proc.pid, signal.SIGCONT)
                 if status:
                     raise subprocess.CalledProcessError(status, cmd)
     module, = (src / "tensor_cuda").glob("_tensor_cuda.*.so")
     record = dict(arm=arm, revision=rev, patch_sha256=sha(patch) if arm != "B" else hashlib.sha256(b"").hexdigest(),
                   module=str(module), module_sha256=sha(module), export=str(tree), sources=sources,
                   commands=commands, resources=resources, dependency="pybind11 v2.12.0 3e9dfa2866941655c56877882565e7577de6fc7b")
+    if arm != "B":
+        record["g1_test_sha256"] = sha(tree / "tensor_cuda/tests/test_eng7_px_visibility.py")
     (RECEIPTS / f"BUILD_{arm}.json").write_text(json.dumps(record, indent=2) + "\n")
     print(arm, record["module_sha256"], len(sources))
 

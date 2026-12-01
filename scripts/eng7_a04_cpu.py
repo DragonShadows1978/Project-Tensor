@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eng7_a04 as oracle
 import eng7_lines as reg
 
-ROOT = reg.TMP / "r2/a04_host"
+ROOT = reg.TMP / reg.R.name / "a04_host"
 PX = reg.ROOT.parent / "tensor_fork_apa_wt_px1/artifacts/px1/gpu"
 
 

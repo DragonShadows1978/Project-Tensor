@@ -13,7 +13,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "artifacts/eng7"
-R = ART / "r2"
+R = ART / "r3"
+DEVICE = R / "device"
 SEALED = ART / "witness"
 TMP = Path("/tmp/eng7_scratch")
 ARMS = ("B", "P", "M01", "M02", "M03", "M04", "M05")
@@ -55,7 +56,17 @@ def bind():
             f.write(new)
         shutil.copyfile(SEALED / "px1_witness.py", path / "px1_witness.py")
         assert sha(path / "px1_witness.py") == WITNESS
-        target = ART / "device" / arm
+        if arm in ("B", "P"):
+            table = export / "artifacts/apa_sp2/e_q_table.json"
+            source = export / "artifacts/_lead_copies/apa_sp2/e_q_table.json"
+            if sha(source) != table.with_suffix(".sha256").read_text().split()[0]:
+                raise ValueError("dense-public operand mismatch")
+            shutil.copyfile(source, table)
+            harness = TMP / "r3/harness"
+            harness.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "scripts/eng7_suite.py", harness / "eng7_gpu_suite.py")
+            shutil.copyfile(R / f"BUILD_{arm}.json", harness / f"BUILD_{arm}.json")
+        target = DEVICE / arm
         target.mkdir(parents=True)
         (export / "artifacts/px1").symlink_to(target, target_is_directory=True)
         copies[arm] = dict(package=str(module.parent), module_sha256=rec["module_sha256"],
@@ -101,6 +112,9 @@ def lines():
         for dtype in dtypes:
             key = route + "_" + dtype
             add("G2-signed-zero-" + key, "sign", "B P", key, "ONLY_SIGN_OF_EXACT_ZERO")
+    for dtype in DTYPES:
+        add("cost-finiteness-" + dtype, "scan", "B P", "sdpa_" + dtype, "MEASURE")
+        add("A02-visible-and-IEEE-" + dtype, "visibility", "P", "sdpa_" + dtype, "PASS")
     for arm in ("B", "P"):
         add("G4-" + arm, "suite", arm, "production", "PER_ID_PARITY")
     return result
@@ -132,9 +146,13 @@ def launch(line, desc):
         raise RuntimeError("wrong line or cwd")
     for arm in desc["arms"]:
         check(arm)
-    for path, floor in [(ROOT, 25 * 10**9), (TMP, 25 * 10**9)]:
-        if shutil.disk_usage(path).free < floor:
-            raise RuntimeError(f"staged disk floor: {path}")
+    while shutil.disk_usage(ROOT).free < 20 * 10**9:
+        if shutil.disk_usage(TMP).free < 20 * 10**9:
+            raise RuntimeError("staged /tmp floor")
+        import time
+        time.sleep(10)
+    if shutil.disk_usage(TMP).free < 20 * 10**9:
+        raise RuntimeError("staged /tmp floor")
     env = os.environ.copy()
     env.update(TMPDIR=str(TMP), OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                NUMEXPR_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1", PYTHONDONTWRITEBYTECODE="1", TC_APA_SP="1")

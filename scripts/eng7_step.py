@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eng7_a04 as a04
+import eng7_a02 as a02
 import eng7_lines as reg
 
 
@@ -73,7 +74,9 @@ def sample(arm, key, kind, dest):
     route, dtype = w.reg.LINES[key]
     dest.mkdir(parents=True, exist_ok=False)
     with w.tc.no_grad():
-        if kind == "cost":
+        if kind == "scan":
+            data = a02.timing(w, arm, dtype)
+        elif kind == "cost":
             base = 1015 if route in ("sdpa", "causal-softmax") else 515 if route == "gemm-dense" else 63
             run = w.workload(route, dtype, base, min(31, base - 2))
             run(base, False)
@@ -104,12 +107,14 @@ def sample(arm, key, kind, dest):
 def pair(desc, folder):
     import numpy as np
     kind, key = desc["kind"], desc["operand"]
-    arms = ("B", "P", "P", "B") if kind == "cost" else ("B", "P")
+    arms = ("B", "P", "P", "B") if kind in ("cost", "scan") else ("B", "P")
     records = []
     for i, arm in enumerate(arms):
         dest = folder / f"{i}_{arm}"
         subprocess.run([sys.executable, "-B", "-P", __file__, "sample", arm, key, kind, str(dest)], check=True)
         records.append(json.loads((dest / "sample.json").read_text()))
+    if kind == "scan":
+        return a02.timing_report(records)
     if kind == "cost":
         b = statistics.median(records[0]["ns"] + records[3]["ns"])
         p = statistics.median(records[1]["ns"] + records[2]["ns"])
@@ -119,7 +124,7 @@ def pair(desc, folder):
     details = {}
     valid = True
     route = key.rsplit("_", 1)[0]
-    allow_sign = route in ("sdpa", "eager-sdpa", "causal-softmax", "quant015", "quant100", "bk4", "gemm", "gemm-dense")
+    allow_sign = route in ("bk4", "gemm", "gemm-dense")
     for name in records[0]["arrays"]:
         a, b = [np.load(folder / label / name, allow_pickle=False) for label in ("0_B", "1_P")]
         if a.shape != b.shape or a.dtype != b.dtype or not a.size:
@@ -142,10 +147,10 @@ def pair(desc, folder):
 
 def suite(arm):
     # pytest (2004), ENG6 (2026) chunked per-ID suite. The lease holds through all subprocesses.
-    scratch = reg.TMP / "r2/harness"
+    scratch = reg.TMP / "r3/harness"
     suite_path = scratch / "eng7_gpu_suite.py"
     info = scratch / f"BUILD_{arm}.json"
-    run_dir = reg.TMP / "r2" / f"G4_device_{arm}"
+    run_dir = reg.TMP / "r3" / f"G4_device_{arm}"
     home = Path.home()
     local = home / ".local"
     args = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev",
@@ -159,14 +164,14 @@ def suite(arm):
     if rc:
         return rc
     current = json.loads((run_dir / "progress.json").read_text())
-    dest = reg.ART / "device" / arm / "G4.json"
+    dest = reg.DEVICE / arm / "G4.json"
     dest.write_text(json.dumps(current, indent=2) + "\n")
     if arm == "P":
-        base = json.loads((reg.ART / "device/B/G4.json").read_text())
+        base = json.loads((reg.DEVICE / "B/G4.json").read_text())
         delta = {i: [base["ids"].get(i), current["ids"].get(i)] for i in base["ids"].keys() | current["ids"]
                  if base["ids"].get(i) != current["ids"].get(i)}
         same = set(base["collection_errors"]) == set(current["collection_errors"])
-        (reg.ART / "device/G4_compare.json").write_text(json.dumps(dict(delta=delta, collection_same=same), indent=2))
+        (reg.DEVICE / "G4_compare.json").write_text(json.dumps(dict(delta=delta, collection_same=same), indent=2))
         return int(bool(delta) or not same)
     return 0
 
@@ -177,16 +182,21 @@ def execute(line):
     builds = {a: reg.check(a) for a in desc["arms"]}
     if kind == "suite":
         return suite(arm)
-    folder = reg.ART / "device/lines" / line
+    folder = reg.DEVICE / "lines" / line
     folder.mkdir(parents=True, exist_ok=False)
-    if kind in ("g2", "sign", "cost"):
+    if kind == "visibility":
+        w = setup(arm, key)
+        with w.tc.no_grad():
+            report = a02.visibility(w, w.reg.LINES[key][1], folder)
+        valid = report["verdict"] == "PASS"
+    elif kind in ("g2", "sign", "cost", "scan"):
         report = pair(desc, folder)
         valid = report["verdict"] in ("PASS", "MEASURE")
     else:
         tree = Path(builds[arm]["export"])
         os.chdir(tree)
         raw_exit = None
-        device = reg.ART / "device" / arm / "gpu"
+        device = reg.DEVICE / arm / "gpu"
         if kind == "gw":
             w = reg.load("eng7_bound_witness", tree / "scripts/px1_witness.py")
             sys.argv = [str(tree / "scripts/px1_witness.py"), key]
@@ -201,7 +211,7 @@ def execute(line):
         if expected == "MEASURE_BASELINE":
             valid = obs["verdict"] in ("BLOCKER", "NO_CONTENT_DIFFERENCE")
         elif expected == "MATCH_BASELINE_LEAK":
-            baseline = json.loads((reg.ART / "device/B/gpu" / ("mixed-" + key) / "result.json").read_text())
+            baseline = json.loads((reg.DEVICE / "B/gpu" / ("mixed-" + key) / "result.json").read_text())
             valid = obs["verdict"] == baseline["verdict"] and obs["verdict"] in ("BLOCKER", "NO_CONTENT_DIFFERENCE")
         else:
             valid = obs["verdict"] == expected

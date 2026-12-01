@@ -233,6 +233,7 @@ NDArray pad_into(const NDArray& small, const Shape& big_shape, int dim, int64_t 
 // trans_b reads b as (N,K) row-major via OP_T (no transpose copy); alpha is
 // folded into the GEMM (applied in the fp32 accumulator, before the 16-bit store).
 NDArray matmul(const NDArray& a, const NDArray& b, float alpha = 1.f, bool trans_b = false);
+std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& value);
 NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
                   int64_t first_query, int window);
 
