@@ -113,10 +113,11 @@ template<class T> __global__ void pack_int4_rows(
 // (Zandieh et al., 2025) norm/rotation, unchanged; F1's INT4 non-finite
 // sentinel (Project-Tensor 2026). Ours: the NaN-norm carry for this quantizer,
 // now keyed on the computed norm as well as on the elements.
+// DS1 (2026), after BLAS leading dimensions (Dongarra et al., 1988): head pitch only.
 template<class T> __global__ void prepare(const T* k,const float* r,float* rot,float* norms,
- int H,int S,int D,int start) {
+ int H,int S,int D,int start,int64_t k_row_stride) {
  int row=blockIdx.x,N=S-start,h=(row/N)%H,j=start+row%N,d=threadIdx.x;
- int64_t src=((int64_t)(row/N)*S+j)*D;
+ int64_t src=(int64_t)(row/N)*k_row_stride+(int64_t)j*D;
  __shared__ float unit[128],norm;
  if(d==0){float ss=0;bool nonfinite=false;
    for(int i=0;i<D;++i){float v=ld<T>(k,src+i);nonfinite|=!isfinite(v);ss=__fadd_rn(ss,__fmul_rn(v,v));}

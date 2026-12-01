@@ -1,114 +1,92 @@
-# APA-DS1PORT-I1 Amendment 1
+# APA-DS1PORT-I1 Amendment 2
 
-**RED: SCOPE MISMATCH.** G2's copied compact controls cannot call the C8 entries. G3's copied dump covers an API absent on B, and its raw append fixture requires a diagnostic that conflicts with C1 on the registered operands. House rules §3 stops implementation at this point. The G0–G8 verdict is unscored.
+**RED. The port built on all nine registered exports. The CPU suite produced matched per-ID results. G0 stopped before the manifest seal and before the first dry run.** ForgeRealm had 40,622,387,200 bytes free at the stop, below the build driver's 40 GiB guard. A subsequent sample recorded 39,928,578,048 bytes, below 40 decimal GB as well. At that sample /tmp had 63,820,165,120 bytes free. The nine retained export/build trees occupy about 11 GiB and the retained /tmp scratch about 730 MiB. The seat ran with GPU visibility empty throughout. There are zero device results.
 
-Registration `d2304d40d4fc`, start `SHIM-RUN 20261201T124336Z-89658`. B is `7a21f68e`. DS1 is `60f5815d7`. The four registration hashes and seven enumerated product sources matched round one's pins. Initial free space was 85 GiB on ForgeRealm and 62 GiB on /tmp.
+Registration `fd6b6e3a28b30313356718e2117948519f25c128`, start `SHIM-RUN 20261201T125221Z-129559`. Build B is main `7a21f68e`. The row-pitch source is DS1 `60f5815d7`. Build P uses the amendment's export with the seven-file patch applied at fuzz zero. The patch adds 370 lines and removes 56. SHA-256 is `d11dadb85802d041b61e8d680fc2df0651c28be560618654c25618b07bfe143b`. The preceding round's report remains available at the registration commit at this same report path. [Product patch](PORT.patch) · [Ledger](LEDGER.md)
 
-## Mechanism evidence
+## Rulings and device selection
 
-| Registered path | Receipt | Consequence |
-|---|---|---|
-| G2 distinct, compact EB3 and EB4 | A6 `GPU.py:108,116` passes `wc.packed` and `valid_rows=S` to the compact controls. Binding each call to B's Python declarations at `tensor_cuda/tensor_cuda/__init__.py:1785,1801` returned `TypeError: got an unexpected keyword argument 'valid_rows'`. | A1 permits routing pitched cases to strict entries. Routing either compact control there loses the registered compact reference. Removing this keyword from a compact EB3/4 call requires another adaptation kind. |
-| G3 dump, both branches | A7 `COVERAGE.py:30`. With `old=True`, the tuple plus metadata returned the same unexpected-keyword error. With `old=False`, the argument count binds, but the fourth operand is a workspace. Main assigns the raw alias at `__init__.py:1746`. Its native binding takes `py::tuple packed` at `bindings.cpp:3033,3041`. Applying Python's tuple conversion to a constructor-free instance of the actual source-extracted class returned `TypeError: 'ApaSpq1Workspace' object is not iterable`. DS1's workspace-aware alias is at its `__init__.py:1417,1428`. | The compact dump has no workspace overload on B. A tuple-only positive test can exercise the main dump, but cannot establish that the copied workspace case ran. |
-| G3 raw append dtype | A7b `b/CAPACITY.py:73–74` supplies fp32 K, `start=0`, `tq=True`, logical S equal to physical capacity (2560), and `w.rotation` in the rotated-keys slot. Its actual shape follows from `quant.py:75–76` and workspace initialization. The fixture supplies `[8,128,128]`. Main requires `[1,8,2560,128]`. B accepts the K dtype at `packed_launcher.cuh:9` and throws `packed TQ preparation shape` at line 82. A7b asserts the substring `pitched append requires TQ4 bf16 D128`. | Even a correctly bound strict append must preserve B's earlier shape refusal on this multiply invalid input. Changing the assertion, substituting a prepared-row tensor, or reordering these checks needs a ruling. |
-| G3 raw prepare boundary | A7b `b/CAPACITY.py:72` uses physical capacity 2560, start 2560, and requested S 2561. B's compact projection has zero new rows and throws `prepare geometry/rotation` at `packed_launcher.cuh:49–51`. The descriptor asserts `S exceeds capacity`. | The lead should specify whether C1 evaluates this span using physical capacity or requested S before the capacity refusal. The append collision above has identical physical and logical lengths. |
-| G2 explicit carry | A7 `IDENTITY_COPY.py:54–60` and A6 `GPU.py:108–117` omit carry on EB3/4. Historical DS1 defaults to row, main defaults to partition, and G2 registers the same *explicit* carry. | The compact reference call needs authorization to spell out the sealed carry. A1's authorized carry addition names EB2b. |
+Locations are relative to the worktree root. Device behaviors below describe the implemented path. Hardware execution is outstanding for all four entries and their wrappers.
 
-The first two rows use CPU signature binding and Python operand inspection. The two capacity rows are source traces. The historical A7b GPU receipt `artifacts/apa_ds1_a7/b/gpu/G3-capacity-b.json:138–143` records the expected DS1 messages on module `b83523a2ec9c7f529dbd7a5816abe7faf5c77094381cf4086619b7fd01333f8d`. It is a reference for the copied assertions. No B or P device call was executed.
-
-## Binding and copy receipts
-
-- `BINDING_A1.json` contains 142 source rows at 141 distinct call sites, including both dump branches. On the signatures C8 preserves, 96 call shapes bind and 40 refuse. Four observer forwards have dynamic argument packs and two extracted host-helper lookups are recorded separately. Each concrete row gives its source expression, keywords, entry, signature location and result. The EB2b call at A7 `COVERAGE.py:32` binds after supplying `delta=8.1, carry="row"` in a signature-only probe.
-- `COPY_DEPS.json` records 18 pinned source/dependency hashes, verified against both the DS1 commit and its source worktree. There were zero executable copies, rebindings and adaptation diffs. No assertion was edited. No L41 staged-line record exists. A Build P binding census requires an implemented P.
-- The round-one concern about the copied per-token timer remains recorded below. A separate staged block driver is available under W2 once the mechanism check clears. No timing result was collected.
-
-## Rulings, gates and disposition
-
-| Item | Round-two disposition |
+| Ruling | Implementation and evidence boundary |
 |---|---|
-| C1/C3 validation order, C2 status, C5 TQ4, C6 checks, C7 binding and C8 entries | No product edits. All 49 mapped hunks remain at B. Zero applied, zero adapted this round. Design classification remains 22 applicable, 19 conflicting, 8 present. |
-| C4/A1.2 pitched prepare, append, EB3 and EB4 | All four require switch to operand device and restoration on return or refusal. Implementation and device witnesses unscored for each. Existing EB3 guard and restoration are at `eb3.cuh:966,1123`, EB4 at `eb4.cuh:725,831`. Compact prepare/append remain at B per C8/A1.3. |
-| G0 | Zero B/P/hook/mutant builds, module hashes, frozen manifests or wrapper dry runs. No patch. |
-| G3/G7 host and G8 CPU | Zero executed cases, status controls or paired suite IDs. |
-| Device lines | Unstaged. Compact, identity, distinct, MD1–MD5, prefix, tickets, status, five logit cells, twenty windows, five copy lines, sixty timing blocks and suite shards have no dry-run exits. |
-| L56 and CHANGELOG | Zero of three script repairs used. No product change for the component changelog. |
+| C1 and C3 | `tensor_cuda/src/apa_spo/eb3.cuh:932`, `eb4.cuh:737`, `packed_launcher.cuh:120` and `:175` retain the operand checks and validate the logical descriptor before launch. The raw append checks the prepared operands before the pitched TQ4 restriction. The prepare boundary checks capacity before computing the work span. At native boundaries `require_valid_rows` compares rows with logical S. The host interposer and scalar evidence are recorded below. |
+| C2 | `packed_launcher.cuh:139` and `:213` check the prepare and pack enqueue results. The workspace publishes generation and visible S after native return in `tensor_cuda/tensor_cuda/__init__.py:1783`. Failed-status prefix preservation still needs a device witness. |
+| C4, prepare | `packed_launcher.cuh:135` selects the K operand device under CheckedDeviceGuard and `:140` restores the caller. Operand refusals precede that selection. |
+| C4, append | `packed_launcher.cuh:208` guards prefill write and packing on K's device and `:216` restores. |
+| C4, EB3 | `eb3.cuh:989` selects Q's device under main's submission lock and `:1146` restores. |
+| C4, EB4 | `eb4.cuh:747` selects Q's device under main's submission lock and `:853` restores. Hooks at `tensor_cuda/src/bindings.cpp:3015` dispatch through those guarded paths. The current-device mismatch witness requires two visible CUDA devices. |
+| C5 | `tensor_cuda/src/apa_spo/packed.cuh:120` addresses the visible K row by head pitch. Lines 123–124 retain the PF2 accumulation order and canonical NaN norm. The finite, nonfinite, overflow and poisoned-suffix witnesses await execution. |
+| C6 | `packed_launcher.cuh:21` and `:55` check prefix and descriptor arithmetic. EB3/4 have separate head strides for the applicable operands and preserve main's ticket, arena and launch checks. CPU scalar findings cover the named helper inputs only. |
+| C7 | `__init__.py:1748` checks the previous bound source and retains the physical backing object. `packed_launcher.cuh:209` copies a compact prefill once on transition. Line 214 marks the engine append. `__init__.py:1786` publishes visible S and binds the revision. The compact no-op remains on its previous path. External revision and model-writer limitations are listed below. |
+| C8 | New native declarations start at `tensor_cuda/include/tc/ops.h:317`. Raw bindings start at `bindings.cpp:3046`, `:3049`, `:3112` and `:3136`. Public decode wrappers start at `__init__.py:1858` and `:1881`. The compact governor, EB2b, raw dump and partition defaults retain their existing interfaces. G1 numerical compatibility remains unscored. |
 
-**Lead decision needed.** Authorize the compact reference keyword changes, name the dump case and expected outcome for each supported compact form, and resolve the double-invalid capacity probes. The dtype probe can retain its historical expected substring if the lead seals a correctly shaped rotated-row operand, with the existing double-invalid fixture retained as a separate main-first refusal. The report records this as a decision for the lead.
+All 49 design hunks are accounted for. Sixteen applied at the operative lines, 24 were adapted for main, and nine retain main's implementation, including the compact EB2b Python wrapper. The final call-site inventory links the 182 baseline invocations and 24 references in the original census to the candidate source and identifies 60 strict call, definition or forwarding sites. [Hunk dispositions](HUNK_MAP_FINAL.json) · [Caller accounting](CALLERS_FINAL.json)
 
-**L160 file disposition.** Commit candidates this round are `artifacts/apa_ds1port_impl/{REPORT.md,LEDGER.md,BINDING_A1.json,COPY_DEPS.json}`. The two JSON receipts are ignored. Round one's receipts remain in place. The round-two audit helper is retained scratch at `/tmp/ds1port_impl_scratch/a1_preflight.py`. The shim owns `logs/apa_ds1port_impl_r2.log`. No deletes or DELETE_ME moves.
+## Export receipts
 
-```text
- M artifacts/apa_ds1port_impl/LEDGER.md
- M artifacts/apa_ds1port_impl/REPORT.md
-```
+| Export | Source files hashed | Native module SHA-256 | Source map and compile commands |
+|---|---:|---|---|
+| B | 48 | `91c4e84347ce6044b43d83279f6fed8db6372b14e46536fb151167d331a38ca6` | [Build receipt](BUILD_B.json) |
+| P | 48 | `e0d2000cba10ccdfde08b4e48449316d1dd2b9e0ebc142a71d0e224e8d4531b2` | [Build receipt](BUILD_P.json) |
+| B_hooks | 48 | `ef869b789eb0b8e0c20286fa8b1c44f91ff4a8185d8fe5b5b29e7bc4f8fe303f` | [Build receipt](BUILD_B_hooks.json) |
+| P_hooks | 48 | `560ad524877ed442479079fc89c177ad36b237d9f7d85495813297ef61dddd5f` | [Build receipt](BUILD_P_hooks.json) |
+| MD1 | 48 | `621abbb7a916cea0478ab6b46dc5ebd481c3cf4120b2164c0d5c7eb69d672b04` | [Build receipt](BUILD_MD1.json) |
+| MD2 | 48 | `c6a25c5a4d133523b444c1f1fbe57ca6749e84cb107d7b73ae067ce0e3bc47af` | [Build receipt](BUILD_MD2.json) |
+| MD3 | 48 | `81d7b6cdf1d3f8d6e51d7dd77ff7079a515e3a7bafbed1a5365b1c09f359f5aa` | [Build receipt](BUILD_MD3.json) |
+| MD4 | 48 | `ce1c4a4713397be4b33da3707ba0270dd135081519793c934ca7db6956e5414b` | [Build receipt](BUILD_MD4.json) |
+| MD5 | 48 | `b98c806d3edb32edabd458b9a3436e82b41c6349ec7c9cb01feb78d3caf3d83a` | [Build receipt](BUILD_MD5.json) |
+
+The two hooks twins and five single-site MD builds linked. B and P have independently built tc_signal and interop modules. G0 also requires an independent final source-map comparison, a sealed manifest and the recorded wrapper exits. Those items are outstanding.
+
+## Harness and oracles
+
+Eighteen executable copies have source, initial copy and adapted hashes. The copy map records file diffs, 62 call adaptations and six expectation groups. Every one of the 142 historical census rows has a disposition. The final receipt binds 143 concrete calls against the imported P module and records four variadic observers that forward intercepted argument lists. Signature binding establishes accepted argument shapes at the Python/pybind boundary. It does not execute a CUDA kernel. [Copy and oracle map](COPY_DEPS.json) · [Build P binding](BINDING_A1.json)
+
+The compact controls supply explicit row carry for G2, omit unsupported `valid_rows`, and pass both registered raw dump forms to B. In two independent B host processes the workspace form produced `TypeError`, and the tuple with CPU operands produced main's CUDA-operand refusal. The full workspace diagnostic includes Python object addresses and differed between B processes. Exact full-message equality across processes therefore already fails on this B–B witness. No substitution of P output or relaxation of the G1 test was made. Device compact expectations still require B captures before their corresponding P calls. [B capture 1](COMPACT_B_HOST_1.json) · [B capture 2](COMPACT_B_HOST_2.json)
+
+The pitched prepare case with capacity 2560, start 2560 and S 2561 expects `S exceeds capacity`. The raw append with invalid prepared shape and dtype expects `packed TQ preparation shape`. The dtype-only probe obtains correct prepared rows first. These expectations come from A2.2. Their device results are outstanding.
+
+## Gate results
+
+| Gate | Observed result |
+|---|---|
+| G0 | Partial. Nine builds linked. Zero of 346 draft commands dry-ran. The seal and final source-map cross-check were not reached. |
+| G1 | Partial host compact oracles. Literal TypeError diagnostic differs across B processes. Packed-disabled witness and device controls remain unscored. |
+| G2 | Five mutants compiled. Zero address-path kills observed. Compact/compact and compact/pitched device identity unscored. |
+| G3 CPU | 18 of 18 scalar cases passed on extracted export helpers, including checked arithmetic. In the no-device operand lane, 36 paired strict/compact probes returned the expected type/message with zero intercepted CUDA calls. |
+| G3 device | Unscored. Capacity walk, refusal order on valid CUDA operands, cross-device restoration and PF2 edge cases require hardware receipts. |
+| G4, G5, G6 | Unscored. Zero of 25 teacher-forced logit records, five copy cells and sixty timing blocks executed. There is no measured speed ratio, owner-bar result or byte-census result. |
+| G7 CPU | All 17 compact host catalogue entries recorded zero calls. The positive counter control observed three. Both exports' frozen ENG5-S test recorded four CPU passes and eleven device skips. ENG3-F3 recorded 13 passes and one skip. ENG3-host recorded 254 passes and 45 failures on both exports, all 45 from CUDA-parametrized IDs. |
+| G7 device | Unscored. The nine inherited device status sites and the pitched failure seam lack hardware receipts. |
+| G8 CPU | Paired parity on 6,232 collected IDs and 13 collection skips. Each export recorded 3,167 passes, 2,222 call failures, 15 setup errors and 828 skipped IDs. Both pytest processes exited 1. No per-ID outcome, phase, skip, xfail or error difference remains after the explicitly listed rendering differences. The 15 setup errors prevented their test bodies from running. |
+| G8 device | Unscored. The draft file-based shard list uses historical GPU IDs for modules skipped on the CPU. Its 7,013 IDs require confirmation by live collection. |
+
+The 96 divergent failure renderings and 13 module-skip path renderings are accounted for by export paths, pytest temporary paths, and Python function addresses. Both raw phase streams are retained. This accounting applies to G8 diagnostics only. [Raw B](G8_NATIVE_B.json) · [Raw P](G8_NATIVE_P.json) · [Phase comparator](G8_CPU_COMPARISON.json) · [Outcome counts](G8_PAIR.json) · [Scalar checks](G3_SCALAR.json) · [Host B](HOST_B.json) · [Host P](HOST_P.json)
+
+## Staged-line disposition
+
+The command inventory records each exact draft command and a null dry-run exit for each line. The registered expectation for a dry run is 78. There are six compact/identity/distinct/prefix/tickets/status commands, five mutants, five logit cells, twenty windows, five copy commands, sixty speed blocks and 245 prospective suite shards. The draft entry point depends on the final manifest, which does not exist. These commands are **not ready for lead execution**. [All 346 commands, expected live exits and shard membership](STAGING_AT_STOP.json)
+
+## Deviations and remaining evidence
+
+- The build driver uses 40 GiB for the order's 40 GB free-space stop. The volume subsequently fell below both thresholds. The stop preceded final G0 verification. No files were moved or deleted and there were no Git writes.
+- Two G8 harness repairs were used. Initial nested isolation interfered with /dev/null and changed the CUDA runtime's no-device error. The final CPU traces came from the original process/device namespace, a scoped read guard and each export's own production pytest configuration. Earlier attempts and their logs are retained as diagnostic scratch. The production runner excludes the standalone selector-accuracy program from pytest collection.
+- G8 establishes comparative behavior in this no-GPU environment. Inherited failures include device-required cases and export-external test fixtures. The CPU comparison separately retains every setup failure, collection skip and raw error. The targeted G7 status run from the earlier nested environment is diagnostic scratch. The four CPU status passes reported above come from the final native-environment suites.
+- The C7 implementation rejects a marked external change to a bound K storage by the existing exact-K revision check. The copied model writes a new row through a torch alias before engine append. The native append marks the backing revision on success. There is no device evidence that distinguishes a write to the uncommitted suffix from an external write to the committed prefix, or that verifies correct recovery after a failed enqueue. C7 end-to-end remains open.
+- Static runner work exists for compact replay, address mutants, capacity, tickets, status, logits, copy counting, timing and suite shards. Missing evidence also includes actual per-entry reach, the packed-off control, per-field nondegeneracy/sentinel auditing, and the dual-device mismatch witness. The grouped comparator's variation check does not yet establish the registered condition for each individual real field. The prefix draft records a single-device mismatch witness as unscored. It has no sealed two-device companion line. The suite draft has yet to demonstrate isolation of its file writes. The scoring implementation has no measured blocks.
+- The literal compact error and the unfinished runner should be considered in any continuation. This round produced no acceptance or promotion decision.
+
+## File disposition
+
+The verified inventory contains 319,028 paths. Its initial compression timed out. The partial stream is retained under host/ and classified as scratch. The compressed L160 receipt contains 62,821 records from `git --no-optional-locks status --porcelain -uall`, including generated files below the nine exports. The separate inventory includes ignored receipts, logs, build products and temporary files, with a disposition per path. Product changes, scripts, the host validator source, primary gate evidence and the report are handoff candidates. Generated exports, compiled binaries, native raw traces with local paths, historical attempts and temporary files remain local for audit and public screening. [Git file list](L160_STATUS.txt.gz) · [Disposition inventory](FILE_INVENTORY.tsv.gz)
 
 ## Prior art
 
-Python PEP 362 (2006) supplies signature binding. Project-Tensor DS1 A6/A7/A7b and P1 (2026) supply the call shapes, historical expectations and main binding contract. This round maps those existing checks to the pinned sources. It introduces no product algorithm, optimization or timing estimator.
+DS1 (Project-Tensor, 2026) supplies the concrete row-pitch mechanism. BLAS leading dimensions (Dongarra and colleagues, 1988/1990) and NumPy strides (Harris and colleagues, 2020) supply the logical/physical addressing distinction. PagedAttention (Kwon and colleagues, 2023) is related prior art for separating visible KV length and storage capacity. This integration uses a fixed contiguous capacity buffer. P1/P1-S3 and PF2 (2026) supply the device guard, ticket discipline and nonfinite arithmetic. PyTorch storage version counters (Paszke and colleagues, 2019) precede the exact-source revision check. The contribution here is their integration into separate pitched entry points.
 
----
+The harness takes exact integer views from IEEE 754 (1985/2008), single-site mutation testing from DeMillo, Lipton and Sayward (1978), signature inspection from PEP 362 (2006) and the paired bootstrap from Efron and Tibshirani (1993). The block resampling unit, seed, one-sided bound and thresholds come from the registration. External bibliographic details are unverified — lead to check the author, system and year terms above.
 
-## Round-one mechanism report (preserved)
+## CHANGELOG
 
-# APA-DS1PORT-I1
-
-**RED: SCOPE MISMATCH.** The path-only copies registered in W2 cannot reach two required positive paths on the C8 API. The mechanism check stopped the round before product edits, builds and gates under house rules §3. A separate C4 decision is needed for prepare and append.
-
-## Source receipts
-
-Start record `SHIM-RUN 20261201T123344Z-54387`. Order `7b74225b4`, baseline `7a21f68e`, DS1 `60f5815d7`. All four registration hashes matched. The seven explicitly listed product paths matched Build B byte for byte. PREFLIGHT.json contains all eleven hashes and the full commit IDs.
-
-| Pinned caller | Required path and observed signature-binding result |
-|---|---|
-| A7 IDENTITY_COPY.py:39 | Calls compact workspace append with S and k_row_stride. B __init__.py:1706 accepts only k. C8 preserves this entry. Python inspect.Signature.bind returned `TypeError: got an unexpected keyword argument 'S'`. |
-| A7 COVERAGE.py:32 | Calls EB2b with diagnostics and profile and expects tensors at lines 65–68. B __init__.py:1771 requires both delta and carry. Signature binding returned `TypeError: missing a required keyword-only argument: 'delta'`. |
-| A7 IDENTITY_COPY.py:38,49,54 | Compact append binds a temporary K slice. Decode receives a newly created slice. B ops.cpp:287 constructs a fresh Tensor, __init__.py:1739 checks its identity, and apa_packed.py:216–229 requires the exact source object. Retaining the final append operand would let the compact reference execute. |
-| A5 DS1_GPU_RUNNER.py:254–266 and AB-1 apa_ab1_jobs.py:316 | The copied speed entry activates the copy census and synchronizes inside the token loop. G5/G6 call for a separate instrumented replay and a whole-block timing driver with synchronization outside the timed token loop. |
-
-These are source and signature-binding receipts. The diagnostic strings above came from inspect.Signature.bind on the pinned signatures. GPU operations were never invoked. The immutable W2 instruction at orders/APA_DS1PORT_I1_IMPLEMENT.md:74 permits path rebinding. The first three witnesses require changes to API selection, keyword arguments or operand lifetime. An adapter that changes these calls also needs to be recorded as such. The lead can authorize these harness edits in an amendment with the corrected calls and expected outcomes before any gate.
-
-## C4 per-entry evidence on B
-
-| Compact entry | Current device differs from operand device |
-|---|---|
-| packed_prepare | bindings.cpp:3030 forwards directly. packed_launcher.cuh:56–58 allocates then launches on the current device. kernels.cu:188–194 allocates on the current device. There is no explicit mismatch refusal or switch and restore. |
-| packed_append | bindings.cpp:3032 forwards directly. packed_launcher.cuh:12 compares operand devices to one another. Lines 84 and 88 launch on the current device and line 90 checks launch status. A zero-length append can return at line 77. There is no explicit mismatch refusal or switch and restore. |
-| EB3 | eb3.cuh:965–966 locks submission and selects the operand device. Line 1123 restores the caller device. |
-| EB4 | eb4.cuh:724–725 locks submission and selects the operand device. Line 831 restores the caller device. |
-| Hooks _p1_test_run | bindings.cpp:3007–3008 delegates to the corresponding guarded EB3 or EB4 entry. |
-
-The prepare/append source trace does not establish any particular outcome for a cross-device launch. The C4 alternatives given in the order do not describe either compact launcher. The lead decision needed is whether their new pitched counterparts switch and restore or refuse the mismatch.
-
-## Implementation, gates and staging
-
-| Item | Disposition |
-|---|---|
-| C1–C8 | No implementation, no product patch, no new callers. |
-| Hunk map | 0 applied, 0 adapted. All 49 remain at baseline. The design map classifies 22 as applicable, 19 conflicting and 8 already present. |
-| G0 | Unscored. Zero exports built, zero module hashes, zero mutants built, no frozen manifest. |
-| G3 and G7 host lanes | Unscored. Zero engine tests. |
-| G8 CPU | Unscored. Zero per-ID suite pairs. |
-| G1–G8 device lanes | Unstaged. Zero dry runs and no exit-78 receipts. This covers compact, identity, distinct, MD1–MD5, prefix, tickets, status, five logit cells, twenty windows, five copy lines, sixty speed blocks and suite shards. |
-
-No claim of identity, zero-copy behavior, status parity or speed follows from the preflight.
-
-## Deviations and file disposition
-
-An initial directory listing tried the A7b spelling apa_ds1_a7b. The pinned source is artifacts/apa_ds1_a7/b/CAPACITY.py. A similarly unsuccessful lookup for scripts/apa_triton was resolved at the DS1 root under apa_triton. No gate used either path.
-
-- Commit candidates in artifacts/apa_ds1port_impl/ are REPORT.md, LEDGER.md, PREFLIGHT.json and INSTRUMENTS.log.
-- Scratch retained at /tmp/ds1port_impl_scratch/ds1.diff is the pinned DS1 source delta used for inspection. The existing shim owns logs/apa_ds1port_impl_r1.log.
-- No product, build, staged-line or CHANGELOG file was written. The CHANGELOG disposition is no product change for this order.
-
-The final `git --no-optional-locks status --porcelain -uall` output was
-
-```text
-?? artifacts/apa_ds1port_impl/LEDGER.md
-?? artifacts/apa_ds1port_impl/REPORT.md
-```
-
-The ignored-file listing separately verified INSTRUMENTS.log and PREFLIGHT.json.
-
-## Prior art
-
-The source inspection traces Project-Tensor DS1, P1 exact-K and P1-S3 device guards (2026). P1 cites PyTorch tensor version counters (Paszke et al., 2019). No new algorithm, optimization or statistical estimator was introduced.
+Added opt-in capacity-backed TQ4 prepare, append, EB3 and EB4 decode entries, including the hooks path. The candidate carries independent head pitches for K, V, VI and VS and binds a workspace to its backing K, revision and visible prefix. CPU parity, host refusal and build receipts accompany the seven-file product patch. GPU identity, zero-copy behavior and latency remain unscored.

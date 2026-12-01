@@ -1,0 +1,148 @@
+"""Execute one sealed DS1PORT job, keeping each build in its own interpreter."""
+import argparse
+import itertools
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+ART=ROOT/'artifacts/apa_ds1port_impl'
+H=ROOT/'scripts/apa_ds1port_harness'
+ROLES=('FLASH','SP','SP-tk8')
+
+def read(path):
+    return json.loads(path.read_text())
+
+def write(path,value):
+    with path.open('x') as out:
+        json.dump(value,out,indent=2)
+        out.write('\n')
+
+def worker(step,key,role):
+    from port_runtime import arm,boot,OUT,put
+    from types import SimpleNamespace
+    if step in ('suite','tickets','status'):
+        import pytest
+        import apa_ds1port_pytest as capture
+        enum=read(ART/'STAGED_MANIFEST.json')
+        selector=None
+        if step=='suite':
+            shard=enum['suite'][key]
+            targets=[shard['file']]
+            selector=capture.Shard(shard['full_file_ids'],shard['ids'])
+        elif step=='tickets':
+            targets=['tensor_cuda/tests/test_apa_p1_'+f+'.py' for f in ('tickets','early_counter','exact_tie')]
+        else:targets=['tensor_cuda/tests/test_eng5s_status_checks.py']
+        import tensor_cuda as tc
+        assert Path(tc._C.__file__).resolve()==ROOT/read(ART/f'BUILD_{arm()}.json')['module']
+        result=OUT/(arm()+'-suite.json')
+        recorder=capture.Recorder(result)
+        rc=pytest.main(['-q','--tb=short','-c','pyproject.toml','-p','no:cacheprovider','--basetemp',os.environ['TMPDIR']+'/pytest',*targets],
+                       plugins=[recorder]+([selector] if selector else []))
+        if step=='suite':
+            assert rc in (0,1) and recorder.ids==shard['ids'] and set(recorder.phases)==set(recorder.ids)
+        elif rc!=0:return 2
+        if step=='tickets' and arm()=='P_hooks':
+            import replay
+            replay.tickets()
+        return 0
+    import replay
+    if step=='compact':replay.compact()
+    elif step=='prefix':return replay.prefix()
+    elif step in ('identity','distinct'):
+        import GPU
+        if step=='identity':
+            from IDENTITY_COPY import identity
+            identity(None)
+        else:GPU.distinct()
+        equal=GPU.finish()
+        if arm().startswith('MD') and not equal:
+            r=read(OUT/(arm()+'-comparison.json'))
+            assert all(f['B_compact'] for f in r['fields'])
+            mismatches=[f['name'] for f in r['fields'] if f['mismatches'] and not f['P_pair']]
+            assert mismatches and any(n.startswith('B2_H4_KV1_S257') for n in mismatches)
+            put(OUT/'mutation-mismatch.json',dict(mutant=arm(),fields=mismatches,mutation=read(ART/f'BUILD_{arm()}.json')['mutation']))
+            return 1
+        if not equal:return 2
+    else:
+        model,value,*_=key.split('/')
+        model={'q17':'Qwen3-1.7B','q4':'Qwen3-4B'}[model]
+        if step.startswith('logit'):
+            from DS1_GPU_RUNNER import logits
+            logits(SimpleNamespace(model=model,S=int(value) if step=='logit-cell' else None,
+                                   window=int(value) if step=='logit-window' else 0,reference=arm()=='B'))
+        else:replay.speed_or_copy(model,int(value),step,role)
+    return 0
+
+def main():
+    check=subprocess.run(['forge-gpu-lease-check','--require-held'])
+    if check.returncode:return check.returncode
+    p=argparse.ArgumentParser()
+    p.add_argument('step')
+    p.add_argument('--key',default='')
+    p.add_argument('--out',required=True,type=Path)
+    p.add_argument('--mutant',default='')
+    p.add_argument('--worker',action='store_true')
+    p.add_argument('--role',default='')
+    a=p.parse_args()
+    if a.worker:return worker(a.step,a.key,a.role)
+    manifest=read(ART/'STAGED_MANIFEST.json')
+    line=a.out.name
+    job=manifest['lines'][line]
+    if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ART/'gpu'/line:
+        raise ValueError('arguments differ from sealed line')
+    if a.mutant:
+        for label,entry in manifest['lines'].items():
+            if not entry['mutant']:assert read(ART/'gpu'/label/'exit.json')['exit']==0,label
+    out=a.out.resolve()
+    out.mkdir(parents=True,exist_ok=False)
+    if a.step=='speed':
+        idx=int(a.key.split('/')[-1])-1
+        runs=[('B' if r=='FLASH' else 'P',r) for r in list(itertools.permutations(ROLES))[idx%6]]
+    elif a.step=='copy':runs=list(itertools.product(('B','P'),ROLES[1:]))
+    elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]
+    elif a.step=='prefix':runs=[('P','')]
+    else:runs=[('B',''),(a.mutant or 'P','')]
+    code=0
+    for build,role in runs:
+        record=read(ART/f'BUILD_{build}.json')
+        module=ROOT/record['module']
+        tree=module.parents[2]
+        import hashlib
+        for file,digest in [(module,record['module_sha256']),*((tree/n,d) for n,d in record['source_sha256'].items())]:
+            with file.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==digest,file
+        interop='B' if build.startswith('B') else 'P'
+        helper=ROOT/'tensor_cuda/build-ds1port'/interop
+        scratch=tempfile.mkdtemp(prefix='ds1port_impl_'+line+'_',dir='/tmp')
+        env=dict(os.environ,DS1PORT_OUT=str(out),DS1PORT_STEP=a.step,DS1PORT_ARM=build,
+            PYTHONPATH=os.pathsep.join(map(str,[tree/'tensor_cuda',tree/'tensor_cuda/tensor_cuda',tree/'tc_signal',tree,helper,H,H.parent])),
+            TMPDIR=scratch,TRITON_CACHE_DIR=scratch+'/triton',TORCHINDUCTOR_CACHE_DIR=scratch+'/inductor',
+            HF_HUB_OFFLINE='1',PYTHONPYCACHEPREFIX=scratch+'/pycache',PYTHONDONTWRITEBYTECODE='1',
+            PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',
+            TC_APA_SP='1',APA_AB1_OUT=str(out))
+        if a.step=='tickets':env['APA_P1_GPU']='1'
+        cmd=[sys.executable,'-B','-P',str(Path(__file__).resolve()),a.step,'--key',a.key,'--role',role,'--worker','--out',str(out)]
+        with (out/f'{build}-{role or a.step}.log').open('x') as log:
+            code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
+        if code:break
+    if a.step=='suite' and code==0:
+        from sys import path
+        path.insert(0,str(H.parent))
+        from apa_ds1port_compare import compare_suite
+        pair=compare_suite(read(out/'B-suite.json'),read(out/'P-suite.json'))
+        write(out/'pair.json',pair)
+        if pair['differences']:code=2
+    if a.mutant and (code!=1 or not (out/'mutation-mismatch.json').exists()):code=2
+    write(out/'exit.json',dict(line=line,exit=code,arms=runs))
+    return code
+
+if __name__=='__main__':
+    try:result=main()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        result=2
+    sys.exit(result)

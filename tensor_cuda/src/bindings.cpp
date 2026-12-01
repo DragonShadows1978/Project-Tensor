@@ -3011,6 +3011,22 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
     for(size_t i=0;i<result.size();++i)out[i]=result[i].defined()?py::cast(Tensor::make(result[i],false)):py::none();
     return out;
   });
+
+  m.def("_p1_test_run_pitched",[](bool mixed,Tensor& q,Tensor& k,Tensor& v,Tensor& vi,Tensor& vs,
+      py::tuple packed,double scale,double delta,double fraction,bool force,int variant,int64_t S,int64_t kr,int64_t vr,int64_t vir,int64_t vsr,int64_t rows){
+    if(packed.size()!=4)throw std::runtime_error("P1 test: packed tuple size");
+    auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();
+    auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
+    std::vector<NDArray> result;
+    {
+      py::gil_scoped_release release;
+      if(mixed)result=tc::apa_eb4_run_pitched(q.data(),k.data(),v.data(),vi.data(),vs.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,fraction,nullptr,"row",force,nullptr,true,true,S,kr,vr,vir,vsr,rows);
+      else result=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant,S,kr,vr,rows);
+    }
+    py::tuple out(result.size());
+    for(size_t i=0;i<result.size();++i)out[i]=result[i].defined()?py::cast(Tensor::make(result[i],false)):py::none();
+    return out;
+  });
   // APA-P1-F1 LF5 (hooks build only): read the first n merge-ticket slots of
   // the current device. Declared at block scope; defined in eb3.cuh.
   std::vector<unsigned> apa_p1f1_merge_tickets(int);
@@ -3027,8 +3043,10 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
   m.def("run",call,py::arg("q"),py::arg("k"),py::arg("kq"),py::arg("v"),py::arg("scale"),py::arg("delta"),py::arg("is_causal")=false,py::arg("sinks")=py::none(),py::arg("diagnostics")=false,py::arg("baseline")=false,py::arg("dump")=false,py::kw_only(),py::arg("carry")="partition",py::arg("dots")="ordered");
 // APA_SPQ1_BEGIN bindings
 // Prior art: pybind11 (Jakob 2015), existing D1 diagnostic tuple convention.
+ m.def("packed_prepare_pitched",[](Tensor& k,Tensor& r,int start,int64_t S,int64_t kr,int64_t valid_rows){auto p=tc::apa_spq1_prepare_pitched(k.data(),r.data(),start,S,kr,valid_rows);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));},py::arg("k"),py::arg("r"),py::arg("start"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1);
  m.def("packed_prepare",[](Tensor& k,Tensor& r,int start){auto p=tc::apa_spq1_prepare(k.data(),r.data(),start);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));});
  m.def("packed_rotate",[](Tensor& q,Tensor& r,int kvh,bool tq){return Tensor::make(tc::apa_spq1_rotate(q.data(),r.data(),kvh,tq),false);});
+ m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq,int64_t S,int64_t kr,int64_t valid_rows,py::object prefill){tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq,S,kr,valid_rows,prefill.is_none()?nullptr:&prefill.cast<Tensor&>().data());},py::arg("k"),py::arg("codes"),py::arg("sc"),py::arg("rot"),py::arg("norms"),py::arg("bnd"),py::arg("start"),py::arg("tq"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1,py::arg("prefill")=py::none());
  m.def("packed_append",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq){tc::apa_spq1_pack(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq);});
  m.def("packed_run",[](Tensor& q,Tensor& k,Tensor& v,py::tuple packed,double scale,double delta,bool causal,py::object sink,bool diag,const std::string& fmt,const std::string& carry,bool dump,const std::string& gqa_path)->py::object { // APA_SPQ4: gqa_path keyword, default "r2"
    if(packed.size()!=4)throw std::runtime_error("packed tuple must be codes,scales,rotation,codebook");
@@ -3091,6 +3109,14 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
    if(!diag && !timeline)return py::cast(Tensor::make(r[0],false));
    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0);   // APA-P1-F1 R3: carry defaults to partition (P1R-F03)
+ m.def("eb3_run_pitched",[](Tensor& q,Tensor& k,Tensor& v,py::tuple packed,double scale,double delta,py::object sink,const std::string& carry,bool diag,bool poison,bool timeline,int variant,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows)->py::object{
+   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
+   auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
+   const NDArray* sn=sink.is_none()?nullptr:&sink.cast<Tensor&>().data();
+   auto r=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant,visible,k_row_stride,v_row_stride,valid_rows);
+   if(!diag && !timeline)return py::cast(Tensor::make(r[0],false));
+   py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
+ },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("valid_rows")=-1);
  m.def("eb3_resources",[](){py::list l;for(auto& t:tc::apa_eb3_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
 // APA_EB3_END binding
 #endif
@@ -3107,6 +3133,15 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
    if(!diag)return py::cast(Tensor::make(r[0],false));
    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("vi"),py::arg("vs"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("fraction"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("force_bf16")=false,py::arg("inject")=py::none(),py::arg("diagnostics")=false,py::arg("poison")=false);   // APA-P1-F1 R3: carry defaults to partition (P1R-F03)
+ m.def("eb4_run_pitched",[](Tensor& q,Tensor& k,Tensor& v,Tensor& vi,Tensor& vs,py::tuple packed,double scale,double delta,double fraction,py::object sink,const std::string& carry,bool force_bf16,py::object inject,bool diag,bool poison,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows)->py::object{
+   if(packed.size()!=4)throw std::runtime_error("apa_eb4: packed tuple must be codes,scales,rotation,codebook");
+   auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
+   const NDArray* sn=sink.is_none()?nullptr:&sink.cast<Tensor&>().data();
+   const NDArray* inj=inject.is_none()?nullptr:&inject.cast<Tensor&>().data();
+   auto r=tc::apa_eb4_run_pitched(q.data(),k.data(),v.data(),vi.data(),vs.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,(float)fraction,sn,carry,force_bf16,inj,diag,poison,visible,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride,valid_rows);
+   if(!diag)return py::cast(Tensor::make(r[0],false));
+   py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
+ },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("vi"),py::arg("vs"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("fraction"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("force_bf16")=false,py::arg("inject")=py::none(),py::arg("diagnostics")=false,py::arg("poison")=false,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("vi_row_stride")=-1,py::arg("vs_row_stride")=-1,py::arg("valid_rows")=-1);
  m.def("eb4_resources",[](){py::list l;for(auto& t:tc::apa_eb4_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
 // APA_EB4_END binding
 #endif

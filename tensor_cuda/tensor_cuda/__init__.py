@@ -1658,6 +1658,21 @@ if _spo2 is not None:
 # APA_SPQ1_BEGIN python_binding
 # Prior art: ApaInt4Workspace V1 (Project-Tensor 2026), persistent append-only
 # derived state; TurboQuant Zandieh et al. 2025 rotation/centroids, reused.
+import numbers as _apa_numbers
+
+
+def _apa_ds1_integer(value, name):
+    # Prior art: Python PEP 3141 (2007), numbers.Integral. Taken: numeric
+    # protocol; ours: normalize packed extents/pitches, excluding booleans.
+    if not isinstance(value, _apa_numbers.Integral) or isinstance(value, bool):
+        raise ValueError("apa_ds1: " + name + " must be an integer")
+    return int(value)
+
+
+def _apa_ds1_pitch(value, name):
+    return -1 if value is None else _apa_ds1_integer(value, name)
+
+
 class ApaSpq1Workspace:
     """Append-only packed keys. Reset by constructing a new workspace after edits.
 
@@ -1730,6 +1745,58 @@ class ApaSpq1Workspace:
             self.generation += 1
         apa_packed.bind_exact_k(self, k)
 
+    def append_pitched(self, k, *, S, k_row_stride=None, valid_rows):
+        """Append the logical prefix of a capacity-backed TQ4 tensor."""
+        # DS1 (2026) head pitches and P1 exact-K revisions (PyTorch, Paszke et al., 2019).
+        B,H,capacity,D=k.shape
+        if (B,H,D)!=self.geometry or k.dtype!=self.dtype:
+            raise ValueError("packed append geometry/dtype/range mismatch")
+        if k.device!=self.codes.device:
+            raise ValueError("packed device mismatch")
+        if self.fmt!="tq4" or D!=128 or k.dtype!="bfloat16":
+            raise ValueError("apa_ds1: pitched append requires TQ4 bf16 D128")
+        S=_apa_ds1_integer(S,"S")
+        pitch=_apa_ds1_pitch(k_row_stride,"k_row_stride")
+        if S<=0:
+            raise ValueError("apa_ds1: S must be positive")
+        if S>min(capacity,self.capacity):
+            raise ValueError("apa_ds1: S exceeds capacity")
+        start=self.valid_rows
+        if S<start:
+            raise ValueError("packed append geometry/dtype/range mismatch")
+        prefill=None
+        if start:
+            backing=getattr(self,"_pitched_backing",None)
+            if backing is not None or apa_packed.is_exact_k_source(self,k):
+                apa_packed.check_exact_k(self,k)
+            else:
+                prefill=self._source() if self._source is not None else None
+                if prefill is None:
+                    raise ValueError("pitched transition requires the bound compact prefill source")
+                self.check_source(prefill)
+        opts=dict(S=S,k_row_stride=pitch,valid_rows=_apa_ds1_integer(valid_rows,"valid_rows"))
+        rotated=norms=self.boundaries
+        if S>start:
+            rotated,norms=_spo2.packed_prepare_pitched(k,self.rotation,start,**opts)
+        _spo2.packed_append_pitched(k,self.codes,self.scales,rotated,norms,self.boundaries,
+                                    start,True,prefill=prefill,**opts)
+        self._pitched_backing=k
+        if S>start or prefill is not None:
+            self.generation+=1
+        self.valid_rows=S
+        apa_packed.bind_exact_k(self,k)
+
+
+def _pitched_workspace(packed,k,valid_rows,arm):
+    if isinstance(packed,ApaSpq1Workspace):
+        if packed.fmt!="tq4":
+            raise ValueError(arm+" requires a current TQ4 packed workspace")
+        apa_packed.check_exact_k(packed,k)
+        if valid_rows!=packed.valid_rows:
+            valid_rows=-1
+        packed=packed.packed
+    return packed,valid_rows
+
 
 def _workspace_tuple(packed, k, fmt, refusal):
     """Resolve an ApaSpq1Workspace argument to its tuple after the R8 identity check."""
@@ -1788,9 +1855,16 @@ if _spo2 is not None and hasattr(_spo2, "eb3_run"):
         return _spo2.eb3_run(q, k, v, packed, scale, delta, sinks, carry,
                              diagnostics, poison, timeline, variant)
 
+    def apa_eb3_pitched(q, k, v, packed, scale, delta, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, sinks=None, carry="partition",
+                diagnostics=False, poison=False, timeline=False, variant=0):
+        packed,valid_rows=_pitched_workspace(packed,k,valid_rows,"EB3")
+        return _spo2.eb3_run_pitched(q, k, v, packed, scale, delta, sinks, carry,
+                             diagnostics, poison, timeline, variant,
+                             S=S, k_row_stride=k_row_stride, v_row_stride=v_row_stride, valid_rows=valid_rows)
+
     def apa_eb3_resources():
         return _spo2.eb3_resources()
-    __all__ += ["apa_eb3", "apa_eb3_resources"]
+    __all__ += ["apa_eb3", "apa_eb3_pitched", "apa_eb3_resources"]
 # APA_EB3_END python_binding
 # APA_EB4_BEGIN python_binding
 # Prior art: existing SPQ4/EB2b/EB3 entry convention (keyword plumbing only); KIVI (Liu et al. 2024) per-token
@@ -1804,9 +1878,16 @@ if _spo2 is not None and hasattr(_spo2, "eb4_run"):
         return _spo2.eb4_run(q, k, v, vi, vs, packed, scale, delta, fraction, sinks, carry,
                              force_bf16, inject, diagnostics, poison)
 
+    def apa_eb4_pitched(q, k, v, vi, vs, packed, scale, delta, fraction, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, vi_row_stride=-1, vs_row_stride=-1, sinks=None, carry="partition",
+                force_bf16=False, inject=None, diagnostics=False, poison=False):
+        packed,valid_rows=_pitched_workspace(packed,k,valid_rows,"EB4")
+        return _spo2.eb4_run_pitched(q, k, v, vi, vs, packed, scale, delta, fraction, sinks, carry,
+                             force_bf16, inject, diagnostics, poison,
+                             S=S, k_row_stride=k_row_stride, v_row_stride=v_row_stride, vi_row_stride=vi_row_stride, vs_row_stride=vs_row_stride, valid_rows=valid_rows)
+
     def apa_eb4_resources():
         return _spo2.eb4_resources()
-    __all__ += ["apa_eb4", "apa_eb4_resources"]
+    __all__ += ["apa_eb4", "apa_eb4_pitched", "apa_eb4_resources"]
 # APA_EB4_END python_binding
 # APA-P1-F1 R9 (P1R-F09): in a build without TC_APA_PACKED the packed public
 # functions exist and raise a clear error (not an AttributeError) before

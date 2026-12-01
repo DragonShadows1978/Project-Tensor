@@ -59,13 +59,13 @@ static_assert(MAXG*C>=2*tune::NSORT_MAX,"sort scratch reuses the staged bulk val
 // mode 1: bf16 rows of bf16 blocks, int8 rows + scales of int8 blocks; mode 2: bf16 rows of bf16 blocks only.
 // PTX prefetch.global.L2 (no register, no arithmetic). Mowry/Lam/Gupta 1992 software prefetching.
 __device__ __forceinline__ void prefetch_v(const bf16* v,const int8_t* vi,const float* vs,const uint8_t* hfl,
-  int64_t bh,int S,int start,int count,int VD,int mode,int tid){
+  int64_t bh,int S,int start,int count,int VD,int mode,int tid,int64_t vr,int64_t vir,int64_t vsr){
   #pragma unroll
   for(int bl=0;bl<BPC;++bl){
     int k0=bl*BLK;if(k0>=count)break;int nk=min(BLK,count-k0);
-    int64_t row=bh*S+start+k0;
-    if(hfl[bl])eb3::l2_prefetch(v+row*VD,(int64_t)nk*VD*(int64_t)sizeof(bf16),tid,NT);
-    else if(mode==1){eb3::l2_prefetch(vi+row*VD,(int64_t)nk*VD,tid,NT);eb3::l2_prefetch(vs+row,(int64_t)nk*4,tid,NT);}
+    int64_t j=start+k0;
+    if(hfl[bl])eb3::l2_prefetch(v+bh*vr+j*VD,(int64_t)nk*VD*(int64_t)sizeof(bf16),tid,NT);
+    else if(mode==1){eb3::l2_prefetch(vi+bh*vir+j*VD,(int64_t)nk*VD,tid,NT);eb3::l2_prefetch(vs+bh*vsr+j,(int64_t)nk*4,tid,NT);}
   }
 }
 
@@ -102,7 +102,7 @@ __device__ __forceinline__ float lz_warp(const float* cm,const float* cz,int64_t
 template<int D,int XPF,bool BCH> __global__ void __launch_bounds__(128,eb3::tune::BULK_MINB) bulk_stats(const float* qr,const uint8_t* packed,
  const float* scales,const float* cb,float* values,float* cm,int H,int KVH,int S,int NC,int capacity,float scale,
  const bf16* vpf,const int8_t* vipf,const float* vspf,int VD,
- float* cz,float* blog,int NB,unsigned* ctr,uint8_t* flags,float* scores,float* logz,float fraction,bool force){
+ float* cz,float* blog,int NB,unsigned* ctr,uint8_t* flags,float* scores,float* logz,float fraction,bool force,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride){
   constexpr int DPL=D/4,NS=DPL/4,NW=DPL/8,MT=C/16/4;
   __shared__ float wmax[4][MAXG];
   __shared__ unsigned ctab[256];
@@ -114,10 +114,10 @@ template<int D,int XPF,bool BCH> __global__ void __launch_bounds__(128,eb3::tune
   int G=H/KVH,b=bh/KVH,kvh=bh%KVH,h0=kvh*G,tid=threadIdx.x,lane=tid&31,warp=tid>>5,r=lane>>2,tig=lane&3;
   int start=c*C,count=min(C,S-start);
   if constexpr(XPF==1){
-    if(vpf)eb3::l2_prefetch(vpf+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+    if(vpf)eb3::l2_prefetch(vpf+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
   }else if constexpr(XPF==2){
     // int8 V rows + fp32 scales of this chunk toward L2 (host-budgeted); select reads them for int8 blocks.
-    if(vipf){eb3::l2_prefetch(vipf+((int64_t)bh*S+start)*VD,(int64_t)count*VD,tid,NT);eb3::l2_prefetch(vspf+(int64_t)bh*S+start,(int64_t)count*4,tid,NT);}
+    if(vipf){eb3::l2_prefetch(vipf+(int64_t)bh*vi_row_stride+(int64_t)start*VD,(int64_t)count*VD,tid,NT);eb3::l2_prefetch(vspf+(int64_t)bh*vs_row_stride+start,(int64_t)count*4,tid,NT);}
   }
   for(int i=tid;i<256;i+=128){
     ctab[i]=spq6::pack_bf2(cb[i&15],cb[i>>4]);
@@ -271,7 +271,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
  const int8_t* vi,const float* vs,const uint8_t* flags,uint8_t* used,
  const float* cz,const float* blog,uint8_t* fl_out,float* sc_out,float* lz_out,const uint8_t* inject,float fraction,bool force,int vpf_mode,
  const float* bulk,const float* cm,uint8_t* mask,float* prefix,float* pm,float* pl,float* pa,
- int H,int KVH,int S,int NC,int PK,float scale,float delta,unsigned* ctr,const bf16* sinks,bf16* out
+ int H,int KVH,int S,int NC,int PK,float scale,float delta,unsigned* ctr,const bf16* sinks,bf16* out,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride
 #if TC_APA_P1_TEST_HOOKS
  ,eb3::EarlyCounterHook test_hook
 #endif
@@ -370,7 +370,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
       f4[bl]=f!=0;
     }
     if(tid<BPC){hf[tid]=f4[tid];int blk=c*BPC+tid;if constexpr(DIAG){if(used && blk<NB)used[(int64_t)bh*NB+blk]=f4[tid];}}
-    if(vpf_mode)prefetch_v(v,vi,vs,f4,bh,S,start,count,VD,vpf_mode,tid);
+    if(vpf_mode)prefetch_v(v,vi,vs,f4,bh,S,start,count,VD,vpf_mode,tid,v_row_stride,vi_row_stride,vs_row_stride);
   }
   // ---- S1: SP selection, warp per head (max-prefix scan, no CTA barriers) ----
   for(int g=warp;g<G;g+=4){
@@ -416,7 +416,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
       #pragma unroll
       for(int i=0;i<NU4;++i)kw[i]=make_uint4(0u,0u,0u,0u);
       if(usedk){
-        const uint4* kp=reinterpret_cast<const uint4*>(k+((int64_t)bh*S+start+key)*D+tig*DPL);
+        const uint4* kp=reinterpret_cast<const uint4*>(k+(int64_t)bh*k_row_stride+(int64_t)(start+key)*D+tig*DPL);
         #pragma unroll
         for(int i=0;i<NU4;++i)kw[i]=kp[i];
       }
@@ -460,18 +460,23 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
     for(int i=0;i<U/4;++i){
       int idx=tid+NT*i,key=t0+idx/U;
       if(key<count){
-        int64_t tok=(int64_t)bh*S+start+key,off=tok*VD+(idx%U)*8;
+        // APA-DS1 prior art: BLAS leading dimensions (Dongarra 1988/1990; LAPACK 1992),
+        // vLLM PagedAttention (Kwon 2023) logical/physical separation, SPQ1 capacity
+        // codes (2026). Taken: visible length separate from pitch, append in place.
+        // Ours: head-row ABI only. Unverified -- lead to check S4 search terms.
+        int64_t j=start+key,voff=(int64_t)bh*v_row_stride+j*VD+(idx%U)*8;
+        int64_t vioff=(int64_t)bh*vi_row_stride+j*VD+(idx%U)*8,tok=(int64_t)bh*vs_row_stride+j;
 #if APA_EB4_MUTANT==9
         bool high=hf[min((key+1)>>6,BPC-1)]!=0;                 // Mutant 9: block boundary off by one
 #else
         bool high=hf[key>>6]!=0;
 #endif
 #if APA_EB4_MUTANT==3
-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,1.f);           // Mutant 3: scale dropped
+        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,1.f);           // Mutant 3: scale dropped
 #elif APA_EB4_MUTANT==4
-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,vs[min(tok+1,(int64_t)bh*S+S-1)]);   // Mutant 4: neighbour's scale
+        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,vs[min(tok+1,(int64_t)bh*vs_row_stride+S-1)]);   // Mutant 4: neighbour's scale
 #else
-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,vs[tok]);
+        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,vs[tok]);
 #endif
       }else nxt[i]=make_uint4(0u,0u,0u,0u);
     }
@@ -679,7 +684,7 @@ inline unsigned* counters(int n,int64_t* bytes=nullptr){
 // flags as select's input (G1.3); the choose still runs and still writes `flags`.
 std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
   const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
-  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison){
+  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows){
   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
   apa_spo_require_attention_extents("apa_eb4",{{"q",&q},{"k",&k},{"v",&v}});
   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
@@ -696,20 +701,20 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
 #if !TC_APA_P1_TEST_HOOKS
   (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
 #endif
-  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];
+  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
   if(L!=1)throw std::runtime_error("apa_eb4: requires L=1");
-  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || v.shape[2]!=S)throw std::runtime_error("apa_eb4: shape/GQA mismatch");
+  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb4: shape/GQA mismatch");
   if(D!=128 || VD!=128)throw std::runtime_error("apa_eb4: D=VD=128 only");
-  if(vi.dtype!=DType::Uint8 || vi.shape!=v.shape || vs.dtype!=DType::Float32 || vs.shape!=Shape({B,KVH,S}))throw std::runtime_error("apa_eb4: int8 V (uint8 bits, v's shape) and fp32 per-token scales [B,KVH,S] required");
+  if(vi.dtype!=DType::Uint8 || (pitched ? (vi.ndim()!=4 || vi.shape[0]!=B || vi.shape[1]!=KVH || vi.shape[3]!=VD) : vi.shape!=v.shape) || vs.dtype!=DType::Float32 || (pitched ? (vs.ndim()!=3 || vs.shape[0]!=B || vs.shape[1]!=KVH) : vs.shape!=Shape({B,KVH,S})))throw std::runtime_error("apa_eb4: int8 V (uint8 bits, v's shape) and fp32 per-token scales [B,KVH,S] required");
   int G=(int)(H/KVH);
   if(G!=2 && G!=4 && G!=8)throw std::runtime_error("apa_eb4: H/KVH must be 2, 4 or 8 (instantiated groups)");
-  if(S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
+  if((!pitched && (S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
   if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb4: rotation shape/dtype");
   if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb4: codebook shape/dtype");
   if(sinks && (sinks->ndim()!=1 || sinks->shape[0]!=H || sinks->dtype!=q.dtype || !sinks->device.is_cuda() || sinks->device.index!=q.device.index))throw std::runtime_error("apa_sp: sinks must be [H] with matching dtype/device");
-  const int64_t NB=(S+eb4::BLK-1)/eb4::BLK;
-  if(inject && (inject->dtype!=DType::Uint8 || inject->shape!=Shape({B,KVH,NB}) || !inject->device.is_cuda() || inject->device.index!=q.device.index))throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
-  apa_spq1_buffer_check(k,codes,sc);
+  const int64_t NB=S>0 ? 1+(S-1)/eb4::BLK : 0;
+  if(inject && (inject->dtype!=DType::Uint8 || (pitched ? (inject->ndim()!=3 || inject->shape[0]!=B || inject->shape[1]!=KVH) : inject->shape!=Shape({B,KVH,NB})) || !inject->device.is_cuda() || inject->device.index!=q.device.index))throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
+  apa_spq1_buffer_check(k,codes,sc,pitched);
   // R2 (P1R-F02) census for this launcher: rot float4 (eb3::rotate_q), codes
   // uint4 (bulk_stats), q uint2 / k uint4 (select_mixed S2), v uint4 (bf16
   // rows of the V fetch), vi uint2 (eb2b::value8 on int8 rows).
@@ -721,6 +726,23 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
   apa_spo_require_aligned("apa_eb4","vi",vi,8);
   // Same locked enqueue interval as EB3, including choose and merge slots.
   // Prior art: legacy-default-stream ordering and C++11 RAII (2011).
+  // DS1 (2026), after BLAS leading dimensions (1988): per-operand physical pitches.
+  if(pitched){
+    k_row_stride=apa_ds1_row(k,S,k_row_stride,D,16,8);
+    v_row_stride=apa_ds1_row(v,S,v_row_stride,VD,16,8);
+    vi_row_stride=apa_ds1_row(vi,S,vi_row_stride,VD,8,8);
+    vs_row_stride=apa_ds1_row(vs,S,vs_row_stride,1,4,1);
+    apa_ds1_row(codes,S,codes.shape[2]*codes.shape[3],codes.shape[3],16,16);
+    apa_ds1_row(sc,S,sc.shape[2],1,4,1);
+    apa_ds1::require_valid_rows(valid_rows,S);
+  }else{
+    k_row_stride=S*D;
+    v_row_stride=S*VD;
+    vi_row_stride=S*VD;
+    vs_row_stride=S;
+  }
+  if(pitched && (S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX))throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
+  if(pitched && inject && inject->shape[2]!=NB)throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb4");
   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
@@ -785,9 +807,9 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
     const int Hi=(int)H,KVi=(int)KVH,Si=(int)S;
     constexpr bool BCH=eb4::tune::CHOOSE_SITE==0;
     switch(xpf){
-      case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
-      case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
-      default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
+      case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
+      case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
+      default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
     }
     cuda_check_last("apa_eb4_bulk_stats");
   }
@@ -806,7 +828,7 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
       eb3::early_counter_check(test_hook,(const void*)eb4::select_mixed<128,128,GT,DG,SCH>);
 #endif
       eb4::select_mixed<128,128,GT,DG,SCH><<<grid,128>>>(Q,K,V,VI,VS,FL,US,CZ,BL,SCH?FL:nullptr,SCH?SCO:nullptr,SCH?LZ:nullptr,INJ,fraction,force_bf16,svpf,
-        BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT
+        BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride
 #if TC_APA_P1_TEST_HOOKS
         ,test_hook
 #endif
@@ -831,6 +853,17 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
   operand_device.restore();
   return {out,flags,used,scores,logz,cm,cz,blog,mask,bulk,prefix,pq,foot};
 }
+std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
+  const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
+  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison){
+  return apa_eb4_run(q,k,v,vi,vs,codes,sc,rot,cb,scale,delta,fraction,sinks,carry_mode,force_bf16,inject,diag,poison,false,-1,-1,-1,-1,-1,-1);
+}
+std::vector<NDArray> apa_eb4_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
+  const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
+  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows){
+  return apa_eb4_run(q,k,v,vi,vs,codes,sc,rot,cb,scale,delta,fraction,sinks,carry_mode,force_bf16,inject,diag,poison,true,visible,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride,valid_rows);
+}
+
 
 // Static resource census of the EB4 kernels (cudaFuncGetAttributes + occupancy API, NVIDIA). Diagnostic only.
 std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb4_resources(){

@@ -186,7 +186,7 @@ __device__ __forceinline__ void l2_prefetch(const void* base,int64_t bytes,int64
   const char* p=reinterpret_cast<const char*>(base);
   for(int64_t off=worker*128;off<bytes;off+=workers*128)asm volatile("prefetch.global.L2 [%0];"::"l"(p+off));
 }
-struct Prefetch{const void* a=nullptr;int64_t abytes=0;const void* b=nullptr;int64_t bbytes=0;const void* c=nullptr;int64_t cbytes=0;};
+struct Prefetch{const void* a=nullptr;int64_t abytes=0;const void* b=nullptr;int64_t bbytes=0;const void* c=nullptr;int64_t cbytes=0;int64_t c_row_bytes=0,c_visible_bytes=0;};
 
 // ---- 1. query rotation ------------------------------------------------------
 // out[row,d] = fma_{i=0..D-1}(q[row,i], R[kv,d,i], x), x0=0, exactly as
@@ -216,7 +216,16 @@ template<int D,int DB> __global__ void __launch_bounds__(128) rotate_q(const bf1
     int64_t worker=((int64_t)blockIdx.x*gridDim.y+blockIdx.y)*128+tid,workers=(int64_t)gridDim.x*gridDim.y*128;
     l2_prefetch(pf.a,pf.abytes,worker,workers);
     if(pf.b)l2_prefetch(pf.b,pf.bbytes,worker,workers);
-    if(pf.c)l2_prefetch(pf.c,pf.cbytes,worker,workers);
+    // APA-DS1 prior art: BLAS leading dimensions (Dongarra 1988/1990; LAPACK 1992),
+    // vLLM PagedAttention (Kwon 2023) logical/physical separation, SPQ1 capacity
+    // codes (2026). Taken: visible length separate from pitch, append in place.
+    // Ours: head-row ABI only. Unverified -- lead to check S4 search terms.
+    if(pf.c && !pf.c_row_bytes)l2_prefetch(pf.c,pf.cbytes,worker,workers);
+    else if(pf.c){
+      // Each CTA group prefetches only its own head's visible V rows.
+      l2_prefetch(reinterpret_cast<const char*>(pf.c)+(int64_t)bk*pf.c_row_bytes,
+                  pf.c_visible_bytes,(int64_t)blockIdx.y*128+tid,(int64_t)gridDim.y*128);
+    }
   }
   __syncthreads();
   if(tid<G*DB){
@@ -327,7 +336,7 @@ __device__ __forceinline__ void mma_full(float (&c)[4],unsigned a0,unsigned a1,u
 }
 template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,MINB) bulk_swap(const float* qr,const uint8_t* packed,
  const float* scales,const float* cb,float* values,float* cm,int H,int KVH,int S,int NC,int capacity,float scale,
- const bf16* vpf,int VD,unsigned long long* tl){
+ const bf16* vpf,int VD,unsigned long long* tl,int64_t v_row_stride){
   constexpr int DPL=D/4,NS=DPL/4,NW=DPL/8,MT=C/16/4;   // m-tiles of 16 keys per warp
   __shared__ float wmax[4][MAXG];
   __shared__ unsigned ctab[256];
@@ -338,7 +347,7 @@ template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,
   int start=c*C,count=min(C,S-start);
   if constexpr(XPF){
     // select_pv's V rows for this chunk, toward L2 (host-budgeted).
-    if(vpf)l2_prefetch(vpf+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+    if(vpf)l2_prefetch(vpf+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
   }
   for(int i=tid;i<256;i+=128){
     ctab[i]=spq6::pack_bf2(cb[i&15],cb[i>>4]);
@@ -417,7 +426,7 @@ template<int D,int VD,int GT,bool DIAG,int MINB,bool BIG,bool VPF,bool FUSE,bool
 __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16* k,const bf16* v,
  const float* bulk,const float* cm,uint8_t* mask,float* prefix,float* pm,float* pl,float* pa,
  int H,int KVH,int S,int NC,int PK,float scale,float delta,
- unsigned* ctr,const bf16* sinks,bf16* out,unsigned long long* tl
+ unsigned* ctr,const bf16* sinks,bf16* out,unsigned long long* tl,int64_t k_row_stride,int64_t v_row_stride
 #if TC_APA_P1_TEST_HOOKS
  ,EarlyCounterHook test_hook
 #endif
@@ -437,10 +446,10 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16* 
   Stamp st;tl_begin<TL>(st);
   int b=bh/KVH,h0=(bh%KVH)*G,tid=threadIdx.x,lane=tid&31,warp=tid>>5,r=lane>>2,tig=lane&3;
   int start=c*C,count=min(C,S-start);
-  const uint4* vbase=reinterpret_cast<const uint4*>(v+((int64_t)bh*S+start)*VD);
+  const uint4* vbase=reinterpret_cast<const uint4*>(v+(int64_t)bh*v_row_stride+(int64_t)start*VD);
   if constexpr(VPF){
     // L2 prefetch of the chunk's V rows; PV still loads every V byte.
-    l2_prefetch(v+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+    l2_prefetch(v+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
   }
   // ---- S1: SP selection, warp per head (max-prefix scan, no CTA barriers) ----
   for(int g=warp;g<G;g+=4){
@@ -468,7 +477,7 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16* 
     any_[j]=a;
     // KPF: L2 prefetch of the refined-union K row (D bf16) as soon as the
     // union is known; S2 then loads it (later t-groups hit L2). No arithmetic.
-    if constexpr(KPF){if(a && j<count)l2_prefetch(k+((int64_t)bh*S+start+j)*D,(int64_t)D*(int64_t)sizeof(bf16),0,1);}
+    if constexpr(KPF){if(a && j<count)l2_prefetch(k+(int64_t)bh*k_row_stride+(int64_t)(start+j)*D,(int64_t)D*(int64_t)sizeof(bf16),0,1);}
   }
   __syncthreads();
   // ---- S2: exact dots, each refined K row of the KV head read once for all G heads ----
@@ -489,7 +498,7 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16* 
       #pragma unroll
       for(int i=0;i<NU4;++i)kw[i]=make_uint4(0u,0u,0u,0u);
       if(used){
-        const uint4* kp=reinterpret_cast<const uint4*>(k+((int64_t)bh*S+start+key)*D+tig*DPL);
+        const uint4* kp=reinterpret_cast<const uint4*>(k+(int64_t)bh*k_row_stride+(int64_t)(start+key)*D+tig*DPL);
         #pragma unroll
         for(int i=0;i<NU4;++i)kw[i]=kp[i];
       }
@@ -910,7 +919,7 @@ constexpr int NVARIANTS=(int)(sizeof(VARIANTS)/sizeof(VARIANTS[0]));
 // footprint}; entries past `out` are defined only with diag/timeline.
 std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
   const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
-  bool diag,bool poison,bool timeline,int variant){
+  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
   apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
@@ -926,18 +935,18 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
 #if !TC_APA_P1_TEST_HOOKS
   (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
 #endif
-  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];
+  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
   if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
-  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || v.shape[2]!=S)throw std::runtime_error("apa_eb3: shape/GQA mismatch");
+  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb3: shape/GQA mismatch");
   if(D!=128 || VD!=128)throw std::runtime_error("apa_eb3: D=VD=128 only");
   int G=(int)(H/KVH);
   if(G<2 || G>spq4::MAXG)throw std::runtime_error("apa_eb3: needs 2 <= H/KVH <= 8");
-  if(S<1 || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
-  apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+  if((!pitched && (S<1)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
+  if(!pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
   if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: rotation shape/dtype");
   if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: codebook shape/dtype");
   if(sinks && (sinks->ndim()!=1 || sinks->shape[0]!=H || sinks->dtype!=q.dtype || !sinks->device.is_cuda() || sinks->device.index!=q.device.index))throw std::runtime_error("apa_sp: sinks must be [H] with matching dtype/device");
-  apa_spq1_buffer_check(k,codes,sc);
+  apa_spq1_buffer_check(k,codes,sc,pitched);
   if(variant<0 || variant>=eb3::NVARIANTS)throw std::runtime_error("apa_eb3: unknown variant");
   const eb3::Variant VA=eb3::VARIANTS[variant];
   if(variant!=eb3::tune::REGISTERED_VARIANT && G!=2 && G!=4)throw std::runtime_error("apa_eb3: ablation variants are built for G=2,4 only");
@@ -962,6 +971,20 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   if(VA.rot==1)apa_spo_require_aligned("apa_eb3","rotation",rot,16);
   // Prior art: CUDA legacy-default-stream ordering and RAII (C++11, 2011).
   // Serialize host submission through growth; no steady-state device sync.
+  // DS1 (2026), after BLAS leading dimensions (1988): per-operand physical pitches.
+  if(pitched){
+    k_row_stride=apa_ds1_row(k,S,k_row_stride,D,16,8);
+    v_row_stride=apa_ds1_row(v,S,v_row_stride,VD,16,8);
+    apa_ds1_row(codes,S,codes.shape[2]*codes.shape[3],codes.shape[3],16,16);
+    apa_ds1_row(sc,S,sc.shape[2],1,4,1);
+    if(VA.sel==0 && (k_row_stride!=S*D || v_row_stride!=S*VD))throw std::runtime_error("apa_ds1: predecessor selector is compact only");
+    apa_ds1::require_valid_rows(valid_rows,S);
+  }else{
+    k_row_stride=S*D;
+    v_row_stride=S*VD;
+  }
+  if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+  if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
@@ -1016,7 +1039,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   // 1. rotation
   eb3::Prefetch pf;
   if(do_rpf){pf.a=CODES;pf.abytes=code_bytes;pf.b=SC;pf.bbytes=norm_bytes;}
-  if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;}
+  if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;pf.c_row_bytes=pitched?v_row_stride*2:0;pf.c_visible_bytes=S*VD*2;}
   if(VA.rot==1){
     eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf);
   }else{
@@ -1035,16 +1058,16 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
         break;
       case 2:
         if(timeline){
-          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB);
-          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB);
+          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB,v_row_stride);
+          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB,v_row_stride);
         }else{
-          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr);
-          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr);
+          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride);
+          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride);
         }
         break;
       case 3:
-        if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr);
-        else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr);
+        if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride);
+        else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride);
         break;
       default: throw std::runtime_error("apa_eb3: bulk id");
     }
@@ -1061,7 +1084,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
 #if TC_APA_P1_TEST_HOOKS
       eb3::early_counter_check(test_hook,(const void*)eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP>);
 #endif
-      eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr
+      eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr,k_row_stride,v_row_stride
 #if TC_APA_P1_TEST_HOOKS
         ,test_hook
 #endif
@@ -1123,6 +1146,17 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   operand_device.restore();
   return {out,pq,mask,bulk,prefix,tlb,tls,foot};
 }
+std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+  const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
+  bool diag,bool poison,bool timeline,int variant){
+  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,false,-1,-1,-1,-1);
+}
+std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+  const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
+  bool diag,bool poison,bool timeline,int variant,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
+  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,true,visible,k_row_stride,v_row_stride,valid_rows);
+}
+
 
 // Static resource census (cudaFuncGetAttributes + occupancy API) for the
 // baseline kernels and the EB3 kernels, G=2 and G=4. Prior art: CUDA
