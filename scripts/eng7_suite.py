@@ -4,46 +4,42 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
 
 
-def main():
+def arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("receipt", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("gate", choices=("G1", "G4"))
     parser.add_argument("--node")
     parser.add_argument("--gpu", action="store_true")
-    args = parser.parse_args()
-    if args.gpu:
-        import subprocess
-        subprocess.run(["forge-gpu-lease-check", "--require-held"], check=True)
-    elif os.environ.get("CUDA_VISIBLE_DEVICES") != "":
-        raise RuntimeError("CPU gate requires hidden CUDA devices")
+    return parser.parse_args(argv)
+
+
+def lease_command():
+    pin = json.loads((HERE / "PINS_A3.json").read_text())["tools"]["forge-gpu-lease-check"]
+    value = pin["path"]
+    checker = Path.home() / value.removeprefix("$HOME/") if value.startswith("$HOME/") else Path(value)
+    if not checker.is_absolute() or not os.access(checker, os.X_OK):
+        raise ValueError(f"invalid absolute lease checker: {checker}")
+    with checker.open("rb") as src:
+        if hashlib.file_digest(src, "sha256").hexdigest() != pin["sha256"]:
+            raise ValueError(f"lease checker pin mismatch: {checker}")
+    return [sys.executable, str(checker), "--require-held"]
+
+
+def prepare(args):
     rec = json.loads(args.receipt.read_text())
     tree, module = Path(rec["export"]), Path(rec["module"])
-    os.chdir(tree)
-    sys.path.insert(0, str(tree / "tensor_cuda"))
-    sys.path.insert(0, str(tree / "scripts"))
-    os.environ["PYTHONPATH"] = str(tree / "tensor_cuda")
     with module.open("rb") as src:
         if hashlib.file_digest(src, "sha256").hexdigest() != rec["module_sha256"]:
             raise ValueError("export module pin mismatch")
-    import tensor_cuda as tc
-    if Path(tc._C.__file__).resolve() != module:
-        raise ValueError("suite loaded wrong engine")
-    import pytest
-    from eng6_suite import Reports
-    # pytest (2004), ENG6 (2026) per-node phase/outcome hooks. ENG7 gates an isolated archive.
-    args.out.mkdir(parents=True, exist_ok=args.gpu)
     progress = args.out / "progress.json"
     merged = json.loads(progress.read_text()) if args.gpu and progress.exists() else {}
-    if merged.get("complete"):
-        return 0
-    done = set(merged.get("ids", {}))
-    report = Reports(done, 300 if args.gpu else 0)
     part = merged.get("parts", 0) + 1
     test = "tensor_cuda/tests/test_eng7_px_visibility.py"
     selection = ([test + ("::" + args.node if args.node else "")] if args.gate == "G1" else
@@ -51,6 +47,31 @@ def main():
                   "tensor_cuda/tests", "tests"])
     argv = ["-q", "-p", "no:cacheprovider", "--continue-on-collection-errors", "--tb=short",
             "--rootdir=" + str(tree), "--basetemp=" + str(args.out / (f"pytest_{part}" if args.gpu else "pytest")), *selection]
+    return rec, tree, module, progress, merged, part, argv
+
+
+def main():
+    args = arguments()
+    if args.gpu:
+        subprocess.run(lease_command(), check=True)
+    elif os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+        raise RuntimeError("CPU gate requires hidden CUDA devices")
+    rec, tree, module, progress, merged, part, argv = prepare(args)
+    os.chdir(tree)
+    sys.path.insert(0, str(tree / "tensor_cuda"))
+    sys.path.insert(0, str(tree / "scripts"))
+    os.environ["PYTHONPATH"] = str(tree / "tensor_cuda")
+    import tensor_cuda as tc
+    if Path(tc._C.__file__).resolve() != module:
+        raise ValueError("suite loaded wrong engine")
+    import pytest
+    from eng6_suite import Reports
+    # pytest (2004), ENG6 (2026) per-node phase/outcome hooks. ENG7 gates an isolated archive.
+    args.out.mkdir(parents=True, exist_ok=args.gpu)
+    if merged.get("complete"):
+        return 0
+    done = set(merged.get("ids", {}))
+    report = Reports(done, 300 if args.gpu else 0)
     rc = int(pytest.main(argv, plugins=[report]))
     unexpected = {}
     for name, expected in rec["sources"].items():

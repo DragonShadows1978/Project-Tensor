@@ -72,4 +72,8 @@ def run(arm, gate):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["H1"]:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from eng7_host_a3 import host_check
+        sys.exit(host_check(*sys.argv[2:]))
     sys.exit(compare() if sys.argv[1:] == ["compare"] else run(*sys.argv[1:]))
