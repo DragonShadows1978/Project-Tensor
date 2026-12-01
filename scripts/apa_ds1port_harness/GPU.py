@@ -70,7 +70,7 @@ def distinct():
         for n in history:
             compact_k=k.slice(2,0,n);wc.append(compact_k)
             if arm_name()=='B': wp=wc
-            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=ck*128)
+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)
             assert wc.valid_rows==wp.valid_rows==n
             for name in ('codes','scales'):
                 queue(tag+f'/append-{n}-'+name,bits(getattr(wc,name),torch),bits(getattr(wp,name),torch))

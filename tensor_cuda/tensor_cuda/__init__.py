@@ -1745,7 +1745,7 @@ class ApaSpq1Workspace:
             self.generation += 1
         apa_packed.bind_exact_k(self, k)
 
-    def append_pitched(self, k, *, S, k_row_stride=None, valid_rows):
+    def append_pitched(self, k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None):
         """Append the logical prefix of a capacity-backed TQ4 tensor."""
         # DS1 (2026) head pitches and P1 exact-K revisions (PyTorch, Paszke et al., 2019).
         B,H,capacity,D=k.shape
@@ -1753,19 +1753,36 @@ class ApaSpq1Workspace:
             raise ValueError("packed append geometry/dtype/range mismatch")
         if k.device!=self.codes.device:
             raise ValueError("packed device mismatch")
+        start=self.valid_rows
+        if (v is None)!=(v_rows is None):
+            raise ValueError("pitched append requires both v and v_rows")
+        operands=[(k,rows)]
+        if v is not None:
+            operands.append((v,v_rows))
+        for dst,src in operands:
+            if (len(src.shape)!=4 or (src.shape[0],src.shape[1],src.shape[3])!=self.geometry
+                    or len(dst.shape)!=4 or (dst.shape[0],dst.shape[1],dst.shape[3])!=self.geometry):
+                raise ValueError("packed append geometry/dtype/range mismatch")
+            if src.dtype!=self.dtype or dst.dtype!=self.dtype:
+                raise ValueError("packed append geometry/dtype/range mismatch")
+            if src.device!=k.device or dst.device!=k.device:
+                raise ValueError("packed device mismatch")
+        n=rows.shape[2]
+        if v_rows is not None and v_rows.shape[2]!=n:
+            raise ValueError("packed append geometry/dtype/range mismatch")
         if self.fmt!="tq4" or D!=128 or k.dtype!="bfloat16":
             raise ValueError("apa_ds1: pitched append requires TQ4 bf16 D128")
         S=_apa_ds1_integer(S,"S")
         pitch=_apa_ds1_pitch(k_row_stride,"k_row_stride")
         if S<=0:
             raise ValueError("apa_ds1: S must be positive")
-        if S>min(capacity,self.capacity):
+        if (max(S,start+n)>min(capacity,self.capacity)
+                or (v is not None and max(S,start+n)>v.shape[2])):
             raise ValueError("apa_ds1: S exceeds capacity")
-        start=self.valid_rows
-        if S<start:
+        if S!=start+n:
             raise ValueError("packed append geometry/dtype/range mismatch")
         prefill=None
-        if start:
+        if start or getattr(self,"_pitched_backing",None) is not None:
             backing=getattr(self,"_pitched_backing",None)
             if backing is not None or apa_packed.is_exact_k_source(self,k):
                 apa_packed.check_exact_k(self,k)
@@ -1775,11 +1792,8 @@ class ApaSpq1Workspace:
                     raise ValueError("pitched transition requires the bound compact prefill source")
                 self.check_source(prefill)
         opts=dict(S=S,k_row_stride=pitch,valid_rows=_apa_ds1_integer(valid_rows,"valid_rows"))
-        rotated=norms=self.boundaries
-        if S>start:
-            rotated,norms=_spo2.packed_prepare_pitched(k,self.rotation,start,**opts)
-        _spo2.packed_append_pitched(k,self.codes,self.scales,rotated,norms,self.boundaries,
-                                    start,True,prefill=prefill,**opts)
+        _spo2.packed_append_pitched(k,self.codes,self.scales,self.rotation,self.boundaries,
+                                    start,rows=rows,prefill=prefill,v=v,v_rows=v_rows,**opts)
         self._pitched_backing=k
         if S>start or prefill is not None:
             self.generation+=1

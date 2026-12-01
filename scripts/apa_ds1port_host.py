@@ -44,11 +44,50 @@ def record(arm):
     watch('positive counter control',lambda:tc.synchronize())
     return out
 
+def row_refusals():
+    # Myers (1979), boundary-value tests; DS1PORT A4 (2026), byte and revision canaries.
+    import numpy as np
+    import tensor_cuda as tc
+    counter=ctypes.CDLL(None)
+    def count():
+        return counter.eng3_cudart_calls()+counter.eng5_extra_calls()
+    def tensor(n, dtype='bfloat16', width=128):
+        return tc.tensor(np.arange(n*width,dtype=np.float32).reshape(1,1,n,width),
+                         dtype=dtype,device='cpu')
+    k=tensor(3)
+    seed=tensor(0)
+    w=tc.ApaSpq1Workspace(seed,3,fmt='tq4')
+    before_device=count()
+    empty_other=tc.tensor(np.empty((1,1,0,128),np.float32),dtype='bfloat16',device='cuda')
+    assert empty_other.device=='cuda:0' and count()==before_device
+    def snapshot():
+        return ([t.numpy().tobytes() for t in (k,w.codes,w.scales)],
+                (w.valid_rows,w.generation,w._source_id,w._source_revision,k.revision))
+    result=[]
+    mismatch="packed append geometry/dtype/range mismatch"
+    for name,rows,n,message in [('shape',tensor(1,width=64),1,mismatch),
+                                ('dtype',tensor(1,'float32'),1,mismatch),
+                                ('device',empty_other,0,'packed device mismatch'),
+                                ('one-past',tensor(4),4,'apa_ds1: S exceeds capacity')]:
+        prior=snapshot()
+        calls=count()
+        try:
+            w.append_pitched(k,rows=rows,S=n,k_row_stride=3*128,valid_rows=n)
+        except ValueError as e:
+            observed=str(e)
+        else:
+            raise AssertionError(name+' accepted')
+        calls=count()-calls
+        assert snapshot()==prior and calls==0 and observed==message,(name,calls,observed)
+        result.append(dict(case=name,type='ValueError',message=observed,cuda_calls=calls,
+                           bytes_and_binding_unchanged=True,device=rows.device,shape=rows.shape))
+    return result
+
 def main():
     arm=sys.argv[1];tree=ROOT/'tensor_cuda/build-ds1port'/arm/'export'
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if len(sys.argv)==3:
-        print(json.dumps(record(arm)))
+        print(json.dumps(row_refusals() if sys.argv[2]=='rows' else record(arm)))
         return
     spec=importlib.util.spec_from_file_location('export_probe',tree/'scripts/eng5s_probe.py')
     probe=importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
@@ -67,6 +106,9 @@ def main():
     special=json.loads(subprocess.check_output([sys.executable,'-B','-P',__file__,arm,'child'],cwd=tree,env=env,text=True,timeout=90))
     rec=dict(arm=arm,module=json.loads((ART/f'BUILD_{arm}.json').read_text())['module_sha256'],
              catalogue=rows,strict_pairs=special)
+    if arm=='P':
+        rec['row_refusals']=json.loads(subprocess.check_output(
+            [sys.executable,'-B','-P',__file__,arm,'rows'],cwd=tree,env=env,text=True,timeout=90))
     (ART/f'HOST_{arm}.json').write_text(json.dumps(rec,indent=2)+'\n')
     print(arm,len(rows),len(special)-1,'control',special[-1])
 if __name__=='__main__':main()

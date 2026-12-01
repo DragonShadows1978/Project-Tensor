@@ -23,7 +23,8 @@ def signature(f,bound):
         sig=inspect.signature(f)
     except (ValueError,TypeError):
         # PEP 362 (2006), pybind11 (Jakob 2016): reflect the compiled declaration.
-        line=f.__doc__.splitlines()[0].split(' -> ')[0]
+        lines=f.__doc__.splitlines()
+        line=next((x[3:] for x in lines if x.startswith('1. ')),lines[0]).split(' -> ')[0]
         args=ast.parse('def '+line+':pass').body[0].args
         for arg in [*args.args,*args.kwonlyargs]:
             arg.annotation=None
@@ -128,6 +129,10 @@ def main():
         dict(case='compact workspace dump refusal',old='literal full message',
              new='both refusal messages compared after 0x[0-9a-fA-F]+ maps to <address>; type and remaining text exact',
              oracle='A3.2 and COMPACT_B_HOST_1/2.json',why='per-process object repr addresses; see A3_MASK.json')]
+    deps['amendment_4'] = dict(oracle='A4.1/A4.2; main compact calls, same bytes and target S',
+        old='suffix preloaded in capacity K; model V written by torch',
+        new='distinct K suffix, and V backing plus matching suffix in the model; unchanged compact B',
+        calls=[r for r in records if r['entry'].endswith('.append_pitched')])
     deps['expectations']=[
       dict(case='each compact result, all compact controls including EB3/4 row carry and EB2b delta=8.1/row',old='DS1 historical replay',new='full-width result or exact exception captured from B before P, per line',oracle='Build B, staged reference first',why='A2.2, distinct compact ABI'),
       dict(case='dump tuple',old='metadata accepted',new='omit valid_rows; observe B result',oracle='Build B; COMPACT_B_HOST_1.json for host dispatch; device result staged',why='raw packed_run signature'),

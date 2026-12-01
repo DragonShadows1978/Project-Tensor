@@ -13,6 +13,7 @@ BUILDS = ROOT / "tensor_cuda/build-ds1port"
 # A6 BUILD.py (Project-Tensor, 2026), after DeMillo, Lipton and Sayward (1978).
 # The first anchor ends before P1's optional hook argument.
 MUTATIONS = {
+    "MD6": ("packed_launcher.cuh", "copy_rows(k,*rows,start);", "copy_rows(k,*rows,start-1);"),
     "MD1": ("eb4.cuh", "OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride",
             "OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride"),
     "MD2": ("eb4.cuh", "vioff=(int64_t)bh*vi_row_stride+j*VD", "vioff=(int64_t)bh*v_row_stride+j*VD"),
@@ -33,18 +34,25 @@ def engine_sources(tree):
 
 def build(arm):
     assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
-    assert shutil.disk_usage(ROOT).free >= 40*1024**3 and shutil.disk_usage("/tmp").free >= 20*1024**3
+    import sys
+    sys.path.insert(0,str(ROOT/'scripts'))
+    from apa_ds1port_floor import check
+    check('export/build '+arm)
     mem = int(next(l.split()[1] for l in Path("/proc/meminfo").read_text().splitlines() if l.startswith("MemAvailable:")))
     assert mem >= 12*1024**2, f"MemAvailable {mem} KiB"
     commit = subprocess.check_output(["git", "--no-optional-locks", "rev-parse",
                                       "7a21f68e" if arm.startswith("B") else "HEAD"], text=True).strip()
     dest = BUILDS / arm
+    if dest.exists():
+        retained = BUILDS/'round3'
+        retained.mkdir(exist_ok=True)
+        dest.rename(retained/arm)
     dest.mkdir(parents=True)
     tree = dest / "export"
     tree.mkdir()
-    logpath = ROOT / f"logs/apa_ds1port_impl_build_{arm}.log"
+    logpath = ROOT / f"logs/apa_ds1port_impl_r5_build_{arm}.log"
     record = dict(arm=arm, commit=commit, mem_available_kib=mem, commands=[], log=str(logpath.relative_to(ROOT)),
-                  port_patch_sha256=sha(ART / "PORT.patch"), applied_patch=not arm.startswith("B"))
+                  export_patch_sha256=sha(ART / "A4_HEAD.patch"), port_patch_sha256=sha(ART / "PORT.patch"), applied_patch=not arm.startswith("B"))
     with logpath.open("x") as log:
         def run(cmd, *, cwd=ROOT, stdin=None):
             record["commands"].append(list(map(str,cmd)))
@@ -54,7 +62,7 @@ def build(arm):
                 run(["tar","-x","-C",tree],stdin=archive.stdout)
                 assert archive.wait()==0
             if record["applied_patch"]:
-                with (ART/"PORT.patch").open("rb") as patch:
+                with (ART/"A4_HEAD.patch").open("rb") as patch:
                     run(["patch","--batch","--fuzz=0","-p1"],cwd=tree,stdin=patch)
             if arm in MUTATIONS:
                 f,old,new=MUTATIONS[arm]

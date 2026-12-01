@@ -38,7 +38,7 @@ def identity(args):
             oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()
             compact_k=k.slice(2,0,n);wc.append(compact_k)
             if arm_name()=='B': wp=wc
-            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)
+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
             assert wc.valid_rows == wp.valid_rows == n
             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:
                 xb, yb = bits(x,torch), bits(y,torch)

@@ -3047,6 +3047,14 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
  m.def("packed_prepare",[](Tensor& k,Tensor& r,int start){auto p=tc::apa_spq1_prepare(k.data(),r.data(),start);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));});
  m.def("packed_rotate",[](Tensor& q,Tensor& r,int kvh,bool tq){return Tensor::make(tc::apa_spq1_rotate(q.data(),r.data(),kvh,tq),false);});
  m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq,int64_t S,int64_t kr,int64_t valid_rows,py::object prefill){tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq,S,kr,valid_rows,prefill.is_none()?nullptr:&prefill.cast<Tensor&>().data());},py::arg("k"),py::arg("codes"),py::arg("sc"),py::arg("rot"),py::arg("norms"),py::arg("bnd"),py::arg("start"),py::arg("tq"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1,py::arg("prefill")=py::none());
+ m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rotation,Tensor& bnd,int start,
+    Tensor& rows,int64_t S,int64_t kr,int64_t valid_rows,Tensor* prefill,Tensor* v,Tensor* v_rows){
+   tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rotation.data(),bnd.data(),bnd.data(),
+     start,true,S,kr,valid_rows,prefill?&prefill->data():nullptr,&rows.data(),
+     v?&v->data():nullptr,v_rows?&v_rows->data():nullptr);
+ },py::arg("k"),py::arg("codes"),py::arg("sc"),py::arg("rotation"),py::arg("bnd"),py::arg("start"),
+   py::kw_only(),py::arg("rows"),py::arg("S"),py::arg("k_row_stride"),py::arg("valid_rows"),
+   py::arg("prefill")=nullptr,py::arg("v")=nullptr,py::arg("v_rows")=nullptr);
  m.def("packed_append",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq){tc::apa_spq1_pack(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq);});
  m.def("packed_run",[](Tensor& q,Tensor& k,Tensor& v,py::tuple packed,double scale,double delta,bool causal,py::object sink,bool diag,const std::string& fmt,const std::string& carry,bool dump,const std::string& gqa_path)->py::object { // APA_SPQ4: gqa_path keyword, default "r2"
    if(packed.size()!=4)throw std::runtime_error("packed tuple must be codes,scales,rotation,codebook");

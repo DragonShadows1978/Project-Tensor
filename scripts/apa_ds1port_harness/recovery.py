@@ -29,7 +29,7 @@ def run():
     seed = k.slice(2,0,63)
     w = tc.ApaSpq1Workspace(seed,70,fmt='tq4')
     def append(n):
-        w.append_pitched(k,S=n,k_row_stride=70*128,valid_rows=n)
+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,k_row_stride=70*128,valid_rows=n)
     append(64)
     torch.cuda.synchronize()
 
@@ -62,7 +62,7 @@ def run():
             append(65)
         except RuntimeError as error:
             observed['message'] = str(error)
-            expected = 'CUDA error at apa_spq1_pack_rows: ' + rt.cudaGetErrorString(906).decode()
+            expected = 'apa_spq1_pack_pitched: cudaMemcpy2DAsync failed: cudaErrorStreamCaptureImplicit: ' + rt.cudaGetErrorString(906).decode()
             assert str(error) == expected, (str(error), expected)
         else:
             raise AssertionError('pitched pack accepted a legacy-stream launch during blocking stream capture')
@@ -88,4 +88,4 @@ def run():
     for compact, pitched in results:
         assert np.array_equal(bits(compact,torch),bits(pitched,torch))
     put(OUT/'recovery.json',dict(before=before, after=after, failure=observed,
-        recovered=['prepare','append','EB3','EB4'], source='preloaded K; stable backing object'))
+        recovered=['prepare','append','EB3','EB4'], source='distinct incoming operand; stable backing object'))

@@ -77,6 +77,9 @@ def worker(step,key,role):
             replay.tickets()
         return 0
     import replay
+    if step=='append-rows':
+        from append_rows import run
+        return run()
     if step=='compact':replay.compact()
     elif step in ('prefix','device-restore'):
         return replay.prefix(require_two_devices=step=='device-restore')
@@ -103,8 +106,12 @@ def worker(step,key,role):
         model={'q17':'Qwen3-1.7B','q4':'Qwen3-4B'}[model]
         if step.startswith('logit'):
             from DS1_GPU_RUNNER import logits
-            logits(SimpleNamespace(model=model,S=int(value) if step=='logit-cell' else None,
+            same=logits(SimpleNamespace(model=model,S=int(value) if step=='logit-cell' else None,
                                    window=int(value) if step=='logit-window' else 0,reference=arm()=='B'))
+            if arm()=='MD6' and same is False:
+                put(OUT/'mutation-mismatch.json',dict(mutant=arm(),comparison='full-width teacher-forced logits',
+                    key=key,mutation=read(ART/'BUILD_MD6.json')['mutation']))
+                return 1
         else:replay.speed_or_copy(model,int(value),step,role)
     return 0
 

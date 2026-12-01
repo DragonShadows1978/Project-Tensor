@@ -81,6 +81,7 @@ def compact():
 
 def speed_or_copy(model,S,mode,role):
     from DS1_GPU_RUNNER import CopyCensus
+    from append_rows import observe
     tc,torch,np,A,C,J=boot()
     runner=J.Runner(model)
     assert '4070 SUPER' in torch.cuda.get_device_name(0)
@@ -104,12 +105,14 @@ def speed_or_copy(model,S,mode,role):
                 assert pointers
                 for j in range(W,W+N):
                     observer.rows.clear();observer.active=True
-                    with observer.torch_mode():forward(j)
+                    with observer.torch_mode(),observe(tc) as appends:forward(j)
                     torch.cuda.synchronize();observer.active=False
                     layer_count=sum(isinstance(layer,A.SPLayer) for layer in br.layers)
                     assert layer_count>0
+                    if arm()!='B':
+                        assert len(appends)==layer_count and all(pos==S+j for pos,size in appends)
                     totals={name:sum(r['bytes'] for r in observer.rows if r['cache']==name) for name in ('Kt','Vt','VIt','VSt')}
-                    records.append(dict(position=S+j,layers=layer_count,bytes=totals,observations=list(observer.rows)))
+                    records.append(dict(position=S+j,layers=layer_count,bytes=totals,new_row_writes=appends,observations=list(observer.rows)))
                 put(OUT/f'{arm()}-{role}-copy.json',dict(records=records,pointers=pointers,module=build_record()['module_sha256']))
                 required=['Kt','Vt']+(['VIt','VSt'] if role=='SP-tk8' else [])
                 for r in records:
@@ -150,7 +153,7 @@ def prefix(require_two_devices=False):
         compact_k=k.slice(2,0,65);compact_v=v.slice(2,0,65)
         wc=tc.ApaSpq1Workspace(compact_k,70,fmt='tq4')
         seed=k.slice(2,0,1);wp=tc.ApaSpq1Workspace(seed,70,fmt='tq4')
-        wp.append_pitched(k,S=65,k_row_stride=70*128,valid_rows=65)
+        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65),S=65,k_row_stride=70*128,valid_rows=65)
         for a,b in [(wc.scales,wp.scales),(wc.codes,wp.codes)]:
             x,y=(GPU.bits(t,torch)[:,:,:65] for t in (a,b))
             assert np.array_equal(x,y),name
@@ -192,8 +195,28 @@ def prefix(require_two_devices=False):
                 else:raise AssertionError(label)
             assert all(np.array_equal(x,y) for x,y in zip(ref,snapshot(result)))
             device.append(label)
+        new_rows=k.slice(2,64,65)
+        host_rows=tc.zeros(new_rows.shape,dtype='bfloat16',device='cpu')
+        copies=[]
+        for current in (0,1):
+            cap_k=A.bf16_tc(k.shape)
+            cap_v=A.bf16_tc(v.shape)
+            prefill=k.slice(2,0,64)
+            value_rows=v.slice(2,64,65)
+            workspace=tc.ApaSpq1Workspace(prefill,70,fmt='tq4')
+            opts=dict(S=65,valid_rows=65,k_row_stride=70*128)
+            with torch.cuda.device(current):
+                try:workspace.append_pitched(cap_k,rows=host_rows,**opts)
+                except ValueError as error:assert str(error)=='packed device mismatch'
+                else:raise AssertionError("accepted host rows for CUDA backing")
+                assert torch.cuda.current_device()==current and workspace.valid_rows==64
+                workspace.append_pitched(cap_k,rows=new_rows,v=cap_v,v_rows=value_rows,**opts)
+                assert torch.cuda.current_device()==current and workspace.valid_rows==65
+            copies.append([GPU.bits(t,torch).copy() for t in (cap_k,cap_v,workspace.codes,workspace.scales)])
+        assert all(np.array_equal(x,y) for x,y in zip(*copies))
+        device.append('workspace append rows with V')
     put(OUT/'prefix-witness.json',dict(pf2=rows,raw_entries=list(calls),device_entries=device,
-        device_verdict='passed' if len(device)==4 else 'unscored: needs two visible CUDA devices'))
+        device_verdict='passed' if len(device)==5 else 'unscored: needs two visible CUDA devices'))
     return 0
 
 def tickets():
@@ -214,7 +237,7 @@ def tickets():
         tview(dest).fill_(float('nan'));tview(dest)[:,:,:S].copy_(torch.as_tensor(value,device='cuda'))
     prefill=kt.slice(2,0,1)
     w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')
-    w.append_pitched(kt,S=S,k_row_stride=cap*D,valid_rows=S)
+    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S),S=S,k_row_stride=cap*D,valid_rows=S)
     vi,vs=tc.apa_eb2b_quantize(vt)
     def run(mixed):
         t=tc._spo2._p1_test_run_pitched(mixed,qt,kt,vt,vi,vs,w.packed,D**-.5,8.1,1/32,False,0,

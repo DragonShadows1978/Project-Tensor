@@ -174,7 +174,7 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
 }
 void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
  const NDArray& norms,const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,
- int64_t valid_rows,const NDArray* prefill){
+ int64_t valid_rows,const NDArray* prefill,const NDArray* rows,NDArray* v,const NDArray* v_rows){
  if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
  if(codes.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","codes",codes);
  if(sc.ndim()==3)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","scales",sc);
@@ -183,7 +183,30 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& 
  apa_spo_require_int_range("apa_spq1_pack (packed_append)","B*KV",apa_spo_product({B,H}));
  if(start<0)throw std::runtime_error("packed append range");
  const auto logical=requested==-1?k.shape[2]:requested;
- if(tq && logical>start){
+ if(rows){
+   if(rows->ndim()!=4 || rows->shape[0]!=B || rows->shape[1]!=H || rows->shape[3]!=D)
+     throw std::runtime_error("packed append geometry/dtype/range mismatch");
+   if(rows->dtype!=k.dtype)throw std::runtime_error("packed append geometry/dtype/range mismatch");
+   if(!same_device(rows->device,k.device))throw std::runtime_error("packed device mismatch");
+   if(rotated.shape!=Shape({H,D,D}) || rotated.dtype!=DType::Float32 || !same_device(rotated.device,k.device))
+     throw std::runtime_error("prepare geometry/rotation");
+   if(bnd.numel()!=15)throw std::runtime_error("packed TQ preparation shape");
+   if(bnd.dtype!=DType::Float32 || !same_device(bnd.device,k.device))
+     throw std::runtime_error("packed TQ preparation device/dtype");
+   if((v==nullptr)!=(v_rows==nullptr))throw std::runtime_error("pitched append requires both v and v_rows");
+   if(v){
+     if(v->ndim()!=4 || v->shape[0]!=B || v->shape[1]!=H || v->shape[3]!=D ||
+        v_rows->shape!=rows->shape || v->dtype!=k.dtype || v_rows->dtype!=k.dtype)
+       throw std::runtime_error("packed append geometry/dtype/range mismatch");
+     if(!same_device(v->device,k.device) || !same_device(v_rows->device,k.device))
+       throw std::runtime_error("packed device mismatch");
+   }
+   for(const NDArray* src:{rows,prefill,v_rows}){
+     if(src && (src->storage==k.storage || (v && src->storage==v->storage)))
+       throw std::runtime_error("pitched append source overlaps destination");
+   }
+   if(v && v->storage==k.storage)throw std::runtime_error("pitched append destinations overlap");
+ }else if(tq && logical>start){
    const auto N=logical-start;
    if(rotated.ndim()!=4 || rotated.shape[0]!=B || rotated.shape[1]!=H || rotated.shape[3]!=D || bnd.numel()!=15 ||
       (logical<=k.shape[2] && (rotated.shape[2]!=N || norms.numel()!=apa_spo_product({B,H,N}))))
@@ -197,23 +220,45 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& 
    throw std::runtime_error("pitched prefill shape/device/dtype");
  if(!tq || k.dtype!=DType::BFloat16 || D!=128)throw std::runtime_error("apa_ds1: pitched append requires TQ4 bf16 D128");
  const auto S=apa_ds1::visible(requested,k.shape[2]);
- apa_ds1_row(k,S,pitch,D,16,8);
+ pitch=apa_ds1_row(k,S,pitch,D,16,8);
+ if(rows && (rows->shape[2]>k.shape[2]-start || rows->shape[2]>codes.shape[2]-start ||
+             (v && rows->shape[2]>v->shape[2]-start)))throw std::runtime_error("apa_ds1: S exceeds capacity");
+ if(v)apa_ds1_row(*v,S,apa_ds1::mul(v->shape[2],D),D,16,8);
  apa_ds1_row(codes,S,codes.shape[2]*(D/2),D/2,16,16);
  apa_ds1_row(sc,S,sc.shape[2],1,4,1);
  apa_ds1::require_valid_rows(valid_rows,S);
  if(start>S)throw std::runtime_error("packed append range");
  const auto N=S-start;
+ if(rows && rows->shape[2]!=N)throw std::runtime_error("packed append geometry/dtype/range mismatch");
+ if(rows)apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
  const auto blocks=apa_spo_ceil_div(apa_spo_product({B,H,N,D/2}),128);
  apa_spo_require_int_range("apa_spq1_pack (packed_append)","pack_tq grid blocks (B*KV*N*D/2+127)/128",blocks);
  CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
- if(prefill)tc::write_rows(k,*prefill,0);
+ // NVIDIA CUDA Runtime 12.6 (2024), cudaMemcpy2DAsync; DS1 (2026) capacity pitch.
+ auto copy_rows=[&](NDArray& dst,const NDArray& src,int64_t offset){
+   const auto width=apa_ds1::mul(src.shape[2],D*sizeof(uint16_t));
+   if(!width)return;
+   auto target=static_cast<uint16_t*>(dst.data_ptr())+offset*D;
+   check_cuda_status(cudaMemcpy2DAsync(target,apa_ds1::mul(dst.shape[2],D*sizeof(uint16_t)),
+     src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),"apa_spq1_pack_pitched","cudaMemcpy2DAsync");
+ };
+ if(prefill)copy_rows(k,*prefill,0);
  if(N){
-   spq1::pack_tq<<<blocks,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),
+   std::pair<NDArray,NDArray> prepared;
+   if(rows){
+     copy_rows(k,*rows,start);
+     if(v)copy_rows(*v,*v_rows,start);
+     prepared=apa_spq1_prepare_pitched(k,rotated,start,S,pitch,valid_rows);
+   }
+   const auto& rot=rows?prepared.first:rotated;
+   const auto& norm=rows?prepared.second:norms;
+   spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(),
      (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start);
    cuda_check_last("apa_spq1_pack_rows");
-   k.mark_modified();
  }
  device.restore();
+ if(N || prefill)k.mark_modified();
+ if(N && v)v->mark_modified();
 }
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,const NDArray& r,const NDArray& cb,float scale,float delta,bool causal,const NDArray* sinks,bool diag,const std::string& fmt,const std::string& carry){
  // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.

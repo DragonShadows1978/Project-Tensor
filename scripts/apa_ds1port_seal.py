@@ -22,7 +22,12 @@ def verify():
     for arm in ['B','P','B_hooks','P_hooks',*MUTATIONS]:
         r=read(ART/f'BUILD_{arm}.json')
         assert r['arm']==arm and r['status']=='built'
-        assert sha(ART/'PORT.patch')==r['port_patch_sha256']
+        if arm.startswith('B'):
+            assert not r['applied_patch']
+        else:
+            assert r['applied_patch'] and sha(ART/'PORT.patch')==r['port_patch_sha256']
+            assert sha(ART/'A4_HEAD.patch')==r['export_patch_sha256']
+            assert r['commit']==subprocess.check_output(['git','--no-optional-locks','rev-parse','c5a2693c1'],text=True).strip()
         assert sha(ROOT/r['module'])==r['module_sha256']
         assert r['source_sha256']==engine_sources(BUILDS/arm/'export')
         records[arm]=r
@@ -83,14 +88,17 @@ def manifest():
     shards={};lines={}
     def add(step,key='',mutant=''):
         label=mutant or '-'.join([step,*key.split('/')]).rstrip('-')
+        if mutant=='MD6' and key:
+            label='-'.join((mutant,step,*key.split('/')))
+        assert label not in lines, label
         minimum,limit={'compact':(410,480),'identity':(410,480),'distinct':(410,480),'prefix':(320,390),'tickets':(370,450),'status':(380,470)}.get(step,(440,500))
-        if mutant:minimum,limit=260,320
+        if mutant and not key:minimum,limit=260,320
         cmd=['forge-gpu-run','--min',str(minimum),'--max','540','--label','ds1port-'+label,'--','timeout',str(limit)+'s','python3','-B','-P','scripts/apa_ds1port_step.py',step]
         if key:cmd+=['--key',key]
         if mutant:cmd+=['--mutant',mutant]
         cmd+=['--out','artifacts/apa_ds1port_impl/gpu/'+label]
         lines[label]=dict(step=step,key=key,mutant=mutant,argv=cmd,expected_live=1 if mutant else 0)
-    for step in ('compact','identity','distinct','prefix','tickets','status','recovery','device-restore'):add(step)
+    for step in ('compact','identity','distinct','prefix','tickets','status','recovery','device-restore','append-rows'):add(step)
     for model,ss in [('q17',(2048,8192,32768)),('q4',(2048,8192))]:
         for s in ss:
             for step in ('logit-cell','copy'):add(step,f'{model}/{s}')
@@ -101,21 +109,31 @@ def manifest():
             key=f'{i:03d}-{start//40+1:02d}'
             shards[key]=dict(file=file,ids=ids[start:start+40],full_file_ids=ids)
             add('suite',key)
-    for mutant in MUTATIONS:add('distinct',mutant=mutant)
+    for mutant in MUTATIONS:
+        add('append-rows' if mutant=='MD6' else 'distinct',mutant=mutant)
+    for job in list(lines.values()):
+        if job['step'] in ('logit-cell','logit-window'):
+            add(job['step'],job['key'],'MD6')
     refused = [r for r in read(ART/'BINDING_A1.json')['calls'] if r['status']=='refused']
+    assert not refused, refused
     for line in lines.values():
         line['expected_dry'] = 78
         if line['step'] == 'device-restore':
             line['requires_devices'] = 2
-        if refused and line['step'] in ('copy','logit-cell','logit-window','speed'):
-            line['live_blocker'] = 'Build P row producer call does not bind; see A3_ROW_ROUTE.json'
+    model_steps={'logit-cell','logit-window','speed','copy'}
+    assert {k for k,r in lines.items() if not r['mutant'] and r['step'] in model_steps}==set(read(ART/'A4_ROW_ROUTE.json')['model_lines'])
+    assert len([r for r in lines.values() if r['mutant']=='MD6' and r['step'].startswith('logit-')])==25
     scripts={str(p.relative_to(ROOT)):sha(p) for path in (ROOT/'scripts').glob('apa_ds1port*')
              for p in (path.rglob('*') if path.is_dir() else [path]) if p.is_file() and p.suffix in ('.py','.cpp','.c')}
     tok=ROOT.parent/'tensor_fork_apa_wt_apa2p/artifacts/apa_ds1/inputs/tokens_test.npy'
     return dict(lines=lines,suite=shards,total_ids=sum(map(len,groups.values())),gpu_only_reference=str(historique.relative_to(ROOT)),
         cpu_receipts={p:sha(ART/p) for p in ['G0_SOURCES.json','HOST_B.json','HOST_P.json','G3_SCALAR.json',
             'G7_STATUS_P.json','G8_CPU_COMPARISON.json','G8_PAIR.json','G8_NATIVE_B.json','G8_NATIVE_P.json','BINDING_A1.json','A3_MASK.json','COPY_DEPS.json',
-            'A3_ROW_ROUTE.json',*[f'BUILD_{k}.json' for k in ['B','P','B_hooks','P_hooks',*MUTATIONS]]]},
+            'A4_ROW_ROUTE.json','A4_HEAD.patch','A4_CPU.json','APPEND_CALLERS_R5.txt',*[f'BUILD_{k}.json' for k in ['B','P','B_hooks','P_hooks',*MUTATIONS]]]},
+        cpu_commands={'G0':'apa_ds1port_build.py / apa_ds1port_seal.py',
+            'binding':'apa_ds1port_bind.py / apa_ds1port_a4_check.py','G1 mask':'apa_ds1port_a3_check.py',
+            'G3':'apa_ds1_host.py and apa_ds1port_host.py P','G7':'apa_ds1port_host.py P and test_eng5s_status_checks.py',
+            'G8':'apa_ds1port_pytest.py -c pyproject.toml tensor_cuda/tests tc_signal/tests'},
         scripts=scripts,inputs={str(tok):sha(tok)},hardware='RTX 4070 SUPER 12GB',seed=20261130,bootstrap_draws=50000)
 
 if __name__=='__main__':

@@ -300,9 +300,10 @@ class SPLayer:
         pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')
         if not pitched_decode:
             self.Kv[:, :, p0:n].copy_(k)
-        self.Vv[:, :, p0:n].copy_(v)
+            self.Vv[:, :, p0:n].copy_(v)
+        value_rows = c.to_tc('v', v) if pitched_decode else None
         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped
-            vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))
+            vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))
             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))
         eb = c.mark() if ea is not None else None
         nk = n - 1 if (c.mutant == 2 and p0 > 0) else n
@@ -332,7 +333,7 @@ class SPLayer:
             self.w.append(kp)
         else:
             # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.
-            self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
             self.prefill_source=None
         if self.tk8:
             vi = alias(self.VIt.slice(2,0,nk), (1,c.KVH,nk,c.D), torch.uint8) if compact else alias(self.VIt,(1,c.KVH,c.cap,c.D),torch.uint8)

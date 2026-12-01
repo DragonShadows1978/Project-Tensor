@@ -22,7 +22,7 @@ def check(step):
         delay = min(300, left) if state == 'wait' else 0
         row = dict(utc=datetime.now(timezone.utc).isoformat(), step=step, nvme_bytes=nvme,
                    tmp_bytes=tmp, floor_bytes=FLOOR, action=state, wait_seconds=delay)
-        with (ART / 'DISK_R4.jsonl').open('a') as log:
+        with (ART / 'DISK_R5.jsonl').open('a') as log:
             log.write(json.dumps(row) + '\n')
         if state == 'ready':
             return

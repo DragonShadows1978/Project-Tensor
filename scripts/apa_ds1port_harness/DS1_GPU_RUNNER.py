@@ -117,7 +117,7 @@ def identity(args):
             oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()
             compact_k=k.slice(2,0,n);wc.append(compact_k)
             if arm_name()=='B': wp=wc
-            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)
+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
             assert wc.valid_rows == wp.valid_rows == n
             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:
                 xb, yb = bits(x,torch), bits(y,torch)
@@ -237,8 +237,15 @@ def logits(args):
     speed_steps=C.T.SPEED_WARMUP_STEPS+C.T.SPEED_TIMED_STEPS+C.T.SPEED_TIMED_STEPS//2
     S0,N=(args.S,speed_steps) if args.S is not None else (C.T.DECODE_S0,C.T.DECODE_STEPS)
     ids=C.corpus_ids()[:S0+N+1] if args.S is not None else C.window_ids(C.T.WIN8K,args.window)
-    with torch.inference_mode():
+    from append_rows import observe
+    from collections import Counter
+    with torch.inference_mode(), observe(tc) as appends:
         info, output=J.decode_pass(R,'SP',ids,S0=S0,N=N)
+    if not baseline:
+        counts=Counter(pos for pos,size in appends)
+        assert counts=={p:R.cfg.num_hidden_layers-1 for p in range(S0,S0+N)}
+        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,
+             k_bytes=sum(size for pos,size in appends),v_bytes=sum(size for pos,size in appends)))
     from port_runtime import space
     space()
     assert output.dtype==torch.bfloat16
@@ -273,6 +280,7 @@ def logits(args):
              reference_sha256=hashlib.sha256(ref.tobytes()).hexdigest(),
              candidate_sha256=hashlib.sha256(arr.tobytes()).hexdigest(),
              reference='AB1_reference.npz',candidate_lossless='reference XOR DS1_xor_uint16.npz'))
+        if arm_name()=='MD6':return equal
         assert equal,'SP teacher-forced logits differ'
 
 
@@ -294,7 +302,7 @@ def capacity(args):
     w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')
     records=[]
     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):
-        w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)
+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
         assert w.valid_rows==n
         records.append(n)
     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
@@ -304,7 +312,7 @@ def capacity(args):
     def append(*a,**kw):calls.append('append');return oldappend(*a,**kw)
     tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
     message=None
-    try:w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
     except ValueError as error:message=str(error)
     finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
     assert message=='apa_ds1: S exceeds capacity'

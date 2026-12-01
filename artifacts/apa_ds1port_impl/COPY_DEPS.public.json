@@ -17,7 +17,7 @@
         " import numpy as np",
         " import torch",
         " import torch.nn.functional as F",
-        "@@ -295,7 +296,11 @@",
+        "@@ -295,15 +296,21 @@",
         "     def forward(self, q, k, v, p0):",
         "         c = self.c; L = q.shape[2]; n = p0 + L",
         "         ea = c.mark() if L == 1 else None",
@@ -26,11 +26,14 @@
         "+        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')",
         "+        if not pitched_decode:",
         "+            self.Kv[:, :, p0:n].copy_(k)",
-        "+        self.Vv[:, :, p0:n].copy_(v)",
+        "+            self.Vv[:, :, p0:n].copy_(v)",
+        "+        value_rows = c.to_tc('v', v) if pitched_decode else None",
         "         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped",
-        "             vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))",
+        "-            vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))",
+        "+            vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))",
         "             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))",
-        "@@ -304,6 +309,7 @@",
+        "         eb = c.mark() if ea is not None else None",
+        "         nk = n - 1 if (c.mutant == 2 and p0 > 0) else n",
         "         if L > 1:",
         "             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)",
         "             self.w.append(kp)",
@@ -38,7 +41,7 @@
         "             kq = c.recon(self.w, nk)",
         "             kpt, vpt = tview(kp), tview(vp)",
         "             o = k1_attention(q.contiguous(), kpt, kq, vpt, c.delta, causal=True)",
-        "@@ -320,15 +326,17 @@",
+        "@@ -320,15 +327,17 @@",
         "         # lead to check S4 search terms.",
         "         kp, vp = self.Kt, self.Vt",
         "         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)",
@@ -50,7 +53,7 @@
         "         else:",
         "-            self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
         "+            # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.",
-        "+            self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+        "+            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
         "+            self.prefill_source=None",
         "         if self.tk8:",
         "-            vi = alias(self.VIt, (1, c.KVH, c.cap, c.D), torch.uint8)",
@@ -60,7 +63,7 @@
         "         qt = c.to_tc('q', q)",
         "         ec = c.mark() if ea is not None else None",
         "         diag = c.refine_stats and c.decode_sample",
-        "@@ -336,8 +344,10 @@",
+        "@@ -336,8 +345,10 @@",
         "             if c.sp_entry == 'variantB':",
         "                 r = tc._C.apa_selective_attention_sp_d1_packed(qt, kp, vp, self.w, c.scale, c.delta, False, None, diag,",
         "                                                              fmt='tq4', carry='row', gqa_path='tc')",
@@ -72,7 +75,7 @@
         "             if diag:",
         "                 o, mask = r[0], (r[1] if c.sp_entry == 'variantB' else r[2])",
         "                 c.add_refine(self.li, 'decode', tview(mask).sum().item(), nk * c.H)",
-        "@@ -346,9 +356,12 @@",
+        "@@ -346,9 +357,12 @@",
         "             if ea is not None:",
         "                 c.detail.append((self.li, ea, eb, ec, c.mark()))",
         "             return o",
@@ -109,7 +112,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
       "initial_copy_sha256": "af2d6846a5a2a5110ebe11227d40956c1dd59775c71ccc9b7076d3039b3409ae",
-      "final_sha256": "684377acb6f5ff87f203b93b4b64434a9e02c1873dade6ab4c46bc56417ea4fa",
+      "final_sha256": "1d32d12022c9dc2d74f365306c39107c96bf08550abcf50bfa3d4e8f2c544305",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -672,7 +675,7 @@
         "-            wp.append(k,S=n,k_row_stride=cap*128)",
         "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
         "+            if arm_name()=='B': wp=wc",
-        "+            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
         "             assert wc.valid_rows == wp.valid_rows == n",
         "             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:",
         "                 xb, yb = bits(x,torch), bits(y,torch)",
@@ -700,10 +703,20 @@
         "                                 vi_row_stride=cap*128,vs_row_stride=cap,**pitched)",
         "                 fields = ['out','flags','used','scores','logz','cm','cz','blog','mask','bulk','prefix','rotated_q']",
         "             for name, x, y in zip(fields,rc,rp):",
-        "@@ -285,7 +239,15 @@",
+        "@@ -283,9 +237,24 @@",
+        "     speed_steps=C.T.SPEED_WARMUP_STEPS+C.T.SPEED_TIMED_STEPS+C.T.SPEED_TIMED_STEPS//2",
+        "     S0,N=(args.S,speed_steps) if args.S is not None else (C.T.DECODE_S0,C.T.DECODE_STEPS)",
         "     ids=C.corpus_ids()[:S0+N+1] if args.S is not None else C.window_ids(C.T.WIN8K,args.window)",
-        "     with torch.inference_mode():",
+        "-    with torch.inference_mode():",
+        "+    from append_rows import observe",
+        "+    from collections import Counter",
+        "+    with torch.inference_mode(), observe(tc) as appends:",
         "         info, output=J.decode_pass(R,'SP',ids,S0=S0,N=N)",
+        "+    if not baseline:",
+        "+        counts=Counter(pos for pos,size in appends)",
+        "+        assert counts=={p:R.cfg.num_hidden_layers-1 for p in range(S0,S0+N)}",
+        "+        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,",
+        "+             k_bytes=sum(size for pos,size in appends),v_bytes=sum(size for pos,size in appends)))",
         "+    from port_runtime import space",
         "+    space()",
         "+    assert output.dtype==torch.bfloat16",
@@ -716,7 +729,12 @@
         "     assert np.any(arr) and np.any(arr!=arr.flat[0]), 'vacuous logits reference'",
         "     directory=(ART/f'gpu/logits_speed/{args.model}/S{args.S}' if args.S is not None",
         "                else ART/f'gpu/logits/{args.model}/w{args.window}')",
-        "@@ -315,10 +277,10 @@",
+        "@@ -311,14 +280,15 @@",
+        "              reference_sha256=hashlib.sha256(ref.tobytes()).hexdigest(),",
+        "              candidate_sha256=hashlib.sha256(arr.tobytes()).hexdigest(),",
+        "              reference='AB1_reference.npz',candidate_lossless='reference XOR DS1_xor_uint16.npz'))",
+        "+        if arm_name()=='MD6':return equal",
+        "         assert equal,'SP teacher-forced logits differ'",
         " ",
         " ",
         " def logitpair(args):",
@@ -729,7 +747,7 @@
         "                         '--model', args.model, '--window', str(args.window), *extra, *flags],",
         "                        timeout=170, check=True)",
         " ",
-        "@@ -328,22 +290,23 @@",
+        "@@ -328,22 +298,23 @@",
         "     from apa_ab1_interop import tview",
         "     cap=2048+512",
         "     k=A.bf16_tc((1,8,cap,128));tview(k).copy_(torch.randn(1,8,cap,128,device='cuda'))",
@@ -739,7 +757,7 @@
         "     records=[]",
         "     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):",
         "-        w.append(k,S=n,k_row_stride=cap*128)",
-        "+        w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)",
+        "+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
         "         assert w.valid_rows==n",
         "         records.append(n)",
         "     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]",
@@ -752,14 +770,14 @@
         "+    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append",
         "     message=None",
         "-    try:w.append(k,S=cap+1,k_row_stride=cap*128)",
-        "+    try:w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
         "     except ValueError as error:message=str(error)",
         "-    finally:tc._spo2.packed_prepare,tc._spo2.packed_append=oldprepare,oldappend",
         "+    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend",
         "     assert message=='apa_ds1: S exceeds capacity'",
         "     assert not calls and w.valid_rows==cap",
         "     dumps=[]",
-        "@@ -361,16 +324,16 @@",
+        "@@ -361,16 +332,16 @@",
         "         except Exception as error:",
         "             assert contains in str(error),(name,str(error));violations.append(dict(case=name,message=str(error)));return",
         "         raise AssertionError(name+' accepted')",
@@ -784,7 +802,7 @@
         "     # A5 operand fix (orders/APA_DS1_A5_RUNNER_FIX.md): TensorCUDA has no",
         "     # .to; build a host-resident bf16 [1,16,1,128] with the engine's own host",
         "     # factory (tensor_cuda/__init__.py:51-59, device='cpu'; its bf16 branch at",
-        "@@ -380,13 +343,16 @@",
+        "@@ -380,13 +351,16 @@",
         "     # Prior art: no prior art known to me (engine API use and a stream fence).",
         "     host_f32=tc.zeros((1,16,1,128),device='cpu');host_q=host_f32.astype('bfloat16');tc.synchronize()",
         "     assert (host_q.device,host_q.dtype,host_q.shape)==('cpu','bfloat16',(1,16,1,128)),(host_q.device,host_q.dtype,host_q.shape)",
@@ -953,7 +971,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
       "initial_copy_sha256": "545e2b26d410621cfddba8531d32ab41311d2b7ea5d329f3343bf04fa332c350",
-      "final_sha256": "f8537d934a3d1b8ad14917e2276026ab31695ae4535fd5b4b33af292a1d3cdb0",
+      "final_sha256": "159f4438e00f77251c2da463ca3656898c1d11ef509c314437e3ac0f7b3af37a",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -1173,7 +1191,7 @@
         "-            wc.append(k.slice(2,0,n));wp.append(k,S=n,k_row_stride=ck*128)",
         "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
         "+            if arm_name()=='B': wp=wc",
-        "+            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=ck*128)",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)",
         "             assert wc.valid_rows==wp.valid_rows==n",
         "             for name in ('codes','scales'):",
         "                 queue(tag+f'/append-{n}-'+name,bits(getattr(wc,name),torch),bits(getattr(wp,name),torch))",
@@ -1269,7 +1287,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/GPU.py",
       "initial_copy_sha256": "cb92b55c6853b6ac2372509c6a6250ec68877f1fcc42c4d7b034721aec57a7c5",
-      "final_sha256": "87ae31c855b8f05211a483a928f44221d02d7ee90afbb8e466e5fcc93f5a4cee",
+      "final_sha256": "1548b1941dcef51824317fe053ab9d6c3f82023b136ee7573050e160934accd1",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -1292,7 +1310,7 @@
         "-            wp.append(k,S=n,k_row_stride=cap*128)",
         "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
         "+            if arm_name()=='B': wp=wc",
-        "+            else: wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
         "             assert wc.valid_rows == wp.valid_rows == n",
         "             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:",
         "                 xb, yb = bits(x,torch), bits(y,torch)",
@@ -1334,7 +1352,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/IDENTITY_COPY.py",
       "initial_copy_sha256": "dc29347b35051001281cb3fde749fbb545c41d9489c892a0ac3e39cf80503725",
-      "final_sha256": "7a5de65579e0d765793eb6da5a01a59edad2fe43510fbd63869c1b8ea139fa3f",
+      "final_sha256": "42aebbd4409c0a3f3aa85e801a0c66e11522c8e9f448e41b81fe65a0c5997c1d",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -1507,7 +1525,7 @@
         "     records=[]",
         "     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):",
         "-        w.append(k,S=n,k_row_stride=cap*128)",
-        "+        w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)",
+        "+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
         "         assert w.valid_rows==n",
         "         records.append(n)",
         "     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]",
@@ -1520,7 +1538,7 @@
         "+    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append",
         "     message=None",
         "-    try:w.append(k,S=cap+1,k_row_stride=cap*128)",
-        "+    try:w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
         "     except ValueError as error:message=str(error)",
         "-    finally:tc._spo2.packed_prepare,tc._spo2.packed_append=oldprepare,oldappend",
         "+    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend",
@@ -1581,7 +1599,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/CAPACITY.py",
       "initial_copy_sha256": "a0d3d4a710989d8b350a7c67f8b3487e749eca432de3e64bd2bcc0aacd772512",
-      "final_sha256": "cf3d6586f716f7b76f6a39aecb7b9c707dd37a19c651005b0096bf8c90cf0962",
+      "final_sha256": "046959b8fa3ecb3348e844ae946699a1f07f86ea371fc8f370d35d9cb58b8552",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -1650,17 +1668,32 @@
     },
     {
       "source": "scripts/apa_ab1_arms.py",
+      "line": 300,
+      "column": 23,
+      "branch": "",
+      "old": "tc.apa_eb2b_quantize(c.to_tc('v', v))",
+      "targets": [
+        {
+          "line": 306,
+          "call": "tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
       "line": 305,
       "column": 22,
       "branch": "",
       "old": "self.Kt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 310,
+          "line": 311,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 310,
+          "line": 311,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1675,11 +1708,11 @@
       "old": "self.Vt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 310,
+          "line": 311,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 310,
+          "line": 311,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1694,11 +1727,11 @@
       "old": "self.Kt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 331,
+          "line": 332,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 331,
+          "line": 332,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1713,11 +1746,11 @@
       "old": "self.Vt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 331,
+          "line": 332,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 331,
+          "line": 332,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1732,8 +1765,8 @@
       "old": "self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
       "targets": [
         {
-          "line": 335,
-          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)"
+          "line": 336,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -1747,7 +1780,7 @@
       "old": "tc.apa_eb3(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, **pitched)",
       "targets": [
         {
-          "line": 350,
+          "line": 351,
           "call": "tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)"
         }
       ],
@@ -1762,11 +1795,11 @@
       "old": "tc.apa_eb4(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap, **pitched)",
       "targets": [
         {
-          "line": 360,
+          "line": 361,
           "call": "tc.apa_eb4(qt,kp,vp,vi,vsp,self.w,c.scale,c.delta,self.f,carry='row',force_bf16=c.force_bf16,diagnostics=diag)"
         },
         {
-          "line": 362,
+          "line": 363,
           "call": "tc.apa_eb4_pitched(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap,valid_rows=nk, **pitched)"
         }
       ],
@@ -1808,10 +1841,29 @@
         },
         {
           "line": 120,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 165,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 118,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 120,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
       "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
     },
     {
@@ -1827,7 +1879,7 @@
         },
         {
           "line": 120,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -1932,7 +1984,7 @@
       "old": "tc.ApaSpq1Workspace(k.slice(2,0,1),cap,fmt='tq4')",
       "targets": [
         {
-          "line": 294,
+          "line": 302,
           "call": "tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')"
         }
       ],
@@ -1947,8 +1999,8 @@
       "old": "w.append(k,S=n,k_row_stride=cap*128)",
       "targets": [
         {
-          "line": 297,
-          "call": "w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "line": 305,
+          "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -1962,8 +2014,8 @@
       "old": "w.append(k,S=cap+1,k_row_stride=cap*128)",
       "targets": [
         {
-          "line": 307,
-          "call": "w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
+          "line": 315,
+          "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -1977,11 +2029,11 @@
       "old": "tc.apa_eb3(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
       "targets": [
         {
-          "line": 330,
+          "line": 338,
           "call": "tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)"
         },
         {
-          "line": 336,
+          "line": 344,
           "call": "tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)"
         }
       ],
@@ -1996,7 +2048,7 @@
       "old": "tc.apa_eb4(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
       "targets": [
         {
-          "line": 331,
+          "line": 339,
           "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)"
         }
       ],
@@ -2011,7 +2063,7 @@
       "old": "tc._spo2.eb3_run(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)",
       "targets": [
         {
-          "line": 332,
+          "line": 340,
           "call": "tc._spo2.eb3_run_pitched(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)"
         }
       ],
@@ -2026,7 +2078,7 @@
       "old": "tc._spo2.eb4_run(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)",
       "targets": [
         {
-          "line": 334,
+          "line": 342,
           "call": "tc._spo2.eb4_run_pitched(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)"
         }
       ],
@@ -2041,11 +2093,11 @@
       "old": "tc.apa_eb3(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)",
       "targets": [
         {
-          "line": 330,
+          "line": 338,
           "call": "tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)"
         },
         {
-          "line": 336,
+          "line": 344,
           "call": "tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)"
         }
       ],
@@ -2060,11 +2112,11 @@
       "old": "tc.apa_eb3(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)",
       "targets": [
         {
-          "line": 346,
+          "line": 354,
           "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
         },
         {
-          "line": 347,
+          "line": 355,
           "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
         }
       ],
@@ -2079,11 +2131,11 @@
       "old": "tc.apa_eb3(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)",
       "targets": [
         {
-          "line": 346,
+          "line": 354,
           "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
         },
         {
-          "line": 347,
+          "line": 355,
           "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
         }
       ],
@@ -2098,11 +2150,11 @@
       "old": "oldprepare(k,w.rotation,cap,cap+1,cap*128)",
       "targets": [
         {
-          "line": 348,
+          "line": 356,
           "call": "oldprepare(k,w.rotation,cap,cap+1,cap*128,valid_rows=cap+1)"
         },
         {
-          "line": 351,
+          "line": 359,
           "call": "oldprepare(k,w.rotation,0,cap,cap*128,valid_rows=cap)"
         }
       ],
@@ -2117,11 +2169,11 @@
       "old": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128)",
       "targets": [
         {
-          "line": 349,
+          "line": 357,
           "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
         },
         {
-          "line": 352,
+          "line": 360,
           "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
         }
       ],
@@ -2136,7 +2188,7 @@
       "old": "oldappend(k,w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,False,cap,cap*128)",
       "targets": [
         {
-          "line": 354,
+          "line": 362,
           "call": "oldappend(k,w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,False,cap,cap*128,valid_rows=cap)"
         }
       ],
@@ -2232,10 +2284,29 @@
         },
         {
           "line": 73,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=ck*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 103,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 71,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 73,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
       "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
     },
     {
@@ -2251,7 +2322,7 @@
         },
         {
           "line": 73,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=ck*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -2346,10 +2417,29 @@
         },
         {
           "line": 41,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 38,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 39,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 41,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
       "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
     },
     {
@@ -2365,7 +2455,7 @@
         },
         {
           "line": 41,
-          "call": "wp.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -2531,7 +2621,7 @@
       "targets": [
         {
           "line": 23,
-          "call": "w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)"
+          "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -2546,7 +2636,7 @@
       "targets": [
         {
           "line": 33,
-          "call": "w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
+          "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -2740,18 +2830,19 @@
       "binding": [
         {
           "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
-          "line": 335,
-          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+          "line": 336,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
           "entry": "self.w.append_pitched",
-          "signature": "(k, *, S, k_row_stride=None, valid_rows)",
+          "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
           "keywords": [
             "rows",
+            "v",
+            "v_rows",
             "S",
             "valid_rows",
             "k_row_stride"
           ],
-          "status": "refused",
-          "error": "got an unexpected keyword argument 'rows'"
+          "status": "bound"
         }
       ]
     },
@@ -2762,5 +2853,126 @@
       "oracle": "A3.2 and COMPACT_B_HOST_1/2.json",
       "why": "per-process object repr addresses; see A3_MASK.json"
     }
-  ]
+  ],
+  "amendment_4": {
+    "oracle": "A4.1/A4.2; main compact calls, same bytes and target S",
+    "old": "suffix preloaded in capacity K; model V written by torch",
+    "new": "distinct K suffix, and V backing plus matching suffix in the model; unchanged compact B",
+    "calls": [
+      {
+        "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+        "line": 336,
+        "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+        "entry": "self.w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "v",
+          "v_rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 120,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 305,
+        "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 315,
+        "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/GPU.py",
+        "line": 73,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/IDENTITY_COPY.py",
+        "line": 41,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/CAPACITY.py",
+        "line": 23,
+        "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/CAPACITY.py",
+        "line": 33,
+        "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      }
+    ]
+  }
 }

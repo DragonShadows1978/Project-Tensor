@@ -20,7 +20,7 @@ def capacity(args):
     w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')
     records=[]
     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):
-        w.append_pitched(k,S=n,valid_rows=n,k_row_stride=cap*128)
+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
         assert w.valid_rows==n
         records.append(n)
     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
@@ -30,7 +30,7 @@ def capacity(args):
     def append(*a,**kw):calls.append('append');return oldappend(*a,**kw)
     tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
     message=None
-    try:w.append_pitched(k,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
     except ValueError as error:message=str(error)
     finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
     assert 'apa_ds1: S exceeds capacity' in message
