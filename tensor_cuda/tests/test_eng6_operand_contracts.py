@@ -2,8 +2,7 @@
 admitted-metadata rows, through the public Python API with host operands, CUDA hidden, ENG3's CUDA call counter
 preloaded. Each row runs in its own child (scripts/eng6_probe.py, rows in scripts/eng6_rows.py).
 
-Build B's rows are ENG6-F1-A1's record artifacts/eng6/g1/B_cpu_probe_F1A1.json (the same probe on Build B, CUDA
-hidden).
+Build B's rows are ENG6-F2's record artifacts/eng6/g1/B_cpu_probe_F2.json (the same probe on Build B, CUDA hidden).
 Named assertions for the mutants: artifacts/eng6/MUTANTS.json. A precomputed record (ENG6_E_RECORD) is used only when
 its module sha256 equals ENG6_E_RECORD_MODULE_SHA256 and the module under ENG6_PACKAGE_PARENT.
 
@@ -27,12 +26,13 @@ import eng6_rows as rows  # noqa: E402
 
 CPU_LANE = os.environ.get("CUDA_VISIBLE_DEVICES") == ""
 pytestmark = pytest.mark.skipif(not CPU_LANE, reason="ENG6 G1 runs with CUDA hidden (L58)")
-B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F1A1.json")
+B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F2.json")
 REFUSE = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "refuse")
 EMPTY = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty")
 SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "same_as_B")
 EMPTY_SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_same_as_B")
 ZEROS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "zeros")
+EMPTY_NO_CALLS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_no_calls")
 OVERFLOW = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] in ("overflow", "overflow_same_as_B"))
 OVERFLOW_TEXT = "byte size overflows int64"
 
@@ -117,6 +117,14 @@ def test_g1_zero_filled(key, e_rows, b_rows):
     t = e_rows[two_stage]
     assert t["outcome"] == "returned" and t["result"] == want and t["values"] == e["values"], (key, t, e)
     assert b_rows[two_stage]["values"] == e["values"], (key, b_rows[two_stage], e)
+
+
+@pytest.mark.parametrize("key", EMPTY_NO_CALLS)
+def test_g1_empty_no_calls(key, e_rows):
+    row, e = rows.ROWS[key], e_rows[key]
+    _, shape, dtype = row["expect"]
+    assert e["outcome"] == "returned" and e["result"] == {"shape": shape, "dtype": dtype, "device": "cpu"}, (key, e)
+    assert e.get("values", {}).get("nbytes") == 0 and e["cuda_calls"] == 0, (key, e)
 
 
 @pytest.mark.parametrize("key", SAME)

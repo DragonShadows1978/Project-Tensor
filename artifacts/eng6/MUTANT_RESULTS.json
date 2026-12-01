@@ -19,6 +19,49 @@
   {"id": "m07f_error_not_consumed", "order": "ENG6-F1", "rerun_of": "m07_error_not_consumed", "module_sha256": "0b87880b2eb84757c24716a47564397e5a099aa81006c2cfa9885091f5f59799", "mode": "GPU", "result": "STAGED (line g3f_m07f, dry-run exit 78)", "expected": "VERDICT KILLED by later_entry_clean"},
   {"id": "m05_range_check_skipped / m09_backward_check_skipped", "order": "ENG6-F1", "result": "NOT RE-RUN: their sites (the separate embedding_check_indices calls) no longer exist in Build EF1; the property each guarded is now the per-read check in the gather (m11) and the scatter (m12)"},
   {"id": "m01-m04, m08", "order": "ENG6-F1", "result": "NOT RE-RUN: sites unchanged by F1 except m04's (its hunk text no longer exists; m04 was ruled equivalent by the lead)"},
-  {"id": "m14_wrapper_uploads_first", "order": "ENG6-F1-A1", "gate": "G1 (CPU)", "result": "KILLED", "detail": "2 failed / 109 (exactly the two named F11 refusal rows: 'cudaMalloc failed: no CUDA-capable device is detected' after 4 CUDA calls); marker printed on every F11 row; the empty-list row and all 106 F1 rows pass", "receipt": "artifacts/eng6/mutants/m14_wrapper_uploads_first.json"}
- ]
+  {"id": "m14_wrapper_uploads_first", "order": "ENG6-F1-A1", "gate": "G1 (CPU)", "result": "KILLED", "detail": "2 failed / 109 (exactly the two named F11 refusal rows: 'cudaMalloc failed: no CUDA-capable device is detected' after 4 CUDA calls); marker printed on every F11 row; the empty-list row and all 106 F1 rows pass", "receipt": "artifacts/eng6/mutants/m14_wrapper_uploads_first.json"},
+  {
+   "id": "m15_narrow_before_check",
+   "order": "ENG6-F2",
+   "gate": "G1 (CPU)",
+   "result": "KILLED",
+   "module_sha256": "8f7315fd133773bfbc64155d76a87f34f6674c6b823fe31b908acdec2d2df7bf",
+   "detail": "4 failed / 4 named: three rows refused with 'gated_delta_step: head mismatch' (the int64 modulo still refuses, not with F01's extent refusal), the Dv row launched on the narrowed extent (5 CUDA calls, 'no CUDA-capable device'); marker on every row",
+   "receipt": "artifacts/eng6/mutants/m15_narrow_before_check.json"
+  },
+  {
+   "id": "m16_k_product_unchecked",
+   "order": "ENG6-F2",
+   "gate": "G1 (CPU, UBSan)",
+   "result": "KILLED",
+   "module_sha256": "62cb25d9f95db496a839b4deec00e0a5e7b6b8b8f99b7a3e4163716a9f5a6831",
+   "detail": "3 failed / 3 named: 'kernels.cu:4752:41: runtime error: signed integer overflow: 4611686018427387904 * 2 cannot be represented in type 'long int'' aborts each child; marker on every row",
+   "receipt": "artifacts/eng6/mutants/m16_k_product_unchecked.json"
+  },
+  {
+   "id": "EF3_ubsan",
+   "order": "ENG6-F2",
+   "gate": "control for m16 (same UBSan flags, no hunk)",
+   "result": "CONTROL PASSED",
+   "module_sha256": "f3c42ae306165441d502aeefd0b26e81dec6153fbb57b9768a1d5cb123499e51",
+   "detail": "10 passed / 10 (m16's, m15's, mxfp4 and kv_int4_unpack F02 rows); no UBSan report",
+   "receipt": "artifacts/eng6/mutants/EF3_ubsan.json"
+  },
+  {
+   "id": "m17_record_not_reset",
+   "order": "ENG6-F2",
+   "gate": "G3 (staged GPU line g3g_m17)",
+   "result": "STAGED (dry run exit 78)",
+   "module_sha256": "678979c4ebb89ba3a14349e2ee2fc6c461138bca943f2f199ef97f9637e4b887",
+   "detail": "expected KILLED by record_reset with m17's marker in a record row",
+   "receipt": "artifacts/eng6/gpu_dry/g3g_m17.json"
+  },
+  {
+   "id": "m11_gather_unchecked / m12_scatter_unchecked",
+   "order": "ENG6-F2",
+   "gate": "re-run question",
+   "result": "NOT APPLICABLE",
+   "detail": "the record change is host code; embed_fwd_kernel, embed_bwd_kernel and embed_note_bad are byte-identical in EF1 and EF3, and each hunk occurs exactly once in EF3's kernels.cu"
+  }
+]
 }

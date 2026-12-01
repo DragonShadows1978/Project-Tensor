@@ -7,7 +7,8 @@
                                                        those tests against the record; writes
                                                        artifacts/eng6/mutants/<id>.json
 ENG6-F1: mutants are Build EF1 (the worktree's tree) with one hunk; m13 and the control EF1_ubsan (no hunk) are built
-with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08).
+with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08). ENG6-F2: the worktree's tree is
+Build EF3; m15, m16 (--ubsan, control EF3_ubsan) and m17 are EF3 with one hunk.
 
 Prior art: mutation testing (DeMillo, Lipton and Sayward, 1978); ENG5's eng5_mutants.py (this repo), whose layout this
 follows.
@@ -33,15 +34,23 @@ CPU_TESTS = {
                             "test_g1_refusal[embedding-e03_V0_nonempty_idx]"],
     "m08_one_div_fix_reverted": ["test_g1_refusal[kv_int4_pack-z_group_zero]"],
     "m13_extent_product_unchecked": [f"test_g1_overflow_refused[{k}]" for k in (
-        "embedding-f09_huge_zero_view", "embedding_backward-f09_huge_zero_view", "mxfp4_linear-f09_huge_zero_view",
+        "embedding-f09_huge_zero_view", "embedding_backward-f09_huge_zero_view_refused_by_forward",
+        "mxfp4_linear-f09_huge_zero_view",
         "mxfp4_linear_expert-f09_huge_zero_view", "int4_linear_fused-f09_huge_zero_view")],
     "m10_fused_k0_unwritten": ["test_g1_zero_filled[int4_linear_fused-q06_K_zero]",
                                "test_g1_zero_filled[int4_linear_fused-q06c_K_zero_x_rank3]"],
 }
-CONTROL_TESTS = {"EF1_ubsan": CPU_TESTS["m13_extent_product_unchecked"] + [
+CPU_TESTS["m15_narrow_before_check"] = [f"test_g1_refusal[gated_delta_step-f2_{k}]" for k in (
+    "H_intmin_Hk_minus1", "q_heads_2pow32", "q_heads_2pow32_minus1", "state_Dv_2pow32_plus4")]
+CPU_TESTS["m16_k_product_unchecked"] = [f"test_g1_refusal[{e}-f2_K_overflow]" for e in
+                                        ("int4_dequant", "int4_linear", "int4_linear_fused")]
+CONTROL_TESTS = {"EF3_ubsan": CPU_TESTS["m16_k_product_unchecked"] + CPU_TESTS["m15_narrow_before_check"] + [
+    f"test_g1_refusal[{k}-f2_K_overflow]" for k in ("mxfp4_linear", "mxfp4_linear_expert")] + [
+    "test_g1_refusal[kv_int4_unpack-f2_D_overflow]"]}
+CONTROL_TESTS["EF1_ubsan"] = CPU_TESTS["m13_extent_product_unchecked"] + [
     f"test_g1_empty_same_as_b[{k}]" for k in (
         "embedding-f09_empty_huge_view", "embedding_backward-f09_empty_huge_view", "mxfp4_linear-f09_empty_huge_view",
-        "mxfp4_linear_expert-f09_empty_huge_view", "int4_linear_fused-f09_empty_huge_view")]}
+        "mxfp4_linear_expert-f09_empty_huge_view", "int4_linear_fused-f09_empty_huge_view")]
 
 
 def tree(mid):

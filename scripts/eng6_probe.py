@@ -91,8 +91,12 @@ def run(pkg_parent, keys):
     env = dict(os.environ, LD_PRELOAD=counter, TMPDIR=os.environ.get("TMPDIR", "/tmp/eng6_tmp"))
     out = []
     for key in keys:
-        p = subprocess.run([sys.executable, "-B", "-P", os.path.abspath(__file__), "--child", pkg_parent, key],
-                           env=env, capture_output=True, text=True, timeout=120)
+        try:
+            p = subprocess.run([sys.executable, "-B", "-P", os.path.abspath(__file__), "--child", pkg_parent, key],
+                               env=env, capture_output=True, text=True, timeout=300 if key.endswith("_heavy") else 120)
+        except subprocess.TimeoutExpired:
+            out.append({"key": key, "outcome": "child_timeout", "mutant_markers": []})
+            continue
         line = [l for l in p.stdout.splitlines() if l.startswith("ENG6ROW ")]
         if line:
             rec = json.loads(line[-1][8:])

@@ -1,8 +1,10 @@
 """ENG6 G4 suite runner: production's test suite (tensor_cuda/tests + tests/) per test ID, for one build.
 
-  python3 -B -P scripts/eng6_suite.py <series> <arm B|E|EF1> [--budget <seconds>]
+  python3 -B -P scripts/eng6_suite.py <series> <arm B|EF3> [--budget <seconds>]
 
 ENG6-F1: the worktree's engine is Build EF1, so every run restores EF1 (RESTORE) and sha-checks against BUILD_EF1.json.
+ENG6-F2: the worktree's engine is Build EF3 (RESTORE); FILES adds gemm_apa.cu and the package __init__.py, the other
+sources that differ between Build B and EF3, so arms E and EF1 (whose suite_src lacks them) are no longer served.
 
 Copied from ENG5-F2's scripts/eng5_f2_suite.py (tensor_fork_apa_wt_eng5), paths and arms changed. Before the run it
 installs the arm's engine files and module into the worktree (L128; the suite has source-reading tests), each module
@@ -32,11 +34,12 @@ PKG_PARENT = os.path.join(ROOT, "tensor_cuda")
 SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
 MODULE = os.path.join(PKG_PARENT, "tensor_cuda", SO)
 FILES = ["tensor_cuda/src/kernels.cu", "tensor_cuda/src/conv.cu", "tensor_cuda/src/bindings.cpp",
-         "tensor_cuda/include/tc/core.h"]
-SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E", "EF1": "artifacts/eng6/suite_src/EF1"}
+         "tensor_cuda/include/tc/core.h", "tensor_cuda/src/gemm_apa.cu", "tensor_cuda/tensor_cuda/__init__.py"]
+SRC = {"B": "artifacts/eng6/suite_src/B", "E": "artifacts/eng6/suite_src/E", "EF1": "artifacts/eng6/suite_src/EF1",
+       "EF3": "artifacts/eng6/suite_src/EF3"}
 RECEIPT = {"B": "artifacts/eng6/build/BUILD_B.json", "E": "artifacts/eng6/build/BUILD_E.json",
-           "EF1": "artifacts/eng6/build/BUILD_EF1.json"}
-RESTORE = "EF1"
+           "EF1": "artifacts/eng6/build/BUILD_EF1.json", "EF3": "artifacts/eng6/build/BUILD_EF3.json"}
+RESTORE = "EF3"
 EXCLUDE = ["tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/test_terrain_render.py"]
 SKIP_STATUS = ("artifacts/eng6/", "tensor_cuda/build-eng6/", "logs/eng6_", "scripts/eng6_",
                "tensor_cuda/tests/test_eng6_operand_contracts.py", "tensor_cuda/tests/support/eng6_free_inject.c") \

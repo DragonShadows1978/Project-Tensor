@@ -6,6 +6,8 @@
                                                          g3r line
   python3 -B -P scripts/eng6_gpu_line.py stage_f1       ENG6-F1: artifacts/eng6/GPU_LINES_F1.json + one dry run per
                                                          F1 line (g2f_*, g3f_*, g4f_*, g7f)
+  python3 -B -P scripts/eng6_gpu_line.py stage_f2       ENG6-F2: artifacts/eng6/GPU_LINES_F2.json + one dry run per
+                                                         F2 line (g2g_*, g3g_*, g4g_*, g7g)
   python3 -B -P scripts/eng6_gpu_line.py run <line>     (the lead, from the worktree root) refuses before the lease if
                                                          artifacts/eng6/gpu/<line>/ exists or a module differs from its
                                                          build receipt (L103); runs the line's forge command, retrying
@@ -79,6 +81,29 @@ for a in ("B", "E"):
 F1_LINES.append("g7f")
 LINES["g7f"] = (240, 480, ["B", "EF1"], 3 << 30, "G7 (ENG6-F1) embedding forward timing, Build B and Build EF1 in "
                                                   "alternating processes, 5 paired repeats, 7 consumer shapes")
+ARM_F2 = {"B": "B", "E": "EF3", "m17": "m17_record_not_reset"}
+F2_PATH = os.path.join(ROOT, "artifacts/eng6/GPU_LINES_F2.json")
+F2_LINES = []
+for a in ("B", "E"):
+    F2_LINES.append(f"g2g_{a}")
+    LINES[f"g2g_{a}"] = (60, 420, [ARM_F2[a]], 3 << 30,
+                         f"G2 (ENG6-F2) on {ARM_F2[a]}: ENG6's G2 cases plus F1's int4 K = 0 cases")
+for a in ("E", "B", "m17"):
+    F2_LINES.append(f"g3g_{a}")
+    LINES[f"g3g_{a}"] = (90, 420, [ARM_F2[a]] + (["EF1"] if a == "E" else []), 3 << 30,
+                         f"G3 (ENG6-F2) on {ARM_F2[a]}: F1's G3 rows under F04's rules with output decoys around "
+                         f"the gather output; the Q6 record rows (refused then accepted, a second refusal naming its "
+                         f"own position, the backward after a refusal, two host threads, per-call CUDA allocation "
+                         f"counts raw and pooled" + ("; Build EF1's counts for reference)" if a == "E" else ")"))
+for a in ("B", "E"):
+    for i in range(1, 11):
+        F2_LINES.append(f"g4g_{a}_{i:02d}")
+        LINES[f"g4g_{a}_{i:02d}"] = (480, 500, [ARM_F2[a]], 6 << 30,
+                                     f"G4 (ENG6-F2) production suite on {ARM_F2[a]}, chunk {i} of at most 10 (330 s "
+                                     f"test budget; exits at once when complete)")
+F2_LINES.append("g7g")
+LINES["g7g"] = (90, 480, ["B", "EF1", "EF3"], 3 << 30, "G7 (ENG6-F2) embedding forward timing, Build B, EF1 and EF3 in "
+                                                        "rotating processes, 5 repeats, 7 consumer shapes")
 for a in ("B", "E"):
     for i in range(1, 11):
         LINES[f"g4_{a}_{i:02d}"] = (480, 500, [a], 6 << 30, f"G4 production suite on Build {a}, chunk {i} of at most "
@@ -108,7 +133,7 @@ def module_checks(line):
     for arm in LINES[line][2]:
         want = receipt_sha(arm)
         paths = [os.path.join(ROOT, "tensor_cuda/build-eng6", arm, "module", SO)]
-        if line.startswith(("g4_", "g4f_")):
+        if line.startswith(("g4_", "g4f_", "g4g_")):
             pass
         else:
             paths.append(os.path.join(ROOT, "tensor_cuda/build-eng6", arm, "pkg", "tensor_cuda", SO))
@@ -134,7 +159,14 @@ def write_once(line):
                   f"artifacts/eng6/g4/gpuf_{arm}/progress.json and outcomes.json (updated per chunk)",
                   "the worktree's engine files and module while a B chunk runs (Build EF1's restored and sha-checked: "
                   "L128)"]
-    elif line.startswith(("g3f_",)):
+    elif line.startswith("g4g_"):
+        arm = ARM_F2[line.split("_")[1]]
+        paths += [f"artifacts/eng6/g4/gpug_{arm}/part_<n>/ (one per chunk that runs)",
+                  f"/tmp/eng6_tmp/pt/gpug_{arm}_<n> (pytest basetemp)",
+                  f"artifacts/eng6/g4/gpug_{arm}/progress.json and outcomes.json (updated per chunk)",
+                  "the worktree's engine files and module while a B chunk runs (Build EF3's restored and sha-checked: "
+                  "L128)"]
+    elif line.startswith(("g3f_", "g3g_")):
         paths += ["/tmp/eng6_gpu_shim/*.so (rebuilt each run)"]
     elif line.startswith("g4_"):
         arm = line.split("_")[1]
@@ -328,11 +360,87 @@ def stage_f1():
         "lines": rows}, open(F1_PATH, "w"), indent=1)
 
 
+def stage_f2():
+    if os.path.exists(F2_PATH):
+        raise SystemExit("GPU_LINES_F2.json exists; each line is dry-run once")
+    for line in F2_LINES:
+        if os.path.exists(os.path.join(DRY_DIR, f"{line}.json")):
+            raise SystemExit(f"gpu_dry/{line}.json exists; each line is dry-run once")
+    scripts = f1_scripts_sha()
+    rows = []
+    for line in F2_LINES:
+        mn, inner, arms, peak, desc = LINES[line]
+        argv = forge_argv(line)
+        bad = module_checks(line)
+        env = dict(os.environ, FORGE_GPU_DRY_RUN="1")
+        t0 = now()
+        p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120, cwd=ROOT)
+        json.dump({"line": line, "time": t0, "argv": argv, "exit": p.returncode, "stdout": p.stdout[-3000:],
+                   "stderr": p.stderr[-3000:], "module_checks_failed": bad, "scripts_sha256": scripts},
+                  open(os.path.join(DRY_DIR, f"{line}.json"), "w"), indent=1)
+        rows.append({"line": line, "description": desc,
+                     "lead_command": " ".join(PY + ["scripts/eng6_gpu_line.py", "run", line]),
+                     "forge_command": " ".join(shlex.quote(a) for a in argv), "min_s": mn, "max_s": 540,
+                     "inner_timeout_s": inner, "modules": {a: receipt_sha(a) for a in arms},
+                     "expected_peak_host_bytes": peak, "write_once_paths": write_once(line),
+                     "step_script": "scripts/eng6_gpu_step.py",
+                     "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+                     "dry_run_exit": p.returncode, "dry_run_receipt": f"artifacts/eng6/gpu_dry/{line}.json",
+                     "module_check_at_staging": "ok" if not bad else bad})
+        print(line, "dry-run exit", p.returncode, "module check", "ok" if not bad else bad)
+    json.dump({
+        "written_utc": now(),
+        "order": "orders/ENG6_F2_REVIEW2_FIXES.md (G2, G3, G4 GPU half, G5 GPU mutant m17, G7)",
+        "cwd": "this worktree's root (tensor_fork_apa_wt_eng6)",
+        "run_each_with": "python3 -B -P scripts/eng6_gpu_line.py run <line>",
+        "scripts_sha256": scripts,
+        "one_script_version": "run refuses an F2 line before the lease (exit 4) when any of scripts_sha256 differs",
+        "environment": "the lead's environment with the GPU visible; no ENG6 script removes or overrides "
+                       "CUDA_VISIBLE_DEVICES (the step refuses with exit 7 if it is empty)",
+        "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets "
+                 "RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
+        "names": "E in a line ID means Build EF3 (this round's tree); B is production main 7a21f68e; EF1 is F1's tree "
+                 "(reference only: g3g_E's record_counts_EF1_* rows and g7g)",
+        "order_of_lines": "g2g_*, g3g_*, g7g first (they read the per-arm packages); the g4g series last (each B chunk "
+                          "installs Build B's engine files into the worktree and restores EF3's, sha-checked: L128)",
+        "not_staged": "m11 and m12 are not re-run: the record change is host code; their kernel sites and hunks are "
+                      "byte-identical in EF3 (see the report)",
+        "after_lines_cpu": [
+            "python3 -B -P scripts/eng6_gpu_verdict.py g2fcompare artifacts/eng6/gpu/g2g_B artifacts/eng6/gpu/g2g_E "
+            "artifacts/eng6/G2G_COMPARE_E.json",
+            "python3 -B -P scripts/eng6_g4_compare.py artifacts/eng6/g4/gpug_B/outcomes.json "
+            "artifacts/eng6/g4/gpug_EF3/outcomes.json artifacts/eng6/G4_GPU_COMPARE_F2.json"],
+        "expected": {"g2g": "G2G_COMPARE_E verdict PASS (ENG6's cases bitwise equal to B, each side non-constant; "
+                            "K = 0: dequant [0, N] as B, two-stage zeros equal to B's bytes, fused equal to the "
+                            "two-stage zeros)",
+                     "g3g_E": "VERDICT PASS on all eleven rules (the seven F1 E rules, later_entry_clean now covering "
+                              "free_two_failures, plus output_guarded, record_reset, threads_isolated, "
+                              "no_record_alloc)",
+                     "g3g_B": "RECORDED (F1's B rules hold: real injection, later entry reports it under ew_binary, "
+                              "sticky trap kept)",
+                     "g3g_m17": "KILLED (record_reset, with m17's marker in a record row)",
+                     "g4g": "per-ID outcomes identical between gpug_B and gpug_EF3 except the listed intended changes",
+                     "g7g": "REPORTED: median added microseconds per call per shape, EF3 against B and EF1 against B "
+                            "in the same session (F1's g7f: 11-18 us, 52 us on kokoro_T512_row768)"},
+        "post_device_steps": "scripts/eng6_gpu_verdict.py line_verdict (VERDICT.json written by the step) and "
+                             "g2fcompare; self-tests: artifacts/eng6/gpu_dry/VERDICT_SELFTEST_F2.json and "
+                             "VERDICT_SELFTEST_F1_rerun_F2.json; F1 STEP re-judge: artifacts/eng6/f2/"
+                             "REJUDGE_F1_G3F_F2.json",
+        "lines": rows}, open(F2_PATH, "w"), indent=1)
+
+
 def run(line):
     d = os.path.join(GPU_DIR, line)
     if os.path.exists(d):
         print("REFUSED:", d, "exists (write-once; move it aside to retry)")
         return 5
+    if line in F2_LINES:
+        staged = json.load(open(F2_PATH))["scripts_sha256"]
+        now_sha = f1_scripts_sha()
+        if now_sha != staged:
+            print("REFUSED before the lease: scripts differ from GPU_LINES_F2.json", json.dumps(
+                {k: [staged.get(k), now_sha.get(k)] for k in now_sha if staged.get(k) != now_sha.get(k)}))
+            return 4
     if line in F1_LINES:
         staged = json.load(open(F1_PATH))["scripts_sha256"]
         now_sha = f1_scripts_sha()
@@ -393,5 +501,7 @@ if __name__ == "__main__":
         stage_a1()
     elif cmd == "stage_f1":
         stage_f1()
+    elif cmd == "stage_f2":
+        stage_f2()
     elif cmd == "run":
         sys.exit(run(sys.argv[2]))

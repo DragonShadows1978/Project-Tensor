@@ -17,9 +17,12 @@ def main():
     pb, pe, out = sys.argv[1], sys.argv[2], sys.argv[3]
     ob, oe = json.load(open(pb)), json.load(open(pe))
     listed = set()
-    for name in ("INTENDED_CHANGES.json", "INTENDED_CHANGES_F1.json"):
+    for name in ("INTENDED_CHANGES.json", "INTENDED_CHANGES_F1.json", "INTENDED_CHANGES_F1A1.json",
+                 "INTENDED_CHANGES_F2.json"):
         intended = json.load(open(os.path.join(ROOT, "artifacts/eng6", name)))
-        listed |= {t for c in intended["existing_test_edits"] for t in c.get("test_ids", [])}
+        edits = intended.get("existing_test_edits")
+        if isinstance(edits, list):
+            listed |= {t for c in edits for t in c.get("test_ids", [])}
     b, e = ob["outcomes"], oe["outcomes"]
     diffs = [{"id": t, "B": b.get(t), "E": e.get(t), "intended": t in listed}
              for t in sorted(set(b) | set(e)) if b.get(t) != e.get(t)]

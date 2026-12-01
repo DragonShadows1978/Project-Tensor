@@ -108,3 +108,42 @@ All times UTC, 2026-12-01. CUDA_VISIBLE_DEVICES empty for every engine run; no G
 - Validate-before-side-effects ordering: TensorCUDA ENG2-A2 (this repo, 2026), as F11 suggested; PyTorch's F.embedding also refuses bad weight metadata on the host before kernel launch (unverified, lead to check: "torch embedding weight must be 2-D check").
 - Mutation testing (DeMillo, Lipton and Sayward, 1978).
 - nvcc module ids breaking byte-reproducible builds: reproducible-builds practice (reproducible-builds.org, Debian, ~2013); nvcc's id scheme itself: unverified, lead to check "nvcc __nv_module_id reproducible build".
+
+# ENG6-F2 ledger (seat: Claude Opus 5.5, Agent tool; orders/ENG6_F2_REVIEW2_FIXES.md at 3bcf969fc)
+
+All times UTC, 2026-12-01. CUDA_VISIBLE_DEVICES empty for every engine run; no GPU use; no git writes; nothing deleted.
+
+- 02:05 read the F2 order, the ENG6 order, F1 and F1-A1 orders and reports, ENG6-REV2's REPORT.md, findings.json and probes, HOUSE_RULES, AGENTS.md.
+- 02:09 A0: `git apply` refused by the house git-write guard (SG1); applied artifacts/eng6/source_F1A1.diff with `patch -p1` instead (no git). Result tensor_cuda/tensor_cuda/__init__.py sha256 92b9f611..., byte-identical to EF2's finished file.
+- 02:11-02:35 host -Wconversion pass (nvcc -cuda host translation + g++ -fsyntax-only -Wconversion -Wno-sign-conversion -Wno-float-conversion) over every .cu and .cpp of the pre-F2 tree (logs artifacts/eng6/f2/wconv/); scripts/eng6_narrowscan.py merged it with the explicit casts in host code: 375 sites (250 explicit, 125 implicit, 63 of them in included .cuh headers), artifacts/eng6/f2/narrow_scan_F1A1.json.
+- Product edits (kernels.cu, conv.cu, gemm_apa.cu): F01 gated_delta_step extent checks and int64 modulo; check_int_value / check_int_extent / saturating_extent_product / check_attention_int_extents / checked_extent_mul helpers; F01 census fixes (16 functions); F02 checked K in the int4 validator (returned to callers), mxfp4 K and expert offsets, kv_int4_unpack D; Q6 persistent per-thread, per-device embedding record.
+- 02:40-02:45 Build EF3 (worktree tree): module 86cb9cee..., source map 201d757d...; CUDA imports identical to EF2's (ENG3's 32-symbol counter still covers every imported call).
+- 02:47-02:54 Build B's G1 record over 129 rows (g1/B_cpu_probe_F2.json); the 106 F1-A1 rows identical to B_cpu_probe_F1A1.json (the renamed F03 row carried under its new key). L56(b) repair 1: eng6_probe.py now records a child timeout (heavy rows 300 s) instead of raising; the first B run had raised at 120 s on a 4 GiB row, which takes 12 s alone.
+- 02:55:27 INTENDED_CHANGES_F2.json written and m15, m16, m17 appended to MUTANTS.json (earlier bytes unchanged; a first re-serialisation changed the formatting and was replaced by a textual append from HEAD's bytes before any mutant was built), both before any EF3 after-run.
+- 02:55-02:59 G1 on EF3: 131 passed (g1/G1_EF3_F2.xml); EF3's rows g1/EF3_cpu_probe_F2.json.
+- 02:59-03:18 mutant builds: m15 8f7315fd, m16 (UBSan) 62cb25d9, EF3_ubsan f3c42ae3, m17 678979c4. m15 KILLED 4/4 (marker on every row); m16 KILLED 3/3 under UBSan ("signed integer overflow: 4611686018427387904 * 2"); EF3_ubsan control passed 10/10.
+- G3 harness: g3g rows (F1's g3f rows with output decoys around the gather output; record rows: refused then accepted, a second refusal naming its own position, the backward after a refusal, two host threads, per-call CUDA counts raw and pooled, plus Build EF1's counts in g3g_E); F04 later_entry_clean covers free_two_failures. selftest_f2 21/21; selftest_f1 re-run 45/45 (its constructed two-failure row gained slot_after_free and later_entry); F1 g3f_* STEP files re-judged: no verdict changes (f2/REJUDGE_F1_G3F_F2.json). CPU smoke of the new child code with a /tmp copy (cuda -> cpu): every Python path ran.
+- 03:19-03:40 G4 CPU run 1 (cpug_B, cpug_EF3): 1 difference, test_eng1.py::test_e6_terrain_writes_nothing failed on B because I wrote census receipts into artifacts/ during the B run (the test snapshots git status of artifacts/). L56(a): re-run both sides with no writes under the worktree (cpug2_*).
+- 03:2x F03 reach receipt (f2/F03_m13_reach_F2.txt): the backward row reaches embedding_backward's extent site under m13 (2 markers against the forward's 1) and is not killed there (no UBSan report): RED for "kills m13 there".
+- 03:29 GPU_LINES_F2.json staged: 26 lines, each dry run exit 78, module checks ok.
+- 03:41-04:03 G4 CPU run 2 (cpug2_B, cpug2_EF3), no writes under the worktree during the runs: 5919 IDs each, B {'skipped': 555, 'passed': 3173, 'failed': 2176, 'error': 15}, EF3 the same; 0 differences; G4_CPU_COMPARE_F2.json PASS. L128 tree check ok; worktree equals BUILD_EF3 afterwards (module included).
+- 04:05 MUTANT_RESULTS.json appended (m15 KILLED, m16 KILLED, EF3_ubsan control passed, m17 STAGED, m11/m12 not applicable: their kernels and hunks are byte-identical in EF3).
+
+## F2 deviations
+1. A0 applied with `patch -p1` (the guard refuses `git apply` in the worktree); result byte-identical to EF2's __init__.py.
+2. Q6 readback: one 8-byte cudaMemcpy (synchronous on the legacy stream, so the copy and the stream sync in one call) into a host array inside the record, not a pinned word with cudaMemcpyAsync + cudaStreamSynchronize: cudaMallocHost and cudaMemcpyAsync are not among the 32 runtime symbols ENG3's counter interposes, and EF3 imports exactly EF2's CUDA symbols.
+3. After an exception escapes between the launch and the readback (a CUDA error), the record stays marked dirty and the next call resets it (one cudaMemsetAsync on that next call). Accepted calls after accepted or refused calls make no memset.
+4. F03: "kills m13 there" cannot hold; RED for that clause (receipt f2/F03_m13_reach_F2.txt).
+5. G4 CPU run 1 contaminated by my concurrent writes into artifacts/ (L56(a)); run 2 is the receipt.
+6. L56(b) repair 1: eng6_probe.py child timeout.
+7. MUTANTS.json: a first append re-serialised the file; replaced by a textual append from HEAD's bytes before any mutant was built.
+8. eng6_suite.py now installs gemm_apa.cu and __init__.py too, so it serves arms B and EF3 only; F1's GPU line files are untouched, but their recorded script hashes no longer match (those lines finished).
+9. selftest_f1's constructed two-failure row gained slot_after_free and later_entry (F04's rule needs them).
+10. Census residuals outside F01's definition: kernel and library arguments narrowed from extents (78 sites), Tensor.sort's k, 63 implicit narrowings in included .cuh headers.
+11. Scratch left: /tmp/eng6_f2, /tmp/eng6_src_{m15,m16,m17,EF3_ubsan}_*, /tmp/eng6_tmp, /tmp/eng6_shim.
+
+## F2 prior art
+- F01/F02 checks: CERT C INT31-C / INT32-C, C++ Core Guidelines ES.46, GCC __builtin_mul_overflow (GCC 5, 2015); this engine's numel_of.
+- Narrowing census: GCC -Wconversion (Clang -Wshorten-64-to-32 is the analogue); the scanner reuses eng6_divscan.py's lexing.
+- Q6 record: thread-local caches over a shared free list (Hoard, Berger et al., 2000; tcmalloc); the Treiber stack push (Treiber, 1986); this engine's never-destroyed holders (core_unraisable_record, release_lifecycle) and its cuBLAS handle (created once, never destroyed). Lazy reset of an error record only on the error path: Gemini's ENG6-REV2 design 1.
+- m16's kill: GCC UBSan (-fsanitize=signed-integer-overflow, GCC 4.9, 2014). Mutation testing: DeMillo, Lipton and Sayward, 1978. Reach markers: the RIP model (Offutt; unverified, lead to check).

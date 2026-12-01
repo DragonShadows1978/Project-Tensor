@@ -5,6 +5,8 @@
   python3 -B -P scripts/eng6_gpu_verdict.py selftest <out.json>        (L48: every rule on constructed results)
   python3 -B -P scripts/eng6_gpu_verdict.py selftest_f1 <out.json>     (ENG6-F1: the F07 rules, K = 0 rules, kills)
   python3 -B -P scripts/eng6_gpu_verdict.py g2fcompare <dir g2f_B> <dir g2f_X> <out.json> [<mutant arm>]
+  python3 -B -P scripts/eng6_gpu_verdict.py selftest_f2 <out.json>     (ENG6-F2: F04's rules, the Q6 record rules, m17)
+  python3 -B -P scripts/eng6_gpu_verdict.py rejudge_f1 <out.json>      (ENG6-F2 F04: every recorded g3f_* STEP.json)
 
 G3 rules (Build E must pass all; a mutant line is KILLED when its rule fails): idx_refused (each device-index row is
 refused naming its position and value, with exactly one kernel launch -- the index check -- and the guard tensors
@@ -134,6 +136,9 @@ def g3f_rules(rows):
     if not (injection_real(r2, 2) and isinstance(st2, dict) and st2.get("failures") == 2
             and st2.get("last_error") == (r2.get("names") or [None, None])[-1]):
         fc.append("free_two_failures")
+    le2 = r2.get("later_entry") or {}
+    if not (le2.get("outcome") == "returned" and le2.get("all_two") is True and r2.get("slot_after_free") == 0):
+        lc.append("free_two_failures")
     res["free_counted"] = {"ok": not fc, "failing_rows": fc}
     res["later_entry_clean"] = {"ok": not lc, "failing_rows": lc}
     s = rows.get("sticky_trap", {})
@@ -145,6 +150,66 @@ def g3f_rules(rows):
                           and len(s.get("later_calls") or []) == 2
                           and all(x.get("outcome") == "raised" and STICKY_TEXT in x.get("message", "")
                                   for x in s["later_calls"])}
+    return res
+
+
+REC_SEQS = {"refused_then_accepted": [[[3, V_G3 + 7]], [], []],
+            "second_refusal_own_position": [[[3, -1]], [[12, V_G3 + 1000]], [[5, 99], [2, -3]], [[1, V_G3]], []]}
+THREADS = {"t0": [2, -5], "t1": [11, V_G3 + 3], "late": [6, V_G3 + 40]}
+THREAD_ITERS = {"t0": 20, "t1": 20, "late": 2}
+COUNT_CALLS = 10
+RECORD_FREE = ("cudaFree", "cudaFreeAsync", "cudaMemset", "cudaMemsetAsync")
+
+
+def refusal_names(c, bad, entry="embedding"):
+    p, v = min(bad)
+    m = c.get("message", "")
+    return (c.get("outcome") == "raised" and m.startswith(f"{entry}: index out of range at position {p} ")
+            and f"value {v};" in m)
+
+
+def g3g_rules(rows):
+    """ENG6-F2 G3 rules: the g3f rules (F04's later_entry_clean), output guards, and the Q6 record rules."""
+    res = g3f_rules(rows)
+    idx_rows = [n for n in rows if n.startswith("idx_")]
+    ob = [n for n in idx_rows if rows[n].get("out_decoys_unchanged") is not True]
+    c = rows.get("idx_valid_control", {})
+    placed = c.get("out_ptr") is not None and c.get("out_ptr") in (c.get("out_hole_ptrs") or [])
+    res["output_guarded"] = {"ok": len(idx_rows) == 10 and not ob and placed, "failing_rows": ob,
+                             "control_output_in_a_guarded_hole": placed}
+    bad = []
+    for mode, seq in REC_SEQS.items():
+        calls = rows.get(f"record_{mode}", {}).get("calls") or []
+        if len(calls) != len(seq):
+            bad.append(f"record_{mode}: {len(calls)} calls")
+            continue
+        for i, (cl, b) in enumerate(zip(calls, seq)):
+            ok = refusal_names(cl, b) if b else (cl.get("outcome") == "returned" and cl.get("values_ok") is True)
+            if not ok:
+                bad.append(f"record_{mode}[{i}]")
+    bw = rows.get("record_backward_after_refusal", {}).get("calls") or []
+    want = [lambda x: refusal_names(x, [[4, -2]]),
+            lambda x: x.get("outcome") == "returned" and x.get("grad_ok") is True,
+            lambda x: refusal_names(x, [[N_G3 // 2, V_G3 + 1000]], "embedding backward"),
+            lambda x: x.get("outcome") == "returned" and x.get("grad_ok") is True,
+            lambda x: x.get("outcome") == "returned" and x.get("values_ok") is True]
+    if len(bw) != len(want) or not all(f(x) for f, x in zip(want, bw)):
+        bad.append("record_backward_after_refusal")
+    res["record_reset"] = {"ok": not bad, "failing": bad}
+    th = rows.get("record_two_threads", {}).get("threads") or {}
+    tb = [t for t, n in THREAD_ITERS.items() if (th.get(t) or {}).get("calls") != 2 * n or (th.get(t) or {}).get(
+        "n_fail") != 0]
+    res["threads_isolated"] = {"ok": not tb and len({(th.get(t) or {}).get("thread_ident") for t in ("t0", "t1")}) == 2,
+                               "failing_threads": tb}
+    cb = []
+    for mode, alloc, other in (("raw", "cudaMalloc", "cudaMallocAsync"), ("pooled", "cudaMallocAsync", "cudaMalloc")):
+        r = rows.get(f"record_counts_{mode}", {})
+        a, rf = r.get("accepted_delta") or {}, r.get("refused_delta") or {}
+        if not (r.get("n_calls") == COUNT_CALLS and a.get(alloc) == COUNT_CALLS and a.get(other, 0) == 0
+                and all(a.get(k, 0) == 0 for k in RECORD_FREE) and a.get("cudaMemcpy") == COUNT_CALLS
+                and r.get("refused") is True and rf.get("cudaMemsetAsync") == 1 and rf.get("cudaMemcpy") == 2):
+            cb.append(f"record_counts_{mode}")
+    res["no_record_alloc"] = {"ok": not cb, "failing_rows": cb}
     return res
 
 
@@ -210,8 +275,58 @@ def g2f_mutant_verdict(cmp_res, arm):
     return "KILLED" if failed and reached else ("NOT_REACHED" if failed else "SURVIVED")
 
 
+def g7g_summary(reps):
+    by = {}
+    for r in reps:
+        for shape, us in (r.get("us_per_call") or {}).items():
+            by.setdefault(shape, {}).setdefault(r["repeat"], {})[r["arm"]] = us
+    out = {}
+    for shape, per in by.items():
+        full = [p for p in per.values() if all(a in p for a in ("B", "EF1", "EF3"))]
+        if not full:
+            continue
+
+        def med(xs):
+            xs = sorted(xs)
+            return xs[len(xs) // 2]
+        out[shape] = {"repeats": len(full), "median_B_us": med(p["B"] for p in full),
+                      "median_EF1_us": med(p["EF1"] for p in full), "median_EF3_us": med(p["EF3"] for p in full),
+                      "median_added_us_EF3_vs_B": med(p["EF3"] - p["B"] for p in full),
+                      "median_added_us_EF1_vs_B": med(p["EF1"] - p["B"] for p in full),
+                      "median_saved_us_EF3_vs_EF1": med(p["EF1"] - p["EF3"] for p in full)}
+    return {"g7g": out}
+
+
 def line_verdict(line, rec, d):
     kind = line.split("_")[0]
+    if kind == "g3g":
+        arm = line.split("_", 1)[1]
+        rows = rec.get("rows", {})
+        rules = g3g_rules(rows)
+        out = {"line": line, "rules": rules,
+               "mutant_markers": sorted({m for r in rows.values() for m in r.get("mutant_markers", [])}),
+               "record_counts": {n: {k: r.get(k) for k in ("accepted_delta", "drop_delta", "refused_delta")}
+                                 for n, r in rows.items() if n.startswith("record_counts")}}
+        if arm == "E":
+            out["verdict"] = "PASS" if all(x["ok"] for x in rules.values()) else "FAIL"
+        elif arm == "B":
+            out["b_rules"] = g3f_b_rules(rows)
+            out["verdict"] = "RECORDED" if all(x["ok"] for x in out["b_rules"].values()) else "FAIL"
+        else:
+            killed = not rules["record_reset"]["ok"]
+            reached = any(f"ENG6_MUTANT_LINE {arm}" in r.get("mutant_markers", [])
+                          for n, r in rows.items() if n.startswith("record_"))
+            out["reached_mutated_line"] = reached
+            out["verdict"] = "KILLED" if killed and reached else ("NOT_REACHED" if killed else "SURVIVED")
+        return out
+    if kind == "g2g":
+        k0 = rec.get("k0", {})
+        return {"line": line, "verdict": "RECORDED (judged by g2fcompare)",
+                "n_cases": len((rec.get("child") or {}).get("cases", {})), "n_k0": len(k0)}
+    if kind == "g4g":
+        return {"line": line, "verdict": "RECORDED (judged by eng6_g4_compare.py)", "suite": rec.get("suite")}
+    if kind == "g7g":
+        return dict(g7g_summary(rec.get("repeats", [])), line=line, verdict="REPORTED")
     if kind == "g3f":
         arm = line.split("_", 1)[1]
         rows = rec.get("rows", {})
@@ -552,6 +667,7 @@ def selftest_f1():
                    "stats": {"failures": 1, "last_error": "cudaErrorInvalidDevice"}}
     good["free_two_failures"] = {"fired": 2, "missing": 0, "codes": [101, 21], "slots": [101, 21],
                                  "names": ["cudaErrorInvalidDevice", "cudaErrorInvalidMemcpyDirection"],
+                                 "slot_after_free": 0, "later_entry": {"outcome": "returned", "all_two": True},
                                  "stats": {"failures": 2, "last_error": "cudaErrorInvalidMemcpyDirection"}}
     good["sticky_trap"] = {"driver_steps": {"cuCtxGetCurrent": 0, "cuModuleLoadData": 0, "cuModuleGetFunction": 0,
                                             "cuLaunchKernel": 0, "cuCtxSynchronize": 719},
@@ -693,8 +809,157 @@ def selftest_f1():
     return {"steps": [{"step": s_, "ok": bool(ok)} for s_, ok in steps], "all_ok": all(ok for _, ok in steps)}
 
 
+def selftest_f2():
+    """L48 for the F2 rules on constructed passing and failing sets."""
+    import copy
+    steps = []
+    good = f2_good_rows()
+
+    def v(line, rows):
+        return line_verdict(line, {"rows": rows}, None)["verdict"]
+
+    def mod(f):
+        r = copy.deepcopy(good)
+        f(r)
+        return r
+    steps.append(("g3g_E PASS on the constructed passing set", v("g3g_E", good) == "PASS"))
+    steps.append(("g3g_E FAIL on an empty row set", v("g3g_E", {}) == "FAIL"))
+    for label, f, rule in (
+            ("free_two_failures' later entry raises (F04)", lambda r: r["free_two_failures"].__setitem__(
+                "later_entry", {"outcome": "raised", "message": "CUDA error at ew_binary: x"}), "later_entry_clean"),
+            ("free_two_failures' slot still holds the second error (F04)",
+             lambda r: r["free_two_failures"].__setitem__("slot_after_free", 21), "later_entry_clean"),
+            ("an output decoy changed on a refused row", lambda r: r["idx_V_middle"].__setitem__(
+                "out_decoys_unchanged", False), "output_guarded"),
+            ("the control output is not in a guarded hole", lambda r: r["idx_valid_control"].__setitem__(
+                "out_ptr", 12345), "output_guarded"),
+            ("the accepted call after a refusal is refused (stale record)",
+             lambda r: r["record_refused_then_accepted"]["calls"].__setitem__(1, {
+                 "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value 57; x"}),
+             "record_reset"),
+            ("a second refusal names the first refusal's position and value",
+             lambda r: r["record_second_refusal_own_position"]["calls"].__setitem__(1, {
+                 "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value -1; x"}),
+             "record_reset"),
+            ("a two-bad-index call names the later position", lambda r: r["record_second_refusal_own_position"][
+                "calls"].__setitem__(2, {"outcome": "raised", "message":
+                                         "embedding: index out of range at position 5 (flat): value 99; x"}),
+             "record_reset"),
+            ("the backward after a refusal is refused", lambda r: r["record_backward_after_refusal"][
+                "calls"].__setitem__(1, {"outcome": "raised", "backward": True, "message": "x"}), "record_reset"),
+            ("a thread saw a failure", lambda r: r["record_two_threads"]["threads"]["t1"].__setitem__("n_fail", 1),
+             "threads_isolated"),
+            ("the late thread did not run", lambda r: r["record_two_threads"]["threads"].pop("late"),
+             "threads_isolated"),
+            ("an accepted call freed a record (cudaFree)", lambda r: r["record_counts_raw"][
+                "accepted_delta"].__setitem__("cudaFree", 10), "no_record_alloc"),
+            ("an accepted call memset a record", lambda r: r["record_counts_pooled"]["accepted_delta"].__setitem__(
+                "cudaMemsetAsync", 10), "no_record_alloc"),
+            ("accepted calls allocated twice per call (F1's design)", lambda r: r["record_counts_raw"][
+                "accepted_delta"].__setitem__("cudaMalloc", 20), "no_record_alloc"),
+            ("the refused call did not reset the record", lambda r: r["record_counts_raw"][
+                "refused_delta"].pop("cudaMemsetAsync"), "no_record_alloc")):
+        steps.append((f"{rule} fails when {label}", not g3g_rules(mod(f))[rule]["ok"] and v("g3g_E", mod(f)) == "FAIL"))
+    m17 = mod(lambda r: [r["record_refused_then_accepted"]["calls"].__setitem__(1, {
+        "outcome": "raised", "message": "embedding: index out of range at position 3 (flat): value 57; x"}),
+        r["record_refused_then_accepted"].__setitem__("mutant_markers", ["ENG6_MUTANT_LINE m17"])])
+    steps.append(("g3g_m17 KILLED when record_reset fails with m17's marker", v("g3g_m17", m17) == "KILLED"))
+    m17n = mod(lambda r: r["record_refused_then_accepted"]["calls"].__setitem__(1, {"outcome": "raised"}))
+    steps.append(("g3g_m17 NOT_REACHED without the marker", v("g3g_m17", m17n) == "NOT_REACHED"))
+    steps.append(("g3g_m17 SURVIVED on the passing set", v("g3g_m17", good) == "SURVIVED"))
+    steps.append(("g3f_E (F1 rules plus F04) still PASS on F1's constructed set",
+                  all(x["ok"] for x in g3f_rules(good).values())))
+    reps = [{"repeat": i, "arm": a, "us_per_call": {"s": {"B": 10.0, "EF1": 25.0, "EF3": 14.0}[a] + i}}
+            for i in range(5) for a in ("B", "EF1", "EF3")]
+    g = g7g_summary(reps)["g7g"]["s"]
+    steps.append(("g7g medians: EF3 - B = 4, EF1 - B = 15, EF1 - EF3 = 11",
+                  (g["median_added_us_EF3_vs_B"], g["median_added_us_EF1_vs_B"], g["median_saved_us_EF3_vs_EF1"])
+                  == (4.0, 15.0, 11.0)))
+    return {"steps": [{"step": s_, "ok": bool(ok)} for s_, ok in steps], "all_ok": all(ok for _, ok in steps)}
+
+
+def f2_good_rows():
+    msg = "embedding: index out of range at position {p} (flat): value {v}; weight has 50 rows, so indices must be in [0, 50)"
+    holes = [1000 + 2 * i for i in range(32)]
+    good = {f"idx_{v}_{p}": {"outcome": "raised", "exc_type": "RuntimeError", "launches": 1, "guards_unchanged": True,
+                             "out_decoys_unchanged": True, "out_hole_ptrs": holes,
+                             "message": msg.format(p=POS[p], v=VAL[v])} for v in VAL for p in POS}
+    good["idx_valid_control"] = {"outcome": "returned", "launches": 1, "guards_unchanged": True, "values_ok": True,
+                                 "out_decoys_unchanged": True, "out_hole_ptrs": holes, "out_ptr": holes[-1]}
+    for name, val in BACKWARD_ROWS.items():
+        good[name] = {"outcome": "raised", "exc_type": "RuntimeError", "guards_unchanged": True,
+                      "decoys_unchanged": True, "edit": {"grad_enabled": False, "value_after": val},
+                      "message": f"embedding backward: index out of range at position 8 (flat): value {val}; weight "
+                                 f"has 50 rows, so indices must be in [0, 50)"}
+    good["backward_control"] = {"outcome": "returned", "grad_ok": True, "guards_unchanged": True,
+                                "decoys_unchanged": True}
+    for n in ("free_cudaFree", "free_cudaFreeAsync"):
+        good[n] = {"fired": 1, "missing": 0, "codes": [101], "slots": [101], "names": ["cudaErrorInvalidDevice"],
+                   "strings": ["invalid device ordinal"], "slot_after_free": 0,
+                   "later_entry": {"outcome": "returned", "all_two": True},
+                   "stats": {"failures": 1, "last_error": "cudaErrorInvalidDevice"}}
+    good["free_two_failures"] = {"fired": 2, "missing": 0, "codes": [101, 21], "slots": [101, 21],
+                                 "names": ["cudaErrorInvalidDevice", "cudaErrorInvalidMemcpyDirection"],
+                                 "slot_after_free": 0, "later_entry": {"outcome": "returned", "all_two": True},
+                                 "stats": {"failures": 2, "last_error": "cudaErrorInvalidMemcpyDirection"}}
+    good["sticky_trap"] = {"driver_steps": {"cuCtxGetCurrent": 0, "cuModuleLoadData": 0, "cuModuleGetFunction": 0,
+                                            "cuLaunchKernel": 0, "cuCtxSynchronize": 719},
+                           "stats": {"failures": 1, "last_error": "cudaErrorLaunchFailure"},
+                           "later_calls": [{"outcome": "raised", "message": "cudaMalloc failed: unspecified launch "
+                                                                             "failure"}] * 2}
+    for mode, seq in REC_SEQS.items():
+        good[f"record_{mode}"] = {"calls": [
+            {"outcome": "raised", "message": msg.format(p=min(b)[0], v=min(b)[1])} if b else
+            {"outcome": "returned", "values_ok": True} for b in seq]}
+    good["record_backward_after_refusal"] = {"calls": [
+        {"outcome": "raised", "message": msg.format(p=4, v=-2)},
+        {"outcome": "returned", "backward": True, "grad_ok": True},
+        {"outcome": "raised", "backward": True, "message": "embedding backward: index out of range at position 8 "
+                                                           "(flat): value 1050; weight has 50 rows"},
+        {"outcome": "returned", "backward": True, "grad_ok": True},
+        {"outcome": "returned", "values_ok": True}]}
+    good["record_two_threads"] = {"threads": {t: {"calls": 2 * n, "n_fail": 0, "thread_ident": i + 1}
+                                              for i, (t, n) in enumerate(THREAD_ITERS.items())}}
+    for mode, alloc in (("raw", "cudaMalloc"), ("pooled", "cudaMallocAsync")):
+        good[f"record_counts_{mode}"] = {"n_calls": 10, "refused": True,
+                                         "accepted_delta": {alloc: 10, "cudaMemcpy": 10, "cudaLaunchKernel": 10},
+                                         "refused_delta": {alloc: 1, "cudaMemcpy": 2, "cudaMemsetAsync": 1}}
+    return good
+
+
+def rejudge_f1():
+    gdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "artifacts", "eng6", "gpu")
+    out = {}
+    for name in sorted(os.listdir(gdir)):
+        if not name.startswith("g3f_"):
+            continue
+        d = os.path.join(gdir, name)
+        rec = json.load(open(os.path.join(d, "STEP.json")))
+        old = json.load(open(os.path.join(d, "VERDICT.json")))
+        new = line_verdict(name, rec, d)
+        out[name] = {"recorded_verdict": old.get("verdict"), "new_verdict": new.get("verdict"),
+                     "changed": old.get("verdict") != new.get("verdict"),
+                     "rules_changed": {k: [old.get("rules", {}).get(k, {}).get("ok"), x["ok"]]
+                                       for k, x in new.get("rules", {}).items()
+                                       if old.get("rules", {}).get(k, {}).get("ok") != x["ok"]},
+                     "later_entry_clean_now": new.get("rules", {}).get("later_entry_clean"),
+                     "free_two_failures_row": {k: rec.get("rows", {}).get("free_two_failures", {}).get(k)
+                                               for k in ("slot_after_free", "later_entry")}}
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    if cmd == "selftest_f2":
+        res = selftest_f2()
+        json.dump(res, open(sys.argv[2], "w"), indent=1)
+        print("selftest_f2", res["all_ok"], sum(x["ok"] for x in res["steps"]), "/", len(res["steps"]))
+        sys.exit(0 if res["all_ok"] else 1)
+    if cmd == "rejudge_f1":
+        res = rejudge_f1()
+        json.dump(res, open(sys.argv[2], "w"), indent=1)
+        print(json.dumps({k: [v["recorded_verdict"], v["new_verdict"], v["rules_changed"]] for k, v in res.items()}))
+        sys.exit(0)
     if cmd == "selftest_f1":
         res = selftest_f1()
         json.dump(res, open(sys.argv[2], "w"), indent=1)

@@ -10,6 +10,8 @@
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <stdexcept>
+#include <limits>
+#include <string>
 
 namespace tc {
 namespace {
@@ -127,6 +129,10 @@ ConvDims make_dims(const char* who, const Shape& xs, int kh, int kw, int sh, int
   if (sh == 0 || sw == 0)
     throw std::runtime_error(std::string(who) + ": conv/pool stride (" + std::to_string(sh) + ", " +
                              std::to_string(sw) + ") must be nonzero");
+  for (size_t i = 0; i < 4; ++i)
+    if (xs[i] > std::numeric_limits<int>::max())
+      throw std::runtime_error(std::string(who) + ": input extent " + std::to_string(xs[i]) +
+                               " exceeds 2147483647, the range conv/pool computes in int; refused");
   ConvDims d;
   d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];
   d.kh = kh; d.kw = kw; d.sh = sh; d.sw = sw; d.ph = ph; d.pw = pw;
@@ -151,6 +157,9 @@ ConvDims make_dims(const char* who, const Shape& xs, int kh, int kw, int sh, int
         "), kernel (" + std::to_string(kh) + ", " + std::to_string(kw) + "), stride (" + std::to_string(sh) + ", " +
         std::to_string(sw) + ") and padding (" + std::to_string(ph) + ", " + std::to_string(pw) +
         ") give output extents (" + std::to_string(oh) + ", " + std::to_string(ow) + "); both must be positive");
+  if (oh > std::numeric_limits<int>::max() || ow > std::numeric_limits<int>::max())
+    throw std::runtime_error(std::string(who) + ": output extents (" + std::to_string(oh) + ", " + std::to_string(ow) +
+                             ") exceed 2147483647, the range conv/pool computes in int; refused");
   d.OH = (int)oh;
   d.OW = (int)ow;
   return d;

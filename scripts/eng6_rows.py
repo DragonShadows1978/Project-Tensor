@@ -308,9 +308,10 @@ ROWS.update({
                                               "expect": ("empty_same_as_B", [2 ** 28, G30, 0, N], "float32")},
     "embedding-f09_huge_zero_view": {"group": "F09", "entry": "embedding", "clause": "weight view [1, 2^62, 4, 0]",
                                      "call": emb_zview((1, BIG, 4, 0), 3), "expect": OVF},
-    "embedding_backward-f09_huge_zero_view": {"group": "F09", "entry": "embedding",
-                                              "clause": "backward through weight view [1, 2^62, 4, 0]",
-                                              "call": emb_back_zview((1, BIG, 4, 0)), "expect": OVF},
+    "embedding_backward-f09_huge_zero_view_refused_by_forward": {
+        "group": "F09", "entry": "embedding",
+        "clause": "weight view [1, 2^62, 4, 0]: the forward refuses it, so no backward node exists (ENG6-F2 F03)",
+        "call": emb_back_zview((1, BIG, 4, 0)), "expect": OVF},
     "mxfp4_linear-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear", "clause": "x view [2^62, 4, 0, 32]",
                                         "call": mx_zview((BIG, 4, 0, 32)), "expect": OVF},
     "mxfp4_linear_expert-f09_huge_zero_view": {"group": "F09", "entry": "mxfp4_linear_expert",
@@ -342,3 +343,126 @@ ROWS.update({
                                     "call": emb_list(((0, 4), "float32"), []),
                                     "expect": ("empty_same_as_B", [0, 4], "float32")},
 })
+
+
+def E(tc, shape, dtype):
+    return tc.empty(tuple(shape), dtype=dtype, device="cpu")
+
+
+def gds_e(state, v, q):
+    def f(tc, H):
+        z = E(tc, (0,), "float32")
+        return tc.gated_delta_step(E(tc, q, "float32"), z, E(tc, v, "float32"), z, z, z, z, E(tc, state, "float32"))
+    return f
+
+
+def attn_e(entry, q, k, v):
+    def f(tc, H):
+        qt, kt, kqt, vt = E(tc, q, "float32"), E(tc, k, "float32"), E(tc, k, "float32"), E(tc, v, "float32")
+        if entry == "apa_selective_attention":
+            return tc._C.apa_selective_attention(qt, kt, kqt, vt, 0.125, 1.0, False)
+        if entry == "apa_selective_attention_sink":
+            return tc._C.apa_selective_attention_sink(qt, kt, kqt, vt, E(tc, (0,), "float32"), 0.125, 1.0, False)
+        if entry == "apa_selective_fwd_train":
+            return tc._C.apa_selective_fwd_train(qt, kt, kqt, vt, 0.125, 1.0, False)
+        lse = E(tc, q[:3], "float32")
+        return tc._C.apa_selective_bwd(qt, kt, kqt, vt, E(tc, tuple(q[:3]) + (v[3],), "float32"), lse, lse, 0.125,
+                                       False)
+    return f
+
+
+def heavy_rows(entry):
+    def f(tc, H):
+        x = tc._C.tensor(np.zeros((2 ** 31, 1), np.float16), "cpu", False)
+        if entry == "rms_norm":
+            return tc._C.rms_norm(x, tc._C.tensor(np.ones((1,), np.float32), "cpu", False), 1e-6)
+        return tc._C.argmax_last_axis(x)
+    return f
+
+
+def int4_k_overflow(entry):
+    def f(tc, H):
+        p, s, z = E(tc, (0, BIG), "uint8"), E(tc, (0, 1), "float16"), E(tc, (0,), "float16")
+        if entry == "int4_dequant":
+            return tc.int4_dequant(p, s, z, 128, "float16")
+        return getattr(tc, entry)(E(tc, (2, 0), "float32"), p, s, z, 128)
+    return f
+
+
+G58, I31, I32 = 2 ** 58, 2 ** 31, 2 ** 32
+OUTSIDE = "is outside [0, 2147483647]"
+K_OVF = "K (2 * packed.shape[1]) = 4611686018427387904 * 2 overflows int64"
+MX_OVF = "K (32 * blocks' group count G) = 288230376151711744 * 32 overflows int64"
+ROWS.update({
+    "gated_delta_step-f2_H_intmin_Hk_minus1": {
+        "group": "F2-F01", "entry": "gated_delta_step", "clause": "state [0, 2^31, 0, 0], v [0, 2^31, 0], q [0, 2^32-1, 0]",
+        "call": gds_e((0, I31, 0, 0), (0, I31, 0), (0, I32 - 1, 0)),
+        "expect": ("refuse", ["state.shape[1] = 2147483648", OUTSIDE])},
+    "gated_delta_step-f2_q_heads_2pow32": {
+        "group": "F2-F01", "entry": "gated_delta_step", "clause": "q.shape[1] = 2^32 (narrowed to 0)",
+        "call": gds_e((0, 2, 32, 4), (0, 2, 4), (0, I32, 32)),
+        "expect": ("refuse", ["q.shape[1] = 4294967296", OUTSIDE])},
+    "gated_delta_step-f2_q_heads_2pow32_minus1": {
+        "group": "F2-F01", "entry": "gated_delta_step", "clause": "q.shape[1] = 2^32 - 1 (narrowed to -1)",
+        "call": gds_e((0, 2, 32, 4), (0, 2, 4), (0, I32 - 1, 32)),
+        "expect": ("refuse", ["q.shape[1] = 4294967295", OUTSIDE])},
+    "gated_delta_step-f2_state_Dv_2pow32_plus4": {
+        "group": "F2-F01", "entry": "gated_delta_step", "clause": "state [1, 2, 0, 2^32 + 4] (Dv narrowed to 4)",
+        "call": gds_e((1, 2, 0, I32 + 4), (0, 2, 0), (0, 1, 0)),
+        "expect": ("refuse", ["state.shape[3] = 4294967300", OUTSIDE])},
+    "im2col-f2_H_2pow32_plus4": {
+        "group": "F2-F01", "entry": "im2col", "clause": "x [0, 1, 2^32 + 4, 4] (H narrowed to 4)",
+        "call": lambda tc, H: tc._C.im2col(E(tc, (0, 1, I32 + 4, 4), "float32"), 2, 2, 1, 1, 0, 0),
+        "expect": ("refuse", ["input extent 4294967300 exceeds 2147483647"])},
+    "max_pool2d-f2_W_2pow32_plus4": {
+        "group": "F2-F01", "entry": "max_pool2d", "clause": "x [0, 1, 4, 2^32 + 4] (W narrowed to 4)",
+        "call": lambda tc, H: tc._C.max_pool2d(E(tc, (0, 1, 4, I32 + 4), "float32"), 2, 2, 1, 1, 0, 0),
+        "expect": ("refuse", ["input extent 4294967300 exceeds 2147483647"])},
+    "im2col-f2_OH_2pow32_plus1": {
+        "group": "F2-F01", "entry": "im2col", "clause": "x [0, 1, 4, 4], padding 2^31 - 1 (OH = 2^32 + 1, narrowed to 1)",
+        "call": lambda tc, H: tc._C.im2col(E(tc, (0, 1, 4, 4), "float32"), 2, 2, 1, 1, I31 - 1, 0),
+        "expect": ("refuse", ["output extents (4294967297, 3) exceed 2147483647"])},
+    "apa_blend_softmax_sink-f2_rows_over_int_empty": {
+        "group": "F2-F01", "entry": "apa_blend_softmax_sink", "clause": "bulk [1, 1, 2^32 + 5, 0] (rows narrowed to 5)",
+        "call": lambda tc, H: tc._C.apa_blend_softmax_sink(E(tc, (1, 1, I32 + 5, 0), "float32"),
+                                                           E(tc, (1, 1, I32 + 5, 0), "float32"),
+                                                           E(tc, (1,), "float32"), 1.0),
+        "expect": ("empty_no_calls", [1, 1, I32 + 5, 0], "float32")},
+    "apa_selective_attention-f2_rows_2pow32_VD0": {
+        "group": "F2-F01", "entry": "apa_selective_attention", "clause": "q [2^11, 2^10, 2^11, 0], v [2^11, 1, 1, 0]",
+        "call": attn_e("apa_selective_attention", (2048, 1024, 2048, 0), (2048, 1, 1, 0), (2048, 1, 1, 0)),
+        "expect": ("same_as_B",)},
+    "apa_selective_fwd_train-f2_rows_2pow32": {
+        "group": "F2-F01", "entry": "apa_selective_fwd_train", "clause": "q [2^11, 2^10, 2^11, 0] (rows 2^32, narrowed to 0)",
+        "call": attn_e("apa_selective_fwd_train", (2048, 1024, 2048, 0), (2048, 1, 1, 0), (2048, 1, 1, 0)),
+        "expect": ("refuse", ["rows B * H * L = 4294967296", OUTSIDE])},
+    "rms_norm-f2_rows_2pow31_heavy": {
+        "group": "F2-F01", "entry": "rms_norm", "clause": "x float16 [2^31, 1] (4 GiB host; rows narrowed to INT_MIN)",
+        "call": heavy_rows("rms_norm"), "expect": ("refuse", ["rows (launch grid) = 2147483648", OUTSIDE])},
+    "argmax_last_axis-f2_rows_2pow31_heavy": {
+        "group": "F2-F01", "entry": "argmax_last_axis", "clause": "x float16 [2^31, 1] (4 GiB host)",
+        "call": heavy_rows("argmax"), "expect": ("refuse", ["rows (launch grid) = 2147483648", OUTSIDE])},
+    "mxfp4_linear-f2_K_overflow": {
+        "group": "F2-F02", "entry": "mxfp4_linear", "clause": "blocks [0, 2^58, 16] (32 * G overflows)",
+        "call": lambda tc, H: tc.mxfp4_linear(H((2, 32), "float32"), E(tc, (0, G58, 16), "uint8"),
+                                              E(tc, (0, G58), "uint8")),
+        "expect": ("refuse", [MX_OVF])},
+    "mxfp4_linear_expert-f2_K_overflow": {
+        "group": "F2-F02", "entry": "mxfp4_linear_expert", "clause": "blocks [1, 0, 2^58, 16], expert 0",
+        "call": lambda tc, H: tc.mxfp4_linear_expert(H((2, 32), "float32"), E(tc, (1, 0, G58, 16), "uint8"),
+                                                     E(tc, (1, 0, G58), "uint8"), 0),
+        "expect": ("refuse", [MX_OVF])},
+    "kv_int4_unpack-f2_D_overflow": {
+        "group": "F2-F02", "entry": "kv_int4_unpack", "clause": "packed [1, 1, 0, 2^62] (2 * packed.shape[3] overflows)",
+        "call": lambda tc, H: tc.kv_int4_unpack(E(tc, (1, 1, 0, BIG), "uint8"), E(tc, (1, 1, 0, 1), "float32"), 32, 0, 0,
+                                                "float32"),
+        "expect": ("refuse", ["D (2 * packed.shape[3]) = 4611686018427387904 * 2 overflows int64"])},
+})
+for _e in ("apa_selective_attention", "apa_selective_attention_sink", "apa_selective_fwd_train", "apa_selective_bwd"):
+    ROWS[f"{_e}-f2_q_heads_2pow32"] = {
+        "group": "F2-F01", "entry": _e, "clause": "q [0, 2^32, 1, 0] (H narrowed to 0)",
+        "call": attn_e(_e, (0, I32, 1, 0), (0, 1, 1, 0), (0, 1, 1, 4)),
+        "expect": ("refuse", ["q.shape[1] = 4294967296", OUTSIDE])}
+for _e in INT4:
+    ROWS[f"{_e}-f2_K_overflow"] = {"group": "F2-F02", "entry": _e, "clause": "packed [0, 2^62] (2 * packed.shape[1] overflows)",
+                                   "call": int4_k_overflow(_e), "expect": ("refuse", [K_OVF])}
