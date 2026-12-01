@@ -147,12 +147,12 @@ Scratch, not for commit:
 
 Filed verbatim by the lead (extracted from the seat's final message).
 
-- **Verified by the lead:** the four changed code paths equal HEAD \`c3b82e207\` plus \`SOURCE_F1A1.diff\`, with 0
+- **Verified by the lead:** the four changed code paths equal HEAD `c3b82e207` plus `SOURCE_F1A1.diff`, with 0
   mismatches.
 - **G2 stays FAIL as registered, on NF2 only.** The seat was right not to force A1.3. The SP4G loader under test inserts
-  GraftRepository's root into \`sys.path\` and pins the real adapter file (\`scripts/apa_sp4g_model.py:78-80\`), so no
+  GraftRepository's root into `sys.path` and pins the real adapter file (`scripts/apa_sp4g_model.py:78-80`), so no
   fake-path rewrite can pass.
 - **Lead fault:** A1.3 was written without reading that loader.
-- **Ruling: option A.** NF2 is \`retire-to-lab\`, like its sp4g siblings; its code under test is the SP4G loader that
+- **Ruling: option A.** NF2 is `retire-to-lab`, like its sp4g siblings; its code under test is the SP4G loader that
   imports from GraftRepository. Amendment 2 registers this.
 - **Deviations 1-4:** accepted.
