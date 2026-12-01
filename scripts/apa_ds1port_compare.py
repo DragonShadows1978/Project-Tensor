@@ -2,6 +2,14 @@
 import re
 from collections import Counter
 
+def compact_outcomes(outcomes):
+    # CPython object repr (Python 3), Project-Tensor A3.2 (2026): normalize address tokens only.
+    return {key: {**value, 'message': re.sub(r'0x[0-9a-fA-F]+', '<address>', value['message'])}
+            if not key.endswith('/route')
+            and isinstance(value, dict) and set(value) == {'type', 'message'} else value
+            for key, value in outcomes.items()}
+
+
 def canonical(text):
     text=re.sub(r'/build-ds1port/(?:B|P)(?:_hooks)?/export/', '/build-ds1port/{arm}/export/',text)
     text=re.sub(r'/tmp/ds1port_impl_scratch/g8-native-[BP]/','/tmp/{pytest}/',text)

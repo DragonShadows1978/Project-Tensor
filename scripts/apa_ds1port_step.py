@@ -1,5 +1,6 @@
 """Execute one sealed DS1PORT job, keeping each build in its own interpreter."""
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -20,6 +21,32 @@ def write(path,value):
     with path.open('x') as out:
         json.dump(value,out,indent=2)
         out.write('\n')
+
+def check_seal():
+    def check(path, expected):
+        with path.open('rb') as f:
+            if hashlib.file_digest(f,'sha256').hexdigest() != expected:
+                raise ValueError(f'sealed digest mismatch at {path}')
+    path = ART/'STAGED_MANIFEST.json'
+    digest, name = (ART/'STAGED_MANIFEST.sha256').read_text().split()
+    assert name == path.name
+    check(path, digest)
+    manifest = read(path)
+    for base, field in [(ART,'cpu_receipts'),(ROOT,'scripts'),(ROOT,'inputs')]:
+        for filename, expected in manifest[field].items():
+            check(base/filename, expected)
+    source_map = read(ART/'G0_SOURCES.json')
+    for name, expected in source_map['auxiliary'].items():
+        check(ROOT/name, expected)
+    check(ART/'PORT.patch', source_map['patch'])
+    for build in source_map['builds'].values():
+        record = read(ART/build['source_receipt'])
+        module = ROOT/record['module']
+        check(module, build['module'])
+        for filename, expected in record['source_sha256'].items():
+            check(module.parents[2]/filename, expected)
+    return manifest
+
 
 def worker(step,key,role):
     from port_runtime import arm,boot,OUT,put
@@ -51,7 +78,11 @@ def worker(step,key,role):
         return 0
     import replay
     if step=='compact':replay.compact()
-    elif step=='prefix':return replay.prefix()
+    elif step in ('prefix','device-restore'):
+        return replay.prefix(require_two_devices=step=='device-restore')
+    elif step=='recovery':
+        import recovery
+        recovery.run()
     elif step in ('identity','distinct'):
         import GPU
         if step=='identity':
@@ -89,11 +120,13 @@ def main():
     p.add_argument('--role',default='')
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
-    manifest=read(ART/'STAGED_MANIFEST.json')
+    manifest=check_seal()
     line=a.out.name
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ART/'gpu'/line:
         raise ValueError('arguments differ from sealed line')
+    if job.get('live_blocker'):
+        raise ValueError(job['live_blocker'])
     if a.mutant:
         for label,entry in manifest['lines'].items():
             if not entry['mutant']:assert read(ART/'gpu'/label/'exit.json')['exit']==0,label
@@ -104,7 +137,7 @@ def main():
         runs=[('B' if r=='FLASH' else 'P',r) for r in list(itertools.permutations(ROLES))[idx%6]]
     elif a.step=='copy':runs=list(itertools.product(('B','P'),ROLES[1:]))
     elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]
-    elif a.step=='prefix':runs=[('P','')]
+    elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
     else:runs=[('B',''),(a.mutant or 'P','')]
     code=0
     for build,role in runs:

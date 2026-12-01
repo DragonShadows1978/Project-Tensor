@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import tempfile
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -27,22 +28,44 @@ def verify():
         records[arm]=r
     maps={k:v['source_sha256'] for k,v in records.items()}
     assert maps['B']==maps['B_hooks'] and maps['P']==maps['P_hooks']
-    paths=sorted(p for p in maps['B'] if maps['B'][p]!=maps['P'][p])
-    assert paths==sorted(subprocess.check_output(['git','--no-optional-locks','diff','--name-only','--','tensor_cuda/include','tensor_cuda/src','tensor_cuda/tensor_cuda'],text=True).splitlines())
-    for path in paths:assert sha(ROOT/path)==maps['P'][path]
-    for m in MUTATIONS:
-        r=records[m]['mutation']
-        assert set(maps[m])==set(maps['P'])
-        assert [p for p in maps[m] if maps[m][p]!=maps['P'][p]]==[r['file']]
-        before=(BUILDS/'P/export'/r['file']).read_text()
-        assert before.count(r['old'])==1 and before.replace(r['old'],r['new'])==(BUILDS/m/'export'/r['file']).read_text()
+    # Project-Tensor I1/G0 (2026): independently match archive blobs and single-site mutant edits.
+    baseline = read(ART/'PREFLIGHT.json')['baseline']
+    assert records['B']['commit'] == records['B_hooks']['commit'] == baseline
+    assert set(maps['B']) == set(maps['P'])
+    for path, digest in maps['B'].items():
+        data = subprocess.check_output(['git', '--no-optional-locks', 'show', f'{baseline}:{path}'], cwd=ROOT)
+        assert hashlib.sha256(data).hexdigest() == digest, path
+        assert sha(ROOT/path) == maps['P'][path], path
+    paths = sorted(p for p in maps['B'] if maps['B'][p] != maps['P'][p])
+    assert paths == sorted(read(ART/'PREFLIGHT.json')['identical_product_sha256'])
+    with tempfile.TemporaryDirectory(prefix='ds1port_impl_patch_',dir='/tmp') as scratch:
+        tree = Path(scratch)
+        for path in paths:
+            (tree/path).parent.mkdir(parents=True,exist_ok=True)
+            (tree/path).write_bytes((BUILDS/'B/export'/path).read_bytes())
+        with (ART/'PORT.patch').open('rb') as patch:
+            subprocess.run(['patch','--batch','--fuzz=0','-p1'],cwd=tree,stdin=patch,check=True)
+        assert sorted(str(p.relative_to(tree)) for p in tree.rglob('*') if p.is_file()) == paths
+        for path in paths:
+            assert sha(tree/path) == maps['P'][path], path
+    for m, (filename, old, new) in MUTATIONS.items():
+        path = 'tensor_cuda/src/apa_spo/' + filename
+        assert records[m]['mutation'] == dict(file=path, old=old, new=new)
+        assert set(maps[m]) == set(maps['P'])
+        assert [p for p in maps[m] if maps[m][p] != maps['P'][p]] == [path]
+        before = (BUILDS/'P/export'/path).read_bytes()
+        assert before.count(old.encode()) == 1
+        assert before.replace(old.encode(), new.encode()) == (BUILDS/m/'export'/path).read_bytes()
     for file in (ROOT/'scripts').glob('apa_ds1port*'):
         for py in file.rglob('*.py') if file.is_dir() else [file]:ast.parse(py.read_text(),str(py))
     aux={}
     for arm in ('B','P'):
         for f in [*list((BUILDS/arm).glob('_apa_ab1_interop*.so')),*list((BUILDS/arm/'export/tc_signal').rglob('*.so'))]:
             aux[str(f.relative_to(ROOT))]=sha(f)
-    save(ART/'G0_SOURCES.json',dict(source_count=len(maps['P']),changed_product=paths,
+    for arm in ('B','P'):
+        assert len(list((BUILDS/arm).glob('_apa_ab1_interop*.so'))) == 1
+        assert len(list((BUILDS/arm/'export/tc_signal/tc_signal').glob('_tc_signal*.so'))) == 1
+    save(ART/'G0_SOURCES.json',dict(source_count=len(maps['P']),changed_product=paths,patch_replay='seven B blobs, fuzz zero, all seven P digests matched',
         builds={k:dict(module=r['module_sha256'],source_receipt=f'BUILD_{k}.json') for k,r in records.items()},
         auxiliary=aux,patch=sha(ART/'PORT.patch'),mutants={k:records[k]['mutation'] for k in MUTATIONS}))
 
@@ -67,7 +90,7 @@ def manifest():
         if mutant:cmd+=['--mutant',mutant]
         cmd+=['--out','artifacts/apa_ds1port_impl/gpu/'+label]
         lines[label]=dict(step=step,key=key,mutant=mutant,argv=cmd,expected_live=1 if mutant else 0)
-    for step in ('compact','identity','distinct','prefix','tickets','status'):add(step)
+    for step in ('compact','identity','distinct','prefix','tickets','status','recovery','device-restore'):add(step)
     for model,ss in [('q17',(2048,8192,32768)),('q4',(2048,8192))]:
         for s in ss:
             for step in ('logit-cell','copy'):add(step,f'{model}/{s}')
@@ -79,24 +102,53 @@ def manifest():
             shards[key]=dict(file=file,ids=ids[start:start+40],full_file_ids=ids)
             add('suite',key)
     for mutant in MUTATIONS:add('distinct',mutant=mutant)
+    refused = [r for r in read(ART/'BINDING_A1.json')['calls'] if r['status']=='refused']
+    for line in lines.values():
+        line['expected_dry'] = 78
+        if line['step'] == 'device-restore':
+            line['requires_devices'] = 2
+        if refused and line['step'] in ('copy','logit-cell','logit-window','speed'):
+            line['live_blocker'] = 'Build P row producer call does not bind; see A3_ROW_ROUTE.json'
     scripts={str(p.relative_to(ROOT)):sha(p) for path in (ROOT/'scripts').glob('apa_ds1port*')
-             for p in (path.rglob('*') if path.is_dir() else [path]) if p.is_file() and p.suffix in ('.py','.cpp')}
+             for p in (path.rglob('*') if path.is_dir() else [path]) if p.is_file() and p.suffix in ('.py','.cpp','.c')}
     tok=ROOT.parent/'tensor_fork_apa_wt_apa2p/artifacts/apa_ds1/inputs/tokens_test.npy'
     return dict(lines=lines,suite=shards,total_ids=sum(map(len,groups.values())),gpu_only_reference=str(historique.relative_to(ROOT)),
-        cpu_receipts=['G0_SOURCES.json','HOST_B.json','HOST_P.json','G3_SCALAR.json','G8_CPU_COMPARISON.json','BINDING_A1.json'],
+        cpu_receipts={p:sha(ART/p) for p in ['G0_SOURCES.json','HOST_B.json','HOST_P.json','G3_SCALAR.json',
+            'G7_STATUS_P.json','G8_CPU_COMPARISON.json','G8_PAIR.json','G8_NATIVE_B.json','G8_NATIVE_P.json','BINDING_A1.json','A3_MASK.json','COPY_DEPS.json',
+            'A3_ROW_ROUTE.json',*[f'BUILD_{k}.json' for k in ['B','P','B_hooks','P_hooks',*MUTATIONS]]]},
         scripts=scripts,inputs={str(tok):sha(tok)},hardware='RTX 4070 SUPER 12GB',seed=20261130,bootstrap_draws=50000)
 
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
+    if sys.argv[1:] == ['--check-seal']:
+        from apa_ds1port_step import check_seal
+        check_seal()
+        print('Manifest, dependencies, modules and exported sources match.')
+        sys.exit(0)
+    if sys.argv[1:] == ['--verify-only']:
+        verify()
+        sys.exit(0)
+    from apa_ds1port_floor import check
+    check('manifest seal')
     verify()
-    m=manifest();save(ART/'STAGED_MANIFEST.json',m)
-    rows={}
-    env=dict(os.environ,FORGE_GPU_DRY_RUN='1',FORGE_GPU_RUN_LOG='/tmp/ds1port_impl_scratch/forge.log')
-    for label,line in m['lines'].items():
-        res=subprocess.run(line['argv'],env=env,text=True,capture_output=True,timeout=15)
-        rows[label]=dict(command=shlex.join(line['argv']),exit=res.returncode,stdout=res.stdout,stderr=res.stderr)
-        if res.returncode!=78:
-            save(ART/'DRY_RUNS.json',rows)
-            raise RuntimeError((label,res))
-    save(ART/'DRY_RUNS.json',rows)
+    path = ART/'STAGED_MANIFEST.json'
+    with path.open('x') as f:
+        json.dump(manifest(), f, indent=1)
+        f.write('\n')
+    digest = sha(path)
+    with (ART/'STAGED_MANIFEST.sha256').open('x') as f:
+        f.write(f'{digest}  {path.name}\n')
+    check('wrapper dry runs')
+    from apa_ds1port_step import check_seal
+    m = check_seal()
+    rows = {}
+    env = dict(os.environ, FORGE_GPU_DRY_RUN='1', FORGE_GPU_RUN_LOG='/tmp/ds1port_impl_scratch/forge.log')
+    with (ART/'DRY_RUNS.jsonl').open('x') as receipt:
+        for label,line in m['lines'].items():
+            res = subprocess.run(line['argv'],cwd=ROOT,env=env,text=True,capture_output=True,timeout=15)
+            rows[label] = dict(command=shlex.join(line['argv']),exit=res.returncode,stdout=res.stdout,stderr=res.stderr)
+            receipt.write(json.dumps(dict(line=label, **rows[label]))+'\n')
+            receipt.flush()
+    save(ART/'DRY_RUNS.json',dict(manifest_sha256=digest,lines=rows))
+    assert sha(path) == digest and all(row['exit']==78 for row in rows.values())
     print(len(rows),'dry runs exit 78;',len(m['suite']),'suite shards;',m['total_ids'],'IDs')

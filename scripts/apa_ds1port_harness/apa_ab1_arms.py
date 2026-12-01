@@ -296,7 +296,11 @@ class SPLayer:
     def forward(self, q, k, v, p0):
         c = self.c; L = q.shape[2]; n = p0 + L
         ea = c.mark() if L == 1 else None
-        self.Kv[:, :, p0:n].copy_(k); self.Vv[:, :, p0:n].copy_(v)
+        compact = os.environ['DS1PORT_ARM'] == 'B'
+        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')
+        if not pitched_decode:
+            self.Kv[:, :, p0:n].copy_(k)
+        self.Vv[:, :, p0:n].copy_(v)
         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped
             vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))
             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))
@@ -322,13 +326,13 @@ class SPLayer:
         # lead to check S4 search terms.
         kp, vp = self.Kt, self.Vt
         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)
-        compact=os.environ['DS1PORT_ARM']=='B'
-        if compact or (not self.tk8 and c.sp_entry == 'variantB'):
+        if not pitched_decode:
             # The two-pass/variant-B predecessor remains compact-only (D6).
             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)
             self.w.append(kp)
         else:
-            self.w.append_pitched(kp, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+            # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.
+            self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
             self.prefill_source=None
         if self.tk8:
             vi = alias(self.VIt.slice(2,0,nk), (1,c.KVH,nk,c.D), torch.uint8) if compact else alias(self.VIt,(1,c.KVH,c.cap,c.D),torch.uint8)

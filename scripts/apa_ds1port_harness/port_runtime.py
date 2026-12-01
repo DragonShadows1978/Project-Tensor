@@ -63,7 +63,7 @@ def compare_reference(name,ref,value):
         folder.mkdir(exist_ok=True)
         with path.open('xb') as f:np.savez_compressed(f,reference=ref)
         return {'B_compact':True,'P_pair':True,'mismatches':0}
-    if os.environ.get('DS1PORT_STEP')=='prefix':
+    if os.environ.get('DS1PORT_STEP') in ('prefix','device-restore'):
         base=ref
     else:
         with np.load(path) as z:base=z['reference']

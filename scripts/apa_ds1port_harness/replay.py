@@ -37,7 +37,7 @@ def compact():
     def save(tag,fn):
         try:r=fn()
         except (RuntimeError,ValueError,TypeError) as e:
-            errors[tag]=[type(e).__name__,str(e)]
+            errors[tag]=dict(type=type(e).__name__,message=str(e))
             return
         for i,t in enumerate(r if isinstance(r,tuple) else (r,)):
             if t is not None:result[tag+'/'+str(i)]=GPU.bits(t,torch)
@@ -74,7 +74,10 @@ def compact():
     arrays('compact',result)
     if model=='P':
         b=json.loads((OUT/'B-outcomes.json').read_text())
-        assert errors==b,sorted(k for k in set(errors)|set(b) if errors.get(k)!=b.get(k))
+        from apa_ds1port_compare import compact_outcomes
+        expected, actual = compact_outcomes(b), compact_outcomes(errors)
+        assert expected == actual, sorted(k for k in expected.keys() | actual.keys()
+                                          if expected.get(k) != actual.get(k))
 
 def speed_or_copy(model,S,mode,role):
     from DS1_GPU_RUNNER import CopyCensus
@@ -128,9 +131,11 @@ def speed_or_copy(model,S,mode,role):
     finally:
         if observer:observer.restore()
 
-def prefix():
+def prefix(require_two_devices=False):
     import CAPACITY,GPU
     tc,torch,np,A,C,J=boot()
+    if require_two_devices and torch.cuda.device_count() < 2:
+        raise RuntimeError('device-restore requires two lease-visible CUDA devices')
     CAPACITY.capacity(None)
     assert GPU.finish()
     import ctypes

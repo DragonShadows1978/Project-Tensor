@@ -90,8 +90,12 @@ def main():
             if var:
                 rec['status']='observer forwards the intercepted call arguments'
             else:
-                sig.bind(*[None]*len(n.args),**dict.fromkeys(kw))
-                rec['status']='bound'
+                try:
+                    sig.bind(*[None]*len(n.args),**dict.fromkeys(kw))
+                except TypeError as error:
+                    rec.update(status='refused', error=str(error))
+                else:
+                    rec['status']='bound'
             local.append(rec)
         records+=local
         # Link each historical row using matching line blocks and call text within each edit.
@@ -115,10 +119,19 @@ def main():
             if not inside or any(r['call']!=prev['call'] for r in inside) or prev.get('branch'):
                 changes.append(dict(**fate,oracle='A2.2 pitched ruling' if any('pitched' in r['call'] or 'oldappend' in r['call'] or 'oldprepare' in r['call'] for r in inside) else 'Build B compact contract; baseline outcome captured before P in the paired line',why='Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff.'))
     deps['adaptations_applied']=changes
+    deps['amendment_3'] = [
+        dict(case='SP and SP-tk8 model decode on P', old='torch K backing slice copy then metadata-only append_pitched',
+             new="append_pitched(backing, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+             why='A3.3 gives the incoming post-RoPE BF16 K row to the engine. Prefill, variantB and Build B retain the compact flow.',
+             oracle='A3.3; same incoming model row, coordinates and compact reference',
+             binding=[r for r in records if r['entry']=='self.w.append_pitched']),
+        dict(case='compact workspace dump refusal',old='literal full message',
+             new='both refusal messages compared after 0x[0-9a-fA-F]+ maps to <address>; type and remaining text exact',
+             oracle='A3.2 and COMPACT_B_HOST_1/2.json',why='per-process object repr addresses; see A3_MASK.json')]
     deps['expectations']=[
       dict(case='each compact result, all compact controls including EB3/4 row carry and EB2b delta=8.1/row',old='DS1 historical replay',new='full-width result or exact exception captured from B before P, per line',oracle='Build B, staged reference first',why='A2.2, distinct compact ABI'),
       dict(case='dump tuple',old='metadata accepted',new='omit valid_rows; observe B result',oracle='Build B; COMPACT_B_HOST_1.json for host dispatch; device result staged',why='raw packed_run signature'),
-      dict(case='dump workspace',old='four result tensors',new='Build B TypeError, full message retained',oracle='COMPACT_B_HOST_1.json; device line also records B first',why='pybind rejects workspace at dispatch'),
+      dict(case='dump workspace',old='four result tensors',new='Build B TypeError, full raw message retained, A3.2 address comparison',oracle='COMPACT_B_HOST_1.json; device line also records B first',why='pybind rejects workspace at dispatch'),
       dict(case='prepare capacity=2560 start=2560 S=2561',old='S exceeds capacity',new='S exceeds capacity',oracle='A2.2 descriptor before derived span',why='requested S is above physical capacity'),
       dict(case='double-invalid raw append',old='pitched append requires TQ4 bf16 D128',new='packed TQ preparation shape',oracle='A2.2 operands first',why='rotated has shape [8,128,128]'),
       dict(case='dtype-only raw append',old='rotation and scales as prepared operands',new='oldprepare(k,rotation,0,2560,327680,valid_rows=2560); pitched append requires TQ4 bf16 D128',oracle='A2.2 pitched dtype rule',why='valid [1,8,2560,128] prepared rows isolate fp32 K'),
@@ -133,4 +146,5 @@ def main():
                 evidence='argument binding on imported P and interop; device execution staged',original_rows=origin,calls=records,totals=Counter(r['status'] for r in records))
     (ART/'BINDING_A1.json').write_text(json.dumps(result,indent=2)+'\n')
     print(len(origin),result['totals'])
-if __name__=='__main__':main()
+    return int(bool(result['totals']['refused']))
+if __name__=='__main__':sys.exit(main())

@@ -17,7 +17,20 @@
         " import numpy as np",
         " import torch",
         " import torch.nn.functional as F",
-        "@@ -304,6 +305,7 @@",
+        "@@ -295,7 +296,11 @@",
+        "     def forward(self, q, k, v, p0):",
+        "         c = self.c; L = q.shape[2]; n = p0 + L",
+        "         ea = c.mark() if L == 1 else None",
+        "-        self.Kv[:, :, p0:n].copy_(k); self.Vv[:, :, p0:n].copy_(v)",
+        "+        compact = os.environ['DS1PORT_ARM'] == 'B'",
+        "+        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')",
+        "+        if not pitched_decode:",
+        "+            self.Kv[:, :, p0:n].copy_(k)",
+        "+        self.Vv[:, :, p0:n].copy_(v)",
+        "         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped",
+        "             vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))",
+        "             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))",
+        "@@ -304,6 +309,7 @@",
         "         if L > 1:",
         "             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)",
         "             self.w.append(kp)",
@@ -25,19 +38,19 @@
         "             kq = c.recon(self.w, nk)",
         "             kpt, vpt = tview(kp), tview(vp)",
         "             o = k1_attention(q.contiguous(), kpt, kq, vpt, c.delta, causal=True)",
-        "@@ -320,15 +322,17 @@",
+        "@@ -320,15 +326,17 @@",
         "         # lead to check S4 search terms.",
         "         kp, vp = self.Kt, self.Vt",
         "         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)",
         "-        if not self.tk8 and c.sp_entry == 'variantB':",
-        "+        compact=os.environ['DS1PORT_ARM']=='B'",
-        "+        if compact or (not self.tk8 and c.sp_entry == 'variantB'):",
+        "+        if not pitched_decode:",
         "             # The two-pass/variant-B predecessor remains compact-only (D6).",
         "             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)",
         "             self.w.append(kp)",
         "         else:",
         "-            self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
-        "+            self.w.append_pitched(kp, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+        "+            # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.",
+        "+            self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
         "+            self.prefill_source=None",
         "         if self.tk8:",
         "-            vi = alias(self.VIt, (1, c.KVH, c.cap, c.D), torch.uint8)",
@@ -47,7 +60,7 @@
         "         qt = c.to_tc('q', q)",
         "         ec = c.mark() if ea is not None else None",
         "         diag = c.refine_stats and c.decode_sample",
-        "@@ -336,8 +340,10 @@",
+        "@@ -336,8 +344,10 @@",
         "             if c.sp_entry == 'variantB':",
         "                 r = tc._C.apa_selective_attention_sp_d1_packed(qt, kp, vp, self.w, c.scale, c.delta, False, None, diag,",
         "                                                              fmt='tq4', carry='row', gqa_path='tc')",
@@ -59,7 +72,7 @@
         "             if diag:",
         "                 o, mask = r[0], (r[1] if c.sp_entry == 'variantB' else r[2])",
         "                 c.add_refine(self.li, 'decode', tview(mask).sum().item(), nk * c.H)",
-        "@@ -346,9 +352,12 @@",
+        "@@ -346,9 +356,12 @@",
         "             if ea is not None:",
         "                 c.detail.append((self.li, ea, eb, ec, c.mark()))",
         "             return o",
@@ -96,7 +109,7 @@
       ],
       "destination": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
       "initial_copy_sha256": "af2d6846a5a2a5110ebe11227d40956c1dd59775c71ccc9b7076d3039b3409ae",
-      "final_sha256": "28f8371cea18b3d061b53e7ab1919aa51f02ba1e6047ebbbdbd0fe29c4be83c1",
+      "final_sha256": "684377acb6f5ff87f203b93b4b64434a9e02c1873dade6ab4c46bc56417ea4fa",
       "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
     },
     {
@@ -1643,11 +1656,11 @@
       "old": "self.Kt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 306,
+          "line": 310,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 306,
+          "line": 310,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1662,11 +1675,11 @@
       "old": "self.Vt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 306,
+          "line": 310,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 306,
+          "line": 310,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1681,11 +1694,11 @@
       "old": "self.Kt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 328,
+          "line": 331,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 328,
+          "line": 331,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1700,11 +1713,11 @@
       "old": "self.Vt.slice(2, 0, nk)",
       "targets": [
         {
-          "line": 328,
+          "line": 331,
           "call": "self.Kt.slice(2, 0, nk)"
         },
         {
-          "line": 328,
+          "line": 331,
           "call": "self.Vt.slice(2, 0, nk)"
         }
       ],
@@ -1719,8 +1732,8 @@
       "old": "self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
       "targets": [
         {
-          "line": 331,
-          "call": "self.w.append_pitched(kp, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)"
+          "line": 335,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)"
         }
       ],
       "oracle": "A2.2 pitched ruling",
@@ -1734,7 +1747,7 @@
       "old": "tc.apa_eb3(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, **pitched)",
       "targets": [
         {
-          "line": 346,
+          "line": 350,
           "call": "tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)"
         }
       ],
@@ -1749,11 +1762,11 @@
       "old": "tc.apa_eb4(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap, **pitched)",
       "targets": [
         {
-          "line": 356,
+          "line": 360,
           "call": "tc.apa_eb4(qt,kp,vp,vi,vsp,self.w,c.scale,c.delta,self.f,carry='row',force_bf16=c.force_bf16,diagnostics=diag)"
         },
         {
-          "line": 358,
+          "line": 362,
           "call": "tc.apa_eb4_pitched(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap,valid_rows=nk, **pitched)"
         }
       ],
@@ -2691,7 +2704,7 @@
     {
       "case": "dump workspace",
       "old": "four result tensors",
-      "new": "Build B TypeError, full message retained",
+      "new": "Build B TypeError, full raw message retained, A3.2 address comparison",
       "oracle": "COMPACT_B_HOST_1.json; device line also records B first",
       "why": "pybind rejects workspace at dispatch"
     },
@@ -2715,6 +2728,39 @@
       "new": "oldprepare(k,rotation,0,2560,327680,valid_rows=2560); pitched append requires TQ4 bf16 D128",
       "oracle": "A2.2 pitched dtype rule",
       "why": "valid [1,8,2560,128] prepared rows isolate fp32 K"
+    }
+  ],
+  "amendment_3": [
+    {
+      "case": "SP and SP-tk8 model decode on P",
+      "old": "torch K backing slice copy then metadata-only append_pitched",
+      "new": "append_pitched(backing, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+      "why": "A3.3 gives the incoming post-RoPE BF16 K row to the engine. Prefill, variantB and Build B retain the compact flow.",
+      "oracle": "A3.3; same incoming model row, coordinates and compact reference",
+      "binding": [
+        {
+          "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+          "line": 335,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+          "entry": "self.w.append_pitched",
+          "signature": "(k, *, S, k_row_stride=None, valid_rows)",
+          "keywords": [
+            "rows",
+            "S",
+            "valid_rows",
+            "k_row_stride"
+          ],
+          "status": "refused",
+          "error": "got an unexpected keyword argument 'rows'"
+        }
+      ]
+    },
+    {
+      "case": "compact workspace dump refusal",
+      "old": "literal full message",
+      "new": "both refusal messages compared after 0x[0-9a-fA-F]+ maps to <address>; type and remaining text exact",
+      "oracle": "A3.2 and COMPACT_B_HOST_1/2.json",
+      "why": "per-process object repr addresses; see A3_MASK.json"
     }
   ]
 }
