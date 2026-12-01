@@ -178,4 +178,3 @@ def test_a4_precision_install_routes_all_global_calls_and_restores(monkeypatch):
     assert out.value==3. and len(seen)==1 and owner.probes[0]['native_inputs']['q']=='float32'
     assert mix.attention_mode=='standard';owner.close()
     assert owner.gemma.Gemma4AttentionTC.__call__ is original and owner.tc.apa_selective_attention=='dispatch_before'
-

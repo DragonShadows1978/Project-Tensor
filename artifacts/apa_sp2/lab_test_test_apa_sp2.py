@@ -1,13 +1,46 @@
-"""Historical pytest cases."""
-
-from pathlib import Path
-import runpy
+"""Historical pytest cases from tensor_cuda/tests/test_apa_sp2.py at 7a21f68e."""
 import sys
+from pathlib import Path
 
-_origin = Path(__file__).resolve().parents[2] / 'tensor_cuda/tests/test_apa_sp2.py'
-sys.path.insert(0, str(_origin.parent))
-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
-                  if not name.startswith(("__", "test_"))})
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tensor_cuda/tests'))
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import sys
+import numpy as np
+import pytest
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'scripts'))
+from apa_sp2_common import ART, registration, sha, load_runtime
+import apa_sp1_reference as ref
+import apa_sp1_1_reference as split
+
+
+def checked_skip_bound(bulk,exact,epsilon,e_q,mask):
+    star=exact.max(-1,keepdims=True)
+    relative=np.exp(exact-star)
+    # Proof is about unnormalized mass over exp(s_star); normalization cancels.
+    skip=~mask
+    assert np.all(relative[skip]<epsilon)
+    N=skip.sum(-1);Z=relative.sum(-1)
+    M=(relative*skip).sum(-1)/Z
+    assert np.all(M<=N*epsilon/Z+1e-14)
+    mixed=np.where(mask,exact,bulk)
+    u=np.exp(mixed-star)
+    T=np.abs(u-relative).sum(-1)/Z
+    tbound=N*epsilon*(-np.expm1(-e_q))/Z
+    assert np.all(T<=tbound+1e-14)
+    p=relative/Z[...,None];pt=u/u.sum(-1,keepdims=True)
+    assert np.all(np.abs(p-pt).sum(-1)<=np.minimum(2,2*tbound)+2e-14)
+
+
+def example_table():
+    return dict(registration_sha256=sha(ART/'registration.json'),status='FROZEN',
+                quantizer='turboquant_lloyd_max_rotated_fp32',measurement_classes=64,
+                statistic='maximum_over_all_registered_G2_valid_scores',
+                entries={f'{b}:{D}':dict(e_q=.5,count=1,mean=.5,max=.5,p99_9=.5) for b in (2,4) for D in (64,128)})
 
 
 def test_all_supplied_kernel_bodies_sources_and_receipts_stay_pinned():

@@ -16,8 +16,6 @@ sys.path.insert(0, str(ROOT/'scripts'))
 from apa_sp1_gpu import arrays
 
 
-
-
 def test_random_partition_monotonicity_and_online_merge():
     reg = json.loads((ART/'registration_sp1_1.json').read_text())['part_A']['cpu_pin']
     rng = np.random.default_rng(reg['seed'])
@@ -62,8 +60,6 @@ def test_fixed_partition_mask_matches_literal_with_ragged_tail(S):
     np.testing.assert_array_equal(mask,sp.partition_mask(b,.5))
 
 
-
-
 def test_fma_witness_arithmetic_matches_libm():
     libm=ctypes.CDLL('libm.so.6');libm.fmaf.argtypes=[ctypes.c_float]*3;libm.fmaf.restype=ctypes.c_float
     rng=np.random.default_rng(20260908)
@@ -93,5 +89,3 @@ def test_splitk_harness_checks_partition_rule_and_real_diagnostic_counts():
     wrong=masks.copy();wrong[0,0,0,2048]=0
     _,_,_,bad=all_references(q,k,kq,v,shape,.5,1.0364333894937898,wrong,sinks,splitk=True)
     assert bad['cpu_gpu_mask_disagreements']==1
-
-

@@ -287,5 +287,3 @@ def test_june_threshold_unchanged(ms,verdict):
     name='decode_repro_b4_A_2048';j=measured(name,1000/ms)
     assert report.reproduction({name:j})['comparison']==verdict
     assert report.reproduction({})['ms_token'] is None
-
-

@@ -15,11 +15,9 @@ import pytest
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
 from apa_sp2_common import ART, registration, sha
-from support.tv1.registrations import SP2_EPSILONS
+from support.tv1.registrations import SP2_EPSILONS, SP2_REGISTRATION_SHA256
 import apa_sp1_reference as ref
 import apa_sp1_1_reference as split
-
-
 
 
 def checked_skip_bound(bulk,exact,epsilon,e_q,mask):
@@ -41,7 +39,7 @@ def checked_skip_bound(bulk,exact,epsilon,e_q,mask):
 
 
 def test_10000_known_error_draws_skip_mass_perturbation_and_monotonicity():
-    rng = np.random.default_rng(19)
+    rng = np.random.default_rng(2026090601)
     known_errors = (0.0, 0.05, 0.5, 2.0, 8.0)
     visited=skipped=0
     for offset in range(0, 10_000, 100):
@@ -135,9 +133,7 @@ def test_both_entries_agree_on_host_guards_and_cpu_prefill_split_outputs(monkeyp
 
 
 def example_table():
-    from tensor_cuda.apa_sp2 import REGISTRATION_SHA256
-
-    return dict(registration_sha256=REGISTRATION_SHA256,status='FROZEN',
+    return dict(registration_sha256=SP2_REGISTRATION_SHA256,status='FROZEN',
                 quantizer='turboquant_lloyd_max_rotated_fp32',measurement_classes=64,
                 statistic='maximum_over_all_registered_G2_valid_scores',
                 entries={f'{b}:{D}':dict(e_q=.5,count=1,mean=.5,max=.5,p99_9=.5) for b in (2,4) for D in (64,128)})
@@ -171,9 +167,3 @@ def test_table_provenance_no_fallback_and_launcher_lookup(tmp_path,monkeypatch):
     monkeypatch.delenv('TC_APA_SP')
     with pytest.raises(RuntimeError,match='TC_APA_SP'):
         tc.apa_selective_attention_sp(q,q,q,q,.125,.001,bulk_bits=2,margins=margins)
-
-
-
-
-
-

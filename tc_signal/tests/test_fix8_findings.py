@@ -50,7 +50,7 @@ INCLUDE_DIR = TESTS_DIR.parent / 'include'
 SUBPROC_TIMEOUT = 120
 CUDA_HOME = '/usr/local/cuda-12.6'
 PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
-                                  '/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src/include')
+                                  str(TESTS_DIR.parents[1] / 'tensor_cuda/build/_deps/pybind11-src/include'))
 INJECTED_ERROR = 'cudaErrorLaunchFailure'   # dlpack_operand.cpp kTestInjectedCudaError
 _ABORT_MARKERS = ('FATAL', 'terminate called', 'exception not rethrown', 'Aborted', 'core dumped')
 API = {'create': 'cudaEventCreateWithFlags', 'record': 'cudaEventRecord', 'query': 'cudaEventQuery',
@@ -678,7 +678,7 @@ def test_fix8_l2_failed_stop_lock_costs_no_silent_wait(l2_shim, n):
     assert s['locks_failed'] == n and s['notifies_dropped'] == n and s['lock_fail_left'] == 0, s   # every notify lost
     assert st['exit_device_wait_watchdog_lock_failures'] == n, st
     waited = (s['t_join_ret'] - s['t_stop']) / 1e9
-    assert 0 <= waited < _L2_STOP_BOUND_S, (waited, s)   # FIX8: asleep until the next diagnostic (~4.6 s), silent
+    assert 0 <= waited < _L2_STOP_BOUND_S, repr((waited, s))   # FIX8: asleep until the next diagnostic (~4.6 s), silent
     assert s['joins_failed'] == 0 and s['detached'] == 0 and st['exit_device_wait_watchdog_detaches'] == 0, s
 
 

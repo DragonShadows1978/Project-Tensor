@@ -5,8 +5,9 @@ so the packed Python region of tensor_cuda/__init__.py (APA_SPO2_D1_BEGIN bindin
 to APA_SPO2_D1_END binding) is executed from source in a namespace whose _C,
 zeros, quant tables and native _spo2 entries are recording fakes; apa_packed.py
 is loaded from source. R9's loader runs against real binaries in child
-processes: a module built without TC_APA_PACKED (production's) and a packed
-build (Build F, path from APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
+processes: a module built without TC_APA_PACKED (path from
+APA_P1F1_NON_PACKED_MODULE) and a packed build (Build F, path from
+APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
 APA_P1F1_SRC points the loader at a mutant copy of the package (S5).
 
 Prior art: test doubles / recording fakes (Meszaros, xUnit Test Patterns, 2007);
@@ -27,7 +28,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(os.environ.get("APA_P1F1_SRC", ROOT / "tensor_cuda/tensor_cuda"))
-NON_PACKED_MODULE = ROOT / "tensor_cuda/build-tv1r2/nonpacked_source/tensor_cuda"
+NON_PACKED_MODULE = os.environ.get("APA_P1F1_NON_PACKED_MODULE")
 PACKED_MODULE = os.environ.get("APA_P1F1_PACKED_MODULE")
 _COUNTER = itertools.count()
 
@@ -323,11 +324,9 @@ def run_loader(so, mode="normal"):
 
 
 def test_r9_non_packed_module_raises_clear_error_before_allocating():
-    from importlib.machinery import EXTENSION_SUFFIXES
-
-    module = NON_PACKED_MODULE / ("_tensor_cuda" + EXTENSION_SUFFIXES[0])
-    assert module.is_file(), module
-    r = run_loader(module)
+    if not NON_PACKED_MODULE or not Path(NON_PACKED_MODULE).is_file():
+        pytest.skip("TensorCUDA build product absent: non-packed module")
+    r = run_loader(NON_PACKED_MODULE)
     assert r["import"] == "ok" and r["spo2_is_none"], r
     for name, err in r["errors"].items():
         assert err.startswith("RuntimeError") and "built without TC_APA_PACKED" in err, (name, err)

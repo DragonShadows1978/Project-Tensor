@@ -26,8 +26,6 @@ def cell(arm='A',S=16384):
     return common.by_id()[f'ceiling_long_{arm}_{S}']
 
 
-
-
 def test_a7_deadline_inclusive_worker_and_outer():
     now=[1599.999];d=model.Deadline(100,100,lambda:now[0]);d.check()
     now[0]=1600

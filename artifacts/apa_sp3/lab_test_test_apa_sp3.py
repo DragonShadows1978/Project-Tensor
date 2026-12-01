@@ -1,13 +1,53 @@
-"""Historical pytest cases."""
-
-from pathlib import Path
-import runpy
+"""Historical pytest cases from tensor_cuda/tests/test_apa_sp3.py at 7a21f68e."""
 import sys
+from pathlib import Path
 
-_origin = Path(__file__).resolve().parents[2] / 'tensor_cuda/tests/test_apa_sp3.py'
-sys.path.insert(0, str(_origin.parent))
-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
-                  if not name.startswith(("__", "test_"))})
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tensor_cuda/tests'))
+import ctypes
+import hashlib
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import numpy as np
+import pytest
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'scripts'))
+import apa_sp3_common as common
+import apa_sp3_model as model
+import apa_sp3_metrics as metrics
+import apa_sp3_gpu as driver
+import apa_sp1_reference as ref
+import apa_sp1_1_reference as split
+
+
+def protocol_fixture(monkeypatch,tmp_path,allow_manifest_repin=False):
+    original=common.ART
+    j=common.read(original/'protocol_amendment.json')
+    (tmp_path/'registration.json').write_bytes((original/'registration.json').read_bytes())
+    manifest=tmp_path/'protocol_amendment.json'
+    manifest.write_bytes((original/'protocol_amendment.json').read_bytes())
+    monkeypatch.setattr(common,'ART',tmp_path)
+    def save():
+        manifest.write_text(json.dumps(j))
+        if allow_manifest_repin:
+            # Isolate deeper semantic pins after deliberately bypassing ONLY
+            # the outer digest in this test fixture; production has no bypass.
+            monkeypatch.setattr(common,'PROTOCOL2_SHA',common.sha(manifest))
+    return j,save
+
+
+def repeat_fixture(monkeypatch):
+    p,ids=common.protocol()
+    target=np.concatenate([ids[w*1024+512:(w+1)*1024] for w in range(6)])
+    jobs={}
+    for i,n in enumerate(p['g0']['order'][:-1]):
+        a=n.split('_')[1];rep=int(n[-1])
+        jobs[n]=dict(process_identity=dict(pid=100+i,start_ticks=str(i)),
+                     result=dict(arm=a,repeat=rep,ppl=12. if a=='A' else 13.,targets=3072,
+                                 target_sha256=hashlib.sha256(target.tobytes()).hexdigest()))
+    monkeypatch.setattr(driver,'require_pass',lambda n:jobs[n])
+    return jobs
 
 
 def test_every_preexisting_source_and_kernel_body_pinned():
@@ -15,21 +55,6 @@ def test_every_preexisting_source_and_kernel_body_pinned():
     assert sum(map(len,r['kernel_body_pins'].values()))==107
     assert r['protocol']['token_sha256'] is None
     assert common.sha(common.ART/'registration.json')==common.REG_SHA
-
-
-@pytest.mark.parametrize('L,S',[(7,11),(1,4097)])
-def test_compiled_d96_flag_device_and_scalar_guards(monkeypatch,L,S):
-    tc=common.load_runtime()
-    t=tc.tensor(np.zeros((0,40,L,96),np.float32),device='cpu')
-    k=tc.tensor(np.zeros((0,40,S,96),np.float32),device='cpu')
-    monkeypatch.delenv('TC_APA_SP',raising=False)
-    with pytest.raises(RuntimeError,match='default OFF'):
-        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,1.)
-    monkeypatch.setenv('TC_APA_SP','1')
-    with pytest.raises(RuntimeError,match='share CUDA device'):
-        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,1.)
-    with pytest.raises(RuntimeError,match='finite nonnegative'):
-        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,float('inf'))
 
 
 def test_protocol2_registered_complete_stream_and_bos():

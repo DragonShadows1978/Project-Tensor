@@ -293,7 +293,3 @@ def test_p5_uses_only_pool_on_primary_valid_measurements():
         assert report.prediction(bad)['status']=='UNASSESSED'
     measurements['decode_pool_b4_C_32768']['status']='STALE'
     assert report.prediction(measurements)['status']=='UNASSESSED'
-
-
-
-

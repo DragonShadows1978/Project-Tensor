@@ -1,13 +1,20 @@
-"""Historical pytest cases."""
-
-from pathlib import Path
-import runpy
+"""Historical pytest cases from tensor_cuda/tests/test_apa_sp1_reference.py at 7a21f68e."""
 import sys
+from pathlib import Path
 
-_origin = Path(__file__).resolve().parents[2] / 'tensor_cuda/tests/test_apa_sp1_reference.py'
-sys.path.insert(0, str(_origin.parent))
-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
-                  if not name.startswith(("__", "test_"))})
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tensor_cuda/tests'))
+import hashlib
+import json
+import ast
+import math
+from pathlib import Path
+import re
+import numpy as np
+import pytest
+import apa_sp1_reference as ref
+ROOT = Path(__file__).resolve().parents[2]
+ART = ROOT / 'artifacts/apa_sp1'
+REG = json.loads((ART / 'registration.json').read_text())
 
 
 def test_registration_and_original_bytes_pinned():

@@ -472,8 +472,6 @@ def test_r6_ops_h_declares_the_one_definition():
     assert "tc::apa_eb2b_run(q.data()" in bindings and "apa_p1f1_eb2b_run" not in bindings
 
 
-
-
 # ------------------------------------------------------------------ R7 (P1R2-F08)
 def sass_module():
     sys.path.insert(0, str(ROOT / "scripts"))

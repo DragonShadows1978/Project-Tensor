@@ -15,8 +15,6 @@ ART = ROOT / 'artifacts/apa_sp1'
 REG = json.loads((ART / 'registration.json').read_text())
 
 
-
-
 def test_registered_zthr_has_the_original_host_launcher_fp32_bits():
     path=ROOT/'tensor_cuda/tensor_cuda/quant.py'
     fn=next(n for n in ast.parse(path.read_text()).body

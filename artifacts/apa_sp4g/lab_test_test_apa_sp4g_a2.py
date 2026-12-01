@@ -1,13 +1,32 @@
-"""Historical pytest cases."""
-
-from pathlib import Path
-import runpy
+"""Historical pytest cases from tensor_cuda/tests/test_apa_sp4g_a2.py at 7a21f68e."""
 import sys
+from pathlib import Path
 
-_origin = Path(__file__).resolve().parents[2] / 'tensor_cuda/tests/test_apa_sp4g_a2.py'
-sys.path.insert(0, str(_origin.parent))
-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
-                  if not name.startswith(("__", "test_"))})
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tensor_cuda/tests'))
+import ast,importlib.util,json,os,sys
+from pathlib import Path
+from types import SimpleNamespace
+from contextlib import nullcontext
+import numpy as np
+import pytest
+R=Path(__file__).resolve().parents[2];sys.path.insert(0,str(R/'scripts'))
+import apa_sp4g_a2_model as model
+import apa_sp4g_a2_metrics as metrics
+import apa_sp4g_a2_common as common
+import apa_sp4g_a2_registry as registry
+import apa_sp4g_a2_gpu as gpu
+import apa_sp4g_a2_report as report
+if os.environ.get('APA_SP4G_A2_MUTANT'):
+    name,path=os.environ['APA_SP4G_A2_MUTANT'].split(':',1)
+    spec=importlib.util.spec_from_file_location('a2_mutant',path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);globals()[name]=module
+
+
+class T:
+    def __init__(self,x):self.x=np.asarray(x);self.shape=self.x.shape
+    def reshape(self,s):return T(self.x.reshape(s))
+    def float(self):return self
+    def numpy(self):return self.x
+    def astype(self,d):return self
 
 
 def test_a2_registration_precedes_edits_and_a1_receipts_closures_preserved():

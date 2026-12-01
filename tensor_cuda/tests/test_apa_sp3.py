@@ -23,8 +23,6 @@ import apa_sp1_reference as ref
 import apa_sp1_1_reference as split
 
 
-
-
 def test_d96_prefill_contract_and_dense_pin():
     s=(ROOT/'tensor_cuda/src/kernels.cu').read_text()
     entry=s[s.index('NDArray apa_selective_attention_sp('):]
@@ -61,6 +59,20 @@ def test_d96_splitk_contract_and_dense_pin():
     assert mask.all() and np.all(got[64:]==0)
 
 
+@pytest.mark.parametrize('L,S',[(7,11),(1,4097)])
+def test_compiled_d96_flag_device_and_scalar_guards(monkeypatch,L,S):
+    import tensor_cuda as tc
+
+    t=tc.tensor(np.zeros((0,40,L,96),np.float32),device='cpu')
+    k=tc.tensor(np.zeros((0,40,S,96),np.float32),device='cpu')
+    monkeypatch.delenv('TC_APA_SP',raising=False)
+    with pytest.raises(RuntimeError,match='default OFF'):
+        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,1.)
+    monkeypatch.setenv('TC_APA_SP','1')
+    with pytest.raises(RuntimeError,match='share CUDA device'):
+        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,1.)
+    with pytest.raises(RuntimeError,match='finite nonnegative'):
+        tc._C.apa_selective_attention_sp(t,k,k,k,96**-.5,float('inf'))
 
 
 def test_last512_scores_exactly_last512_targets():
@@ -180,12 +192,10 @@ def test_protocol2_stale_amendment_red(monkeypatch,tmp_path,attack):
     with pytest.raises(common.Red):common.protocol()
 
 
-
-
-
-
 @pytest.mark.parametrize('attack',['file_bytes'])
 def test_protocol2_wrong_stream_sha_red(monkeypatch,tmp_path,attack):
+    if not all(Path(p).is_file() for p in common.read(common.ART/'protocol_amendment.json')['input_sha256']):
+        pytest.skip('external pinned fixture absent: PROTOCOL-2 Hugging Face inputs')
     j,save=protocol_fixture(monkeypatch,tmp_path,allow_manifest_repin=True)
     ids=np.load(common.local_path(j['tokens_path']));ids[10]=(ids[10]+1)%73448
     wrong=tmp_path/'wrong.npy';np.save(wrong,ids,allow_pickle=False)
@@ -248,10 +258,6 @@ def repeat_fixture(monkeypatch):
     return jobs
 
 
-
-
-
-
 def test_g0_registry_runs_fresh_arm_jobs_before_sp():
     cells=driver.cells();byid={c['id']:c for c in cells}
     assert byid['g0']['depends']==['g0_A_1','g0_B_1','g0_A_2','g0_B_2']
@@ -261,8 +267,6 @@ def test_g0_registry_runs_fresh_arm_jobs_before_sp():
         seen.add(c['id'])
     for a in 'AB':
         for i in (1,2):assert byid[f'g0_{a}_{i}']['kind']=='baseline'
-
-
 
 
 def test_stale_or_red_receipt_is_not_resumable(monkeypatch,tmp_path):
@@ -402,8 +406,6 @@ def test_no_device_receipt_is_observation_only():
     code=lib.cudaGetDeviceCount(ctypes.byref(count))
     # Do not require no GPU on the lead seat; just validate the host API call.
     assert isinstance(code,int) and count.value>=0
-
-
 
 
 def test_shell_preflight_blocks_unknown_without_lease(tmp_path):

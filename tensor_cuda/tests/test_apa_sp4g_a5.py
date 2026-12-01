@@ -76,8 +76,6 @@ def validate(j,ref):
     return common.validate_completed_d32(j,original['cell'],original['fingerprint'],original['dependencies'],ref)
 
 
-
-
 def test_a5_worker_RED_is_not_completion():
     j,ref=completed_fixture()
     j['result']={};j['error']='RuntimeError: worker failed'

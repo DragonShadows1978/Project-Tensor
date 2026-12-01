@@ -23,7 +23,6 @@ if os.environ.get('APA_SP4G_MUTANT'):
     spec=importlib.util.spec_from_file_location('apa_sp4g_mutant',path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     globals()[name]=module
 
-
 def test_protocol_offline_int64_stream_and_windows():
     ids=common.tokens();r=common.registration()['protocol']
     assert len(ids)==292282 and ids.dtype.str=='<i8'
@@ -84,7 +83,6 @@ def test_compiled_d512_mqa_flag_device_scalar_guards(monkeypatch,L,S):
     with pytest.raises(RuntimeError,match='share CUDA device'):tc._C.apa_selective_attention_sp(q,k,k,k,1.,1.)
     for delta in (float('inf'),float('nan'),-1.):
         with pytest.raises(RuntimeError,match='finite nonnegative'):tc._C.apa_selective_attention_sp(q,k,k,k,1.,delta)
-
 
 def test_clean_decode_no_attention_class_wrapper_or_nonscalar_host_copy():
     tree=ast.parse((R/'scripts/apa_sp4g_model.py').read_text())
@@ -226,7 +224,6 @@ def test_sp_binding_dispatch_preserves_all_four_tensor_objects():
     assert all(a is b for a,b in zip(calls[0][:4],(q,k,kq,v)))
     assert calls[0][4:]==(1.,7.5,True,None,False)
 
-
 def test_exactness_gate_rejects_model_ppl_miss(monkeypatch):
     monkeypatch.setattr(gpu,'require_pass',lambda name:dict(result=dict(ppl={'A':9.,'D':9.006}[name])))
     with pytest.raises(common.Red,match='D_A_EXACTNESS_FAILED'):gpu.execute(dict(kind='exactness',depends=['A','D']))
@@ -312,7 +309,6 @@ def test_fallback_requires_current_rail_and_preserves_red(monkeypatch,tmp_path):
     for change in (dict(status='PASS'),dict(result={'outcome':'WORKER_FAILED'}),dict(fingerprint={'code':'stale'}),dict(dependencies={'fake':'hash'})):
         p.write_text(json.dumps(dict(j,**change)))
         with pytest.raises(common.Red,match='FALLBACK'):common.require_margin_rail('layer')
-
 
 def test_a1_namespace_preserves_original_model_red():
     p=common.A/'jobs/ppl_A_2048_w0.json';r=common.read(p)

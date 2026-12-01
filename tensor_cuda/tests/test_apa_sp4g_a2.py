@@ -26,7 +26,6 @@ class T:
     def numpy(self):return self.x
     def astype(self,d):return self
 
-
 def test_a2_cell_dag_diagnostics_order_and_actual_ppl_margins():
     seen=set();cs=registry.cells()
     for c in cs:
@@ -158,7 +157,6 @@ def test_a2_new_fingerprint_unknown_transition_and_red_rejected(monkeypatch,tmp_
     for change in (dict(status='RED'),dict(fingerprint={'code':'unknown'}),dict(dependencies={'ghost':'hash'})):
         p.write_text(json.dumps(dict(j,**change)))
         with pytest.raises(common.Red,match='RED|DEPENDENCY'):common.require_a2('unit')
-
 
 def test_a2_runner_preserves_bounds_and_uses_isolated_driver():
     s=(R/'scripts/apa_sp4g_a2_lead_gpu.sh').read_text()

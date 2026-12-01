@@ -41,7 +41,7 @@ SRC_DIR = TESTS_DIR.parent / 'src'
 INCLUDE_DIR = TESTS_DIR.parent / 'include'
 SUBPROC_TIMEOUT = 120
 PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
-                                  '/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src/include')
+                                  str(TESTS_DIR.parents[1] / 'tensor_cuda/build/_deps/pybind11-src/include'))
 
 
 def _cuda_home():

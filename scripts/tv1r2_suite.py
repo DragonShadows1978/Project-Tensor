@@ -9,6 +9,23 @@ import sys
 import pytest
 
 
+def reason(report):
+    longrepr = report.longrepr
+    if isinstance(longrepr, tuple):
+        return str(longrepr[2])
+    crash = getattr(longrepr, "reprcrash", None)
+    if crash is not None:
+        return crash.message
+    return str(longrepr).strip().splitlines()[-1] if longrepr else ""
+
+
+def build_products(root):
+    pybind = os.environ.get("TC_SIGNAL_PYBIND11_INCLUDE", str(root / "tensor_cuda/build/_deps/pybind11-src/include"))
+    nonpacked = os.environ.get("APA_P1F1_NON_PACKED_MODULE", "")
+    return {"pybind11 headers": (Path(pybind) / "pybind11/pybind11.h").is_file(),
+            "non-packed module": bool(nonpacked) and Path(nonpacked).is_file()}
+
+
 # Prior art: pytest/JUnit reporting and Python PEP 578 (2019), phase reports
 # and open hooks. TV1R2 adds node-scoped provenance and collection receipts.
 class Receipt:
@@ -53,11 +70,12 @@ class Receipt:
     def pytest_collectreport(self, report):
         if report.failed or report.skipped:
             self.collection.append({"id": report.nodeid, "outcome": report.outcome,
-                                    "detail": report.longreprtext})
+                                    "detail": report.longreprtext, "reason": reason(report)})
 
     def pytest_runtest_logreport(self, report):
         phase = {"id": report.nodeid, "phase": report.when, "outcome": report.outcome,
-                 "detail": report.longreprtext if report.failed or report.skipped else ""}
+                 "detail": report.longreprtext if report.failed or report.skipped else "",
+                 "reason": reason(report) if report.failed or report.skipped else ""}
         if os.environ.get("TV1R2_MUTANT"):
             phase["captured_stderr"] = report.capstderr
         self.phases.append(phase)
@@ -70,6 +88,7 @@ def main():
     parser.add_argument("--opens", choices=("off", "repo", "all"), default="off")
     parser.add_argument("--collect", action="store_true")
     parser.add_argument("--ignore", action="append", default=[])
+    parser.add_argument("--plugin", action="append", default=[])
     parser.add_argument("targets", nargs="*")
     args = parser.parse_args()
     receipt = Receipt(Path.cwd(), args.opens)
@@ -80,9 +99,12 @@ def main():
         command += ["--collect-only"]
     for path in args.ignore:
         command += ["--ignore", path]
+    for name in args.plugin:
+        command += ["-p", name]
     command += args.targets
     code = pytest.main(command, plugins=[receipt])
-    result = {"exit": int(code), "collected": receipt.items, "collection_outcomes": receipt.collection,
+    result = {"exit": int(code), "root": str(Path.cwd()), "build_products": build_products(Path.cwd()),
+              "collected": receipt.items, "collection_outcomes": receipt.collection,
               "phases": receipt.phases, "read_attempts": sorted(receipt.reads)}
     engine = sys.modules.get("tensor_cuda")
     if engine is not None and hasattr(engine, "_C"):

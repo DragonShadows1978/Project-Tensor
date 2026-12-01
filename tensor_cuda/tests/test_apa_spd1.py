@@ -72,8 +72,6 @@ def independent_dense(q, k, v, shape):
     return out
 
 
-
-
 def test_registry_is_explicit_and_unique():
     specs = common.registry()
     assert len(specs) == len({s['id'] for s in specs}) == 12

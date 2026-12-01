@@ -5,6 +5,7 @@ from itertools import product
 
 # Prior art: APA-SP2 (Project-Tensor, 2026), existing seven epsilon points.
 SP2_EPSILONS = (0.1, 0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001)
+SP2_REGISTRATION_SHA256 = "3b8df8bfdd6e3d351395f96ca654bfe9070a26bfaed390d73cc620546a7ff027"
 
 
 # Prior art: APA-SPD1 (Project-Tensor, 2026), existing shape grid and units.
