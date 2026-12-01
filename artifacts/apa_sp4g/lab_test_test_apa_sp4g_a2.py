@@ -40,6 +40,13 @@ def test_a2_registration_precedes_edits_and_a1_receipts_closures_preserved():
     assert common.require_pass('ppl_D_8192')['status']=='PASS'
 
 
+def test_a2_rail_bookkeeping_distinguishes_observed_and_deferred():
+    rows=report.rail_rows();assert len(rows)==20
+    assert sum(r['receipt'] is not None for r in rows)==5
+    assert all(r['outcome']=='RAIL' and r['fit'] is False and r['capacity_fit'] is None and not r['retry'] for r in rows)
+    assert {r['cell'] for r in rows if r['receipt']}=={'ppl_A_16384','ppl_B_16384','ppl_D_16384','ceiling_A_16384','ceiling_A_24576'}
+
+
 def test_a2_source_pins_pre_branch_norm_rope_v_and_scale():
     source=Path('/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py').read_text()
     tree=ast.parse(source);klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Gemma4AttentionTC')

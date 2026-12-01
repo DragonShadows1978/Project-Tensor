@@ -45,12 +45,6 @@ def test_a2_long_rows_rejected_before_model_or_preflight(S):
     with pytest.raises(common.Red,match='LONG_LEASE'):gpu.execute(dict(S=S))
     with pytest.raises(common.Red,match='LONG_LEASE'):gpu.preflight(dict(S=S))
 
-def test_a2_rail_bookkeeping_distinguishes_observed_and_deferred():
-    rows=report.rail_rows();assert len(rows)==20
-    assert sum(r['receipt'] is not None for r in rows)==5
-    assert all(r['outcome']=='RAIL' and r['fit'] is False and r['capacity_fit'] is None and not r['retry'] for r in rows)
-    assert {r['cell'] for r in rows if r['receipt']}=={'ppl_A_16384','ppl_B_16384','ppl_D_16384','ceiling_A_16384','ceiling_A_24576'}
-
 def test_a2_lossless_bf16_payload_keeps_sign_bits_and_subnormals():
     bits=np.array([0,0x8000,0x3f80,0xbf80,1,0x7f7f,0xff7f],np.uint16)
     x=(bits.astype(np.uint32)<<16).view(np.float32)

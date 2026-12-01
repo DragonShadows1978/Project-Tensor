@@ -1,0 +1,13 @@
+{
+  "purpose": "Evidence trial for A1.3 (NF2), written before any trial run. Not a registered gate. Each trial is an export of HEAD c3b82e207 with one trial patch applied, audited by scripts/tv1r2_f1_audit.py over tensor_cuda/tests/test_apa_sp4g_a7.py with the unchanged F1 classifier.",
+  "id": "tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_pool_on_before_load_and_june_flags",
+  "code_under_test": "scripts/apa_sp4g_model.py:78 inserts /mnt/ForgeRealm/GraftRepository at sys.path[0]; :80 raises Red('WRONG_GEMMA_ADAPTER') unless Path(gemma.__file__).resolve() equals /mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py; both run inside base.Model() before any assertion of the test",
+  "trials": [
+    {"label": "nf2_tmp_path", "patch": "artifacts/tv1r2/f1/TRIAL_NF2_tmp_path_F1A1.diff", "change": "fake __file__ = str(tmp_path/'gemma4_tc.py'); tmp_path added to the signature",
+     "prediction": "the test fails with apa_sp4g_common.Red: WRONG_GEMMA_ADAPTER (raised at scripts/apa_sp4g_model.py:80); the GraftRepository file stat flags disappear"},
+    {"label": "nf2_tracked", "patch": "artifacts/tv1r2/f1/TRIAL_NF2_tracked_F1A1.diff", "change": "fake __file__ = str(R/'scripts/apa_sp4g_model.py') (a tracked path; signature unchanged)",
+     "prediction": "the test fails with apa_sp4g_common.Red: WRONG_GEMMA_ADAPTER (raised at scripts/apa_sp4g_model.py:80); the GraftRepository file stat flags disappear"},
+    {"label": "nf2_mutant_real_path", "patch": null, "change": "A1.3 mutant: the real outside path restored (the HEAD test unchanged)",
+     "prediction": "killed by G2: newfstatat flags on /mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py; the test passes"}
+  ]
+}

@@ -53,13 +53,14 @@ def main():
     parser.add_argument("scratch", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--intended", default="artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json")
     args = parser.parse_args()
     global BASELINE
     BASELINE = args.baseline.resolve()
     baseline_commit = json.loads(Path(f"{BASELINE}.export.json").read_text())["commit"]
     export = args.export.resolve()
     record = json.loads(Path(f"{export}.export.json").read_text())
-    intended = json.loads((export / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1.json").read_text())
+    intended = json.loads((export / args.intended).read_text())
     args.scratch.mkdir()
     moved = defaultdict(set)
     labs = {}
