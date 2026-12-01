@@ -1,0 +1,8 @@
+# ENG7-PX ledger
+
+- Registration at 24ff6e6cc, start record in logs/eng7_r1.log line 15. Initial porcelain status was empty. CUDA_VISIBLE_DEVICES was empty throughout. The resource check read 44,874,108,928 bytes free on the worktree volume, 63,673,528,320 bytes on /tmp and MemAvailable of 15,128,620 kB.
+- Read the house mirror, project instructions, order, PX1 mechanism and both executable sources. Counted the 98 PX1 device JSON receipts. The six legacy receipts each recorded 32 differing rows out of 32. Source and device evidence agree on the original defect.
+- Mechanism stop under house rules §3. The correct A04 result for the sealed fixture is constant. The byte-identical comparator rejects it. COPY_DEPS.json records both copies, hashes and path-sensitive hits. No binding diff was made.
+- CPU diagnostic after the mechanism stop used the original PX1 compare and save functions, one BLAS thread, empty CUDA_VISIBLE_DEVICES and no engine import. For each legacy receipt it used the PX1 seed, shape and finite value generation, multiplied by the specified all-zero key weights on the host, and supplied the resulting integer words as both sides of the first self-pair. Six exceptions in A04_COMPARATOR.json. This is a comparator diagnostic, outside G1, G4 and GW.
+- Deviations during read-only inspection included a pipe closing after its output limit and an rg file-list invocation treating eng6 as a pathname. Reread the receipt fields using Python JSON parsing and reran the file listing with the corrected glob. No gate used either command.
+- Prior art. The diagnostic uses PX1-R1 (2026) for integer-word comparison and its constant-operand guard. The A04 zero-weight postcondition is from the immutable ENG7-PX ruling. No new product algorithm.
