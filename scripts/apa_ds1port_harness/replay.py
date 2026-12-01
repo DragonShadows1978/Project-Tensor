@@ -60,13 +60,15 @@ def compact():
         save('eb3/'+carry,lambda:tc.apa_eb3(q,k,v,w,.125,8.1,diagnostics=True,**kw)[:5])
         save('eb4/'+carry,lambda:tc.apa_eb4(q,k,v,vi,vs,w,.125,8.1,.05,diagnostics=True,**kw)[:12])
     save('eb2b-missing',lambda:tc.apa_eb2b(q,k,v,vi,vs,w,.125,.05))
-    packed=apa_sp2.quantize_sp2_keys(k,4,storage='packed')
+    exact_k=k.astype('float32')
+    exact_v=v.astype('float32')
+    packed=apa_sp2.quantize_sp2_keys(exact_k,4,storage='packed')
     tree=(ROOT/build_record()['module']).parents[2]
     table=apa_packed.PackedRegisteredMargins.load(tree/'artifacts/apa_p1d/packed_e_q_table.json')
     for length in (1,4):
-        q=make((1,2,length,128),'bfloat16')
+        q=make((1,2,length,128),'bfloat16').astype('float32')
         tag='governor/'+str(length)
-        save(tag,lambda:apa_sp2.apa_selective_attention_sp(q,k,packed,v,128**-.5,.1,bulk_bits=4,margins=table,diagnostics=True))
+        save(tag,lambda:apa_sp2.apa_selective_attention_sp(q,exact_k,packed,exact_v,128**-.5,.1,bulk_bits=4,margins=table,diagnostics=True))
         errors[tag+'/route']=apa_packed.last_route()
     if (OUT/(model+'-dump-refusal.json')).exists():
         errors['dump-workspace']=json.loads((OUT/(model+'-dump-refusal.json')).read_text())
@@ -83,14 +85,24 @@ def speed_or_copy(model,S,mode,role):
     from DS1_GPU_RUNNER import CopyCensus
     from append_rows import observe
     tc,torch,np,A,C,J=boot()
+    diagnostic = mode == 'copy-memory'
+    memory = {}
+    if diagnostic:
+        def memory_info():
+            free, total = torch.cuda.mem_get_info()
+            return dict(free_bytes=free,total_bytes=total)
+        def before_slice(name,shape,dim,start,length):
+            memory['before_slice']=dict(cache=name,shape=shape,dim=dim,start=start,length=length,**memory_info())
+        memory['arm_start']=memory_info()
     runner=J.Runner(model)
     assert '4070 SUPER' in torch.cuda.get_device_name(0)
     W,N,NA=8,64,32
     ids=C.corpus_ids()[:S+W+N+NA+1]
     tokens=J.gpu_ids(ids)
     observer=None;records=[];attention=[]
-    if mode=='copy':
-        observer=CopyCensus(tc,A).install()
+    if mode in ('copy','copy-memory'):
+        hooks = dict(before_slice=before_slice,slice_error=lambda error:memory.update(slice_error=error)) if diagnostic else None
+        observer=CopyCensus(tc,A,hooks).install()
     try:
         with torch.inference_mode(),runner.session(role,S+W+N+NA,chunk_plan=runner.plan(S)) as br:
             pos=runner.prefill(br,tokens,S,sample=False)
@@ -131,8 +143,17 @@ def speed_or_copy(model,S,mode,role):
                 put(OUT/f'{role}-block.json',dict(ms_per_token=ms,steps=N,warmup=W,attention_ms=attention,
                     module=build_record()['module_sha256'],clock=clock,device=torch.cuda.get_device_name(0),
                     token_sha256=hashlib.sha256(ids.tobytes()).hexdigest()))
+    except RuntimeError as error:
+        if (not diagnostic or str(error) != 'cudaMallocAsync failed: out of memory'
+                or memory.get('slice_error') != str(error)):
+            raise
+        memory['outcome']=str(error)
     finally:
         if observer:observer.restore()
+    if diagnostic:
+        assert 'before_slice' in memory
+        memory.setdefault('outcome','completed')
+        put(OUT/'memory.json',dict(module=build_record()['module_sha256'],arm=role,model=model,S=S,**memory))
 
 def prefix(require_two_devices=False):
     import CAPACITY,GPU
@@ -153,7 +174,7 @@ def prefix(require_two_devices=False):
         compact_k=k.slice(2,0,65);compact_v=v.slice(2,0,65)
         wc=tc.ApaSpq1Workspace(compact_k,70,fmt='tq4')
         seed=k.slice(2,0,1);wp=tc.ApaSpq1Workspace(seed,70,fmt='tq4')
-        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65),S=65,k_row_stride=70*128,valid_rows=65)
+        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65-wp.valid_rows),S=65,k_row_stride=70*128,valid_rows=65)
         for a,b in [(wc.scales,wp.scales),(wc.codes,wp.codes)]:
             x,y=(GPU.bits(t,torch)[:,:,:65] for t in (a,b))
             assert np.array_equal(x,y),name
@@ -168,10 +189,10 @@ def prefix(require_two_devices=False):
         rows.append(dict(case=name,norm_bits=bits))
     # Raw rows and strict no-op validate without publishing any prefix.
     native=tc._spo2;meta=dict(S=65,k_row_stride=70*128)
-    rc,nc=native.packed_prepare_pitched(k,wp.rotation,64,valid_rows=65,**meta)
+    append_rows=k.slice(2,64,1)
     calls={
       'prepare':lambda extra:native.packed_prepare_pitched(k,wp.rotation,64,**meta,**extra),
-      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,rc,nc,wp.boundaries,64,True,**meta,**extra),
+      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,wp.rotation,wp.boundaries,64,rows=append_rows,**meta,**extra),
       'eb3':lambda extra:native.eb3_run_pitched(q,k,v,wp.packed,.125,8.1,v_row_stride=70*128,**meta,**extra),
       'eb4':lambda extra:native.eb4_run_pitched(q,k,v,vi,vs,wp.packed,.125,8.1,.05,v_row_stride=70*128,vi_row_stride=70*128,vs_row_stride=70,**meta,**extra)}
     for label,call in calls.items():
@@ -195,14 +216,14 @@ def prefix(require_two_devices=False):
                 else:raise AssertionError(label)
             assert all(np.array_equal(x,y) for x,y in zip(ref,snapshot(result)))
             device.append(label)
-        new_rows=k.slice(2,64,65)
+        new_rows=k.slice(2,64,1)
         host_rows=tc.zeros(new_rows.shape,dtype='bfloat16',device='cpu')
         copies=[]
         for current in (0,1):
             cap_k=A.bf16_tc(k.shape)
             cap_v=A.bf16_tc(v.shape)
             prefill=k.slice(2,0,64)
-            value_rows=v.slice(2,64,65)
+            value_rows=v.slice(2,64,1)
             workspace=tc.ApaSpq1Workspace(prefill,70,fmt='tq4')
             opts=dict(S=65,valid_rows=65,k_row_stride=70*128)
             with torch.cuda.device(current):
@@ -237,7 +258,7 @@ def tickets():
         tview(dest).fill_(float('nan'));tview(dest)[:,:,:S].copy_(torch.as_tensor(value,device='cuda'))
     prefill=kt.slice(2,0,1)
     w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')
-    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S),S=S,k_row_stride=cap*D,valid_rows=S)
+    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S-w.valid_rows),S=S,k_row_stride=cap*D,valid_rows=S)
     vi,vs=tc.apa_eb2b_quantize(vt)
     def run(mixed):
         t=tc._spo2._p1_test_run_pitched(mixed,qt,kt,vt,vi,vs,w.packed,D**-.5,8.1,1/32,False,0,

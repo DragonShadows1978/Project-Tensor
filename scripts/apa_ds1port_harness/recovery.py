@@ -29,7 +29,7 @@ def run():
     seed = k.slice(2,0,63)
     w = tc.ApaSpq1Workspace(seed,70,fmt='tq4')
     def append(n):
-        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,k_row_stride=70*128,valid_rows=n)
+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,k_row_stride=70*128,valid_rows=n)
     append(64)
     torch.cuda.synchronize()
 

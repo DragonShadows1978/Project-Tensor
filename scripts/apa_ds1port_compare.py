@@ -20,9 +20,16 @@ def compare_suite(b,p):
     differences=[];rendering=[]
     def compare(key,a,z):
         if a==z:return
-        if isinstance(a,str) and isinstance(z,str) and canonical(a)==canonical(z):
-            rendering.append(key)
-        else:differences.append(key)
+        if isinstance(a,str) and isinstance(z,str):
+            left,right=canonical(a),canonical(z)
+            if key == ('tensor_cuda/tests/test_dlpack.py::'
+                       'test_fix2_n5_release_starting_during_the_wait_leaks_without_gil/call/reason'):
+                clock=r'("shutdown_wait_us": )\d+'
+                left,right=(re.sub(clock,r'\1{time}',text) for text in (left,right))
+            if left==right:
+                rendering.append(key)
+                return
+        differences.append(key)
     compare('ids',b['ids'],p['ids'])
     compare('exit',b['exit'],p['exit'])
     compare('collection size',len(b['collection']),len(p['collection']))
@@ -34,4 +41,4 @@ def compare_suite(b,p):
             a,z=left.get(phase,{}),right.get(phase,{})
             for field in a.keys()|z.keys():compare('/'.join((node,phase,field)),a.get(field),z.get(field))
     return dict(ids=len(b['ids']),differences=sorted(differences),local_renderings=sorted(rendering),
-                normalization='export and pytest scratch paths, Python function repr addresses only; full unmodified traces in the input receipts')
+                normalization='export and pytest scratch paths, Python function repr addresses, and shutdown_wait_us in the one registered DLPack call reason; full unmodified traces in the input receipts')

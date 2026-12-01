@@ -38,7 +38,7 @@ def check_seal():
     source_map = read(ART/'G0_SOURCES.json')
     for name, expected in source_map['auxiliary'].items():
         check(ROOT/name, expected)
-    check(ART/'PORT.patch', source_map['patch'])
+    check(ART/source_map['patch_file'], source_map['patch'])
     for build in source_map['builds'].values():
         record = read(ART/build['source_receipt'])
         module = ROOT/record['module']
@@ -86,6 +86,9 @@ def worker(step,key,role):
     elif step=='recovery':
         import recovery
         recovery.run()
+    elif step=='compact-timing':
+        from compact_timing import run
+        run(key)
     elif step in ('identity','distinct'):
         import GPU
         if step=='identity':
@@ -128,21 +131,28 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name
+    line=a.out.name.removesuffix('-r6')
     job=manifest['lines'][line]
-    if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ART/'gpu'/line:
+    if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
+    if job.get('not_runnable'):
+        raise ValueError(job['not_runnable'])
     if job.get('live_blocker'):
         raise ValueError(job['live_blocker'])
     if a.mutant:
-        for label,entry in manifest['lines'].items():
-            if not entry['mutant']:assert read(ART/'gpu'/label/'exit.json')['exit']==0,label
+        for label in manifest['base_ok']:
+            prior=manifest['lines'][label]
+            assert read(ROOT/prior['out']/'exit.json')['exit']==prior['expected_live'],label
     out=a.out.resolve()
     out.mkdir(parents=True,exist_ok=False)
     if a.step=='speed':
         idx=int(a.key.split('/')[-1])-1
         runs=[('B' if r=='FLASH' else 'P',r) for r in list(itertools.permutations(ROLES))[idx%6]]
     elif a.step=='copy':runs=list(itertools.product(('B','P'),ROLES[1:]))
+    elif a.step=='copy-memory':runs=[('B','SP-tk8')]
+    elif a.step=='compact-timing':
+        builds=('B','P') if int(a.key.split('/')[-1])%2 else ('P','B')
+        runs=[(build,'') for build in builds]
     elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]
     elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
     else:runs=[('B',''),(a.mutant or 'P','')]
@@ -165,6 +175,12 @@ def main():
             TC_APA_SP='1',APA_AB1_OUT=str(out))
         if a.step=='tickets':env['APA_P1_GPU']='1'
         cmd=[sys.executable,'-B','-P',str(Path(__file__).resolve()),a.step,'--key',a.key,'--role',role,'--worker','--out',str(out)]
+        if a.step in ('suite','tickets','status'):
+            from apa_ds1port_test_inputs import commands
+            targets=([manifest['suite'][a.key]['file']] if a.step=='suite' else
+                     ['tensor_cuda/tests/test_apa_p1_early_counter.py'] if a.step=='tickets' else
+                     ['tensor_cuda/tests/test_eng5s_status_checks.py'])
+            cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
         with (out/f'{build}-{role or a.step}.log').open('x') as log:
             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
         if code:break

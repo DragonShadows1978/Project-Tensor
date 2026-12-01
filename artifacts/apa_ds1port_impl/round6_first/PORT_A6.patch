@@ -1,0 +1,866 @@
+diff --git a/tensor_cuda/include/tc/ops.h b/tensor_cuda/include/tc/ops.h
+index 0edc59060..14b8115b8 100644
+--- a/tensor_cuda/include/tc/ops.h
++++ b/tensor_cuda/include/tc/ops.h
+@@ -314,8 +314,10 @@ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spo2_run(const NDArray&,const ND
+ namespace tc {
+ std::pair<NDArray,NDArray> apa_spq1_int4_stats(const NDArray&,const NDArray&,const NDArray&,int,float,float);
+ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray&,const NDArray&,int);
++std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray&,const NDArray&,int,int64_t,int64_t,int64_t);
+ NDArray apa_spq1_rotate(const NDArray&,const NDArray&,int,bool);
+ void apa_spq1_pack(const NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,const NDArray&,int,bool);
++void apa_spq1_pack_pitched(NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,int64_t,int64_t,int64_t,const NDArray*,const NDArray&,NDArray*,const NDArray*);
+ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&);
+ // APA_SPQ4_BEGIN decl
+ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq4_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&,const std::string&);
+@@ -332,6 +334,7 @@ std::vector<NDArray> apa_eb2b_run(const NDArray&,const NDArray&,const NDArray&,c
+ // Prior art: Flash-Decoding 2023 split-K/merge; NVIDIA threadFenceReduction
+ // last-block pattern; TurboQuant 2025 rotated query (details in eb3.cuh).
+ std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int);
++std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
+ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
+ // APA_EB3_END decl
+ #endif
+@@ -340,6 +343,7 @@ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
+ // Prior art: ThriftAttention 2026 / Calver tk8 block promotion (via E2a/EB2b); KIVI 2024 per-token V;
+ // Flash-Decoding 2023; NVIDIA threadFenceReduction last-block pattern (details in eb4.cuh).
+ std::vector<NDArray> apa_eb4_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,float,const NDArray*,const std::string&,bool,const NDArray*,bool,bool);
++std::vector<NDArray> apa_eb4_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,float,const NDArray*,const std::string&,bool,const NDArray*,bool,bool,int64_t,int64_t,int64_t,int64_t,int64_t,int64_t);
+ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb4_resources();
+ // APA_EB4_END decl
+ #endif
+diff --git a/tensor_cuda/src/apa_spo/eb3.cuh b/tensor_cuda/src/apa_spo/eb3.cuh
+index 35f9500fd..48e803b40 100644
+--- a/tensor_cuda/src/apa_spo/eb3.cuh
++++ b/tensor_cuda/src/apa_spo/eb3.cuh
+@@ -186,7 +186,7 @@ __device__ __forceinline__ void l2_prefetch(const void* base,int64_t bytes,int64
+   const char* p=reinterpret_cast<const char*>(base);
+   for(int64_t off=worker*128;off<bytes;off+=workers*128)asm volatile("prefetch.global.L2 [%0];"::"l"(p+off));
+ }
+-struct Prefetch{const void* a=nullptr;int64_t abytes=0;const void* b=nullptr;int64_t bbytes=0;const void* c=nullptr;int64_t cbytes=0;};
++struct Prefetch{const void* a=nullptr;int64_t abytes=0;const void* b=nullptr;int64_t bbytes=0;const void* c=nullptr;int64_t cbytes=0;int64_t c_row_bytes=0,c_visible_bytes=0;};
+ 
+ // ---- 1. query rotation ------------------------------------------------------
+ // out[row,d] = fma_{i=0..D-1}(q[row,i], R[kv,d,i], x), x0=0, exactly as
+@@ -216,7 +216,16 @@ template<int D,int DB> __global__ void __launch_bounds__(128) rotate_q(const bf1
+     int64_t worker=((int64_t)blockIdx.x*gridDim.y+blockIdx.y)*128+tid,workers=(int64_t)gridDim.x*gridDim.y*128;
+     l2_prefetch(pf.a,pf.abytes,worker,workers);
+     if(pf.b)l2_prefetch(pf.b,pf.bbytes,worker,workers);
+-    if(pf.c)l2_prefetch(pf.c,pf.cbytes,worker,workers);
++    // APA-DS1 prior art: BLAS leading dimensions (Dongarra 1988/1990; LAPACK 1992),
++    // vLLM PagedAttention (Kwon 2023) logical/physical separation, SPQ1 capacity
++    // codes (2026). Taken: visible length separate from pitch, append in place.
++    // Ours: head-row ABI only. Unverified -- lead to check S4 search terms.
++    if(pf.c && !pf.c_row_bytes)l2_prefetch(pf.c,pf.cbytes,worker,workers);
++    else if(pf.c){
++      // Each CTA group prefetches only its own head's visible V rows.
++      l2_prefetch(reinterpret_cast<const char*>(pf.c)+(int64_t)bk*pf.c_row_bytes,
++                  pf.c_visible_bytes,(int64_t)blockIdx.y*128+tid,(int64_t)gridDim.y*128);
++    }
+   }
+   __syncthreads();
+   if(tid<G*DB){
+@@ -327,7 +336,7 @@ __device__ __forceinline__ void mma_full(float (&c)[4],unsigned a0,unsigned a1,u
+ }
+ template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,MINB) bulk_swap(const float* qr,const uint8_t* packed,
+  const float* scales,const float* cb,float* values,float* cm,int H,int KVH,int S,int NC,int capacity,float scale,
+- const bf16* vpf,int VD,unsigned long long* tl){
++ const bf16* vpf,int VD,unsigned long long* tl,int64_t v_row_stride){
+   constexpr int DPL=D/4,NS=DPL/4,NW=DPL/8,MT=C/16/4;   // m-tiles of 16 keys per warp
+   __shared__ float wmax[4][MAXG];
+   __shared__ unsigned ctab[256];
+@@ -338,7 +347,7 @@ template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,
+   int start=c*C,count=min(C,S-start);
+   if constexpr(XPF){
+     // select_pv's V rows for this chunk, toward L2 (host-budgeted).
+-    if(vpf)l2_prefetch(vpf+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
++    if(vpf)l2_prefetch(vpf+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+   }
+   for(int i=tid;i<256;i+=128){
+     ctab[i]=spq6::pack_bf2(cb[i&15],cb[i>>4]);
+@@ -417,7 +426,7 @@ template<int D,int VD,int GT,bool DIAG,int MINB,bool BIG,bool VPF,bool FUSE,bool
+ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16* k,const bf16* v,
+  const float* bulk,const float* cm,uint8_t* mask,float* prefix,float* pm,float* pl,float* pa,
+  int H,int KVH,int S,int NC,int PK,float scale,float delta,
+- unsigned* ctr,const bf16* sinks,bf16* out,unsigned long long* tl
++ unsigned* ctr,const bf16* sinks,bf16* out,unsigned long long* tl,int64_t k_row_stride,int64_t v_row_stride
+ #if TC_APA_P1_TEST_HOOKS
+  ,EarlyCounterHook test_hook
+ #endif
+@@ -437,10 +446,10 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16*
+   Stamp st;tl_begin<TL>(st);
+   int b=bh/KVH,h0=(bh%KVH)*G,tid=threadIdx.x,lane=tid&31,warp=tid>>5,r=lane>>2,tig=lane&3;
+   int start=c*C,count=min(C,S-start);
+-  const uint4* vbase=reinterpret_cast<const uint4*>(v+((int64_t)bh*S+start)*VD);
++  const uint4* vbase=reinterpret_cast<const uint4*>(v+(int64_t)bh*v_row_stride+(int64_t)start*VD);
+   if constexpr(VPF){
+     // L2 prefetch of the chunk's V rows; PV still loads every V byte.
+-    l2_prefetch(v+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
++    l2_prefetch(v+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+   }
+   // ---- S1: SP selection, warp per head (max-prefix scan, no CTA barriers) ----
+   for(int g=warp;g<G;g+=4){
+@@ -468,7 +477,7 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16*
+     any_[j]=a;
+     // KPF: L2 prefetch of the refined-union K row (D bf16) as soon as the
+     // union is known; S2 then loads it (later t-groups hit L2). No arithmetic.
+-    if constexpr(KPF){if(a && j<count)l2_prefetch(k+((int64_t)bh*S+start+j)*D,(int64_t)D*(int64_t)sizeof(bf16),0,1);}
++    if constexpr(KPF){if(a && j<count)l2_prefetch(k+(int64_t)bh*k_row_stride+(int64_t)(start+j)*D,(int64_t)D*(int64_t)sizeof(bf16),0,1);}
+   }
+   __syncthreads();
+   // ---- S2: exact dots, each refined K row of the KV head read once for all G heads ----
+@@ -489,7 +498,7 @@ __global__ void __launch_bounds__(128,MINB) select_pv(const bf16* q,const bf16*
+       #pragma unroll
+       for(int i=0;i<NU4;++i)kw[i]=make_uint4(0u,0u,0u,0u);
+       if(used){
+-        const uint4* kp=reinterpret_cast<const uint4*>(k+((int64_t)bh*S+start+key)*D+tig*DPL);
++        const uint4* kp=reinterpret_cast<const uint4*>(k+(int64_t)bh*k_row_stride+(int64_t)(start+key)*D+tig*DPL);
+         #pragma unroll
+         for(int i=0;i<NU4;++i)kw[i]=kp[i];
+       }
+@@ -910,7 +919,7 @@ constexpr int NVARIANTS=(int)(sizeof(VARIANTS)/sizeof(VARIANTS[0]));
+ // footprint}; entries past `out` are defined only with diag/timeline.
+ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+   const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
+-  bool diag,bool poison,bool timeline,int variant){
++  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
+   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
+   apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
+   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
+@@ -926,18 +935,18 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+ #if !TC_APA_P1_TEST_HOOKS
+   (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
+ #endif
+-  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];
++  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
+   if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
+-  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || v.shape[2]!=S)throw std::runtime_error("apa_eb3: shape/GQA mismatch");
++  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb3: shape/GQA mismatch");
+   if(D!=128 || VD!=128)throw std::runtime_error("apa_eb3: D=VD=128 only");
+   int G=(int)(H/KVH);
+   if(G<2 || G>spq4::MAXG)throw std::runtime_error("apa_eb3: needs 2 <= H/KVH <= 8");
+-  if(S<1 || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
+-  apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
++  if((!pitched && (S<1)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
++  if(!pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+   if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: rotation shape/dtype");
+   if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: codebook shape/dtype");
+   if(sinks && (sinks->ndim()!=1 || sinks->shape[0]!=H || sinks->dtype!=q.dtype || !sinks->device.is_cuda() || sinks->device.index!=q.device.index))throw std::runtime_error("apa_sp: sinks must be [H] with matching dtype/device");
+-  apa_spq1_buffer_check(k,codes,sc);
++  apa_spq1_buffer_check(k,codes,sc,pitched);
+   if(variant<0 || variant>=eb3::NVARIANTS)throw std::runtime_error("apa_eb3: unknown variant");
+   const eb3::Variant VA=eb3::VARIANTS[variant];
+   if(variant!=eb3::tune::REGISTERED_VARIANT && G!=2 && G!=4)throw std::runtime_error("apa_eb3: ablation variants are built for G=2,4 only");
+@@ -962,6 +971,20 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   if(VA.rot==1)apa_spo_require_aligned("apa_eb3","rotation",rot,16);
+   // Prior art: CUDA legacy-default-stream ordering and RAII (C++11, 2011).
+   // Serialize host submission through growth; no steady-state device sync.
++  // DS1 (2026), after BLAS leading dimensions (1988): per-operand physical pitches.
++  if(pitched){
++    k_row_stride=apa_ds1_row(k,S,k_row_stride,D,16,8);
++    v_row_stride=apa_ds1_row(v,S,v_row_stride,VD,16,8);
++    apa_ds1_row(codes,S,codes.shape[2]*codes.shape[3],codes.shape[3],16,16);
++    apa_ds1_row(sc,S,sc.shape[2],1,4,1);
++    if(VA.sel==0 && (k_row_stride!=S*D || v_row_stride!=S*VD))throw std::runtime_error("apa_ds1: predecessor selector is compact only");
++    apa_ds1::require_valid_rows(valid_rows,S);
++  }else{
++    k_row_stride=S*D;
++    v_row_stride=S*VD;
++  }
++  if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
++  if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
+   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
+   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
+   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+@@ -1016,7 +1039,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   // 1. rotation
+   eb3::Prefetch pf;
+   if(do_rpf){pf.a=CODES;pf.abytes=code_bytes;pf.b=SC;pf.bbytes=norm_bytes;}
+-  if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;}
++  if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;pf.c_row_bytes=pitched?v_row_stride*2:0;pf.c_visible_bytes=S*VD*2;}
+   if(VA.rot==1){
+     eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf);
+   }else{
+@@ -1035,16 +1058,16 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+         break;
+       case 2:
+         if(timeline){
+-          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB);
+-          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB);
++          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB,v_row_stride);
++          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB,v_row_stride);
+         }else{
+-          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr);
+-          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr);
++          if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride);
++          else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride);
+         }
+         break;
+       case 3:
+-        if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr);
+-        else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr);
++        if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride);
++        else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride);
+         break;
+       default: throw std::runtime_error("apa_eb3: bulk id");
+     }
+@@ -1061,7 +1084,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+ #if TC_APA_P1_TEST_HOOKS
+       eb3::early_counter_check(test_hook,(const void*)eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP>);
+ #endif
+-      eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr
++      eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr,k_row_stride,v_row_stride
+ #if TC_APA_P1_TEST_HOOKS
+         ,test_hook
+ #endif
+@@ -1123,6 +1146,17 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   operand_device.restore();
+   return {out,pq,mask,bulk,prefix,tlb,tls,foot};
+ }
++std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
++  const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
++  bool diag,bool poison,bool timeline,int variant){
++  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,false,-1,-1,-1,-1);
++}
++std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
++  const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
++  bool diag,bool poison,bool timeline,int variant,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
++  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,true,visible,k_row_stride,v_row_stride,valid_rows);
++}
++
+ 
+ // Static resource census (cudaFuncGetAttributes + occupancy API) for the
+ // baseline kernels and the EB3 kernels, G=2 and G=4. Prior art: CUDA
+diff --git a/tensor_cuda/src/apa_spo/eb4.cuh b/tensor_cuda/src/apa_spo/eb4.cuh
+index 12f0bf7bd..0d51ebb0d 100644
+--- a/tensor_cuda/src/apa_spo/eb4.cuh
++++ b/tensor_cuda/src/apa_spo/eb4.cuh
+@@ -59,13 +59,13 @@ static_assert(MAXG*C>=2*tune::NSORT_MAX,"sort scratch reuses the staged bulk val
+ // mode 1: bf16 rows of bf16 blocks, int8 rows + scales of int8 blocks; mode 2: bf16 rows of bf16 blocks only.
+ // PTX prefetch.global.L2 (no register, no arithmetic). Mowry/Lam/Gupta 1992 software prefetching.
+ __device__ __forceinline__ void prefetch_v(const bf16* v,const int8_t* vi,const float* vs,const uint8_t* hfl,
+-  int64_t bh,int S,int start,int count,int VD,int mode,int tid){
++  int64_t bh,int S,int start,int count,int VD,int mode,int tid,int64_t vr,int64_t vir,int64_t vsr){
+   #pragma unroll
+   for(int bl=0;bl<BPC;++bl){
+     int k0=bl*BLK;if(k0>=count)break;int nk=min(BLK,count-k0);
+-    int64_t row=bh*S+start+k0;
+-    if(hfl[bl])eb3::l2_prefetch(v+row*VD,(int64_t)nk*VD*(int64_t)sizeof(bf16),tid,NT);
+-    else if(mode==1){eb3::l2_prefetch(vi+row*VD,(int64_t)nk*VD,tid,NT);eb3::l2_prefetch(vs+row,(int64_t)nk*4,tid,NT);}
++    int64_t j=start+k0;
++    if(hfl[bl])eb3::l2_prefetch(v+bh*vr+j*VD,(int64_t)nk*VD*(int64_t)sizeof(bf16),tid,NT);
++    else if(mode==1){eb3::l2_prefetch(vi+bh*vir+j*VD,(int64_t)nk*VD,tid,NT);eb3::l2_prefetch(vs+bh*vsr+j,(int64_t)nk*4,tid,NT);}
+   }
+ }
+ 
+@@ -102,7 +102,7 @@ __device__ __forceinline__ float lz_warp(const float* cm,const float* cz,int64_t
+ template<int D,int XPF,bool BCH> __global__ void __launch_bounds__(128,eb3::tune::BULK_MINB) bulk_stats(const float* qr,const uint8_t* packed,
+  const float* scales,const float* cb,float* values,float* cm,int H,int KVH,int S,int NC,int capacity,float scale,
+  const bf16* vpf,const int8_t* vipf,const float* vspf,int VD,
+- float* cz,float* blog,int NB,unsigned* ctr,uint8_t* flags,float* scores,float* logz,float fraction,bool force){
++ float* cz,float* blog,int NB,unsigned* ctr,uint8_t* flags,float* scores,float* logz,float fraction,bool force,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride){
+   constexpr int DPL=D/4,NS=DPL/4,NW=DPL/8,MT=C/16/4;
+   __shared__ float wmax[4][MAXG];
+   __shared__ unsigned ctab[256];
+@@ -114,10 +114,10 @@ template<int D,int XPF,bool BCH> __global__ void __launch_bounds__(128,eb3::tune
+   int G=H/KVH,b=bh/KVH,kvh=bh%KVH,h0=kvh*G,tid=threadIdx.x,lane=tid&31,warp=tid>>5,r=lane>>2,tig=lane&3;
+   int start=c*C,count=min(C,S-start);
+   if constexpr(XPF==1){
+-    if(vpf)eb3::l2_prefetch(vpf+((int64_t)bh*S+start)*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
++    if(vpf)eb3::l2_prefetch(vpf+(int64_t)bh*v_row_stride+(int64_t)start*VD,(int64_t)count*VD*(int64_t)sizeof(bf16),tid,NT);
+   }else if constexpr(XPF==2){
+     // int8 V rows + fp32 scales of this chunk toward L2 (host-budgeted); select reads them for int8 blocks.
+-    if(vipf){eb3::l2_prefetch(vipf+((int64_t)bh*S+start)*VD,(int64_t)count*VD,tid,NT);eb3::l2_prefetch(vspf+(int64_t)bh*S+start,(int64_t)count*4,tid,NT);}
++    if(vipf){eb3::l2_prefetch(vipf+(int64_t)bh*vi_row_stride+(int64_t)start*VD,(int64_t)count*VD,tid,NT);eb3::l2_prefetch(vspf+(int64_t)bh*vs_row_stride+start,(int64_t)count*4,tid,NT);}
+   }
+   for(int i=tid;i<256;i+=128){
+     ctab[i]=spq6::pack_bf2(cb[i&15],cb[i>>4]);
+@@ -271,7 +271,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
+  const int8_t* vi,const float* vs,const uint8_t* flags,uint8_t* used,
+  const float* cz,const float* blog,uint8_t* fl_out,float* sc_out,float* lz_out,const uint8_t* inject,float fraction,bool force,int vpf_mode,
+  const float* bulk,const float* cm,uint8_t* mask,float* prefix,float* pm,float* pl,float* pa,
+- int H,int KVH,int S,int NC,int PK,float scale,float delta,unsigned* ctr,const bf16* sinks,bf16* out
++ int H,int KVH,int S,int NC,int PK,float scale,float delta,unsigned* ctr,const bf16* sinks,bf16* out,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride
+ #if TC_APA_P1_TEST_HOOKS
+  ,eb3::EarlyCounterHook test_hook
+ #endif
+@@ -370,7 +370,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
+       f4[bl]=f!=0;
+     }
+     if(tid<BPC){hf[tid]=f4[tid];int blk=c*BPC+tid;if constexpr(DIAG){if(used && blk<NB)used[(int64_t)bh*NB+blk]=f4[tid];}}
+-    if(vpf_mode)prefetch_v(v,vi,vs,f4,bh,S,start,count,VD,vpf_mode,tid);
++    if(vpf_mode)prefetch_v(v,vi,vs,f4,bh,S,start,count,VD,vpf_mode,tid,v_row_stride,vi_row_stride,vs_row_stride);
+   }
+   // ---- S1: SP selection, warp per head (max-prefix scan, no CTA barriers) ----
+   for(int g=warp;g<G;g+=4){
+@@ -416,7 +416,7 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
+       #pragma unroll
+       for(int i=0;i<NU4;++i)kw[i]=make_uint4(0u,0u,0u,0u);
+       if(usedk){
+-        const uint4* kp=reinterpret_cast<const uint4*>(k+((int64_t)bh*S+start+key)*D+tig*DPL);
++        const uint4* kp=reinterpret_cast<const uint4*>(k+(int64_t)bh*k_row_stride+(int64_t)(start+key)*D+tig*DPL);
+         #pragma unroll
+         for(int i=0;i<NU4;++i)kw[i]=kp[i];
+       }
+@@ -460,18 +460,23 @@ __global__ void __launch_bounds__(128,eb3::tune::SEL_MINB) select_mixed(const bf
+     for(int i=0;i<U/4;++i){
+       int idx=tid+NT*i,key=t0+idx/U;
+       if(key<count){
+-        int64_t tok=(int64_t)bh*S+start+key,off=tok*VD+(idx%U)*8;
++        // APA-DS1 prior art: BLAS leading dimensions (Dongarra 1988/1990; LAPACK 1992),
++        // vLLM PagedAttention (Kwon 2023) logical/physical separation, SPQ1 capacity
++        // codes (2026). Taken: visible length separate from pitch, append in place.
++        // Ours: head-row ABI only. Unverified -- lead to check S4 search terms.
++        int64_t j=start+key,voff=(int64_t)bh*v_row_stride+j*VD+(idx%U)*8;
++        int64_t vioff=(int64_t)bh*vi_row_stride+j*VD+(idx%U)*8,tok=(int64_t)bh*vs_row_stride+j;
+ #if APA_EB4_MUTANT==9
+         bool high=hf[min((key+1)>>6,BPC-1)]!=0;                 // Mutant 9: block boundary off by one
+ #else
+         bool high=hf[key>>6]!=0;
+ #endif
+ #if APA_EB4_MUTANT==3
+-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,1.f);           // Mutant 3: scale dropped
++        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,1.f);           // Mutant 3: scale dropped
+ #elif APA_EB4_MUTANT==4
+-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,vs[min(tok+1,(int64_t)bh*S+S-1)]);   // Mutant 4: neighbour's scale
++        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,vs[min(tok+1,(int64_t)bh*vs_row_stride+S-1)]);   // Mutant 4: neighbour's scale
+ #else
+-        nxt[i]=high?*reinterpret_cast<const uint4*>(v+off):eb2b::value8(vi+off,vs[tok]);
++        nxt[i]=high?*reinterpret_cast<const uint4*>(v+voff):eb2b::value8(vi+vioff,vs[tok]);
+ #endif
+       }else nxt[i]=make_uint4(0u,0u,0u,0u);
+     }
+@@ -679,7 +684,7 @@ inline unsigned* counters(int n,int64_t* bytes=nullptr){
+ // flags as select's input (G1.3); the choose still runs and still writes `flags`.
+ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
+   const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
+-  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison){
++  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows){
+   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
+   apa_spo_require_attention_extents("apa_eb4",{{"q",&q},{"k",&k},{"v",&v}});
+   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
+@@ -696,20 +701,20 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
+ #if !TC_APA_P1_TEST_HOOKS
+   (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
+ #endif
+-  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];
++  const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
+   if(L!=1)throw std::runtime_error("apa_eb4: requires L=1");
+-  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || v.shape[2]!=S)throw std::runtime_error("apa_eb4: shape/GQA mismatch");
++  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb4: shape/GQA mismatch");
+   if(D!=128 || VD!=128)throw std::runtime_error("apa_eb4: D=VD=128 only");
+-  if(vi.dtype!=DType::Uint8 || vi.shape!=v.shape || vs.dtype!=DType::Float32 || vs.shape!=Shape({B,KVH,S}))throw std::runtime_error("apa_eb4: int8 V (uint8 bits, v's shape) and fp32 per-token scales [B,KVH,S] required");
++  if(vi.dtype!=DType::Uint8 || (pitched ? (vi.ndim()!=4 || vi.shape[0]!=B || vi.shape[1]!=KVH || vi.shape[3]!=VD) : vi.shape!=v.shape) || vs.dtype!=DType::Float32 || (pitched ? (vs.ndim()!=3 || vs.shape[0]!=B || vs.shape[1]!=KVH) : vs.shape!=Shape({B,KVH,S})))throw std::runtime_error("apa_eb4: int8 V (uint8 bits, v's shape) and fp32 per-token scales [B,KVH,S] required");
+   int G=(int)(H/KVH);
+   if(G!=2 && G!=4 && G!=8)throw std::runtime_error("apa_eb4: H/KVH must be 2, 4 or 8 (instantiated groups)");
+-  if(S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
++  if((!pitched && (S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
+   if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb4: rotation shape/dtype");
+   if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb4: codebook shape/dtype");
+   if(sinks && (sinks->ndim()!=1 || sinks->shape[0]!=H || sinks->dtype!=q.dtype || !sinks->device.is_cuda() || sinks->device.index!=q.device.index))throw std::runtime_error("apa_sp: sinks must be [H] with matching dtype/device");
+-  const int64_t NB=(S+eb4::BLK-1)/eb4::BLK;
+-  if(inject && (inject->dtype!=DType::Uint8 || inject->shape!=Shape({B,KVH,NB}) || !inject->device.is_cuda() || inject->device.index!=q.device.index))throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
+-  apa_spq1_buffer_check(k,codes,sc);
++  const int64_t NB=S>0 ? 1+(S-1)/eb4::BLK : 0;
++  if(inject && (inject->dtype!=DType::Uint8 || (pitched ? (inject->ndim()!=3 || inject->shape[0]!=B || inject->shape[1]!=KVH) : inject->shape!=Shape({B,KVH,NB})) || !inject->device.is_cuda() || inject->device.index!=q.device.index))throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
++  apa_spq1_buffer_check(k,codes,sc,pitched);
+   // R2 (P1R-F02) census for this launcher: rot float4 (eb3::rotate_q), codes
+   // uint4 (bulk_stats), q uint2 / k uint4 (select_mixed S2), v uint4 (bf16
+   // rows of the V fetch), vi uint2 (eb2b::value8 on int8 rows).
+@@ -721,6 +726,23 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
+   apa_spo_require_aligned("apa_eb4","vi",vi,8);
+   // Same locked enqueue interval as EB3, including choose and merge slots.
+   // Prior art: legacy-default-stream ordering and C++11 RAII (2011).
++  // DS1 (2026), after BLAS leading dimensions (1988): per-operand physical pitches.
++  if(pitched){
++    k_row_stride=apa_ds1_row(k,S,k_row_stride,D,16,8);
++    v_row_stride=apa_ds1_row(v,S,v_row_stride,VD,16,8);
++    vi_row_stride=apa_ds1_row(vi,S,vi_row_stride,VD,8,8);
++    vs_row_stride=apa_ds1_row(vs,S,vs_row_stride,1,4,1);
++    apa_ds1_row(codes,S,codes.shape[2]*codes.shape[3],codes.shape[3],16,16);
++    apa_ds1_row(sc,S,sc.shape[2],1,4,1);
++    apa_ds1::require_valid_rows(valid_rows,S);
++  }else{
++    k_row_stride=S*D;
++    v_row_stride=S*VD;
++    vi_row_stride=S*VD;
++    vs_row_stride=S;
++  }
++  if(pitched && (S<1 || S>(int64_t)eb4::BLK*eb4::tune::NSORT_MAX))throw std::runtime_error("apa_eb4: dimension range (S <= 65536)");
++  if(pitched && inject && inject->shape[2]!=NB)throw std::runtime_error("apa_eb4: inject must be CUDA uint8 [B,KVH,ceil(S/64)]");
+   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
+   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb4");
+   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+@@ -785,9 +807,9 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
+     const int Hi=(int)H,KVi=(int)KVH,Si=(int)S;
+     constexpr bool BCH=eb4::tune::CHOOSE_SITE==0;
+     switch(xpf){
+-      case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
+-      case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
+-      default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16);break;
++      case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
++      case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
++      default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride);break;
+     }
+     cuda_check_last("apa_eb4_bulk_stats");
+   }
+@@ -806,7 +828,7 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
+       eb3::early_counter_check(test_hook,(const void*)eb4::select_mixed<128,128,GT,DG,SCH>);
+ #endif
+       eb4::select_mixed<128,128,GT,DG,SCH><<<grid,128>>>(Q,K,V,VI,VS,FL,US,CZ,BL,SCH?FL:nullptr,SCH?SCO:nullptr,SCH?LZ:nullptr,INJ,fraction,force_bf16,svpf,
+-        BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT
++        BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride
+ #if TC_APA_P1_TEST_HOOKS
+         ,test_hook
+ #endif
+@@ -831,6 +853,17 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
+   operand_device.restore();
+   return {out,flags,used,scores,logz,cm,cz,blog,mask,bulk,prefix,pq,foot};
+ }
++std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
++  const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
++  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison){
++  return apa_eb4_run(q,k,v,vi,vs,codes,sc,rot,cb,scale,delta,fraction,sinks,carry_mode,force_bf16,inject,diag,poison,false,-1,-1,-1,-1,-1,-1);
++}
++std::vector<NDArray> apa_eb4_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& vi,const NDArray& vs,
++  const NDArray& codes,const NDArray& sc,const NDArray& rot,const NDArray& cb,float scale,float delta,float fraction,
++  const NDArray* sinks,const std::string& carry_mode,bool force_bf16,const NDArray* inject,bool diag,bool poison,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows){
++  return apa_eb4_run(q,k,v,vi,vs,codes,sc,rot,cb,scale,delta,fraction,sinks,carry_mode,force_bf16,inject,diag,poison,true,visible,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride,valid_rows);
++}
++
+ 
+ // Static resource census of the EB4 kernels (cudaFuncGetAttributes + occupancy API, NVIDIA). Diagnostic only.
+ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb4_resources(){
+diff --git a/tensor_cuda/src/apa_spo/packed.cuh b/tensor_cuda/src/apa_spo/packed.cuh
+index 5e3f1e315..520abe6b3 100644
+--- a/tensor_cuda/src/apa_spo/packed.cuh
++++ b/tensor_cuda/src/apa_spo/packed.cuh
+@@ -113,10 +113,11 @@ template<class T> __global__ void pack_int4_rows(
+ // (Zandieh et al., 2025) norm/rotation, unchanged; F1's INT4 non-finite
+ // sentinel (Project-Tensor 2026). Ours: the NaN-norm carry for this quantizer,
+ // now keyed on the computed norm as well as on the elements.
++// DS1 (2026), after BLAS leading dimensions (Dongarra et al., 1988): head pitch only.
+ template<class T> __global__ void prepare(const T* k,const float* r,float* rot,float* norms,
+- int H,int S,int D,int start) {
++ int H,int S,int D,int start,int64_t k_row_stride) {
+  int row=blockIdx.x,N=S-start,h=(row/N)%H,j=start+row%N,d=threadIdx.x;
+- int64_t src=((int64_t)(row/N)*S+j)*D;
++ int64_t src=(int64_t)(row/N)*k_row_stride+(int64_t)j*D;
+  __shared__ float unit[128],norm;
+  if(d==0){float ss=0;bool nonfinite=false;
+    for(int i=0;i<D;++i){float v=ld<T>(k,src+i);nonfinite|=!isfinite(v);ss=__fadd_rn(ss,__fmul_rn(v,v));}
+diff --git a/tensor_cuda/src/apa_spo/packed_launcher.cuh b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+index 1c8bf008a..f59e972c6 100644
+--- a/tensor_cuda/src/apa_spo/packed_launcher.cuh
++++ b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+@@ -1,3 +1,62 @@
++// APA_DS1_HOST_BEGIN
++// Prior art: BLAS leading dimensions (Dongarra et al., 1988/1990; LAPACK,
++// 1992), vLLM PagedAttention (Kwon et al., 2023), SPQ1 capacity codes (2026).
++// Taken: logical length separate from physical pitch, append in place. Ours:
++// this decode ABI's checked head-row descriptor; no paging or new arithmetic.
++// Unverified -- lead to check: "BLAS leading dimension 1988 1990 LAPACK 1992",
++// "Kwon PagedAttention 2023" (S4). Pure host helpers, also exercised by G4.
++namespace apa_ds1 {
++inline int64_t mul(int64_t a,int64_t b){
++  if(a<0 || b<0 || (b && a>std::numeric_limits<int64_t>::max()/b))
++    throw std::runtime_error("apa_ds1: 64-bit byte arithmetic overflow");
++  return a*b;
++}
++inline int64_t add(int64_t a,int64_t b){
++  if(a<0 || b<0 || a>std::numeric_limits<int64_t>::max()-b)
++    throw std::runtime_error("apa_ds1: 64-bit byte arithmetic overflow");
++  return a+b;
++}
++// Prior art: DS1 prefix invariant (Project-Tensor, 2026). Taken: host
++// validation; ours: reject missing/stale metadata before any native launch.
++inline void require_valid_rows(int64_t valid_rows,int64_t S){
++  if(valid_rows!=S)throw std::runtime_error("packed workspace valid_rows="+std::to_string(valid_rows)+" must equal S="+std::to_string(S));
++}
++inline int64_t visible(int64_t requested,int64_t capacity){
++  const int64_t S=requested==-1?capacity:requested;
++  if(S<=0)throw std::runtime_error("apa_ds1: S must be positive");
++  if(S>capacity)throw std::runtime_error("apa_ds1: S exceeds capacity");
++  if(capacity<=0 || capacity>std::numeric_limits<int>::max() || S>std::numeric_limits<int>::max()-255)
++    throw std::runtime_error("apa_ds1: dimension range");
++  return S;
++}
++inline int64_t row(int64_t S,int64_t B,int64_t H,int64_t capacity,int64_t width,
++                   int64_t item,int64_t pitch,int64_t offset,uint64_t bytes,
++                   uint64_t base,int64_t alignment,int64_t pitch_alignment){
++  visible(S,capacity);
++  if(B<=0 || H<=0 || width<=0 || item<=0 || offset<0)
++    throw std::runtime_error("apa_ds1: invalid storage geometry/offset");
++  const int64_t heads=mul(B,H),physical=mul(capacity,width);
++  if(pitch==-1)pitch=mul(S,width); // omitted ABI remains compact
++  if(pitch<=0)throw std::runtime_error("apa_ds1: row pitch must be positive");
++  // Check the actual last vector plus element offset BEFORE layout matching.
++  const int64_t end=add(add(offset,mul(heads-1,pitch)),mul(S,width));
++  const int64_t end_bytes=mul(end,item),offset_bytes=mul(offset,item);
++  if(base>std::numeric_limits<uint64_t>::max()-uint64_t(end_bytes))
++    throw std::runtime_error("apa_ds1: 64-bit byte arithmetic overflow");
++  if((base+uint64_t(offset_bytes))%alignment || pitch%pitch_alignment)
++    throw std::runtime_error("apa_ds1: base or row pitch alignment");
++  // NDArray has no strides: only its real compact capacity pitch is legal.
++  if(pitch!=physical)throw std::runtime_error("apa_ds1: row pitch must match capacity layout");
++  if(uint64_t(end_bytes)>bytes)throw std::runtime_error("apa_ds1: last vector exceeds storage");
++  return pitch;
++}
++}
++// APA_DS1_HOST_END
++int64_t apa_ds1_row(const NDArray& a,int64_t S,int64_t pitch,int64_t width,int align,int palign){
++ if(!a.storage)throw std::runtime_error("apa_ds1: undefined storage");
++ return apa_ds1::row(S,a.shape[0],a.shape[1],a.shape[2],width,dtype_size(a.dtype),pitch,
++   a.offset,a.storage->nbytes,reinterpret_cast<uint64_t>(a.storage->ptr),align,palign);
++}
+ // APA_SPQ1_BEGIN packed_launcher
+ // Prior art: D1/SPO2 validation and arena (2026); Python/pybind tensor tuples
+ // for caller-owned buffers. Existing public entry forwards unchanged defaults.
+@@ -5,10 +64,10 @@ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spo2_run(
+  const NDArray& q,const NDArray& k,const NDArray& kq,const NDArray& v,float scale,float delta,bool causal,const NDArray* sinks,bool diag,bool baseline,const std::string& carry,const std::string& dots){
+  return apa_spq1_core(q,k,kq,v,scale,delta,causal,sinks,diag,baseline,carry,dots);
+ }
+-void apa_spq1_buffer_check(const NDArray& k,const NDArray& codes,const NDArray& sc){
++void apa_spq1_buffer_check(const NDArray& k,const NDArray& codes,const NDArray& sc,bool pitched=false){
+  if(k.ndim()!=4 || !k.device.is_cuda() || (k.dtype!=DType::Float32 && k.dtype!=DType::BFloat16))throw std::runtime_error("packed K requires rank4 CUDA fp32/bf16");
+  if(k.shape[3]!=64 && k.shape[3]!=128)throw std::runtime_error("packed D must be 64 or 128");
+- if(codes.ndim()!=4 || codes.dtype!=DType::Uint8 || sc.dtype!=DType::Float32 || sc.ndim()!=3 || codes.shape[0]!=k.shape[0] || codes.shape[1]!=k.shape[1] || codes.shape[2]<k.shape[2] || codes.shape[3]!=k.shape[3]/2 || sc.shape!=Shape({codes.shape[0],codes.shape[1],codes.shape[2]}))throw std::runtime_error("packed codes/scales shape or dtype mismatch");
++ if(codes.ndim()!=4 || codes.dtype!=DType::Uint8 || sc.dtype!=DType::Float32 || sc.ndim()!=3 || codes.shape[0]!=k.shape[0] || codes.shape[1]!=k.shape[1] || (!pitched && codes.shape[2]<k.shape[2]) || codes.shape[3]!=k.shape[3]/2 || sc.shape!=Shape({codes.shape[0],codes.shape[1],codes.shape[2]}))throw std::runtime_error("packed codes/scales shape or dtype mismatch");
+  for(const NDArray* a:{&codes,&sc})if(!a->device.is_cuda() || a->device.index!=k.device.index)throw std::runtime_error("packed device mismatch");
+  // APA-P1-F2 R3 (P1R2-F04): every packed kernel takes the capacity as a native
+  // int (spq1 bulk/bulk_shared/pack_tq `int capacity`, pack_int4_rows `int dst_s`,
+@@ -54,9 +113,33 @@ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray& k,const NDArray& r,in
+  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({k.shape[0],k.shape[1],N64}));
+  const int N=(int)N64;
+  NDArray rot({B,H,N,D},DType::Float32,k.device),norm({B,H,N,1},DType::Float32,k.device);
+- DISPATCH_FLOAT(k.dtype,T,{spq1::prepare<T><<<B*H*N,128>>>((T*)k.data_ptr(),(float*)r.data_ptr(),(float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start);});
++ DISPATCH_FLOAT(k.dtype,T,{spq1::prepare<T><<<B*H*N,128>>>((T*)k.data_ptr(),(float*)r.data_ptr(),(float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,int64_t(S)*D);});
+  cuda_check_last("apa_spq1_prepare");return {rot,norm};
+ }
++// Prior art: DS1 (2026) descriptor, P1-S3 CheckedDeviceGuard (2026).
++std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
++ int64_t requested,int64_t pitch,int64_t valid_rows){
++ if(k.ndim()!=4 || !k.device.is_cuda() || (k.dtype!=DType::Float32 && k.dtype!=DType::BFloat16))
++   throw std::runtime_error("prepare K shape/dtype/device");
++ apa_spo_require_positive_extents("apa_spq1_prepare (packed_prepare)","k",k);
++ const auto B=k.shape[0], H=k.shape[1], D=k.shape[3];
++ if((D!=64 && D!=128) || start<0 || r.shape!=Shape({H,D,D}) || r.dtype!=DType::Float32 ||
++    !r.device.is_cuda() || r.device.index!=k.device.index)throw std::runtime_error("prepare geometry/rotation");
++ if(k.dtype!=DType::BFloat16 || D!=128)throw std::runtime_error("apa_ds1: pitched append requires bf16 D128");
++ const auto S=apa_ds1::visible(requested,k.shape[2]);
++ pitch=apa_ds1_row(k,S,pitch,D,16,8);
++ apa_ds1::require_valid_rows(valid_rows,S);
++ if(start>=S)throw std::runtime_error("prepare geometry/rotation");
++ const auto N=S-start;
++ apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
++ CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare_pitched");
++ NDArray rot({B,H,N,D},DType::Float32,k.device),norm({B,H,N,1},DType::Float32,k.device);
++ spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(),
++   (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch);
++ cuda_check_last("apa_spq1_prepare");
++ device.restore();
++ return {rot,norm};
++}
+ // APA_SPQ1_END prepare_launcher
+ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,const NDArray& norms,const NDArray& bnd,int start,bool tq){
+  // APA-P1-F2 R4 (P1R2-F05): positive extents of k, codes and scales before
+@@ -89,6 +172,78 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
+  }
+  cuda_check_last("apa_spq1_pack_rows");
+ }
++void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
++ const NDArray& bnd,int start,int64_t requested,int64_t pitch,
++ int64_t valid_rows,const NDArray* prefill,const NDArray& rows,NDArray* v,const NDArray* v_rows){
++ if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
++ if(codes.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","codes",codes);
++ if(sc.ndim()==3)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","scales",sc);
++ apa_spq1_buffer_check(k,codes,sc,true);
++ const auto B=k.shape[0], H=k.shape[1], D=k.shape[3];
++ apa_spo_require_int_range("apa_spq1_pack (packed_append)","B*KV",apa_spo_product({B,H}));
++ if(start<0)throw std::runtime_error("packed append range");
++ if(rows.ndim()!=4 || rows.shape[0]!=B || rows.shape[1]!=H || rows.shape[3]!=D)
++   throw std::runtime_error("packed append geometry/dtype/range mismatch");
++ if(rows.dtype!=k.dtype)throw std::runtime_error("packed append geometry/dtype/range mismatch");
++ if(!same_device(rows.device,k.device))throw std::runtime_error("packed device mismatch");
++ if(rotated.shape!=Shape({H,D,D}) || rotated.dtype!=DType::Float32 || !same_device(rotated.device,k.device))
++   throw std::runtime_error("prepare geometry/rotation");
++ if(bnd.numel()!=15)throw std::runtime_error("packed TQ preparation shape");
++ if(bnd.dtype!=DType::Float32 || !same_device(bnd.device,k.device))
++   throw std::runtime_error("packed TQ preparation device/dtype");
++ if((v==nullptr)!=(v_rows==nullptr))throw std::runtime_error("pitched append requires both v and v_rows");
++ if(v){
++   if(v->ndim()!=4 || v->shape[0]!=B || v->shape[1]!=H || v->shape[3]!=D ||
++      v_rows->shape!=rows.shape || v->dtype!=k.dtype || v_rows->dtype!=k.dtype)
++     throw std::runtime_error("packed append geometry/dtype/range mismatch");
++   if(!same_device(v->device,k.device) || !same_device(v_rows->device,k.device))
++     throw std::runtime_error("packed device mismatch");
++ }
++ for(const NDArray* src:{&rows,prefill,v_rows}){
++   if(src && (src->storage==k.storage || (v && src->storage==v->storage)))
++     throw std::runtime_error("pitched append source overlaps destination");
++ }
++ if(v && v->storage==k.storage)throw std::runtime_error("pitched append destinations overlap");
++ if(prefill && (prefill->shape!=Shape({B,H,start,D}) || prefill->dtype!=k.dtype ||
++    !prefill->device.is_cuda() || prefill->device.index!=k.device.index))
++   throw std::runtime_error("pitched prefill shape/device/dtype");
++ if(k.dtype!=DType::BFloat16 || D!=128)throw std::runtime_error("apa_ds1: pitched append requires TQ4 bf16 D128");
++ const auto S=apa_ds1::visible(requested,k.shape[2]);
++ pitch=apa_ds1_row(k,S,pitch,D,16,8);
++ if(rows.shape[2]>k.shape[2]-start || rows.shape[2]>codes.shape[2]-start ||
++    (v && rows.shape[2]>v->shape[2]-start))throw std::runtime_error("apa_ds1: S exceeds capacity");
++ if(v)apa_ds1_row(*v,S,apa_ds1::mul(v->shape[2],D),D,16,8);
++ apa_ds1_row(codes,S,codes.shape[2]*(D/2),D/2,16,16);
++ apa_ds1_row(sc,S,sc.shape[2],1,4,1);
++ apa_ds1::require_valid_rows(valid_rows,S);
++ if(start>S)throw std::runtime_error("packed append range");
++ const auto N=S-start;
++ if(rows.shape[2]!=N)throw std::runtime_error("packed append geometry/dtype/range mismatch");
++ apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
++ const auto blocks=apa_spo_ceil_div(apa_spo_product({B,H,N,D/2}),128);
++ apa_spo_require_int_range("apa_spq1_pack (packed_append)","pack_tq grid blocks (B*KV*N*D/2+127)/128",blocks);
++ CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
++ // NVIDIA CUDA Runtime 12.6 (2024), cudaMemcpy2DAsync; DS1 (2026) capacity pitch.
++ auto copy_rows=[&](NDArray& dst,const NDArray& src,int64_t offset){
++   const auto width=apa_ds1::mul(src.shape[2],D*sizeof(uint16_t));
++   if(!width)return;
++   auto target=static_cast<uint16_t*>(dst.data_ptr())+offset*D;
++   check_cuda_status(cudaMemcpy2DAsync(target,apa_ds1::mul(dst.shape[2],D*sizeof(uint16_t)),
++     src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),"apa_spq1_pack_pitched","cudaMemcpy2DAsync");
++ };
++ if(prefill)copy_rows(k,*prefill,0);
++ if(N){
++   copy_rows(k,rows,start);
++   if(v)copy_rows(*v,*v_rows,start);
++   const auto [rot,norm]=apa_spq1_prepare_pitched(k,rotated,start,S,pitch,valid_rows);
++   spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(),
++     (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start);
++   cuda_check_last("apa_spq1_pack_rows");
++ }
++ device.restore();
++ if(N || prefill)k.mark_modified();
++ if(N && v)v->mark_modified();
++}
+ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,const NDArray& r,const NDArray& cb,float scale,float delta,bool causal,const NDArray* sinks,bool diag,const std::string& fmt,const std::string& carry){
+  // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
+  apa_spo_require_attention_extents("apa_spq1 packed r2 (packed_run)",{{"q",&q},{"k",&k},{"v",&v}});
+diff --git a/tensor_cuda/src/bindings.cpp b/tensor_cuda/src/bindings.cpp
+index f0f96e871..523059a79 100644
+--- a/tensor_cuda/src/bindings.cpp
++++ b/tensor_cuda/src/bindings.cpp
+@@ -3011,6 +3011,22 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
+     for(size_t i=0;i<result.size();++i)out[i]=result[i].defined()?py::cast(Tensor::make(result[i],false)):py::none();
+     return out;
+   });
++
++  m.def("_p1_test_run_pitched",[](bool mixed,Tensor& q,Tensor& k,Tensor& v,Tensor& vi,Tensor& vs,
++      py::tuple packed,double scale,double delta,double fraction,bool force,int variant,int64_t S,int64_t kr,int64_t vr,int64_t vir,int64_t vsr,int64_t rows){
++    if(packed.size()!=4)throw std::runtime_error("P1 test: packed tuple size");
++    auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();
++    auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
++    std::vector<NDArray> result;
++    {
++      py::gil_scoped_release release;
++      if(mixed)result=tc::apa_eb4_run_pitched(q.data(),k.data(),v.data(),vi.data(),vs.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,fraction,nullptr,"row",force,nullptr,true,true,S,kr,vr,vir,vsr,rows);
++      else result=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant,S,kr,vr,rows);
++    }
++    py::tuple out(result.size());
++    for(size_t i=0;i<result.size();++i)out[i]=result[i].defined()?py::cast(Tensor::make(result[i],false)):py::none();
++    return out;
++  });
+   // APA-P1-F1 LF5 (hooks build only): read the first n merge-ticket slots of
+   // the current device. Declared at block scope; defined in eb3.cuh.
+   std::vector<unsigned> apa_p1f1_merge_tickets(int);
+@@ -3027,8 +3043,17 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
+   m.def("run",call,py::arg("q"),py::arg("k"),py::arg("kq"),py::arg("v"),py::arg("scale"),py::arg("delta"),py::arg("is_causal")=false,py::arg("sinks")=py::none(),py::arg("diagnostics")=false,py::arg("baseline")=false,py::arg("dump")=false,py::kw_only(),py::arg("carry")="partition",py::arg("dots")="ordered");
+ // APA_SPQ1_BEGIN bindings
+ // Prior art: pybind11 (Jakob 2015), existing D1 diagnostic tuple convention.
++ m.def("packed_prepare_pitched",[](Tensor& k,Tensor& r,int start,int64_t S,int64_t kr,int64_t valid_rows){auto p=tc::apa_spq1_prepare_pitched(k.data(),r.data(),start,S,kr,valid_rows);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));},py::arg("k"),py::arg("r"),py::arg("start"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1);
+  m.def("packed_prepare",[](Tensor& k,Tensor& r,int start){auto p=tc::apa_spq1_prepare(k.data(),r.data(),start);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));});
+  m.def("packed_rotate",[](Tensor& q,Tensor& r,int kvh,bool tq){return Tensor::make(tc::apa_spq1_rotate(q.data(),r.data(),kvh,tq),false);});
++ m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rotation,Tensor& bnd,int start,
++    Tensor& rows,int64_t S,int64_t kr,int64_t valid_rows,Tensor* prefill,Tensor* v,Tensor* v_rows){
++   tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rotation.data(),bnd.data(),
++     start,S,kr,valid_rows,prefill?&prefill->data():nullptr,rows.data(),
++     v?&v->data():nullptr,v_rows?&v_rows->data():nullptr);
++ },py::arg("k"),py::arg("codes"),py::arg("sc"),py::arg("rotation"),py::arg("bnd"),py::arg("start"),
++   py::kw_only(),py::arg("rows"),py::arg("S"),py::arg("k_row_stride"),py::arg("valid_rows")=-1,
++   py::arg("prefill")=nullptr,py::arg("v")=nullptr,py::arg("v_rows")=nullptr);
+  m.def("packed_append",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq){tc::apa_spq1_pack(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq);});
+  m.def("packed_run",[](Tensor& q,Tensor& k,Tensor& v,py::tuple packed,double scale,double delta,bool causal,py::object sink,bool diag,const std::string& fmt,const std::string& carry,bool dump,const std::string& gqa_path)->py::object { // APA_SPQ4: gqa_path keyword, default "r2"
+    if(packed.size()!=4)throw std::runtime_error("packed tuple must be codes,scales,rotation,codebook");
+@@ -3091,6 +3116,14 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
+    if(!diag && !timeline)return py::cast(Tensor::make(r[0],false));
+    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
+  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0);   // APA-P1-F1 R3: carry defaults to partition (P1R-F03)
++ m.def("eb3_run_pitched",[](Tensor& q,Tensor& k,Tensor& v,py::tuple packed,double scale,double delta,py::object sink,const std::string& carry,bool diag,bool poison,bool timeline,int variant,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows)->py::object{
++   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
++   auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
++   const NDArray* sn=sink.is_none()?nullptr:&sink.cast<Tensor&>().data();
++   auto r=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant,visible,k_row_stride,v_row_stride,valid_rows);
++   if(!diag && !timeline)return py::cast(Tensor::make(r[0],false));
++   py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
++ },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("valid_rows")=-1);
+  m.def("eb3_resources",[](){py::list l;for(auto& t:tc::apa_eb3_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
+ // APA_EB3_END binding
+ #endif
+@@ -3107,6 +3140,15 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
+    if(!diag)return py::cast(Tensor::make(r[0],false));
+    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
+  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("vi"),py::arg("vs"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("fraction"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("force_bf16")=false,py::arg("inject")=py::none(),py::arg("diagnostics")=false,py::arg("poison")=false);   // APA-P1-F1 R3: carry defaults to partition (P1R-F03)
++ m.def("eb4_run_pitched",[](Tensor& q,Tensor& k,Tensor& v,Tensor& vi,Tensor& vs,py::tuple packed,double scale,double delta,double fraction,py::object sink,const std::string& carry,bool force_bf16,py::object inject,bool diag,bool poison,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t vi_row_stride,int64_t vs_row_stride,int64_t valid_rows)->py::object{
++   if(packed.size()!=4)throw std::runtime_error("apa_eb4: packed tuple must be codes,scales,rotation,codebook");
++   auto& codes=packed[0].cast<Tensor&>();auto& sc=packed[1].cast<Tensor&>();auto& rot=packed[2].cast<Tensor&>();auto& cb=packed[3].cast<Tensor&>();
++   const NDArray* sn=sink.is_none()?nullptr:&sink.cast<Tensor&>().data();
++   const NDArray* inj=inject.is_none()?nullptr:&inject.cast<Tensor&>().data();
++   auto r=tc::apa_eb4_run_pitched(q.data(),k.data(),v.data(),vi.data(),vs.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,(float)fraction,sn,carry,force_bf16,inj,diag,poison,visible,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride,valid_rows);
++   if(!diag)return py::cast(Tensor::make(r[0],false));
++   py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
++ },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("vi"),py::arg("vs"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("fraction"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("force_bf16")=false,py::arg("inject")=py::none(),py::arg("diagnostics")=false,py::arg("poison")=false,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("vi_row_stride")=-1,py::arg("vs_row_stride")=-1,py::arg("valid_rows")=-1);
+  m.def("eb4_resources",[](){py::list l;for(auto& t:tc::apa_eb4_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
+ // APA_EB4_END binding
+ #endif
+diff --git a/tensor_cuda/tensor_cuda/__init__.py b/tensor_cuda/tensor_cuda/__init__.py
+index f5bc5300b..92d8a1c44 100644
+--- a/tensor_cuda/tensor_cuda/__init__.py
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1658,6 +1658,21 @@ if _spo2 is not None:
+ # APA_SPQ1_BEGIN python_binding
+ # Prior art: ApaInt4Workspace V1 (Project-Tensor 2026), persistent append-only
+ # derived state; TurboQuant Zandieh et al. 2025 rotation/centroids, reused.
++import numbers as _apa_numbers
++
++
++def _apa_ds1_integer(value, name):
++    # Prior art: Python PEP 3141 (2007), numbers.Integral. Taken: numeric
++    # protocol; ours: normalize packed extents/pitches, excluding booleans.
++    if not isinstance(value, _apa_numbers.Integral) or isinstance(value, bool):
++        raise ValueError("apa_ds1: " + name + " must be an integer")
++    return int(value)
++
++
++def _apa_ds1_pitch(value, name):
++    return -1 if value is None else _apa_ds1_integer(value, name)
++
++
+ class ApaSpq1Workspace:
+     """Append-only packed keys. Reset by constructing a new workspace after edits.
+ 
+@@ -1730,6 +1745,72 @@ class ApaSpq1Workspace:
+             self.generation += 1
+         apa_packed.bind_exact_k(self, k)
+ 
++    def append_pitched(self, k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None):
++        """Append the logical prefix of a capacity-backed TQ4 tensor."""
++        # DS1 (2026) head pitches and P1 exact-K revisions (PyTorch, Paszke et al., 2019).
++        B,H,capacity,D=k.shape
++        if (B,H,D)!=self.geometry or k.dtype!=self.dtype:
++            raise ValueError("packed append geometry/dtype/range mismatch")
++        if k.device!=self.codes.device:
++            raise ValueError("packed device mismatch")
++        start=self.valid_rows
++        if (v is None)!=(v_rows is None):
++            raise ValueError("pitched append requires both v and v_rows")
++        operands=[(k,rows)]
++        if v is not None:
++            operands.append((v,v_rows))
++        for dst,src in operands:
++            if (len(src.shape)!=4 or (src.shape[0],src.shape[1],src.shape[3])!=self.geometry
++                    or len(dst.shape)!=4 or (dst.shape[0],dst.shape[1],dst.shape[3])!=self.geometry):
++                raise ValueError("packed append geometry/dtype/range mismatch")
++            if src.dtype!=self.dtype or dst.dtype!=self.dtype:
++                raise ValueError("packed append geometry/dtype/range mismatch")
++            if src.device!=k.device or dst.device!=k.device:
++                raise ValueError("packed device mismatch")
++        n=rows.shape[2]
++        if v_rows is not None and v_rows.shape[2]!=n:
++            raise ValueError("packed append geometry/dtype/range mismatch")
++        if self.fmt!="tq4" or D!=128 or k.dtype!="bfloat16":
++            raise ValueError("apa_ds1: pitched append requires TQ4 bf16 D128")
++        S=_apa_ds1_integer(S,"S")
++        pitch=_apa_ds1_pitch(k_row_stride,"k_row_stride")
++        if S<=0:
++            raise ValueError("apa_ds1: S must be positive")
++        if (max(S,start+n)>min(capacity,self.capacity)
++                or (v is not None and max(S,start+n)>v.shape[2])):
++            raise ValueError("apa_ds1: S exceeds capacity")
++        if S!=start+n:
++            raise ValueError("packed append geometry/dtype/range mismatch")
++        prefill=None
++        if start or getattr(self,"_pitched_backing",None) is not None:
++            backing=getattr(self,"_pitched_backing",None)
++            if backing is not None or apa_packed.is_exact_k_source(self,k):
++                apa_packed.check_exact_k(self,k)
++            else:
++                prefill=self._source() if self._source is not None else None
++                if prefill is None:
++                    raise ValueError("pitched transition requires the bound compact prefill source")
++                self.check_source(prefill)
++        opts=dict(S=S,k_row_stride=pitch,valid_rows=_apa_ds1_integer(valid_rows,"valid_rows"))
++        _spo2.packed_append_pitched(k,self.codes,self.scales,self.rotation,self.boundaries,
++                                    start,rows=rows,prefill=prefill,v=v,v_rows=v_rows,**opts)
++        self._pitched_backing=k
++        if S>start or prefill is not None:
++            self.generation+=1
++        self.valid_rows=S
++        apa_packed.bind_exact_k(self,k)
++
++
++def _pitched_workspace(packed,k,valid_rows,arm):
++    if isinstance(packed,ApaSpq1Workspace):
++        if packed.fmt!="tq4":
++            raise ValueError(arm+" requires a current TQ4 packed workspace")
++        apa_packed.check_exact_k(packed,k)
++        if valid_rows!=packed.valid_rows:
++            valid_rows=-1
++        packed=packed.packed
++    return packed,valid_rows
++
+ 
+ def _workspace_tuple(packed, k, fmt, refusal):
+     """Resolve an ApaSpq1Workspace argument to its tuple after the R8 identity check."""
+@@ -1788,9 +1869,16 @@ if _spo2 is not None and hasattr(_spo2, "eb3_run"):
+         return _spo2.eb3_run(q, k, v, packed, scale, delta, sinks, carry,
+                              diagnostics, poison, timeline, variant)
+ 
++    def apa_eb3_pitched(q, k, v, packed, scale, delta, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, sinks=None, carry="partition",
++                diagnostics=False, poison=False, timeline=False, variant=0):
++        packed,valid_rows=_pitched_workspace(packed,k,valid_rows,"EB3")
++        return _spo2.eb3_run_pitched(q, k, v, packed, scale, delta, sinks, carry,
++                             diagnostics, poison, timeline, variant,
++                             S=S, k_row_stride=k_row_stride, v_row_stride=v_row_stride, valid_rows=valid_rows)
++
+     def apa_eb3_resources():
+         return _spo2.eb3_resources()
+-    __all__ += ["apa_eb3", "apa_eb3_resources"]
++    __all__ += ["apa_eb3", "apa_eb3_pitched", "apa_eb3_resources"]
+ # APA_EB3_END python_binding
+ # APA_EB4_BEGIN python_binding
+ # Prior art: existing SPQ4/EB2b/EB3 entry convention (keyword plumbing only); KIVI (Liu et al. 2024) per-token
+@@ -1804,9 +1892,16 @@ if _spo2 is not None and hasattr(_spo2, "eb4_run"):
+         return _spo2.eb4_run(q, k, v, vi, vs, packed, scale, delta, fraction, sinks, carry,
+                              force_bf16, inject, diagnostics, poison)
+ 
++    def apa_eb4_pitched(q, k, v, vi, vs, packed, scale, delta, fraction, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, vi_row_stride=-1, vs_row_stride=-1, sinks=None, carry="partition",
++                force_bf16=False, inject=None, diagnostics=False, poison=False):
++        packed,valid_rows=_pitched_workspace(packed,k,valid_rows,"EB4")
++        return _spo2.eb4_run_pitched(q, k, v, vi, vs, packed, scale, delta, fraction, sinks, carry,
++                             force_bf16, inject, diagnostics, poison,
++                             S=S, k_row_stride=k_row_stride, v_row_stride=v_row_stride, vi_row_stride=vi_row_stride, vs_row_stride=vs_row_stride, valid_rows=valid_rows)
++
+     def apa_eb4_resources():
+         return _spo2.eb4_resources()
+-    __all__ += ["apa_eb4", "apa_eb4_resources"]
++    __all__ += ["apa_eb4", "apa_eb4_pitched", "apa_eb4_resources"]
+ # APA_EB4_END python_binding
+ # APA-P1-F1 R9 (P1R-F09): in a build without TC_APA_PACKED the packed public
+ # functions exist and raise a clear error (not an AttributeError) before
+@@ -1820,7 +1915,9 @@ if _spo2 is None:
+     apa_eb2b_quantize = _packed_stub("apa_eb2b_quantize")
+     apa_eb2b = _packed_stub("apa_eb2b")
+     apa_eb3 = _packed_stub("apa_eb3")
++    apa_eb3_pitched = _packed_stub("apa_eb3_pitched")
+     apa_eb3_resources = _packed_stub("apa_eb3_resources")
+     apa_eb4 = _packed_stub("apa_eb4")
++    apa_eb4_pitched = _packed_stub("apa_eb4_pitched")
+     apa_eb4_resources = _packed_stub("apa_eb4_resources")
+ # APA_SPO2_D1_END binding

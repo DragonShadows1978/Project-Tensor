@@ -59,7 +59,7 @@ def run():
         assert all(np.array_equal(old,bits(t,torch)) for old,t in zip(before,(k,w.codes,w.scales)))
     for n in (3, 1, 3, 1):
         end = start + n
-        keys, values = [t.slice(2, start, end) for t in source]
+        keys, values = [t.slice(2, start, n) for t in source]
         if arm() == 'B':
             kc, vc = [t.slice(2, 0, end) for t in source]
             w.append(kc)

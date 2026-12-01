@@ -84,6 +84,7 @@ def main():
                     if k.arg:continue
                     pack=ast.unparse(k.value)
                     if pack=='kw' and p.name=='GPU.py':kw+=['inject','diagnostics']
+                    elif pack=='append_kw':kw+=['S','k_row_stride','valid_rows']
                     else:
                         assert pack in ('kw','pitched'),(p,n.lineno,pack)
                         kw+=['S','k_row_stride','v_row_stride','valid_rows']
@@ -115,6 +116,8 @@ def main():
                     fate['replacement']='host mismatch now exercises exported apa_ds1::require_valid_rows(3,4) in the compiled host replay'
                 elif prev['entry'].endswith('.slice'):
                     fate['replacement']='retained the exact slice used by the final compact append'
+                elif prev['entry']=='oldprepare' and 'w.rotation,0,cap' in prev['call'].replace(' ',''):
+                    fate['replacement']='A6.3 rows overload takes rotation and boundaries directly'
                 else:raise ValueError(fate)
             origin.append(fate)
             if not inside or any(r['call']!=prev['call'] for r in inside) or prev.get('branch'):
@@ -138,8 +141,8 @@ def main():
       dict(case='dump tuple',old='metadata accepted',new='omit valid_rows; observe B result',oracle='Build B; COMPACT_B_HOST_1.json for host dispatch; device result staged',why='raw packed_run signature'),
       dict(case='dump workspace',old='four result tensors',new='Build B TypeError, full raw message retained, A3.2 address comparison',oracle='COMPACT_B_HOST_1.json; device line also records B first',why='pybind rejects workspace at dispatch'),
       dict(case='prepare capacity=2560 start=2560 S=2561',old='S exceeds capacity',new='S exceeds capacity',oracle='A2.2 descriptor before derived span',why='requested S is above physical capacity'),
-      dict(case='double-invalid raw append',old='pitched append requires TQ4 bf16 D128',new='packed TQ preparation shape',oracle='A2.2 operands first',why='rotated has shape [8,128,128]'),
-      dict(case='dtype-only raw append',old='rotation and scales as prepared operands',new='oldprepare(k,rotation,0,2560,327680,valid_rows=2560); pitched append requires TQ4 bf16 D128',oracle='A2.2 pitched dtype rule',why='valid [1,8,2560,128] prepared rows isolate fp32 K'),
+      dict(case='double-invalid raw append',old='malformed prepared rows plus fp32 K',new='malformed TQ boundaries plus fp32 K/rows; packed TQ preparation shape',oracle='A2.2 operands first',why='A6.3 retains the native shape refusal before the pitched dtype check'),
+      dict(case='dtype-only raw append',old='valid prepared rows plus fp32 K',new='valid rotation and boundaries plus matching fp32 K/rows; pitched append requires TQ4 bf16 D128',oracle='A2.2 pitched dtype rule',why='A6.3 supplies unprepared rows to the surviving native entry'),
     ]
     for item in deps['files']:
         old=(ROOT.parent/'tensor_fork_apa_wt_apa2p'/item['source']).read_text()

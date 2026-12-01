@@ -317,7 +317,7 @@ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray&,const NDArray&,int);
 std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray&,const NDArray&,int,int64_t,int64_t,int64_t);
 NDArray apa_spq1_rotate(const NDArray&,const NDArray&,int,bool);
 void apa_spq1_pack(const NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,const NDArray&,int,bool);
-void apa_spq1_pack_pitched(NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,const NDArray&,int,bool,int64_t,int64_t,int64_t,const NDArray*,const NDArray* = nullptr,NDArray* = nullptr,const NDArray* = nullptr);
+void apa_spq1_pack_pitched(NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,bool,int64_t,int64_t,int64_t,const NDArray*,const NDArray&,NDArray*,const NDArray*);
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&);
 // APA_SPQ4_BEGIN decl
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq4_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&,const std::string&);

@@ -1915,7 +1915,9 @@ if _spo2 is None:
     apa_eb2b_quantize = _packed_stub("apa_eb2b_quantize")
     apa_eb2b = _packed_stub("apa_eb2b")
     apa_eb3 = _packed_stub("apa_eb3")
+    apa_eb3_pitched = _packed_stub("apa_eb3_pitched")
     apa_eb3_resources = _packed_stub("apa_eb3_resources")
     apa_eb4 = _packed_stub("apa_eb4")
+    apa_eb4_pitched = _packed_stub("apa_eb4_pitched")
     apa_eb4_resources = _packed_stub("apa_eb4_resources")
 # APA_SPO2_D1_END binding

@@ -1,0 +1,94 @@
+{
+ "source_count": 48,
+ "changed_product": [
+  "tensor_cuda/include/tc/ops.h",
+  "tensor_cuda/src/apa_spo/eb3.cuh",
+  "tensor_cuda/src/apa_spo/eb4.cuh",
+  "tensor_cuda/src/apa_spo/packed.cuh",
+  "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+  "tensor_cuda/src/bindings.cpp",
+  "tensor_cuda/tensor_cuda/__init__.py"
+ ],
+ "patch_replay": "seven B blobs, fuzz zero, all seven P digests matched",
+ "builds": {
+  "B": {
+   "module": "91c4e84347ce6044b43d83279f6fed8db6372b14e46536fb151167d331a38ca6",
+   "source_receipt": "BUILD_B.json"
+  },
+  "P": {
+   "module": "7a1a62694bad553c76f48699490aa1b7c37256fc9ea332b50d4d2890c1d24207",
+   "source_receipt": "BUILD_P.json"
+  },
+  "B_hooks": {
+   "module": "ef869b789eb0b8e0c20286fa8b1c44f91ff4a8185d8fe5b5b29e7bc4f8fe303f",
+   "source_receipt": "BUILD_B_hooks.json"
+  },
+  "P_hooks": {
+   "module": "7eb7f8865fd9ecae5bd93dc0afc64aab1f7aed5bf4da6af2bc5f20bbf6a1e1de",
+   "source_receipt": "BUILD_P_hooks.json"
+  },
+  "MD6": {
+   "module": "ade24d992d1d992bc4b6cd15fdbdd0c471efdee3f6ce2f18b1e7fe809e10e72a",
+   "source_receipt": "BUILD_MD6.json"
+  },
+  "MD1": {
+   "module": "6603289697423bf0a678b70e77d66bec7b0bc2fbd75482d7ada984c30eb02568",
+   "source_receipt": "BUILD_MD1.json"
+  },
+  "MD2": {
+   "module": "edd7c0a575c0248897ebcd54e9c322a7bdccb0046e5ecade492e596fd43dbc0f",
+   "source_receipt": "BUILD_MD2.json"
+  },
+  "MD3": {
+   "module": "517374ea94a8790a19a3f2945e6e3e8ae3c82d0d28fc0c3b3c44703fc63fd75d",
+   "source_receipt": "BUILD_MD3.json"
+  },
+  "MD4": {
+   "module": "dde83d49eec05134894d5c3a2e98be937ab41f1e79e41d63108d644f9baef03f",
+   "source_receipt": "BUILD_MD4.json"
+  },
+  "MD5": {
+   "module": "22742d7301ac1eb4e251a6f696fbdfc4094754010bdb3877aaf2a05ff8dcc867",
+   "source_receipt": "BUILD_MD5.json"
+  }
+ },
+ "auxiliary": {
+  "tensor_cuda/build-ds1port/B/_apa_ab1_interop.cpython-312-x86_64-linux-gnu.so": "029c5967a33eaa1f0d84f1bfa07de68d506370051a3db05e233119e47b56af30",
+  "tensor_cuda/build-ds1port/B/export/tc_signal/tc_signal/_tc_signal.cpython-312-x86_64-linux-gnu.so": "ae2df131562c49b87bae93a43482f2a784071185c1270622bdfb1c1cf68f6772",
+  "tensor_cuda/build-ds1port/P/_apa_ab1_interop.cpython-312-x86_64-linux-gnu.so": "029c5967a33eaa1f0d84f1bfa07de68d506370051a3db05e233119e47b56af30",
+  "tensor_cuda/build-ds1port/P/export/tc_signal/tc_signal/_tc_signal.cpython-312-x86_64-linux-gnu.so": "c248a828aba54a66d70201456c51a4d946739098ed49abecbd2a1b27665d8758"
+ },
+ "patch": "dc15e006ac4c5c9582f4e2f38e66e1aa31539f01e04936610d4b0d5871bd6530",
+ "mutants": {
+  "MD6": {
+   "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+   "old": "copy_rows(k,*rows,start);",
+   "new": "copy_rows(k,*rows,start-1);"
+  },
+  "MD1": {
+   "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+   "old": "OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride",
+   "new": "OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride"
+  },
+  "MD2": {
+   "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+   "old": "vioff=(int64_t)bh*vi_row_stride+j*VD",
+   "new": "vioff=(int64_t)bh*v_row_stride+j*VD"
+  },
+  "MD3": {
+   "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+   "old": "tok=(int64_t)bh*vs_row_stride+j",
+   "new": "tok=(int64_t)bh*(v_row_stride/VD)+j"
+  },
+  "MD4": {
+   "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+   "old": "int capacity=(int)codes.shape[2];",
+   "new": "int capacity=(int)k.shape[2];"
+  },
+  "MD5": {
+   "file": "tensor_cuda/src/apa_spo/packed.cuh",
+   "old": "(int64_t)(row/N)*k_row_stride+(int64_t)j*D",
+   "new": "(int64_t)(row/N)*(j==S-1?(int64_t)S*D:k_row_stride)+(int64_t)j*D"
+  }
+ }
+}

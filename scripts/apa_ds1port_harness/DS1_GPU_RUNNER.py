@@ -117,7 +117,7 @@ def identity(args):
             oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()
             compact_k=k.slice(2,0,n);wc.append(compact_k)
             if arm_name()=='B': wp=wc
-            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
             assert wc.valid_rows == wp.valid_rows == n
             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:
                 xb, yb = bits(x,torch), bits(y,torch)
@@ -150,9 +150,10 @@ def identity(args):
 
 class CopyCensus:
     """Observe engine slice copies and, in the dedicated census, torch copies."""
-    def __init__(self, tc, A):
+    def __init__(self, tc, A, memory=None):
         self.tc,self.A,self.active = tc,A,False
         self.caches,self.rows = {},[]
+        self.memory = memory
 
     def install(self):
         from apa_ab1_interop import info
@@ -169,16 +170,25 @@ class CopyCensus:
                 if hasattr(layer,name):
                     t=getattr(layer,name); i=info(t)
                     self.caches[i['base']]=(name,t.shape,i['storage_nbytes'])
-        def sliced(t,dim,start,end):
+        def sliced(t,dim,start,length):
             i=info(t)
+            track=self.memory and i['base'] in self.caches
+            if track:
+                name,shape,_=self.caches[i['base']]
+                self.memory['before_slice'](name,shape,dim,start,length)
             if self.active and i['base'] in self.caches:
                 name,shape,extent=self.caches[i['base']]
                 count=1
-                for j,n in enumerate(shape):count*=end-start if j==dim else n
+                for j,n in enumerate(shape):count*=length if j==dim else n
                 item=extent
                 for n in shape:item//=n
                 self.rows.append(dict(kind='Tensor.slice',cache=name,source_shape=list(shape),bytes=count*item))
-            return self.old_slice(t,dim,start,end)
+            try:
+                return self.old_slice(t,dim,start,length)
+            except RuntimeError as error:
+                if track:
+                    self.memory['slice_error'](str(error))
+                raise
         self.A.SPLayer.__init__,self.tc.Tensor.slice=init,sliced
         return self
 
@@ -302,7 +312,7 @@ def capacity(args):
     w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')
     records=[]
     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):
-        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)
+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
         assert w.valid_rows==n
         records.append(n)
     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
@@ -354,13 +364,16 @@ def capacity(args):
     refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
     refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
     refuse('raw_prepare_beyond_capacity',lambda:oldprepare(k,w.rotation,cap,cap+1,cap*128,valid_rows=cap+1),'S exceeds capacity')
-    refuse('raw_append_double_invalid',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,
-           w.boundaries,0,True,cap,cap*128,valid_rows=cap),'packed TQ preparation shape')
-    rotated,norms=oldprepare(k,w.rotation,0,cap,cap*128,valid_rows=cap)
-    refuse('raw_append_wrong_dtype',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,
-           w.boundaries,0,True,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')
-    refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.scales,
-           w.boundaries,0,False,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')
+    fp_k=tc.zeros(k.shape)
+    fp_rows=tc.zeros(k.shape)
+    bf_rows=k.slice(2,0,cap)
+    append_kw=dict(S=cap,k_row_stride=cap*128,valid_rows=cap)
+    refuse('raw_append_double_invalid',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.scales,
+           0,rows=fp_rows,**append_kw),'packed TQ preparation shape')
+    refuse('raw_append_wrong_dtype',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.boundaries,
+           0,rows=fp_rows,**append_kw),'pitched append requires TQ4 bf16 D128')
+    refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.boundaries,
+           0,rows=bf_rows,tq=False,**append_kw),'pitched append requires TQ4 bf16 D128')
     save(ART/'gpu/capacity/result.json',dict(status='PASS',capacity=cap,append_history=records,
          refused_message=message,launch_entries_during_refusal=calls,all_cache_bytes_unchanged=True,
          dumps=dumps,adapter_refusals=violations))

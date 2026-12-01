@@ -13,7 +13,7 @@ BUILDS = ROOT / "tensor_cuda/build-ds1port"
 # A6 BUILD.py (Project-Tensor, 2026), after DeMillo, Lipton and Sayward (1978).
 # The first anchor ends before P1's optional hook argument.
 MUTATIONS = {
-    "MD6": ("packed_launcher.cuh", "copy_rows(k,*rows,start);", "copy_rows(k,*rows,start-1);"),
+    "MD6": ("packed_launcher.cuh", "copy_rows(k,rows,start);", "copy_rows(k,rows,start-1);"),
     "MD1": ("eb4.cuh", "OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride",
             "OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride"),
     "MD2": ("eb4.cuh", "vioff=(int64_t)bh*vi_row_stride+j*VD", "vioff=(int64_t)bh*v_row_stride+j*VD"),
@@ -44,15 +44,19 @@ def build(arm):
                                       "7a21f68e" if arm.startswith("B") else "HEAD"], text=True).strip()
     dest = BUILDS / arm
     if dest.exists():
-        retained = BUILDS/'round3'
+        retained = BUILDS/'round5'
+        if (retained/arm).exists() or arm == 'P_nonpacked':
+            retained = BUILDS/'round6_first'
         retained.mkdir(exist_ok=True)
         dest.rename(retained/arm)
     dest.mkdir(parents=True)
     tree = dest / "export"
     tree.mkdir()
-    logpath = ROOT / f"logs/apa_ds1port_impl_r5_build_{arm}.log"
+    logpath = ROOT / f"logs/apa_ds1port_impl_r6_build_{arm}.log"
+    if logpath.exists():
+        logpath = ROOT / f"logs/apa_ds1port_impl_r6_final_build_{arm}.log"
     record = dict(arm=arm, commit=commit, mem_available_kib=mem, commands=[], log=str(logpath.relative_to(ROOT)),
-                  export_patch_sha256=sha(ART / "A4_HEAD.patch"), port_patch_sha256=sha(ART / "PORT.patch"), applied_patch=not arm.startswith("B"))
+                  export_patch_sha256=sha(ART / "A6_HEAD.patch"), port_patch_sha256=sha(ART / "PORT_A6.patch"), applied_patch=not arm.startswith("B"))
     with logpath.open("x") as log:
         def run(cmd, *, cwd=ROOT, stdin=None):
             record["commands"].append(list(map(str,cmd)))
@@ -62,7 +66,7 @@ def build(arm):
                 run(["tar","-x","-C",tree],stdin=archive.stdout)
                 assert archive.wait()==0
             if record["applied_patch"]:
-                with (ART/"A4_HEAD.patch").open("rb") as patch:
+                with (ART/"A6_HEAD.patch").open("rb") as patch:
                     run(["patch","--batch","--fuzz=0","-p1"],cwd=tree,stdin=patch)
             if arm in MUTATIONS:
                 f,old,new=MUTATIONS[arm]
@@ -75,7 +79,8 @@ def build(arm):
             cfg=["cmake","-S",tree/"tensor_cuda","-B",dest/"cmake","-DCMAKE_BUILD_TYPE=Release",
                  "-DCMAKE_CUDA_ARCHITECTURES=89","-DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc",
                  "-DFETCHCONTENT_SOURCE_DIR_PYBIND11=/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src",
-                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON","-DTC_APA_PACKED=ON"]
+                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+                 "-DTC_APA_PACKED="+("OFF" if arm=="P_nonpacked" else "ON")]
             if arm.endswith("hooks"):
                 cfg.extend(["-DCMAKE_CXX_FLAGS=-DTC_APA_P1_TEST_HOOKS=1","-DCMAKE_CUDA_FLAGS=-DTC_APA_P1_TEST_HOOKS=1"])
             run(["timeout","500","nice","-n","19",*cfg])
@@ -91,5 +96,5 @@ def build(arm):
 
 if __name__ == "__main__":
     cli=argparse.ArgumentParser()
-    cli.add_argument("arm",choices=["B","P","B_hooks","P_hooks",*MUTATIONS])
+    cli.add_argument("arm",choices=["B","P","B_hooks","P_hooks","P_nonpacked",*MUTATIONS])
     build(cli.parse_args().arm)
