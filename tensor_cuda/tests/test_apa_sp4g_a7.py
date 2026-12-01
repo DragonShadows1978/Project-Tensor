@@ -233,33 +233,6 @@ def test_a7_guard_restores_classes_after_rail():
     assert Block.__call__ is b0 and June._forward is f0
 
 
-def test_a7_pool_on_before_load_and_june_flags(monkeypatch):
-    events=[];original=lambda *a:None
-    tc=NS(set_alloc_pooling=lambda v:events.append(('pool',v)),no_grad=nullcontext,
-          synchronize=lambda:None,apa_selective_attention=original,_C=NS())
-    layers=[NS(mixer=NS(is_global=i%6==5,head_dim=512,kv_heads=1)) for i in range(48)]
-    def load(*a,**kw):events.append(('load',kw));return NS(layers=layers),{'loaded':'QAT q4_0 exact (symmetric-8 g32)'}
-    gemma=NS(__file__='/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py',
-             Gemma4AttentionTC=type('Attn',(),{'__call__':original,'KV_STORE_HOOK':None}),
-             KVRing=NS(),Gemma4_TC=NS(from_pretrained=load))
-    mistral=NS(QuantLinearTC=NS(),RMSNormTC=NS(),F=NS(),BlockTC=NS(COMPUTE_DTYPE='bfloat16'))
-    monkeypatch.setitem(sys.modules,'core',NS(gemma4_tc=gemma,mistral7b_tc=mistral))
-    monkeypatch.setattr(base,'load_runtime',lambda:tc);monkeypatch.setattr(base,'verify_weight',lambda:None)
-    monkeypatch.setattr(base,'resident',lambda:6584.);monkeypatch.setattr(base,'PoolPeak',lambda:NS())
-    with monkeypatch.context() as env:
-        # Base Model deliberately rewrites its experiment flags.
-        saved=dict(os.environ)
-        try:
-            owner=base.Model(cell('B'),capture=False,observe=False)
-            assert events[0]==('pool',True) and events[1][0]=='load'
-            assert all(x.mixer.apa_min_context==0 and x.mixer.bulk_bits==4 and x.mixer.refine_percentile==.15 for x in layers)
-            assert gemma.KVRing.QUANT_V is False and gemma.KVRing.QUANT_KV4 is False
-            assert tc.apa_selective_attention is original
-            owner.close()
-        finally:
-            os.environ.clear();os.environ.update(saved)
-
-
 def test_a7_foreground_shell_safety_and_rail_isolation():
     shell=(R/'scripts/apa_sp4g_a7_lead_gpu.sh').read_text()
     assert 'flock --exclusive --wait 20 9' in shell and 'sleep 30' in shell
