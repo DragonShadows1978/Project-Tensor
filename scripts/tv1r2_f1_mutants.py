@@ -124,18 +124,24 @@ def run_mutant(export, scratch, name, specs, products, source_root):
     rows = []
     for spec in specs:
         actual = next((s for s in report["phases"] if s["phase"] == "call" and s["id"] == spec["id"]), {})
-        if name == LSTM and not actual:
+        if name == LSTM:
             refused = [c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]]
-            actual = dict(reason=refused[0]["reason"], detail=refused[0]["detail"]) if refused else {}
+            actual = refused[0] if len(refused) == 1 else {}
         if name == "empty-lstm-population":
             actual = next((c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]), {})
         trace = actual.get("captured_stderr", "") + actual.get("detail", "")
         expected = spec["failure"] in actual.get("detail", "")
-        reached = (reached_marker(name) in trace if name != LSTM else bool(re.search(
-            r"^>\s+assert hashlib\.sha256\(f\.read\(\)\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256", trace, re.M)))
+        reached = reached_marker(name) in trace
         if spec.get("registered") == "F2":
             reached = expected
         expected_exits = (1, 4) if name == "empty-lstm-population" else (1,)
+        if name == LSTM:
+            # Prior art: REV3 P10 (2026), pytest collection traceback at the registered pin.
+            reached = bool(re.search(
+                r"^tc_signal/tests/test_lstm\.py:170: in _fixture_cases\n"
+                r"    assert hashlib\.sha256\(data\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256\nE   assert ",
+                actual.get("detail", ""), re.M))
+            expected_exits = (4,)
         killed = process.returncode in expected_exits and actual.get("outcome") == "failed" and expected and reached
         rows.append(dict(spec, status="killed" if killed else "failed-gate", exit=process.returncode,
                          outcome=actual.get("outcome"), reached=reached, expected_assertion=expected,

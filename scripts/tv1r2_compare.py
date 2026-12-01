@@ -55,7 +55,7 @@ def outcome_map(receipts):
     return collection, phases, products
 
 
-# Prior art: pytest phase reports (2004 onward), differential testing (1998); F2 reconciles default IDs.
+# Prior art: pytest phase reports (2004 onward), McKeeman (1998) differential testing; REV3 P4 (2026) baseline membership.
 def verdict(before, after, lab, intended, default_collection=None, before_default=None):
     b_col, b, _ = outcome_map(before)
     a_col, a, products = outcome_map(after)
@@ -100,11 +100,11 @@ def verdict(before, after, lab, intended, default_collection=None, before_defaul
         origin = node.partition("::")[0]
         if (node in b_ids and not complete(old)) or (node in a_ids and not complete(new)):
             missing_evidence.append(node)
-        if old.get("call") == ("passed", "") and (node not in default and node not in moves):
+        if old.get("call") == ("passed", "") and node in baseline and (node not in default and node not in moves):
             missing_default.append(node)
         if node in moves:
             continue
-        if node in rewrites and not (node in a_ids and node in default and node in b_ids):
+        if node in rewrites and not (node in a_ids and node in b_ids and (node in default or node not in baseline)):
             missing_evidence.append(node)
         if change == "return-to-suite" and not (node in b_ids & a_ids & baseline & default):
             registered = row.get("new_cpu", "").removeprefix("collection skipped: ")

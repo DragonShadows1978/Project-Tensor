@@ -46,11 +46,17 @@ def collect(export, private, targets, importlib_mode):
     return code, json.loads(out.read_text())
 
 
+# Prior art: REV3 P5 (2026), Build B collection set difference; McKeeman (1998), differential testing.
+def allowed_root_errors():
+    path = Path(__file__).resolve().parents[1] / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json"
+    return {node for node, state in json.loads(path.read_text())["before_outcomes"] if state == "failed"}
+
+
 # Prior art: Python ast module (2.6, 2008) for structural identity of moved code.
 def passed(result):
     root = result["root_collection"]
     return bool("failed_ids" in root and root["errors"] == len(root["failed_ids"]) and result["moves"] and result["returned"] and root["collected"]
-                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not root["origin_errors"]
+                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not (set(root["origin_errors"]) - allowed_root_errors())
                 and result["origin_collection"]["exit"] == 0 and not result["origin_collection"]["missing"] and not result["origin_collection"]["errors"]
                 and all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"])
                         for m in result["moves"])
@@ -133,8 +139,7 @@ def main():
     origins = sorted(moved)
     origin_code, origin_collect = collect(export, args.scratch / "origins", origins, False)
     origin_ids = {node.partition("::")[0] for node in origin_collect["collected"]}
-    registered = json.loads((export / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json").read_text())
-    allowed = {node for node, state in registered["before_outcomes"] if state == "failed"}
+    allowed = allowed_root_errors()
     errors = {c["id"] for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"}
     lab_ids = set(lab_collect["collected"])
     root_ids = set(root_collect["collected"])
@@ -148,7 +153,7 @@ def main():
                             extra=sorted(lab_ids - expected_lab), errors=lab_collect["collection_outcomes"]),
         origin_collection=dict(exit=origin_code, missing=sorted(set(origins) - origin_ids),
                                errors=[c for c in origin_collect["collection_outcomes"] if c["outcome"] == "failed"]),
-        root_collection=dict(origin_errors=sorted(errors & set(origins)), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
+        root_collection=dict(origin_errors=sorted((errors & set(origins)) - allowed), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
                              lab_ids_in_root=sorted(i for i in root_ids if "lab_test_" in i),
                              moved_ids_in_root=sorted(moved_ids & root_ids),
                              errors=len([c for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"])),

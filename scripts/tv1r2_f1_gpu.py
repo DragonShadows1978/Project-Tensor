@@ -43,10 +43,11 @@ def sha(text):
 
 
 def exports(plan):
-    after = f"/tmp/tv1r2f2_export_{plan['commit'][:12]}"
+    version = plan.get("round", "f2")
+    after = f"/tmp/tv1r2{version}_export_{plan['commit'][:12]}"
     if plan["patch"]:
         after += f"_p{plan['patch_sha256'][:12]}"
-    return dict(before=Path(f"/tmp/tv1r2f2_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
+    return dict(before=Path(f"/tmp/tv1r2{version}_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
 
 
 def ensure_exports(plan):
@@ -116,18 +117,19 @@ def stage(args):
     old = read(ROOT / "artifacts/tv1r2/GPU_PLAN.json")
     commit = sha(args.commit)
     patch_sha = load("tv1r2_f1_export").digest(REPO / args.patch) if args.patch else None
+    version = "f2" if Path(args.plan).name == "GPU_PLAN_F2.json" else "f3"
     lines = {}
     for name, shard in old["lines"].items():
-        lines["f2-" + name] = dict(arm=shard["arm"], files=shard["files"])
+        lines[f"{version}-{name}"] = dict(arm=shard["arm"], files=shard["files"])
     intended = "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json"
-    lines["f2-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
-    plan = dict(driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
+    lines[f"{version}-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
+    plan = dict(round=version, driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
                 lines=lines, intended=intended)
     plan_path = Path(args.plan)
     write(REPO / plan_path, plan)
     paths = ensure_exports(plan)
     rows = []
-    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f2_scratch/forge.log")
+    log = os.environ.get("FORGE_GPU_RUN_LOG", f"/tmp/tv1r2{version}_scratch/forge.log")
     for line, shard in lines.items():
         command = forge(line, str(plan_path))
         env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=log)
@@ -137,7 +139,7 @@ def stage(args):
                       log_sha256=hashlib.sha256((process.stdout + process.stderr).encode()).hexdigest(),
                       lead_command=f"python3 -B -P {STEP} --plan {plan_path} run {line}",
                       forge_command=shlex.join(command), step_script=str(paths["after"] / STEP),
-                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f2_gpu_{line}/"])
+                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2{version}_gpu_{line}/"])
         rows.append(record)
         if process.returncode != 78 or "forge-gpu-run: DRY RUN " not in process.stdout:
             break
@@ -161,7 +163,7 @@ def run(args):
     if out.exists():
         raise SystemExit(f"TV1R2F1 output exists {out}")
     ensure_exports(plan)
-    private = Path(f"/tmp/tv1r2f2_gpu_{args.line}")
+    private = Path(f"/tmp/tv1r2{plan.get('round', 'f2')}_gpu_{args.line}")
     private.mkdir()
     env = dict(os.environ, FORGE_GPU_DRY_RUN="0", FORGE_GPU_RUN_LOG=str(private / "forge.log"), TMPDIR=str(private))
     process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=REPO)
@@ -221,7 +223,7 @@ def step(args):
         process = subprocess.run(overlay + runner + ["--out", str(result), "--basetemp", str(private / "pytest")]
                                  + shard["files"], env=env)
         code = 0 if result.is_file() and process.returncode in (0, 1, 5) else 1
-    if args.line == "f2-before-01":
+    if args.line == f"{plan.get('round', 'f2')}-before-01":
         default = out / "default_collection.json"
         proc = subprocess.run(overlay + runner + ["--out", str(default), "--basetemp", str(private / "default-bt"),
                                                   "--collect"], env=env)
@@ -238,8 +240,9 @@ def compare(args):
     for arm, path in exports(plan).items():
         check_export(plan, path, arm)
     if ROOT != exports(plan)["after"]:
-        raise SystemExit("run the comparison command recorded in GPU_LINES_F2")
-    return compare_shards(args, ART / "gpu", ART / "f2/G3_GPU_COMPARE_F2.json")
+        raise SystemExit("run the comparison command recorded in the staged GPU lines")
+    version = plan.get("round", "f2")
+    return compare_shards(args, ART / "gpu", ART / version / f"G3_GPU_COMPARE_{version.upper()}.json")
 
 
 def compare_shards(args, base, out):
@@ -255,7 +258,7 @@ def compare_shards(args, base, out):
         if marker["exit"] != 0 or marker["binding"] != expected or result["binding"] != expected:
             raise SystemExit(f"shard identity mismatch {line}")
         required = ["outcomes.json"]
-        if line == "f2-before-01" or shard["arm"] == "lab":
+        if line == f"{plan.get('round', 'f2')}-before-01" or shard["arm"] == "lab":
             required.append("default_collection.json")
         for name in required:
             path = base / line / name
@@ -267,6 +270,7 @@ def compare_shards(args, base, out):
         groups[shard["arm"]].append(outcome)
         if "default_collection.json" in required:
             default[shard["arm"]] = read(base / line / "default_collection.json")["collected"]
+    # Prior art: REV3 P4 (2026); CPU and GPU receipts share the baseline-relative verdict.
     verdict = load("tv1r2_compare").verdict(groups["before"], groups["after"], groups["lab"],
                                             read(exports(plan)["after"] / plan["intended"]), default["lab"], default["before"])
     verdict.update(plan=args.plan, commit=plan["commit"], patch_sha256=plan["patch_sha256"],
@@ -276,7 +280,7 @@ def compare_shards(args, base, out):
 
 
 def smoke(args):
-    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f2_smoke_", dir="/tmp"))
+    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f3_smoke_", dir="/tmp"))
     rows = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
     selected = [next(r for r in rows if r["change"] == change) for change in ("retire-to-lab", "return-to-suite", "rewrite")]
     moved, returned, rewrite = (r["id"] for r in selected)
@@ -331,7 +335,7 @@ def smoke(args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", default="artifacts/tv1r2/f2/GPU_PLAN_F2.json")
+    parser.add_argument("--plan", default="artifacts/tv1r2/f3/GPU_PLAN_F3.json")
     sub = parser.add_subparsers(dest="action", required=True)
     staged = sub.add_parser("stage")
     staged.add_argument("--commit", default="HEAD")
