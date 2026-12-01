@@ -2,7 +2,7 @@
 admitted-metadata rows, through the public Python API with host operands, CUDA hidden, ENG3's CUDA call counter
 preloaded. Each row runs in its own child (scripts/eng6_probe.py, rows in scripts/eng6_rows.py).
 
-Build B's rows are ENG6-F2's record artifacts/eng6/g1/B_cpu_probe_F2.json (the same probe on Build B, CUDA hidden).
+Build B's rows are ENG6-F3's record artifacts/eng6/g1/B_cpu_probe_F3.json (the same probe on Build B, CUDA hidden).
 Named assertions for the mutants: artifacts/eng6/MUTANTS.json. A precomputed record (ENG6_E_RECORD) is used only when
 its module sha256 equals ENG6_E_RECORD_MODULE_SHA256 and the module under ENG6_PACKAGE_PARENT.
 
@@ -26,7 +26,7 @@ import eng6_rows as rows  # noqa: E402
 
 CPU_LANE = os.environ.get("CUDA_VISIBLE_DEVICES") == ""
 pytestmark = pytest.mark.skipif(not CPU_LANE, reason="ENG6 G1 runs with CUDA hidden (L58)")
-B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F2.json")
+B_RECORD = os.path.join(ROOT, "artifacts", "eng6", "g1", "B_cpu_probe_F3.json")
 REFUSE = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "refuse")
 EMPTY = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty")
 SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "same_as_B")
@@ -34,6 +34,8 @@ EMPTY_SAME = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_
 ZEROS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "zeros")
 EMPTY_NO_CALLS = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "empty_no_calls")
 OVERFLOW = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] in ("overflow", "overflow_same_as_B"))
+VALUE = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "value")
+RAISES = sorted(k for k, r in rows.ROWS.items() if r["expect"][0] == "raises")
 OVERFLOW_TEXT = "byte size overflows int64"
 
 
@@ -155,3 +157,20 @@ def test_g1_overflow_refused(key, e_rows, b_rows):
         b = b_rows[key]
         for k in ("outcome", "exc_type", "message", "result", "cuda_calls"):
             assert e.get(k) == b.get(k), (key, k, b.get(k), e.get(k))
+
+
+@pytest.mark.parametrize("key", VALUE)
+def test_g1_value(key, e_rows):
+    row, e = rows.ROWS[key], e_rows[key]
+    assert e["outcome"] == "returned" and e.get("value") == row["expect"][1], (key, e)
+    assert e["cuda_calls"] == 0, (key, e)
+
+
+@pytest.mark.parametrize("key", RAISES)
+def test_g1_raises(key, e_rows):
+    row, e = rows.ROWS[key], e_rows[key]
+    _, exc_type, subs = row["expect"]
+    assert e["outcome"] == "raised" and e.get("exc_type") == exc_type, (key, e)
+    for s in subs:
+        assert s in e.get("message", ""), (s, e)
+    assert e["cuda_calls"] == 0, (key, e)

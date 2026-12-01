@@ -73,6 +73,26 @@
    "old": "  check_cuda_status(cudaMemsetAsync(rec.dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry,\n                    \"cudaMemsetAsync (index record reset)\");\n",
    "new": "  fprintf(stderr, \"ENG6_MUTANT_LINE m17\\n\");\n",
    "expected_failing_assertion": "scripts/eng6_gpu_verdict.py G3 rule 'record_reset' on rows refused_then_accepted, second_refusal_own_position and two_threads: after a refusal the next accepted call is refused (the stale record), and a second refusal names the first refusal's position and value; KILLED only when a refusal row shows m17's marker"
-  }
+  },
+ {
+  "id": "m18_ceil_int32",
+  "gate": "GU (ENG6-REV3's probe, unchanged) and G1 (CPU), on a host-code build with -fsanitize=signed-integer-overflow -fno-sanitize-recover=signed-integer-overflow (GCC UBSan); control arm EF4_ubsan (Build EF4, same flags, no hunk)",
+  "registered": "ENG6-F3 G5 (orders/ENG6_F3_REVIEW3_HARDENING.md), 2026-12-01T11:16:25.173746+00:00, before any F3 mutant is built or run; each is Build EF4 (this round's tree) with exactly one hunk replaced",
+  "build_flags": "--ubsan",
+  "file": "tensor_cuda/src/kernels.cu (Build EF4's text)",
+  "old": "  int num_parts = checked_split_parts(entry, \"split-K part count ceil(S / 2048)\", ceil_div_nonneg(S, part_keys));\n",
+  "new": "  fprintf(stderr, \"ENG6_MUTANT_LINE m18\\n\");\n  int num_parts = checked_split_parts(entry, \"split-K part count ceil(S / 2048)\", (S + part_keys - 1) / part_keys);\n",
+  "expected_failing_assertion": "F01's split-K ceiling is computed in int again: GU witnesses defect_F01_apa_selective_S_2147481601_splitk_overflow and defect_F01_apa_selective_sink_S_2147481601_splitk_overflow end in UBSan's 'signed integer overflow' report (child exit 1) on the mutant, and G1's test_g1_refusal[apa_selective_attention-f3_splitk_S_2147481601] and [apa_selective_attention_sink-f3_splitk_S_2147481601] fail (the child aborts instead of the split-count refusal)"
+ },
+ {
+  "id": "m19_product_unchecked",
+  "gate": "GU (ENG6-REV3's probe, unchanged) and G1 (CPU), on a host-code build with -fsanitize=signed-integer-overflow -fno-sanitize-recover=signed-integer-overflow (GCC UBSan); control arm EF4_ubsan",
+  "registered": "ENG6-F3 G5 (orders/ENG6_F3_REVIEW3_HARDENING.md), 2026-12-01T11:16:25.173746+00:00, before any F3 mutant is built or run; each is Build EF4 (this round's tree) with exactly one hunk replaced",
+  "build_flags": "--ubsan",
+  "file": "tensor_cuda/src/kernels.cu (Build EF4's text)",
+  "old": "  const int64_t kb = checked_extent_mul(where, \"packed bits K * bits\", K, bits);\n",
+  "new": "  fprintf(stderr, \"ENG6_MUTANT_LINE m19\\n\");\n  const int64_t kb = K * (int64_t)bits;\n",
+  "expected_failing_assertion": "F03's intn_packed_bytes product K * bits is unchecked again: GU witness defect_F03_intn_packed_bytes_K_times_3_overflow ends in UBSan's 'signed integer overflow' report (child exit 1) on the mutant, and G1's test_g1_refusal[intn_dequant-f3_K_bits_overflow] fails (the child aborts instead of the RuntimeError naming the product)"
+ }
 ]
 }

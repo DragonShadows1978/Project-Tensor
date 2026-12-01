@@ -1,0 +1,1260 @@
+# ENG6-F3 operand census: call sites of the changed functions (grep -rnE, 2026-12-01T11:23:33Z)
+# pattern: apa_selective_attention\b|apa_selective_attention_sink|apa_selective_fwd_train|apa_selective_bwd\b|apa_selective_bwd_variant|apa_selective_splitk_dispatch|apa_selective_attention_int4|apa_int4_decode_plan|apa_int4_stage_layout|apa_int4_(fixed|wave|at_least_wave)_partition_layout|apa_selective_int4_splitk_dispatch|fused_sdpa_noncausal|apa_int4_sdpa_noncausal|qtile_launch_sdpa|intn_dequant|intn_linear|intn_packed_bytes|kv_int4_pack|axis_split|reduce_arg|cumsum_nd|\.argmax\(|\.argmin\(|\.cumsum\(|im2col|\.flatten\(|ops::flatten|saturating_extent_product|apa_selective_bwd_bk2_cuda|apa_selective_bwd_bk3_cuda|selective_train
+## in-repo (this worktree: tensor_cuda/src, tensor_cuda/include, tensor_cuda/tensor_cuda, tensor_cuda/tests)
+tensor_cuda/src/kernels.cu:111:static int64_t saturating_extent_product(std::initializer_list<int64_t> xs) {
+tensor_cuda/src/kernels.cu:146:  const int64_t r = saturating_extent_product({B, KVH, S});
+tensor_cuda/src/kernels.cu:1421:// ReduceSpec and serves reduce_sum / max / min / prod and every ops.cpp wrapper; reduce_arg; ops::mean, which reads
+tensor_cuda/src/kernels.cu:2921:inline void apa_int4_fixed_partition_layout(int S, int& num_parts,
+tensor_cuda/src/kernels.cu:2928:inline void apa_int4_wave_partition_layout(const char* entry, int rows, int S, int& num_parts,
+tensor_cuda/src/kernels.cu:2944:inline void apa_int4_at_least_wave_partition_layout(
+tensor_cuda/src/kernels.cu:2948:  apa_int4_fixed_partition_layout(S, fixed_parts, fixed_keys);
+tensor_cuda/src/kernels.cu:2949:  apa_int4_wave_partition_layout(entry, rows, S, wave_parts, wave_keys);
+tensor_cuda/src/kernels.cu:2977:inline ApaInt4StageLayout apa_int4_stage_layout(const char* entry, int rows, int S,
+tensor_cuda/src/kernels.cu:2985:    apa_int4_at_least_wave_partition_layout(
+tensor_cuda/src/kernels.cu:3001:      apa_int4_at_least_wave_partition_layout(
+tensor_cuda/src/kernels.cu:3004:      apa_int4_wave_partition_layout(
+tensor_cuda/src/kernels.cu:3007:    apa_int4_fixed_partition_layout(
+tensor_cuda/src/kernels.cu:3016:static NDArray apa_selective_splitk_dispatch(
+tensor_cuda/src/kernels.cu:3070:NDArray apa_selective_attention(const NDArray& q, const NDArray& k,
+tensor_cuda/src/kernels.cu:3073:  check_attention_int_extents("apa_selective_attention", q, k, v);
+tensor_cuda/src/kernels.cu:3082:  const int64_t rows64 = saturating_extent_product({B, H, L});
+tensor_cuda/src/kernels.cu:3085:    check_int_value("apa_selective_attention", "rows B * H * L", rows64);
+tensor_cuda/src/kernels.cu:3110:      out = apa_selective_splitk_dispatch<T>(
+tensor_cuda/src/kernels.cu:3111:          q, k, kq, v, nullptr, scale, zthr, is_causal, "apa_selective_attention", rows,
+tensor_cuda/src/kernels.cu:3381:NDArray apa_selective_attention_sink(const NDArray& q, const NDArray& k,
+tensor_cuda/src/kernels.cu:3385:  check_attention_int_extents("apa_selective_attention_sink", q, k, v);
+tensor_cuda/src/kernels.cu:3399:  const int64_t rows64 = saturating_extent_product({B, H, L});
+tensor_cuda/src/kernels.cu:3402:    check_int_value("apa_selective_attention_sink", "rows B * H * L", rows64);
+tensor_cuda/src/kernels.cu:3410:  // Dispatch: same split-K heuristic as apa_selective_attention (see its
+tensor_cuda/src/kernels.cu:3423:      out = apa_selective_splitk_dispatch<T>(
+tensor_cuda/src/kernels.cu:3424:          q, k, kq, v, &sinks, scale, zthr, is_causal, "apa_selective_attention_sink", rows,
+tensor_cuda/src/kernels.cu:3477:__global__ void apa_selective_fwd_train_kernel(
+tensor_cuda/src/kernels.cu:3764:std::tuple<NDArray, NDArray, NDArray> apa_selective_fwd_train(
+tensor_cuda/src/kernels.cu:3767:  check_attention_int_extents("apa_selective_fwd_train", q, k, v);
+tensor_cuda/src/kernels.cu:3772:  if (k.shape[3] != D || kq.shape[3] != D) throw std::runtime_error("apa_selective_train: q/k/kq dim mismatch");
+tensor_cuda/src/kernels.cu:3773:  if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_train: v shape mismatch");
+tensor_cuda/src/kernels.cu:3774:  const int64_t rows64 = saturating_extent_product({B, H, L});
+tensor_cuda/src/kernels.cu:3775:  check_int_value("apa_selective_fwd_train", "rows B * H * L", rows64);
+tensor_cuda/src/kernels.cu:3782:    if (cap>TC_APA_MAXD) throw std::runtime_error("apa_selective_train: head_dim exceeds cap");
+tensor_cuda/src/kernels.cu:3790:        apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>(
+tensor_cuda/src/kernels.cu:3806:    cuda_check_last("apa_selective_fwd_train");
+tensor_cuda/src/kernels.cu:3812:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
+tensor_cuda/src/kernels.cu:3816:  check_attention_int_extents("apa_selective_bwd", q, k, v);
+tensor_cuda/src/kernels.cu:3821:  if (k.shape[3] != D || kq.shape[3] != D) throw std::runtime_error("apa_selective_bwd: q/k/kq dim mismatch");
+tensor_cuda/src/kernels.cu:3822:  if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_bwd: v shape mismatch");
+tensor_cuda/src/kernels.cu:3823:  if (dO.shape[0] != B || dO.shape[1] != H || dO.shape[2] != L || dO.shape[3] != VD) throw std::runtime_error("apa_selective_bwd: dO shape mismatch");
+tensor_cuda/src/kernels.cu:3827:  const int64_t rows64 = saturating_extent_product({B, H, L});
+tensor_cuda/src/kernels.cu:3830:    check_int_value("apa_selective_bwd", "rows B * H * L", rows64);
+tensor_cuda/src/kernels.cu:3835:    if (cap>TC_APA_MAXD) throw std::runtime_error("apa_selective_bwd: head_dim exceeds cap");
+tensor_cuda/src/kernels.cu:3851:    cuda_check_last("apa_selective_bwd");
+tensor_cuda/src/kernels.cu:4101:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
+tensor_cuda/src/kernels.cu:4322:std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
+tensor_cuda/src/kernels.cu:5211:static inline int64_t intn_packed_bytes(const char* where, int64_t K, int bits) {
+tensor_cuda/src/kernels.cu:5244:  int64_t bytes = intn_packed_bytes(where, K, bits);
+tensor_cuda/src/kernels.cu:5269:__global__ void intn_dequant_t_kernel(const uint8_t* packed,
+tensor_cuda/src/kernels.cu:5288:NDArray intn_dequant(const NDArray& packed, const NDArray& scales,
+tensor_cuda/src/kernels.cu:5293:                       "intn_dequant");
+tensor_cuda/src/kernels.cu:5296:  int64_t bytes = intn_packed_bytes("intn_dequant", K, bits);
+tensor_cuda/src/kernels.cu:5301:      intn_dequant_t_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:5307:    cuda_check_last("intn_dequant");
+tensor_cuda/src/kernels.cu:5312:NDArray intn_linear(const NDArray& x, const NDArray& packed,
+tensor_cuda/src/kernels.cu:5316:    throw std::runtime_error("intn_linear: x must have at least one dimension");
+tensor_cuda/src/kernels.cu:5318:    throw std::runtime_error("intn_linear: x last dimension mismatches K");
+tensor_cuda/src/kernels.cu:5319:  NDArray w_kn = intn_dequant(packed, scales, zeros, bits, in_features,
+tensor_cuda/src/kernels.cu:5392:NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
+tensor_cuda/src/kernels.cu:5397:        "intn_linear_fused: x must have at least one dimension");
+tensor_cuda/src/kernels.cu:5400:    throw std::runtime_error("intn_linear_fused: x last dimension mismatches K");
+tensor_cuda/src/kernels.cu:5402:                       "intn_linear_fused");
+tensor_cuda/src/kernels.cu:5406:  int64_t bytes = intn_packed_bytes("intn_linear_fused", K, bits);
+tensor_cuda/src/kernels.cu:5414:    check_int_value("intn_linear_fused", "launch grid (N + 7) / 8", (N + warps - 1) / warps);
+tensor_cuda/src/kernels.cu:5441:  check_int_value("intn_linear_fused", "launch grid (N + 15) / 16", (N + TC_I4_TILE - 1) / TC_I4_TILE);
+tensor_cuda/src/kernels.cu:5442:  check_int_value("intn_linear_fused", "launch grid (M + 15) / 16", (M + TC_I4_TILE - 1) / TC_I4_TILE);
+tensor_cuda/src/kernels.cu:5453:  cuda_check_last("intn_linear_fused");
+tensor_cuda/src/kernels.cu:5764:__global__ void kv_int4_pack_kernel(const T* __restrict__ x,
+tensor_cuda/src/kernels.cu:5816:NDArray kv_int4_pack(const NDArray& x, NDArray& scales_out, int group) {
+tensor_cuda/src/kernels.cu:5818:    throw std::runtime_error("kv_int4_pack: expects (B,KV,S,D)");
+tensor_cuda/src/kernels.cu:5820:  if (group == 0) throw std::runtime_error("kv_int4_pack: group must be nonzero (got 0)");
+tensor_cuda/src/kernels.cu:5822:    throw std::runtime_error("kv_int4_pack: D must be even and divisible by group");
+tensor_cuda/src/kernels.cu:5824:  int64_t rows = checked_extent_product("kv_int4_pack", "rows B * KV * S", {B, KV, S});
+tensor_cuda/src/kernels.cu:5840:      kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>(
+tensor_cuda/src/kernels.cu:5846:    cuda_check_last("kv_int4_pack");
+tensor_cuda/src/kernels.cu:6222:void axis_split(const Shape& shape, int axis, int64_t& outer, int64_t& A, int64_t& inner) {
+tensor_cuda/src/kernels.cu:6231:NDArray reduce_arg(const NDArray& a, int axis, bool is_max) {
+tensor_cuda/src/kernels.cu:6233:  // BWD-F3 E3: the single axis range-checked before axis_split reads a.shape[axis] (before, an axis outside
+tensor_cuda/src/kernels.cu:6236:  int64_t outer, A, inner; axis_split(a.shape, axis, outer, A, inner);
+tensor_cuda/src/kernels.cu:6244:NDArray cumsum_nd(const NDArray& a, int axis) {
+tensor_cuda/src/kernels.cu:6245:  int64_t outer, A, inner; axis_split(a.shape, axis, outer, A, inner);
+tensor_cuda/src/kernels.cu:6474:__global__ void fused_sdpa_noncausal_kernel(
+tensor_cuda/src/kernels.cu:6591:bool qtile_launch_sdpa(const NDArray& q, const NDArray& k, const NDArray& v,
+tensor_cuda/src/kernels.cu:6595:NDArray fused_sdpa_noncausal(const NDArray& q, const NDArray& k,
+tensor_cuda/src/kernels.cu:6598:    throw std::runtime_error("fused_sdpa_noncausal expects q/k/v rank 4");
+tensor_cuda/src/kernels.cu:6600:    throw std::runtime_error("fused_sdpa_noncausal dtype mismatch");
+tensor_cuda/src/kernels.cu:6603:    throw std::runtime_error("fused_sdpa_noncausal device mismatch");
+tensor_cuda/src/kernels.cu:6605:    throw std::runtime_error("fused_sdpa_noncausal supports float16/float32 only");
+tensor_cuda/src/kernels.cu:6611:    throw std::runtime_error("fused_sdpa_noncausal shape mismatch");
+tensor_cuda/src/kernels.cu:6613:    throw std::runtime_error("fused_sdpa_noncausal requires 1 <= head_dim <= 128");
+tensor_cuda/src/kernels.cu:6615:    throw std::runtime_error("fused_sdpa_noncausal requires non-empty key sequence");
+tensor_cuda/src/kernels.cu:6619:    throw std::runtime_error("fused_sdpa_noncausal shape exceeds CUDA launch range");
+tensor_cuda/src/kernels.cu:6629:  if (qtile_launch_sdpa(q, k, v, out, Lq, Lk, D, scale)) return out;
+tensor_cuda/src/kernels.cu:6633:      fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:6638:      fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:6644:  cuda_check_last("fused_sdpa_noncausal");
+tensor_cuda/src/kernels.cu:6660://      NOTE: this is intentionally NOT kv_int4_pack's symmetric-8 grid
+tensor_cuda/src/kernels.cu:6666://   2. apa_int4_sdpa_noncausal_kernel — one block per (b,h,query) row, four
+tensor_cuda/src/kernels.cu:6668://      pattern) with the fused_sdpa_noncausal online-softmax merge:
+tensor_cuda/src/kernels.cu:6690:// fused_sdpa_noncausal math (the K-SDPA gate class, 3643efe: fp32 <=1.3e-8,
+tensor_cuda/src/kernels.cu:7422:static NDArray apa_selective_int4_splitk_dispatch(
+tensor_cuda/src/kernels.cu:7430:  const ApaInt4StageLayout layout = apa_int4_stage_layout(
+tensor_cuda/src/kernels.cu:7526:__global__ void apa_int4_sdpa_noncausal_kernel(
+tensor_cuda/src/kernels.cu:7539:  // all-refine path stays fp32 like fused_sdpa_noncausal.
+tensor_cuda/src/kernels.cu:7633:  // Pass 2: blend + online softmax + V accumulation (fused_sdpa_noncausal
+tensor_cuda/src/kernels.cu:7637:  // |score| > 65504 to -inf), so the per-key step is guarded as in fused_sdpa_noncausal.
+tensor_cuda/src/kernels.cu:7682:  // Merge the four warp-local online-softmax partials (fused_sdpa_noncausal
+tensor_cuda/src/kernels.cu:7693:  // value), as in fused_sdpa_noncausal; finite gmax unchanged. FlashAttention-2 combine guard.
+tensor_cuda/src/kernels.cu:7887:// kAPA=false: exact streaming SDPA math (fused_sdpa_noncausal semantics and
+tensor_cuda/src/kernels.cu:8199:bool qtile_launch_sdpa(const NDArray& q, const NDArray& k, const NDArray& v,
+tensor_cuda/src/kernels.cu:8211:  cuda_check_last("fused_sdpa_noncausal[qtile]");
+tensor_cuda/src/kernels.cu:8242:static NDArray apa_selective_attention_int4_impl(
+tensor_cuda/src/kernels.cu:8277:  const int64_t rows64 = saturating_extent_product({B64, H64, L64});
+tensor_cuda/src/kernels.cu:8345:      out = apa_selective_int4_splitk_dispatch<T>(
+tensor_cuda/src/kernels.cu:8378:NDArray apa_selective_attention_int4(const NDArray& q, const NDArray& k,
+tensor_cuda/src/kernels.cu:8381:  return apa_selective_attention_int4_impl(q, k, v, nullptr, scale, zthr,
+tensor_cuda/src/kernels.cu:8418:NDArray apa_selective_attention_int4_workspace(
+tensor_cuda/src/kernels.cu:8421:  return apa_selective_attention_int4_impl(q, k, v, &workspace, scale, zthr,
+tensor_cuda/src/kernels.cu:8425:std::vector<float> apa_selective_attention_int4_profile(
+tensor_cuda/src/kernels.cu:8439:    (void)apa_selective_attention_int4_impl(q, k, v, workspace, scale, zthr,
+tensor_cuda/src/kernels.cu:8445:    (void)apa_selective_attention_int4_impl(q, k, v, workspace, scale, zthr,
+tensor_cuda/src/kernels.cu:8452:std::vector<int64_t> apa_int4_decode_plan(int64_t rows, int64_t sequence,
+tensor_cuda/src/kernels.cu:8457:    throw std::runtime_error("apa_int4_decode_plan requires positive int geometry");
+tensor_cuda/src/kernels.cu:8458:  const ApaInt4StageLayout layout = apa_int4_stage_layout(
+tensor_cuda/src/kernels.cu:8459:      "apa_int4_decode_plan", (int)rows, (int)sequence, grid_fill, cache_bulk, split_stats);
+tensor_cuda/src/kernels.cu:8486:NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
+tensor_cuda/src/kernels.cu:8490:    throw std::runtime_error("apa_int4_sdpa_noncausal expects q/k/v rank 4");
+tensor_cuda/src/kernels.cu:8492:    throw std::runtime_error("apa_int4_sdpa_noncausal dtype mismatch");
+tensor_cuda/src/kernels.cu:8495:    throw std::runtime_error("apa_int4_sdpa_noncausal device mismatch");
+tensor_cuda/src/kernels.cu:8497:    throw std::runtime_error("apa_int4_sdpa_noncausal supports float16/float32 only");
+tensor_cuda/src/kernels.cu:8503:    throw std::runtime_error("apa_int4_sdpa_noncausal shape mismatch");
+tensor_cuda/src/kernels.cu:8505:    throw std::runtime_error("apa_int4_sdpa_noncausal requires even head_dim in [2,128]");
+tensor_cuda/src/kernels.cu:8507:    throw std::runtime_error("apa_int4_sdpa_noncausal requires non-empty key sequence");
+tensor_cuda/src/kernels.cu:8512:    throw std::runtime_error("apa_int4_sdpa_noncausal shape exceeds CUDA launch range");
+tensor_cuda/src/kernels.cu:8533:        "apa_int4_sdpa_noncausal: key sequence too long for the shared bulk "
+tensor_cuda/src/kernels.cu:8545:      check_int_value("apa_int4_sdpa_noncausal", "pack launch grid", pack_blocks);
+tensor_cuda/src/kernels.cu:8576:                "apa_int4_sdpa_noncausal: TC_APA_FRAC counter alloc failed");
+tensor_cuda/src/kernels.cu:8604:    cuda_check_last("apa_int4_sdpa_noncausal[qtile]");
+tensor_cuda/src/kernels.cu:8611:      check_int_value("apa_int4_sdpa_noncausal", "pack launch grid", pack_blocks);
+tensor_cuda/src/kernels.cu:8619:      apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>(
+tensor_cuda/src/kernels.cu:8626:      apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>(
+tensor_cuda/src/kernels.cu:8634:  cuda_check_last("apa_int4_sdpa_noncausal");
+tensor_cuda/src/kernels.cu:9928:    std::tie(out,lse,thr)=apa_selective_fwd_train(q,k,kq,v,scale,zthr,causal);
+tensor_cuda/src/kernels.cu:9940:std::tuple<NDArray,NDArray,NDArray> apa_selective_fwd_train_variant(
+tensor_cuda/src/kernels.cu:9943:  if(variant=="a")return apa_selective_fwd_train(q,k,kq,v,scale,zthr,causal);
+tensor_cuda/src/apa_sp1_1.cuh:155:  apa_int4_fixed_partition_layout(S, num_parts, part_keys);
+tensor_cuda/src/ops.cpp:33:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_variant(
+tensor_cuda/src/ops.cpp:44:std::tuple<NDArray,NDArray,NDArray> apa_selective_fwd_train_variant(
+tensor_cuda/src/ops.cpp:444:Tensor fused_sdpa_noncausal(const Tensor& q, const Tensor& k,
+tensor_cuda/src/ops.cpp:446:  NDArray out = tc::fused_sdpa_noncausal(q.data(), k.data(), v.data(), scale);
+tensor_cuda/src/ops.cpp:447:  return Tensor::from_op(out, {q, k, v}, "fused_sdpa_noncausal",
+tensor_cuda/src/ops.cpp:450:        "fused_sdpa_noncausal: no backward — use the composed path for training");
+tensor_cuda/src/ops.cpp:454:Tensor apa_int4_sdpa_noncausal(const Tensor& q, const Tensor& k,
+tensor_cuda/src/ops.cpp:457:  NDArray out = tc::apa_int4_sdpa_noncausal(q.data(), k.data(), v.data(),
+tensor_cuda/src/ops.cpp:459:  return Tensor::from_op(out, {q, k, v}, "apa_int4_sdpa_noncausal",
+tensor_cuda/src/ops.cpp:462:        "apa_int4_sdpa_noncausal: no backward — use the composed path for training");
+tensor_cuda/src/ops.cpp:944:    NDArray w_kn = tc::intn_dequant(packed.data(), scales.data(),
+tensor_cuda/src/ops.cpp:950:Tensor intn_linear(const Tensor& x, const Tensor& packed, const Tensor& scales,
+tensor_cuda/src/ops.cpp:953:  NDArray out = tc::intn_linear(x.data(), packed.data(), scales.data(),
+tensor_cuda/src/ops.cpp:956:      out, {x}, "intn_linear",
+tensor_cuda/src/ops.cpp:959:Tensor intn_linear_fused(const Tensor& x, const Tensor& packed,
+tensor_cuda/src/ops.cpp:962:  NDArray out = tc::intn_linear_fused(x.data(), packed.data(), scales.data(),
+tensor_cuda/src/ops.cpp:966:      out, {x}, "intn_linear_fused",
+tensor_cuda/src/ops.cpp:995:// callers should use tc::apa_selective_attention instead.
+tensor_cuda/src/ops.cpp:996:Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
+tensor_cuda/src/ops.cpp:1007:      return tc::apa_selective_fwd_train_variant(q.data(),k.data(),kq.data(),v.data(),scale,zthr,is_causal,tc::bp_kernel_4_get_variant());
+tensor_cuda/src/ops.cpp:1008:  auto r = tc::apa_selective_fwd_train(q.data(), k.data(), kq.data(), v.data(),
+tensor_cuda/src/ops.cpp:1019:    return Tensor::from_op(out, {q,k,v}, "apa_selective_train",
+tensor_cuda/src/ops.cpp:1021:          auto d=tc::apa_selective_bwd_variant(qd,kd,kqd,vd,g,lse,thr,out,scale,is_causal,variant);
+tensor_cuda/src/ops.cpp:1027:  return Tensor::from_op(out, {q, k, v}, "apa_selective_train",
+tensor_cuda/src/ops.cpp:1029:        auto d = tc::apa_selective_bwd(qd, kd, kqd, vd, g, lse, thr,
+tensor_cuda/src/ops.cpp:1230:Tensor argmax(const Tensor& a, int axis) { return Tensor::make(reduce_arg(a.data(), axis, true), false); }
+tensor_cuda/src/ops.cpp:1231:Tensor argmin(const Tensor& a, int axis) { return Tensor::make(reduce_arg(a.data(), axis, false), false); }
+tensor_cuda/src/ops.cpp:1234:  NDArray out = cumsum_nd(a.data(), axis);
+tensor_cuda/src/ops.cpp:1237:    a.v->accumulate_grad(flip_nd(cumsum_nd(flip_nd(g, {axis}), axis), {axis}));
+tensor_cuda/src/ops.cpp:1377:Tensor im2col(const Tensor& a, int kh, int kw, int sh, int sw, int ph, int pw) {
+tensor_cuda/src/ops.cpp:1378:  NDArray out = tc::im2col(a.data(), kh, kw, sh, sw, ph, pw);
+tensor_cuda/src/ops.cpp:1380:  return Tensor::from_op(out, {a}, "im2col", [a, xs, kh, kw, sh, sw, ph, pw](const NDArray& g) {
+tensor_cuda/src/ops.cpp:1389:    cols.v->accumulate_grad(tc::im2col(g, kh, kw, sh, sw, ph, pw));
+tensor_cuda/src/ops.cpp:1425:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk3_cuda(
+tensor_cuda/src/ops.cpp:1429:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
+tensor_cuda/src/ops.cpp:1437:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_variant(
+tensor_cuda/src/ops.cpp:1444:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_variant(
+tensor_cuda/src/ops.cpp:1468:  if (variant=="a") return apa_selective_bwd(q,k,kq,v,dO,lse,thr,scale,is_causal);
+tensor_cuda/src/ops.cpp:1471:    return apa_selective_bwd_bk3_cuda(q,k,kq,v,dO,lse,thr,out,scale,is_causal,variant);
+tensor_cuda/src/ops.cpp:1473:    return apa_selective_bwd_bk2_cuda(q,k,kq,v,dO,lse,thr,out,scale,is_causal,variant);
+tensor_cuda/src/apa_spo/spq4.cuh:395:  int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+tensor_cuda/src/apa_spo/spq6.cuh:217:  int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+tensor_cuda/src/apa_spo/eb3.cuh:967:  int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+tensor_cuda/src/apa_spo/launcher.cuh:189:  int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+tensor_cuda/src/apa_spo/launcher.cuh:213:  int np,pk;apa_int4_fixed_partition_layout(S,np,pk);
+tensor_cuda/src/apa_spo/eb2b.cuh:141:// (apa_int4_fixed_partition_layout), carry "row" uses one whole-row partition
+tensor_cuda/src/apa_spo/eb2b.cuh:179:  int np,pk;apa_int4_fixed_partition_layout(S,np,pk);
+tensor_cuda/src/apa_spo/eb4.cuh:726:  int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+tensor_cuda/src/bindings.cpp:53:std::tuple<NDArray,NDArray,NDArray> apa_selective_fwd_train_variant(
+tensor_cuda/src/bindings.cpp:66:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_variant(
+tensor_cuda/src/bindings.cpp:2054:      .def("flatten", [](Tensor& t, int s, int e) { return ops::flatten(t, s, e); }, py::arg("start_dim") = 0, py::arg("end_dim") = -1)
+tensor_cuda/src/bindings.cpp:2330:  m.def("fused_sdpa_noncausal", &ops::fused_sdpa_noncausal,
+tensor_cuda/src/bindings.cpp:2332:  m.def("apa_int4_sdpa_noncausal", &ops::apa_int4_sdpa_noncausal,
+tensor_cuda/src/bindings.cpp:2365:  m.def("intn_linear", &ops::intn_linear,
+tensor_cuda/src/bindings.cpp:2369:  m.def("intn_linear_fused", &ops::intn_linear_fused,
+tensor_cuda/src/bindings.cpp:2379:  m.def("apa_selective_train", [](Tensor& q, Tensor& k, Tensor& kq, Tensor& v,
+tensor_cuda/src/bindings.cpp:2381:    return ops::apa_selective_train(q, k, kq, v, (float)scale, (float)zthr,
+tensor_cuda/src/bindings.cpp:2404:  m.def("intn_dequant", [](Tensor& packed, Tensor& scales, Tensor& zeros,
+tensor_cuda/src/bindings.cpp:2408:        tc::intn_dequant(packed.data(), scales.data(), zeros.data(), bits,
+tensor_cuda/src/bindings.cpp:2418:  m.def("kv_int4_pack", [](Tensor& x, int group) {
+tensor_cuda/src/bindings.cpp:2420:    NDArray packed = tc::kv_int4_pack(x.data(), scales, group);
+tensor_cuda/src/bindings.cpp:2485:  m.def("apa_selective_attention", [](Tensor& q, Tensor& k, Tensor& kq, Tensor& v,
+tensor_cuda/src/bindings.cpp:2488:        tc::apa_selective_attention(q.data(), k.data(), kq.data(), v.data(),
+tensor_cuda/src/bindings.cpp:2493:  m.def("apa_selective_attention_int4",
+tensor_cuda/src/bindings.cpp:2497:        tc::apa_selective_attention_int4(q.data(), k.data(), v.data(),
+tensor_cuda/src/bindings.cpp:2506:  m.def("apa_selective_attention_int4_workspace",
+tensor_cuda/src/bindings.cpp:2511:    return Tensor::make(tc::apa_selective_attention_int4_workspace(
+tensor_cuda/src/bindings.cpp:2521:    return tc::apa_selective_attention_int4_profile(
+tensor_cuda/src/bindings.cpp:2528:  m.def("_apa_int4_decode_plan", &tc::apa_int4_decode_plan,
+tensor_cuda/src/bindings.cpp:2583:  m.def("apa_selective_attention_sink",
+tensor_cuda/src/bindings.cpp:2587:        tc::apa_selective_attention_sink(q.data(), k.data(), kq.data(), v.data(),
+tensor_cuda/src/bindings.cpp:2596:  m.def("apa_selective_fwd_train", [](Tensor& q, Tensor& k, Tensor& kq, Tensor& v,
+tensor_cuda/src/bindings.cpp:2598:    auto r = tc::apa_selective_fwd_train(q.data(), k.data(), kq.data(), v.data(),
+tensor_cuda/src/bindings.cpp:2606:  m.def("apa_selective_bwd", [](Tensor& q, Tensor& k, Tensor& kq, Tensor& v,
+tensor_cuda/src/bindings.cpp:2609:    auto r = tc::apa_selective_bwd(q.data(), k.data(), kq.data(), v.data(),
+tensor_cuda/src/bindings.cpp:2619:  m.def("apa_selective_bwd_variant", [](Tensor& q, Tensor& k, Tensor& kq, Tensor& v,
+tensor_cuda/src/bindings.cpp:2622:    auto r = tc::apa_selective_bwd_variant(q.data(),k.data(),kq.data(),v.data(),
+tensor_cuda/src/bindings.cpp:2654:  m.def("im2col", &ops::im2col);
+tensor_cuda/src/bindings.cpp:2688:  m.def("apa_selective_fwd_train_variant", [](Tensor& q,Tensor& k,Tensor& kq,Tensor& v,double scale,double zthr,bool causal,const std::string& variant) {
+tensor_cuda/src/bindings.cpp:2689:    auto r=tc::apa_selective_fwd_train_variant(q.data(),k.data(),kq.data(),v.data(),float(scale),float(zthr),causal,variant);
+tensor_cuda/src/conv.cu:1:// conv.cu: im2col/col2im and 2D pooling kernels (NCHW).
+tensor_cuda/src/conv.cu:3:// Conv2D is built in Python as im2col -> matmul -> reshape; autograd flows
+tensor_cuda/src/conv.cu:4:// through these as a differentiable im2col op (col2im is its backward). Pooling
+tensor_cuda/src/conv.cu:32:__global__ void im2col_kernel(const T* x, T* cols, ConvDims d, int64_t n) {
+tensor_cuda/src/conv.cu:140:  // allocates or launches; this covers every caller (im2col, col2im, avgpool2d, avgpool2d_bwd, maxpool2d). The
+tensor_cuda/src/conv.cu:169:NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
+tensor_cuda/src/conv.cu:170:  ConvDims d = make_dims("im2col", x.shape, kh, kw, sh, sw, ph, pw);
+tensor_cuda/src/conv.cu:173:    throw std::runtime_error("im2col: output rows C * kh * kw = " + std::to_string(d.C) + " * " + std::to_string(kh) +
+tensor_cuda/src/conv.cu:178:  if (n) { DISP(x.dtype, T, { im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("im2col"); }
+tensor_cuda/include/tc/core.h:184:NDArray reduce_arg(const NDArray& a, int axis, bool is_max);
+tensor_cuda/include/tc/core.h:195:// across a full block, unlike reduce_arg's one-thread-per-row generic path.
+tensor_cuda/include/tc/core.h:199:NDArray cumsum_nd(const NDArray& a, int axis);
+tensor_cuda/include/tc/core.h:474:NDArray intn_dequant(const NDArray& packed, const NDArray& scales,
+tensor_cuda/include/tc/core.h:477:NDArray intn_linear(const NDArray& x, const NDArray& packed,
+tensor_cuda/include/tc/core.h:480:NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
+tensor_cuda/include/tc/core.h:500://   kv_int4_pack  : x (B,KV,S,D) compute -> packed (B,KV,S,D/2) uint8; writes
+tensor_cuda/include/tc/core.h:504:NDArray kv_int4_pack(const NDArray& x, NDArray& scales_out, int group);
+tensor_cuda/include/tc/core.h:523:NDArray apa_selective_attention(const NDArray& q, const NDArray& k,
+tensor_cuda/include/tc/core.h:527:// Unlike apa_selective_attention, callers do not provide or retain a kq
+tensor_cuda/include/tc/core.h:530:NDArray apa_selective_attention_int4(const NDArray& q, const NDArray& k,
+tensor_cuda/include/tc/core.h:552:NDArray apa_selective_attention_int4_workspace(
+tensor_cuda/include/tc/core.h:559:std::vector<float> apa_selective_attention_int4_profile(
+tensor_cuda/include/tc/core.h:568:std::vector<int64_t> apa_int4_decode_plan(int64_t rows, int64_t sequence,
+tensor_cuda/include/tc/core.h:596:NDArray apa_selective_attention_sink(const NDArray& q, const NDArray& k,
+tensor_cuda/include/tc/core.h:605:NDArray fused_sdpa_noncausal(const NDArray& q, const NDArray& k,
+tensor_cuda/include/tc/core.h:614:NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
+tensor_cuda/include/tc/core.h:630:std::tuple<NDArray, NDArray, NDArray> apa_selective_fwd_train(
+tensor_cuda/include/tc/core.h:636:std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
+tensor_cuda/include/tc/core.h:674:// Conv helpers (NCHW). im2col -> (N, C*kh*kw, OH*OW); col2im scatter-adds back.
+tensor_cuda/include/tc/core.h:675:NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw);
+tensor_cuda/include/tc/ops.h:93:Tensor intn_linear(const Tensor& x, const Tensor& packed, const Tensor& scales,
+tensor_cuda/include/tc/ops.h:96:Tensor intn_linear_fused(const Tensor& x, const Tensor& packed,
+tensor_cuda/include/tc/ops.h:106:Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
+tensor_cuda/include/tc/ops.h:115:Tensor fused_sdpa_noncausal(const Tensor& q, const Tensor& k,
+tensor_cuda/include/tc/ops.h:120:Tensor apa_int4_sdpa_noncausal(const Tensor& q, const Tensor& k,
+tensor_cuda/include/tc/ops.h:295:// Conv/pool (NCHW). Conv2D = im2col + matmul (composed in Python nn).
+tensor_cuda/include/tc/ops.h:296:Tensor im2col(const Tensor& a, int kh, int kw, int sh, int sw, int ph, int pw);
+tensor_cuda/tensor_cuda/__init__.py:353:def fused_sdpa_noncausal(q, k, v, scale):
+tensor_cuda/tensor_cuda/__init__.py:360:    return _C.fused_sdpa_noncausal(q, k, v, float(scale))
+tensor_cuda/tensor_cuda/__init__.py:363:def apa_int4_sdpa_noncausal(q, k, v, scale, zthr, refine_all=False):
+tensor_cuda/tensor_cuda/__init__.py:375:    return _C.apa_int4_sdpa_noncausal(q, k, v, float(scale), float(zthr),
+tensor_cuda/tensor_cuda/__init__.py:594:    np.cumsum(counts, out=neighbor_offsets[1:])
+tensor_cuda/tensor_cuda/__init__.py:613:    np.cumsum(island_counts, out=island_offsets[1:])
+tensor_cuda/tensor_cuda/__init__.py:1125:    activation dimension, covering batched linears and im2col conv matrices.
+tensor_cuda/tensor_cuda/__init__.py:1145:def intn_linear(x, packed, scales, zeros, bits, in_features, group_size=128):
+tensor_cuda/tensor_cuda/__init__.py:1147:    return _C.intn_linear(x, packed, scales, zeros, bits, in_features, group_size)
+tensor_cuda/tensor_cuda/__init__.py:1150:def intn_linear_fused(x, packed, scales, zeros, bits, in_features, group_size=128):
+tensor_cuda/tensor_cuda/__init__.py:1152:    return _C.intn_linear_fused(
+tensor_cuda/tensor_cuda/__init__.py:1157:def intn_dequant(
+tensor_cuda/tensor_cuda/__init__.py:1161:    return _C.intn_dequant(
+tensor_cuda/tensor_cuda/__init__.py:1185:def kv_int4_pack(x, group=32):
+tensor_cuda/tensor_cuda/__init__.py:1189:    return _C.kv_int4_pack(x, group)
+tensor_cuda/tensor_cuda/__init__.py:1208:def apa_selective_attention(q, k, kq, v, scale, zthr, is_causal=False):
+tensor_cuda/tensor_cuda/__init__.py:1212:    return _C.apa_selective_attention(q, k, kq, v, scale, zthr, is_causal)
+tensor_cuda/tensor_cuda/__init__.py:1225:def apa_selective_attention_int4(
+tensor_cuda/tensor_cuda/__init__.py:1239:        return _C.apa_selective_attention_int4_workspace(
+tensor_cuda/tensor_cuda/__init__.py:1242:    return _C.apa_selective_attention_int4(
+tensor_cuda/tensor_cuda/__init__.py:1257:def _apa_int4_decode_plan(
+tensor_cuda/tensor_cuda/__init__.py:1260:    values = _C._apa_int4_decode_plan(
+tensor_cuda/tensor_cuda/__init__.py:1333:def apa_selective_attention_sink(q, k, kq, v, sinks, scale, zthr, is_causal=False):
+tensor_cuda/tensor_cuda/__init__.py:1340:    return _C.apa_selective_attention_sink(q, k, kq, v, sinks, scale, zthr, is_causal)
+tensor_cuda/tensor_cuda/__init__.py:1567:    "arena_row_pair_transaction", "causal_softmax", "fused_sdpa_noncausal", "apa_int4_sdpa_noncausal", "apa_refine_stats", "mse_loss", "cross_entropy", "where", "cat", "stack", "e
+tensor_cuda/tensor_cuda/__init__.py:1572:    "intn_linear", "intn_linear_fused",
+tensor_cuda/tensor_cuda/__init__.py:1575:    "int4_dequant", "intn_dequant", "apa_selective_attention",
+tensor_cuda/tensor_cuda/__init__.py:1576:    "apa_selective_attention_int4", "apa_int4_workspace", "ApaInt4Workspace",
+tensor_cuda/tensor_cuda/__init__.py:1577:    "apa_selective_attention_int4", "apa_gemm_selective_attention",
+tensor_cuda/tensor_cuda/__init__.py:1580:    "apa_selective_attention_sink",
+tensor_cuda/tensor_cuda/__init__.py:1581:    "kv_int4_pack", "kv_int4_unpack",
+tensor_cuda/tensor_cuda/__init__.py:1583:    "apa_selective_fwd_train", "apa_selective_bwd", "apa_selective_train",
+tensor_cuda/tensor_cuda/__init__.py:1587:def apa_selective_fwd_train(q, k, kq, v, scale, zthr, is_causal=False):
+tensor_cuda/tensor_cuda/__init__.py:1590:    return _C.apa_selective_fwd_train(q, k, kq, v, scale, zthr, is_causal)
+tensor_cuda/tensor_cuda/__init__.py:1593:def apa_selective_bwd(q, k, kq, v, dO, lse, thr, scale, is_causal=False):
+tensor_cuda/tensor_cuda/__init__.py:1595:    return _C.apa_selective_bwd(q, k, kq, v, dO, lse, thr, scale, is_causal)
+tensor_cuda/tensor_cuda/__init__.py:1598:def apa_selective_train(q, k, kq, v, scale, zthr, is_causal=False):
+tensor_cuda/tensor_cuda/__init__.py:1602:    return _C.apa_selective_train(q, k, kq, v, scale, zthr, is_causal)
+tensor_cuda/tensor_cuda/nn.py:383:        cols = tc._C.im2col(x, self.kh, self.kw, self.sh, self.sw, self.ph, self.pw)
+tensor_cuda/tensor_cuda/nn.py:396:    """Per-channel conv (groups == channels), composed from im2col + reduce."""
+tensor_cuda/tensor_cuda/nn.py:409:        cols = tc._C.im2col(x, self.kh, self.kw, self.sh, self.sw, self.ph, self.pw)
+tensor_cuda/tensor_cuda/quant.py:39:    cdf = np.cumsum(w)
+tensor_cuda/tensor_cuda/functional.py:164:            and hasattr(tc, "fused_sdpa_noncausal")
+tensor_cuda/tensor_cuda/functional.py:168:        return tc.fused_sdpa_noncausal(query, key, value, scale)
+tensor_cuda/tests/bench_w8a16_k0b.py:27:    {"family": "conv_im2col_large_k8640", "shape": (512, 8640), "O": 1280},
+tensor_cuda/tests/bench_w8a16_k0b.py:28:    {"family": "conv_im2col_mid_k2880", "shape": (512, 2880), "O": 640},
+tensor_cuda/tests/test_ops_phase2.py:37:    assert _np(t.flatten(1, 2)).shape == (2, 12)
+tensor_cuda/tests/test_apamq_df1.py:68:    out = tc.apa_selective_attention_int4(
+tensor_cuda/tests/test_apamq_df1.py:77:    baseline = tc._apa_int4_decode_plan(16, 65536, grid_fill=False)
+tensor_cuda/tests/test_apamq_df1.py:78:    v3 = tc._apa_int4_decode_plan(16, 65536, grid_fill=True)
+tensor_cuda/tests/test_apamq_df1.py:79:    v2_v3 = tc._apa_int4_decode_plan(
+tensor_cuda/tests/test_apamq_df1.py:82:    v4 = tc._apa_int4_decode_plan(16, 65536, split_stats=True)
+tensor_cuda/tests/test_apamq_df1.py:83:    short_v4 = tc._apa_int4_decode_plan(16, 4096, split_stats=True)
+tensor_cuda/tests/test_apamq_df1.py:84:    short_v2_v3 = tc._apa_int4_decode_plan(
+tensor_cuda/tests/test_apamq_df1.py:113:    assert tc._apa_int4_decode_plan(16, 65536, split_stats=True) == v4
+tensor_cuda/tests/test_apamq_df1.py:116:    swept_v4 = tc._apa_int4_decode_plan(16, 65536, split_stats=True)
+tensor_cuda/tests/test_apamq_df1.py:123:    clamped_v4 = tc._apa_int4_decode_plan(16, 65536, split_stats=True)
+tensor_cuda/tests/test_apa_selective_int4.py:125:        out = tc.apa_selective_attention_int4(
+tensor_cuda/tests/test_apa_selective_int4.py:172:        got = tc.apa_selective_attention_int4(
+tensor_cuda/tests/test_apa_selective_int4.py:175:        legacy = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_selective_int4.py:223:        tc.apa_selective_attention_int4(
+tensor_cuda/tests/test_qtile_attention.py:7:Conventions deliberately mirror tests/test_apa_int4_sdpa_noncausal.py.
+tensor_cuda/tests/test_qtile_attention.py:54:            out = tc.fused_sdpa_noncausal(
+tensor_cuda/tests/test_qtile_attention.py:78:            out = tc.apa_int4_sdpa_noncausal(
+tensor_cuda/tests/test_w8a16_matmul.py:15:for ordinary linears, batched linears, and im2col conv matrices alike.
+tensor_cuda/tests/test_w8a16_matmul.py:42:    {"family": "conv_im2col_large_k8640", "shape": (512, 8640), "O": 1280},
+tensor_cuda/tests/test_w8a16_matmul.py:43:    {"family": "conv_im2col_mid_k2880", "shape": (512, 2880), "O": 640},
+tensor_cuda/tests/test_apa_sp3_a6.py:92:          argmax_last_axis=scalar,apa_selective_attention=selective,
+tensor_cuda/tests/test_apa_sp3_a6.py:114:    original_api=tc.apa_selective_attention
+tensor_cuda/tests/test_apa_sp3_a6.py:121:        assert tc.apa_selective_attention('q','k','kq','v',.125,1.28,True)=='SP'
+tensor_cuda/tests/test_apa_sp3_a6.py:123:    else:assert tc.apa_selective_attention is original_api
+tensor_cuda/tests/test_apa_sp3_a6.py:127:    assert mini.MLAAttentionTC.__call__ is original and tc.apa_selective_attention is original_api
+tensor_cuda/tests/test_bwdf3_fixes.py:133:    ("e3-argmax-out-of-range", "E3", "refuse", "a=H((2,3))", "a.argmax(2)",
+tensor_cuda/tests/test_bwdf3_fixes.py:135:     "reads shape[2] in axis_split"),
+tensor_cuda/tests/test_bwdf3_fixes.py:136:    ("e3-argmin-out-of-range", "E3", "refuse", "a=H((2,3))", "a.argmin(-3)",
+tensor_cuda/tests/test_bwdf3_fixes.py:144:    ("e3c-argmax-valid", "E3 control", "preflight", "a=H((2,3))", "a.argmax(-1)", ["CUDA error at arg"], {}, "same"),
+tensor_cuda/tests/test_apa_sp4g_a7.py:259:          synchronize=lambda:None,apa_selective_attention=original,_C=NS())
+tensor_cuda/tests/test_apa_sp4g_a7.py:277:            assert tc.apa_selective_attention is original
+tensor_cuda/tests/test_apa_value_dim.py:45:    got = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_value_dim.py:53:def test_selective_train_allows_value_dim_different_from_score_dim():
+tensor_cuda/tests/test_apa_value_dim.py:58:    out = tc.apa_selective_train(qt, kt, tc.tensor(kq), vt,
+tensor_cuda/tests/test_intn_linear.py:28:def test_intn_dequant_matches_reference(bits):
+tensor_cuda/tests/test_intn_linear.py:35:    w_tc = tc.intn_dequant(
+tensor_cuda/tests/test_intn_linear.py:51:def test_intn_linear_matches_dense_matmul(bits):
+tensor_cuda/tests/test_intn_linear.py:60:    y_tc = tc.intn_linear(
+tensor_cuda/tests/test_intn_linear.py:92:    y_two = tc.intn_linear(x_t, *args).numpy()
+tensor_cuda/tests/test_intn_linear.py:93:    y_fused = tc.intn_linear_fused(x_t, *args).numpy()
+tensor_cuda/tests/test_intn_linear.py:97:    y1_two = tc.intn_linear(x1_t, *args).numpy()
+tensor_cuda/tests/test_intn_linear.py:98:    y1_fused = tc.intn_linear_fused(x1_t, *args).numpy()
+tensor_cuda/tests/test_intn_linear.py:114:    w_tc = tc.intn_dequant(
+tensor_cuda/tests/test_apa_sp3.py:56:    assert 'apa_int4_fixed_partition_layout(S, num_parts, part_keys);' in s
+tensor_cuda/tests/test_apa_mf2_2a_blocked.py:38:            return tc.fused_sdpa_noncausal(q, k, v, scale)
+tensor_cuda/tests/test_apa_mf2_2a_blocked.py:39:        return tc.apa_int4_sdpa_noncausal(q, k, v, scale, Z, op == "int4_all")
+tensor_cuda/tests/test_apa_int4_sdpa_noncausal.py:131:            out = tc.apa_int4_sdpa_noncausal(
+tensor_cuda/tests/test_apa_int4_sdpa_noncausal.py:149:    fused_sdpa_noncausal K1 gate class (3643efe)."""
+tensor_cuda/tests/test_apa_int4_sdpa_noncausal.py:204:        tc.apa_int4_sdpa_noncausal(q, q, q, 0.125, 1.0364)  # odd head_dim
+tensor_cuda/tests/bwd_r1_support/oracle.py:299:        loc = lambda a: tuple(map(int, np.unravel_index(a.argmax(), a.shape)))
+tensor_cuda/tests/test_bwd_r1_bf16.py:72:    assert np.all(ratio <= 1), (case.op, slot, float(ratio.max()), np.unravel_index(ratio.argmax(), ratio.shape))
+tensor_cuda/tests/test_apa_sp4g.py:96:    fused=[n for n in ast.walk(call) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='apa_selective_attention']
+tensor_cuda/tests/test_ext_phase7.py:24:    assert np.allclose(_np(x.cumsum(1)), [[1, 3, 6]])
+tensor_cuda/tests/test_ext_phase7.py:32:    assert _np(x.argmax(1))[0] == 1
+tensor_cuda/tests/test_argmax_last_axis.py:23:    numpy.argmax(-1) computed on the SAME data as actually stored at that
+tensor_cuda/tests/test_argmax_last_axis.py:34:    expected = np.argmax(stored, axis=-1)
+tensor_cuda/tests/test_argmax_last_axis.py:99:    point vs. the generic one-thread-per-row reduce_arg)."""
+tensor_cuda/tests/test_argmax_last_axis.py:126:    """Cross-check against the existing generic Tensor.argmax(-1) path on
+tensor_cuda/tests/test_argmax_last_axis.py:132:    generic = t.argmax(-1).numpy().reshape(-1)
+tensor_cuda/tests/test_eng1.py:707:E5_CALLERS = ["im2col", "col2im", "avg_pool2d", "max_pool2d"]
+tensor_cuda/tests/test_eng1.py:723:    if caller == "im2col":
+tensor_cuda/tests/test_eng1.py:724:        return tc._C.im2col(_cpu_empty(x_shape), kh, kw, sh, sw, ph, pw)
+tensor_cuda/tests/test_eng1.py:816:def test_e5_valid_im2col(geom):
+tensor_cuda/tests/test_eng1.py:822:    cols = tc._C.im2col(_const(x64, "float32"), k, k, s, s, p, p)
+tensor_cuda/tests/test_apa_mf2_2_n1.py:2:(fused_sdpa_noncausal_kernel, apa_int4_sdpa_noncausal_kernel) must not turn a -inf FIRST
+tensor_cuda/tests/test_apa_mf2_2_n1.py:45:            return tc.fused_sdpa_noncausal(q, k, v, scale)
+tensor_cuda/tests/test_apa_mf2_2_n1.py:46:        return tc.apa_int4_sdpa_noncausal(q, k, v, scale, Z, op == "int4_all")
+tensor_cuda/tests/test_apa_sp4g_a3.py:227:        out=model.standard(tc,q,k,v) if m.attention_mode=='standard' else tc.apa_selective_attention(q,k,k,v,1.,1.,True)
+tensor_cuda/tests/test_apa_sp4g_a3.py:229:    owner.original_attn=original;owner.original=lambda *a:None;tc.apa_selective_attention=owner.dispatch
+tensor_cuda/tests/test_terrain_render.py:272:    entry_axis = np.argmax(near, axis=1).astype(np.int64)
+tensor_cuda/tests/test_terrain_render.py:299:        crossed_axis = np.argmin(active_next_t, axis=1).astype(np.int64)
+tensor_cuda/tests/test_terrain_render.py:1037:    entry_axis = np.argmax(near, axis=1).astype(np.int64)
+tensor_cuda/tests/test_terrain_render.py:1076:        crossed_axis = np.argmin(row_next, axis=1).astype(np.int64)
+tensor_cuda/tests/test_terrain_render.py:1700:    entry_axis = np.argmax(near, axis=1).astype(np.int64)
+tensor_cuda/tests/test_terrain_render.py:3064:    indices = np.argmax(downward, axis=1)
+tensor_cuda/tests/test_hy3d_engine_ops.py:92:def test_fused_sdpa_noncausal_small_odd_tail(dtype, atol):
+tensor_cuda/tests/test_hy3d_engine_ops.py:114:def test_fused_sdpa_noncausal_hy3d_full_shapes(name, shape, dtype, atol, seed):
+tensor_cuda/tests/test_hy3d_engine_ops.py:130:def test_fused_sdpa_noncausal_33_cubed_chunk_tail(dtype, atol):
+tensor_cuda/tests/test_hy3d_engine_ops.py:169:    monkeypatch.setattr(F.tc, "fused_sdpa_noncausal", _unexpected_fused)
+tensor_cuda/tests/test_apa_tiled.py:4:kernel (apa_selective_attention), which is what actually extends context. See
+tensor_cuda/tests/test_apamq_sb1.py:313:    legacy_out = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_sp4g_a4.py:180:    assert owner.gemma.Gemma4AttentionTC.__call__ is original and owner.tc.apa_selective_attention=='dispatch_before'
+tensor_cuda/tests/bench_paint_inpaint.py:106:    np.cumsum(vertex_lengths, out=vertex_offsets[1:])
+tensor_cuda/tests/bench_paint_inpaint.py:151:    np.cumsum(counts, out=island_offsets[1:])
+tensor_cuda/tests/test_apa_selective.py:113:    got = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_selective.py:164:    got = tc.apa_selective_attention_sink(
+tensor_cuda/tests/test_apa_selective.py:180:    low = tc.apa_selective_attention_sink(
+tensor_cuda/tests/test_apa_selective.py:183:    high = tc.apa_selective_attention_sink(
+tensor_cuda/tests/test_apa_selective.py:203:    sel = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_selective_splitk.py:52:        out = tc.apa_selective_attention(q_t, k_t, kq_t, v_t, float(scale), float(z), causal)
+tensor_cuda/tests/test_apa_selective_splitk.py:76:        out = tc.apa_selective_attention_sink(
+tensor_cuda/tests/test_apa_selective_splitk.py:188:        got = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_selective_splitk.py:212:    auto = tc.apa_selective_attention(
+tensor_cuda/tests/test_apa_selective_splitk.py:234:            tc.apa_selective_attention(
+tensor_cuda/tests/test_dda_raycast.py:97:        entry_axis = int(np.argmax(near))
+tensor_cuda/tests/test_dda_raycast.py:124:            axis = int(np.argmin(next_t))
+## consumer root /mnt/ForgeRealm/Project-Voice/engine (grep only, *.py)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/third_party/kokoro_4b647d3/istftnet.py:156:            phase = torch.cumsum(rad_values, dim=1) * 2 * torch.pi
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/third_party/kokoro_4b647d3/istftnet.py:169:            tmp_cumsum = torch.cumsum(rad_values, dim=1)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/third_party/kokoro_4b647d3/istftnet.py:180:            i_phase = torch.cumsum(rad_values - tmp_cumsum, dim=1)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tests/u0_r4.py:59:            'normwise_rel': rel, 'worst_index': int(np.argmax(d)), 'nonfinite_mismatch': nonfinite_mismatch,
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tests/u0_r3.py:83:    i = int(np.argmax(np.where(nonfinite, np.inf, rel)))
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tests/u0_r3.py:103:            f0[k:e] = np.clip(rng.uniform(70, 400) + np.cumsum(rng.normal(0, 2, m)), 50, 500)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tests/u0_r3.py:211:    c = 300 * r[0][None, :] + np.cumsum(d, axis=0)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tests/u0_r3.py:225:        unwrapped = 300 * np.cumsum(r, axis=0)[k0] + np.where(interior[:, None], (m[:, None] + 0.5) * r[k1], 0.0)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/replica.py:110:    C = np.cumsum(r64, axis=0)                       # unwrapped cumsum (CumSum tap equivalent)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/replica.py:152:    C = np.cumsum(r64, axis=0)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/gates_r3.py:140:           'har_max_abs': float(dh.max()), 'har_argmax_sample': int(np.argmax(dh)),
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/gates_r3.py:142:           'phase_err_argmax_harmonic': int(np.argmax(ph)) + 1,
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/gates_r3.py:196:    gi = np.unravel_index(int(np.argmax(np.where(gated, e, -1.0))), e.shape)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/validate_replica.py:117:        C_o64 = np.cumsum(rad_o64, axis=0)
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/torch64_sinegen.py:183:    i = int(np.argmax(d))
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/torch64_sinegen.py:194:    res['D1_rad64_replica_vs_oracle'] = {'max_abs': float(d1.max()), 'argmax_sample': int(np.argmax(d1))}
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/torch64_sinegen.py:202:    res['D2_rad32_oracle_vs_replica'] = {'max_abs': float(d2.max()), 'argmax_sample': int(np.argmax(d2)),
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/torch64_sinegen.py:212:                     'max_abs_accumulated_cycles_300_cumsum': float(np.abs(300.0 * np.cumsum(dr, axis=0)).max()),
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_cuda/tools/torch64_sinegen.py:213:                     'max_abs_accumulated_cycles_by_harmonic': np.abs(300.0 * np.cumsum(dr, axis=0)).max(axis=0).tolist()}
+/mnt/ForgeRealm/Project-Voice/engine/error_budget/tests/test_budget.py:15:        c32=np.cumsum(np.full(T,rad32,np.float32),dtype=np.float32)
+/mnt/ForgeRealm/Project-Voice/engine/error_budget/deliver.py:30:                cc=np.cumsum(np.full(T,r,np.float32),dtype=np.float32)
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:21: * T2: `Conv1D` = height-1 `Conv2D` (nn.py:541-551) via `_C.im2col(x, kh, kw, sh, sw, ph, pw)` (nn.py:361): stride
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:32:LayerNorm / GroupNorm forwards (cited per function); im2col convolution is Chellapilla, Puri & Simard (2006); col2im
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:33:transposed convolution is the standard adjoint of im2col. Nothing else claimed.
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:44:    'T2': ('partial', 'dilation 1, groups 1, symmetric pads via _C.im2col + matmul (nn.py:345-371, 541-551); '
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:45:                      'NotImplementedError for dilation > 1 (no dilation in _C.im2col, nn.py:361)'),
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:80:        raise NotImplementedError('T2: dilation > 1 is missing: _C.im2col(x, kh, kw, sh, sw, ph, pw) has no dilation '
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:87:        raise NotImplementedError('T2: asymmetric pads are missing (_C.im2col takes one pw, nn.py:361)')
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:93:    cols = tc._C.im2col(x4, 1, K, 1, s, 0, pb)
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/mutants/t2_fp16_accumulate_seq.py:4:in reduction order: input channel outer, kernel tap inner (the im2col order of the [O, C, K] weight); the bias i
+/mnt/ForgeRealm/Project-Voice/engine/tensor_requests/p1t_tests/adapters/mutants/t2_dilation_ignored.py:1:"""M1 mutant T2-a: dilation ignored (the census's Conv1D = height-1 im2col with no dilation argument, nn.py:361).
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/ops.py:39:    c = np.cumsum(d)                                     # inclusive prefix sums, exact in int64
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/tests/test_tail_vjp.py:280:    worst = int(np.argmax(err))
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/tests/test_grad.py:624:    target_edges = np.r_[0, np.cumsum(record['human_durations'])] * 2
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/tests/test_grad.py:625:    source_edges = np.r_[0, np.cumsum(operands['duration'])] * 2
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/tools/h_diag.py:20:    k = int(np.argmax(w))
+/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/grad.py:428:        return np.r_[0, np.cumsum(np.asarray(durations).reshape(-1))] * 2
+## consumer root /mnt/ForgeRealm/GRAPA-Native-LLM (grep only, *.py)
+/mnt/ForgeRealm/GRAPA-Native-LLM/orders/seeds/attn_probe_cc9_lead.py:61:            m = float(row.max()); am = int(row.argmax())
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc61_cpu.py:68:    for pos, neg in ((5, 9), (int(np.argmax(logits)), 0)):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc72_cpu.py:176:        assert abs(np.mean(np.argmax(scores, axis=-1) == 0) - 1/n) < .025
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:18:- the fused APA training op (ops.cpp apa_selective_train): the forward
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:26:- the no-grad inference kernel tc.apa_selective_attention dispatches all
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:58:BF16_ONLY_BWD = ('g1', 'g2')                              # kernels.cu apa_selective_bwd_bk3_cuda
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:363:def apa_selective_train(q, k, kq, v, scale, zthr, causal):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:365:        _check_same(q.t, x.t, 'apa_selective_train')
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:374:def apa_selective_attention(q, k, kq, v, scale, zthr, causal):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:376:        _check_same(q.t, x.t, 'apa_selective_attention')
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:432:                 'checkpoint', 'apa_selective_train', 'apa_selective_attention'):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/fixtures/cc60_unit_census_sealed_d45329ae.py:402:    sel = gt | (eq & (np.cumsum(eq, axis=1) <= quota[:, None]))
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/fixtures/cc60_unit_census_sealed_d45329ae.py:440:    cum = np.cumsum(hist)
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:12:  apa_selective_attention to the TF32 kernel when bp_kernel_4 is h_tf32),
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:113:    orig_train, orig_infer = tc.apa_selective_train, tc.apa_selective_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:115:    def apa_selective_train(q, k, kq, v, scale, zthr, causal):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:120:    def apa_selective_attention(q, k, kq, v, scale, zthr, causal):
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:140:    tc.apa_selective_train = apa_selective_train
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc42_tf32_double.py:141:    tc.apa_selective_attention = apa_selective_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_bp_census_1.py:65:        ('initial_forward',10),('checkpoint_replay',80),('vjp:apa_selective_train',20),
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc5_screen.py:460:    phase=np.cumsum(x,axis=1)%97
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc36_adam_anatomy.py:309:    top = mass.argmax(0)
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc36_adam_anatomy.py:472:    pos_t, dim = divmod(int(out.abs().argmax()), out.shape[1])
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc34_probe.py:180:            ratio = torch.cat([(g.abs() / (v / (1 - B2 ** (adam_t - 1))).sqrt().clamp_min(1e-30)).flatten()
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc84_mobius_probe.py:394:                            unknown_logprob=float(logp[unknown]), argmax_id=int(np.argmax(fp32))))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc46_determinism.py:1269:            out = tc.apa_selective_train(q, k, kq, v, scale, zthr, True)
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39_anatomy.py:830:    cum = np.cumsum(srt) / max(1e-300, srt.sum())
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc17b_common.py:85:            token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc60_unit_census.py:536:    sel = gt | (eq & (np.cumsum(eq, axis=1) <= quota[:, None]))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc60_unit_census.py:574:    cum = np.cumsum(hist)
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc23_long_range.py:536:            token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/widen_rope_key.py:148:    cdf = np.cumsum(weights)
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc46c_reduction_probe.py:82:    acc = np.cumsum(pad.reshape(rows, k, BLOCK), axis=1, dtype=F32)[:, -1, :]
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc3_swap_census.py:827:    pred=int(np.argmax(a[0]))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc3_swap_census.py:884:                next_id=int(np.argmax(logit))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39b_which_op.py:57:(apa_selective_train, fwd h / bwd g1) computes internally in fp32 from
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39b_which_op.py:489:    """The fused apa_selective_train op: internal math in the carrier dtype (fp32 / fp64),
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39b_which_op.py:1106:                        argmax_dim=[int(v) for v in np.abs(x).argmax(-1)],
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39b_which_op.py:1116:                                   lse=[float(v) for v in lse], argmax=[int(v) for v in lg.argmax(-1)])
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39b_which_op.py:1394:        r['argmax_abs_nll_dev_excl_4004'] = int(dev.argmax())
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc10_ablation.py:2672:            prediction = int(np.argmin(np.asarray(scores)))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc10_ablation.py:2707:            next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc69_write_time.py:536:                token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc38_counterfactual.py:695:                      ffn0_argmax_position=int(idx[int(pos_max.argmax())]),
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc38_counterfactual.py:696:                      ffn0_argmax_dim=int(fa.max(0).argmax()),
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc58_bind_anatomy.py:279:            "winner_token": int(logits.argmax()), "gold_token": int(gold),
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc58_bind_anatomy.py:392:            token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39_grad_variants.py:71:    tc.apa_selective_attention for every pair: the loss is the same for all
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc39_grad_variants.py:515:                     'tc.apa_selective_attention for APA pairs); the fwd variant acts on the replay'),
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc27_mem_swap.py:58:                argmax_ids=np.argmax(out, axis=-1).tolist())
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc72_query_side.py:422:    owner = list(map(int, np.unravel_index(np.argmax(arrays['gold_mass']), (24, 16))))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc72_query_side.py:574:    winner = int(np.argmax(scores))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc72_query_side.py:595:        chosen = int(np.argmax(scores))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc72_query_side.py:609:                    chosen = int(np.argmax(cosine(v, arrays['keys'][ri])))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/g2_closed_book.py:167:        return int(np.argmax(scores)), scores
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc34_cpu_model.py:12:Gradient semantics match the fused tc.apa_selective_train backward
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/g1_fluency.py:254:            token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc34_tables.py:132:        k = int(np.argmax(v))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc34_tables.py:137:                         max_rise_step=steps[int(np.argmax(jumps)) + 1])
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc46_grad_anatomy.py:1004:    cum = np.cumsum(srt) / max(1e-300, srt.sum())
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc46_grad_anatomy.py:1019:    cum = np.cumsum(srt) / max(1e-300, srt.sum())
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc8/structure.py:84:        cumulative = np.concatenate([[0], np.cumsum(drow)])
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc61_unknown_decision.py:706:    return int(np.argmax(masked)), toks["unknown"], "runner_up_minus_unknown"
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc61_unknown_decision.py:1062:        token = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc61_unknown_decision.py:1113:    winner = int(np.argmax(logits))
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc61_unknown_decision.py:1143:    winner = int(np.argmax(first))
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/fwd_precision.py:42:apa_selective_bwd_bk3_cuda / apa_selective_fwd_bk4 refuse other dtypes). An
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/fwd_precision.py:48:initial forward uses the inference kernel (apa_selective_attention), which
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/evaluate.py:391:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/scripts/bp_census_1.py:188:        if op == 'apa_selective_train': return 'native_apa_backward'
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/scripts/bp_census_1_cpu.py:120:    tc.apa_selective_train = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/scripts/bp_census_1_cpu.py:121:    tc.apa_selective_attention = apa
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/attention.py:15:  - the fused inference kernels (tc.apa_selective_attention,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/attention.py:63:    (tc.apa_selective_train) — it never materializes the L x L score matrix,
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/attention.py:71:        return tc.apa_selective_train(q, k, kq, v, float(scale), float(zthr),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/attention.py:76:        return tc.apa_selective_attention(q, k, kq, v, float(scale),
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/evaluate.py:388:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:304:        next_id = int(np.argmax(last))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:349:        full_top1 = int(np.argmax(full_row))
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/copy_overfit_probe.py:350:        prompt_top1 = int(np.argmax(prompt_row))
+## consumer root /mnt/ForgeRealm/GraftRepository (grep only, *.py)
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix8/before/core/graft_arena.py:2251:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix8/before/core/graft_arena.py:2261:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix8/before/core/graft_arena.py:4462:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix8/before/core/graft_arena.py:4492:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix8/before/core/graft_arena.py:4684:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/amendment_lead_1_before/graft_repository.py:3363:            out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/amendment_lead_1_before/graft_repository.py:3371:                out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/before/core/graft_arena.py:2202:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/before/core/graft_arena.py:2210:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/before/core/graft_arena.py:4365:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/before/core/graft_arena.py:4395:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/before/core/graft_arena.py:4587:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/fix4_continuation/before/core/graft_arena.py:2223:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/fix4_continuation/before/core/graft_arena.py:2233:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/fix4_continuation/before/core/graft_arena.py:4394:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/fix4_continuation/before/core/graft_arena.py:4424:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_c7/r2/fix4_continuation/before/core/graft_arena.py:4616:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix6/before/core/graft_arena.py:2223:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix6/before/core/graft_arena.py:2233:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix6/before/core/graft_arena.py:4394:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix6/before/core/graft_arena.py:4424:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix6/before/core/graft_arena.py:4616:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm3/evidence/trinity_nano_tc.py:655:            and hasattr(tc, "apa_selective_attention")
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm3/evidence/trinity_nano_tc.py:665:            attn = tc.apa_selective_attention(
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm3/evidence/trinity_nano_tc.py:928:            next_id = int(np.argmax(logits.float().numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm3/evidence/tensor_functional.py:74:            and hasattr(tc, "fused_sdpa_noncausal")
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm3/evidence/tensor_functional.py:78:        return tc.fused_sdpa_noncausal(query, key, value, scale)
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/before/core/grm_demand.py:382:                "prediction_token_id": int(np.asarray(logits).argmax()),
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/before/core/graft_repository.py:3363:            out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/before/core/graft_repository.py:3371:                out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/mutants/b3_serialize/core/graft_repository.py:3363:            out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/mutants/b3_serialize/core/graft_repository.py:3371:                out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/mutants/b3_reload/core/graft_repository.py:3363:            out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/mutants/b3_reload/core/graft_repository.py:3371:                out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix1/mutants/b1_flush_guard/core/grm_demand.py:382:                "prediction_token_id": int(np.asarray(logits).argmax()),
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm2/amendment_1/sources/scripts/grm_xm1_parity.py:376:                token = int(np.argmax(logits.numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_xm2/sources/grm_xm1_parity_amendment_1.py:359:                token = int(np.argmax(logits.numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix4/before/core/graft_arena.py:2223:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix4/before/core/graft_arena.py:2233:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix4/before/core/graft_arena.py:4394:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix4/before/core/graft_arena.py:4424:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix4/before/core/graft_arena.py:4616:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix5/before/core/graft_arena.py:2223:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix5/before/core/graft_arena.py:2233:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix5/before/core/graft_arena.py:4434:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix5/before/core/graft_arena.py:4464:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/artifacts/grm_scout_fix5/before/core/graft_arena.py:4656:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/core/minicpm3_tc.py:295:                attn = tc.apa_selective_attention(q_full, k_full, kq, vpad,
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:743:            if self.sliding_window is None and hasattr(tc, "apa_selective_attention_sink"):
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:744:                attn = tc.apa_selective_attention_sink(
+/mnt/ForgeRealm/GraftRepository/core/graft_arena.py:2342:                    out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/core/graft_arena.py:2352:                        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/core/graft_arena.py:4580:        out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/core/graft_arena.py:4610:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/core/graft_arena.py:4802:            out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:81:            and hasattr(tc, "apa_selective_attention_int4"))
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:187:    # tc.kv_int4_pack/unpack kernels — the REAL resident memory win (~4x on
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:251:            pk, ks = tc.kv_int4_pack(k, KVRing.KV4_GROUP)
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:270:            pv, vs = tc.kv_int4_pack(v, KVRing.KV4_GROUP)
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:501:        # the FUSED O(L)-memory apa_selective_attention kernel (now
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:596:                    attn = tc.apa_selective_attention_int4(
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:609:                        attn = tc.apa_selective_attention(
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:682:                    attn = tc.apa_selective_attention_int4(
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:712:                    attn = tc.apa_selective_attention(
+/mnt/ForgeRealm/GraftRepository/core/deepseek_v2_lite_tc.py:201:        return tc.kv_int4_pack(c4, self.group)
+/mnt/ForgeRealm/GraftRepository/core/deepseek_v2_lite_tc.py:474:                attn = tc.apa_selective_attention(
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:950:            # Deliberately never select intn_linear_fused here: the canonical
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:952:            parts.append(tc.intn_linear(
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:1352:            two = tc.intn_linear(xt, pt, st, zt, 3, in_features, GROUP_SIZE).float().numpy()
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:1353:            fused = tc.intn_linear_fused(
+/mnt/ForgeRealm/GraftRepository/core/qwen35_translation_poc.py:2990:                best_idx = int(np.argmax(np.asarray(decoy_scores)))
+/mnt/ForgeRealm/GraftRepository/core/qwen35_translation_poc.py:3605:    idx = int(np.argmax(np.asarray(scores, dtype=np.float64)))
+/mnt/ForgeRealm/GraftRepository/core/qwen35_translation_poc.py:3852:    ref_top = np.argmax(ref, axis=-1)
+/mnt/ForgeRealm/GraftRepository/core/qwen35_translation_poc.py:3853:    graft_top = np.argmax(graft, axis=-1)
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:141:            return tc.intn_linear_fused(
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:144:        return tc.intn_linear(
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:475:                attn = tc.apa_selective_attention(q, k, kq, v, scale, float(z), causal)
+/mnt/ForgeRealm/GraftRepository/core/grm_demand.py:382:                "prediction_token_id": int(np.asarray(logits).argmax()),
+/mnt/ForgeRealm/GraftRepository/core/graft_repository.py:4424:            out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/core/graft_repository.py:4432:                out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_scribe_g0.py:83:    flips = np.where(gra.argmax(-1) != ctx_p.argmax(-1))[0]
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_qat_requant_sim.py:166:t_r, t_q = lg_ref.argmax(-1), lg_rq.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_profile.py:49:        nxt = np.array([[int(lg.float().numpy()[0, -1].argmax())]], np.int64)
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_profile.py:68:        t_host = med(lambda: lgt.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_mla_gate.py:53:t1 = bool((gra.argmax(-1) == ctx_p.argmax(-1)).all())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_mla_gate.py:54:nt1 = int((gra.argmax(-1) != ctx_p.argmax(-1)).sum())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_mla_gate.py:77:        tt = bool((Lg.argmax(-1) == A[idx:idx + len(ch)].argmax(-1)).all())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_mla_gate.py:107:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_mla_gate.py:111:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen38_cpu.py:519:        def intn_linear(x, packed, scales, zeros, bits, in_features, group_size):
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_prefill_ceiling.py:54:          f"argmax {int(a.argmax())}", flush=True)
+/mnt/ForgeRealm/GraftRepository/tests/test_grm_c8_profiler.py:138:    assert lines[decode - 1].strip() == 'out = [int(row.argmax())]'
+/mnt/ForgeRealm/GraftRepository/tests/test_gpt_oss20b_scaffold.py:616:            inc_out = [int(logits.float().numpy().reshape(-1, cfg.vocab_size)[-1].argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_gpt_oss20b_scaffold.py:624:                inc_out.append(int(logits.float().numpy().reshape(-1, cfg.vocab_size)[-1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_gpt_oss20b_scaffold.py:631:                nxt = int(logits.float().numpy().reshape(-1, cfg.vocab_size)[-1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_margin_diag.py:32:    dis = np.nonzero(eng.argmax(-1) != ref.argmax(-1))[0]
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_margin_diag.py:39:        flip_cost = float(r.max() - r[eng[t].argmax()])
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_margin_diag.py:58:        nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_margin_diag.py:67:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:70:        has_int4 = hasattr(tc, "apa_selective_attention_int4")
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:73:            tc.apa_selective_attention_int4 = object()
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:94:            delattr(tc, "apa_selective_attention_int4")
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:133:        nxt = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:148:            nxt = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:154:    if not hasattr(tc, "apa_selective_attention"):
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:157:    if int4 and not hasattr(tc, "apa_selective_attention_int4"):
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:171:    orig_fused = tc.apa_selective_attention
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:172:    orig_int4 = getattr(tc, "apa_selective_attention_int4", None)
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:193:    tc.apa_selective_attention = fused_count
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:195:        tc.apa_selective_attention_int4 = int4_count
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:242:        tc.apa_selective_attention = orig_fused
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:244:            tc.apa_selective_attention_int4 = orig_int4
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:264:    if not hasattr(tc, "apa_selective_attention_int4"):
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_decode_fused.py:266:        pytest.skip("apa_selective_attention_int4 engine entry absent")
+/mnt/ForgeRealm/GraftRepository/tests/minicpm3_ruler_parity.py:83:        out = [int(lg.float().numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/minicpm3_ruler_parity.py:88:            out.append(int(lg.float().numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_decode_ceiling.py:62:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_state_readout_dist.py:181:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_state_readout_dist.py:190:                nxt = int(final_lg.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_state_readout_dist.py:215:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_state_readout_dist.py:222:                nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_int4_sim.py:138:t_s, t_r = lg.argmax(-1), ref.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e2_digest.py:56:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e2_digest.py:60:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_state.py:35:    nxt = int(first_logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_state.py:43:            nxt = int(lgs[-1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_fused_apa.py:1:"""Fused-path gate: the fused O(L) apa_selective_attention on Gemma's
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_fused_apa.py:61:    t_b, t_f = int(blend.argmax()), int(fused.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_fused_apa.py:79:          f"argmax {int(a.argmax())}", flush=True)
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_fusedstep_gate.py:32:        nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_fusedstep_gate.py:41:            nxt = int(lgs[-1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla.py:124:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla.py:128:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_parity.py:48:    top1_eng = eng.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_parity.py:49:    top1_ref = ref.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_parity.py:80:    nt = int(eng[-1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_parity.py:87:            nt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1b_adjudicate.py:114:        gt_t1 = int(gt_step.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1b_adjudicate.py:115:        fresh_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1b_adjudicate.py:167:        gt_t1 = int(gt_step.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1b_adjudicate.py:168:        fresh_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_adjudicate.py:107:        gt_t1 = int(gt_step.argmax()); fr_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_adjudicate.py:139:        gt_t1 = int(gt_step.argmax()); fr_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3y_incremental_32k.py:209:            nxt = int(slog.numpy().reshape(-1).argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:114:cur = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:120:    cur = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:132:first_tok = int(row2.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:146:res_ids = [cur, int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:147:cur = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:151:    cur = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_b_state.py:164:top1_same = bool((ref_cmp.argmax(-1) == res_cmp.argmax(-1)).all())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p0_gt_mint.py:113:            next_tok = int(final_logits.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p0_gt_mint.py:123:                nxt = int(logits.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1_parity.py:83:        gt_t1 = int(gt_final.argmax()); tc_t1 = int(tc_final.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1_parity.py:109:            g1 = int(gt_step.argmax()); t1 = int(tc_step.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_parity.py:103:            g1 = int(gt_v.argmax()); i1 = int(iv.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_parity.py:113:            b1 = int(bv.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_parity.py:93:            g1 = int(gt_v.argmax()); i1 = int(iv.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_parity.py:105:            b1 = int(bv.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_c_e4arena.py:91:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_c_e4arena.py:96:        out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_smoke.py:23:top1 = int(lg.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_smoke.py:25:gt_top1 = int(gt_final.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1_smoke.py:23:top1 = int(lg.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p1_smoke.py:25:gt_top1 = int(gt_final.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_smoke.py:29:top1 = int(lg.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p3_smoke.py:31:gt_top1 = int(gt_final.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_adjudicate.py:105:        gt_t1 = int(gt_step.argmax()); fr_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p2_adjudicate.py:137:        gt_t1 = int(gt_step.argmax()); fr_t1 = int(fresh.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_a_equivalence.py:102:gt_top1 = ctx_p.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_a_equivalence.py:103:gr_top1 = gra.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p4_gate_a_equivalence.py:142:        tt = bool((Lg.argmax(-1) == seg.argmax(-1)).all())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p0_oom_ladder.py:56:                nxt = int(out.logits[0, -1, :].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/nc17/p0_oom_ladder.py:61:                    cur = torch.tensor([[int(step.logits[0, -1, :].argmax())]],
+/mnt/ForgeRealm/GraftRepository/tests/mla_fullstack_gate.py:42:    pos, out, rows = len(ids), [int(row.argmax())], [row]
+/mnt/ForgeRealm/GraftRepository/tests/mla_fullstack_gate.py:46:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/mla_fullstack_gate.py:68:flips = sum(int(a.argmax() != b.argmax()) for a, b in zip(fr, ref_rows))
+/mnt/ForgeRealm/GraftRepository/tests/mla_fullstack_gate.py:84:    pos, out, rows = len(ids), [int(row.argmax())], [row]
+/mnt/ForgeRealm/GraftRepository/tests/mla_fullstack_gate.py:88:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_attn_dist.py:114:    nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_attn_dist.py:125:            nxt = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_attn_dist.py:182:            cum = srt.cumsum(-1)
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_attn_dist.py:139:    nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_attn_dist.py:150:            nxt = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_attn_dist.py:208:            cum = srt.cumsum(-1)
+/mnt/ForgeRealm/GraftRepository/tests/qwen35_gt.py:62:    print(f"GT {pi}: S={ids.shape[1]} top1={out.logits[0,-1].argmax().item()}"
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e4_conversation.py:112:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e4_conversation.py:116:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_incremental.py:40:        nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_apa_incremental.py:46:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_state.py:35:    nxt = int(first_logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_state.py:43:            nxt = int(lgs[-1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla_round1.py:139:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla_round1.py:143:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla_round1.py:166:pl = [sum(int(np.argmax(all_s[i][li])) == i for i in range(N)) for li in range(nl)]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_mla_round1.py:168:best = int(np.argmax(pl))
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_router.py:133:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_router.py:137:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_parity.py:37:    top1_eng = eng.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_parity.py:38:    top1_ref = ref.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_parity.py:61:            nxt = int(eng[-1].argmax()) if not out_tok else nt
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_parity.py:66:            nt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/deepseek_grm_smoke_gate.py:79:    flips = int(graft.argmax() != ctx.argmax())
+/mnt/ForgeRealm/GraftRepository/tests/deepseek_grm_smoke_gate.py:95:    out = [int(row[-1].argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/deepseek_grm_smoke_gate.py:100:        out.append(int(row[-1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_apa.py:44:    dis = np.nonzero(std.argmax(-1) != apa.argmax(-1))[0]
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_apa.py:45:    costs = [float(std[t].max() - std[t][apa[t].argmax()]) for t in dis]
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_apa.py:64:    nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_qwen35_apa.py:73:        nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_round1.py:144:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_round1.py:148:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_graft_e1_round1.py:181:per_layer_r1 = [sum(int(np.argmax(all_abs[i][li])) == i for i in range(N)) for li in range(nl)]
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:32:    nxt = int(first_logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:39:            nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:53:if int(a.argmax()) != int(ref.argmax()):
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:54:    flip_a = float(ref.max() - ref[a.argmax()])
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:86:if int(a.argmax()) != int(b.argmax()):
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_longctx.py:87:    ab_flip = float(a.max() - a[b.argmax()])
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_kv_quant_apa_ppl.py:59:    bit-identical to the kv_int4_pack/unpack kernels (DIVIDE path)."""
+/mnt/ForgeRealm/GraftRepository/tests/test_grm_sc2_calibration_early_abort.py:443:                "prediction_token_id": int(np.asarray(logits).argmax()),
+/mnt/ForgeRealm/GraftRepository/tests/test_scribe_floor_gates.py:85:        agree = ex.argmax(-1) == pr.argmax(-1)
+/mnt/ForgeRealm/GraftRepository/tests/test_scribe_floor_gates.py:126:        out = [int(lg.numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/test_scribe_floor_gates.py:131:            out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:47:    dis = np.nonzero(std.argmax(-1) != apa.argmax(-1))[0]
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:48:    costs = [float(std[t].max() - std[t][apa[t].argmax()]) for t in dis]
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:87:dis = np.nonzero(std_r.argmax(-1) != apa_r.argmax(-1))[0]
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:88:costs = [float(std_r[t].max() - std_r[t][apa_r[t].argmax()]) for t in dis]
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:102:nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/test_gemma4_apa.py:109:        nxt = int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_ruler_floor.py:59:        pos = len(ids); out = [int(lg.float().numpy()[0, -1].argmax())]
+/mnt/ForgeRealm/GraftRepository/tests/gemma4_ruler_floor.py:63:            pos += 1; out.append(int(lg.float().numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/olmoe_e4_experiment.py:1014:    anchors = np.argmax(np.abs(vt), axis=1)
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_intn_usability_gate.py:197:        nxt = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_intn_usability_gate.py:210:            nxt = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e14_backend_fix.py:613:            "long E1 forwards to the already-proven fused `apa_selective_attention_sink` "
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e14_backend_fix.py:762:    if not hasattr(tc, "apa_selective_attention_sink"):
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e14_backend_fix.py:764:            "TensorCUDA lacks apa_selective_attention_sink; E1.4 refuses a blend fallback"
+/mnt/ForgeRealm/GraftRepository/scripts/grm_det1_4_gpu.py:807:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/grm_det1_4_gpu.py:814:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_det1_common.py:665:            prediction_token_id = int(np.asarray(logits).argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_t1_floor_reverb.py:321:            nid = int(np.argmax(logits.float().numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_t1_floor_reverb.py:782:                nid = int(np.argmax(logits.float().numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_rs2_mount_read_gpu.py:962:        answer_ids = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/grm_rs2_mount_read_gpu.py:969:            answer_ids.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_server.py:150:                nxt = int(nxt_logits.argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:288:    orig_fused = tc.apa_selective_attention
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:289:    orig_int4 = getattr(tc, "apa_selective_attention_int4", None)
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:350:    tc.apa_selective_attention = fused_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:352:        tc.apa_selective_attention_int4 = int4_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:359:        tc.apa_selective_attention = orig_fused
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:361:            tc.apa_selective_attention_int4 = orig_int4
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:551:    if not hasattr(tc, "apa_selective_attention"):
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:552:        raise RuntimeError("engine lacks apa_selective_attention")
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:553:    if arm == "apa_int4" and not hasattr(tc, "apa_selective_attention_int4"):
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:554:        raise RuntimeError("FA engine lacks apa_selective_attention_int4")
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:563:        "has_fused": hasattr(tc, "apa_selective_attention"),
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:564:        "has_int4": hasattr(tc, "apa_selective_attention_int4"),
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:893:    assert "def apa_selective_attention(" in canonical_init.read_text()
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fc_ppl.py:895:    assert "def apa_selective_attention_int4(" in fa_init.read_text()
+/mnt/ForgeRealm/GraftRepository/scripts/grm_xm1_parity.py:389:                token = int(np.argmax(logits.numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_xm1_qwen_final.py:108:                token = int(np.argmax(logits.numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:173:    tok_id = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:220:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:223:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:249:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:266:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:639:        pure_out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/_diag_step_vs_manual_ab.py:647:            pure_out.append(int(lg.numpy()[0, -1].argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_diagnostic.py:139:    return {'kl_nats':max(0.0,kl),'top1_changed':bool(np.argmax(p)!=np.argmax(q)),
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_diagnostic.py:140:        'base_top1':int(np.argmax(p)),'fork_top1':int(np.argmax(q)),
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_nope_graft_width_sweep.py:687:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_nope_graft_width_sweep.py:707:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_nope_graft_width_sweep.py:1103:                nid = int(np.argmax(logits.float().numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_expert_e1.py:2845:                "full_layer_kernel": "apa_selective_attention_sink",
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_expert_e1.py:3594:            "full_layer_kernel": "apa_selective_attention_sink",
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_t1_natural_absolute.py:195:            nid = int(np.argmax(logits.float().numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_t1_natural_absolute.py:359:    out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_t1_natural_absolute.py:371:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:454:    orig_fused = tc.apa_selective_attention
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:455:    orig_int4 = getattr(tc, "apa_selective_attention_int4", None)
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:521:    tc.apa_selective_attention = fused_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:523:        tc.apa_selective_attention_int4 = int4_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:532:        tc.apa_selective_attention = orig_fused
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:534:            tc.apa_selective_attention_int4 = orig_int4
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:584:    int4_capable = hasattr(tc, "apa_selective_attention_int4")
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_e3_attrib.py:589:        "engine_has_apa_selective_attention_int4": int4_capable,
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_document_graft_recall_gate.py:150:        nxt = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_document_graft_recall_gate.py:163:            nxt = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/qwen38_generate.py:149:        token = int(np.argmax(logits_np))
+/mnt/ForgeRealm/GraftRepository/scripts/gemma4_server.py:182:                nxt = int(nxt_logits.argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_stream_forward_smoke.py:269:        "fused_sink_apa_available": bool(hasattr(tc, "apa_selective_attention_sink")),
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_stream_forward_smoke.py:418:                            hasattr(tc, "apa_selective_attention_sink")
+/mnt/ForgeRealm/GraftRepository/scripts/qwen35_generate.py:60:    return int(lg.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:18:* fused obtains the threshold actually saved by ``apa_selective_fwd_train``
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:22:The normal fused output still comes from ``apa_selective_attention``.  The
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:245:        next_token = int(logits.float().numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:261:            next_token = int(row.argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:303:    orig_fused = tc.apa_selective_attention
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:331:        diag_out, _, engine_thr = tc.apa_selective_fwd_train(
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:408:    tc.apa_selective_attention = fused_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:413:        tc.apa_selective_attention = orig_fused
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:486:    required = ("apa_selective_attention", "apa_selective_fwd_train",
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:563:    orig_int4 = tc.apa_selective_attention_int4
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:595:    tc.apa_selective_attention_int4 = int4_call
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:599:        tc.apa_selective_attention_int4 = orig_int4
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:611:    if not hasattr(tc, "apa_selective_attention_int4"):
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:614:            "engine_has_apa_selective_attention_int4": False,
+/mnt/ForgeRealm/GraftRepository/scripts/apamq_fbd1_diag.py:651:        "engine_has_apa_selective_attention_int4": True,
+/mnt/ForgeRealm/GraftRepository/scripts/grm_det1_e2e.py:226:            self.ids.append(int(np.asarray(logits).argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e13b_position_controls.py:946:            CORE_PATH, "attn = tc.apa_selective_attention_sink("
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e13b_position_controls.py:961:            TC_INIT_PATH, "def apa_selective_attention_sink("
+/mnt/ForgeRealm/GraftRepository/scripts/gpt_oss20b_e13b_position_controls.py:964:            TC_KERNEL_PATH, "NDArray apa_selective_attention_sink("
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_r2_gpu.py:107:    out=[int(first.argmax())];ended=False
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_r2_gpu.py:123:        check_time();row=arena._forward([out[-1]]);verify_fork_masks_consumed(arena);out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_scout_fix5.py:127:            token = int(result[0].numpy()[0, -1].argmax())
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_gpu.py:107:    out=[int(first.argmax())];ended=False
+/mnt/ForgeRealm/GraftRepository/scripts/grm_x3_gpu.py:123:        check_time();row=arena._forward([out[-1]]);verify_fork_masks_consumed(arena);out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/qwen38_longctx_gate.py:170:        top1 = int(np.argmax(logits.float().numpy().reshape(-1)))
+/mnt/ForgeRealm/GraftRepository/scripts/qwen38_longctx_gate.py:217:            top1 = int(np.argmax(values))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_xm1_trinity_x3.py:120:                token = int(np.argmax(logits.numpy()[0, -1]))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_sc2_e2e_abort_gpu.py:153:    out = [int(row.argmax())]
+/mnt/ForgeRealm/GraftRepository/scripts/grm_sc2_e2e_abort_gpu.py:171:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_sc2_e2e_abort_gpu.py:208:        out.append(int(row.argmax()))
+/mnt/ForgeRealm/GraftRepository/scripts/grm_c8_profiler.py:68:                              if lines[i].strip().startswith('out = [int(row.argmax())]'))

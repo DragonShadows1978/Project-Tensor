@@ -8,7 +8,8 @@
                                                        artifacts/eng6/mutants/<id>.json
 ENG6-F1: mutants are Build EF1 (the worktree's tree) with one hunk; m13 and the control EF1_ubsan (no hunk) are built
 with --ubsan; the record passed to the tests is bound to the arm's module sha256 (F08). ENG6-F2: the worktree's tree is
-Build EF3; m15, m16 (--ubsan, control EF3_ubsan) and m17 are EF3 with one hunk.
+Build EF3; m15, m16 (--ubsan, control EF3_ubsan) and m17 are EF3 with one hunk. ENG6-F3: the worktree's tree is Build
+EF4; m18 and m19 (--ubsan, control EF4_ubsan) are EF4 with one hunk.
 
 Prior art: mutation testing (DeMillo, Lipton and Sayward, 1978); ENG5's eng5_mutants.py (this repo), whose layout this
 follows.
@@ -47,6 +48,21 @@ CPU_TESTS["m16_k_product_unchecked"] = [f"test_g1_refusal[{e}-f2_K_overflow]" fo
 CONTROL_TESTS = {"EF3_ubsan": CPU_TESTS["m16_k_product_unchecked"] + CPU_TESTS["m15_narrow_before_check"] + [
     f"test_g1_refusal[{k}-f2_K_overflow]" for k in ("mxfp4_linear", "mxfp4_linear_expert")] + [
     "test_g1_refusal[kv_int4_unpack-f2_D_overflow]"]}
+CPU_TESTS["m18_ceil_int32"] = [f"test_g1_refusal[{e}-f3_splitk_S_2147481601]" for e in
+                               ("apa_selective_attention", "apa_selective_attention_sink")]
+CPU_TESTS["m19_product_unchecked"] = ["test_g1_refusal[intn_dequant-f3_K_bits_overflow]"]
+CONTROL_TESTS["EF4_ubsan"] = CPU_TESTS["m18_ceil_int32"] + CPU_TESTS["m19_product_unchecked"] + [
+    "test_g1_refusal[intn_dequant-f3_K_bits_plus7_overflow]", "test_g1_refusal[im2col-f3_C_kh_kw_overflow]",
+    "test_g1_refusal[mxfp4_linear_expert-f3_expert_offset_overflow]",
+    "test_g1_refusal[apa_int4_decode_plan-f3_wave_rows_intmax_S_intmax]"] + [
+    f"test_g1_value[apa_int4_decode_plan-f3_{k}]" for k in ("fixed_S_intmax", "wave_S_intmax")] + [
+    f"test_g1_empty_same_as_b[{e}-f3_rows_L0_BH_2pow32]" for e in
+    ("apa_selective_attention", "apa_selective_attention_sink")] + [
+    f"test_g1_admitted_unchanged[{e}-f3_rows_L0_BH_2pow32]" for e in
+    ("apa_selective_fwd_train", "apa_selective_bwd")] + [
+    "test_g1_raises[argmax-f3_axis_split_zero_view]", "test_g1_raises[cumsum-f3_axis_split_zero_view]",
+    "test_g1_raises[flatten-f3_merged_zero_view]", "test_g1_admitted_unchanged[kv_int4_pack-f3_rows_zero_view]",
+    "test_g1_admitted_unchanged[apa_selective_attention_int4-f3_rows64_zero_view]"]
 CONTROL_TESTS["EF1_ubsan"] = CPU_TESTS["m13_extent_product_unchecked"] + [
     f"test_g1_empty_same_as_b[{k}]" for k in (
         "embedding-f09_empty_huge_view", "embedding_backward-f09_empty_huge_view", "mxfp4_linear-f09_empty_huge_view",

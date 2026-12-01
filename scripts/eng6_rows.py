@@ -466,3 +466,122 @@ for _e in ("apa_selective_attention", "apa_selective_attention_sink", "apa_selec
 for _e in INT4:
     ROWS[f"{_e}-f2_K_overflow"] = {"group": "F2-F02", "entry": _e, "clause": "packed [0, 2^62] (2 * packed.shape[1] overflows)",
                                    "call": int4_k_overflow(_e), "expect": ("refuse", [K_OVF])}
+
+
+IM, SPLIT_S = 2 ** 31 - 1, 2147481601
+SPLIT_OVER = "exceeds the CUDA grid y-dimension limit 65535"
+K3 = 3074457345618258688
+
+
+def attn3(entry, q, k, v):
+    def f(tc, H):
+        qt, kt, kqt, vt = E(tc, q, "float32"), E(tc, k, "float32"), E(tc, k, "float32"), E(tc, v, "float32")
+        if entry == "apa_selective_attention_sink":
+            return tc._C.apa_selective_attention_sink(qt, kt, kqt, vt, E(tc, (q[1],), "float32"), 0.125, 1.0, False)
+        return attn_e(entry, q, k, v)(tc, H)
+    return f
+
+
+def intn_e(K, bits, gs):
+    def f(tc, H):
+        return tc.intn_dequant(E(tc, (0, 1), "uint8"), E(tc, (0, K // gs), "float16"), E(tc, (0,), "float16"), bits, K,
+                               gs, "float16")
+    return f
+
+
+def zview_call(shape, dtype, method, *args):
+    def f(tc, H):
+        return getattr(zview(shape, dtype)(tc), method)(*args)
+    return f
+
+
+def mxfp4_expert_offset(tc, H):
+    zu = tc.empty((0,), dtype="uint8", device="cpu")
+    return tc.mxfp4_linear_expert(E(tc, (0, 0), "float32"), zu.reshape([3, 1 << 62, 0, 16]), zu.reshape([3, 1 << 62, 0]),
+                                  2)
+
+
+def fused_sdpa_heavy(tc, H):
+    kv = E(tc, (1, 1, 1, 1), "float16")
+    return tc._C.fused_sdpa_noncausal(E(tc, (1, 1, IM, 1), "float16"), kv, kv, 1.0)
+
+
+for _e in ("apa_selective_attention", "apa_selective_attention_sink"):
+    ROWS.update({
+        f"{_e}-f3_splitk_S_2147481601": {
+            "group": "F3-F01", "entry": _e, "clause": "q [1, 1, 1, 0], k [1, 1, 2147481601, 0] (S + 2047 overflows int)",
+            "call": attn3(_e, (1, 1, 1, 0), (1, 1, SPLIT_S, 0), (1, 1, SPLIT_S, 0)),
+            "expect": ("refuse", ["split-K part count ceil(S / 2048) = 1048576", SPLIT_OVER])},
+        f"{_e}-f3_splitk_parts_65537": {
+            "group": "F3-F01", "entry": _e, "clause": "S = 65536 * 2048 + 1 (65537 split-K parts)",
+            "call": attn3(_e, (1, 1, 1, 0), (1, 1, 65536 * 2048 + 1, 0), (1, 1, 65536 * 2048 + 1, 0)),
+            "expect": ("refuse", ["split-K part count ceil(S / 2048) = 65537", SPLIT_OVER])},
+        f"{_e}-f3_splitk_parts_65535_admitted": {
+            "group": "F3-F01", "entry": _e, "clause": "S = 65535 * 2048 (65535 split-K parts, admitted)",
+            "call": attn3(_e, (1, 1, 1, 0), (1, 1, 65535 * 2048, 0), (1, 1, 65535 * 2048, 0)),
+            "expect": ("same_as_B",)},
+        f"{_e}-f3_rows_L0_BH_2pow32": {
+            "group": "F3-F02", "entry": _e, "clause": "q [65536, 65536, 0, 1] (B * H = 2^32, L = 0)",
+            "call": attn3(_e, (65536, 65536, 0, 1), (65536, 1, 0, 1), (65536, 1, 0, 1)),
+            "expect": ("empty_same_as_B", [65536, 65536, 0, 1], "float32")},
+    })
+for _e in ("apa_selective_fwd_train", "apa_selective_bwd"):
+    ROWS[f"{_e}-f3_rows_L0_BH_2pow32"] = {
+        "group": "F3-F02", "entry": _e, "clause": "q [65536, 65536, 0, 1] (B * H = 2^32, L = 0)",
+        "call": attn3(_e, (65536, 65536, 0, 1), (65536, 1, 0, 1), (65536, 1, 0, 1)), "expect": ("same_as_B",)}
+ROWS.update({
+    "apa_int4_decode_plan-f3_fixed_S_intmax": {
+        "group": "F3-F01", "entry": "apa_int4_decode_plan", "clause": "rows 1, sequence 2^31 - 1, fixed layout",
+        "call": lambda tc, H: tc._C._apa_int4_decode_plan(1, IM, False, False, False),
+        "expect": ("value", [1, IM, 1048576, 2048, 1, 0, 1048576, 1])},
+    "apa_int4_decode_plan-f3_wave_S_intmax": {
+        "group": "F3-F01", "entry": "apa_int4_decode_plan", "clause": "rows 1, sequence 2^31 - 1, wave layout",
+        "call": lambda tc, H: tc._C._apa_int4_decode_plan(1, IM, True, False, False),
+        "expect": ("value", [1, IM, 56, 38348032, 1, 0, 56, 1])},
+    "apa_int4_decode_plan-f3_wave_rows_intmax_S_intmax": {
+        "group": "F3-F01", "entry": "apa_int4_decode_plan",
+        "clause": "rows 2^31 - 1, sequence 2^31 - 1, wave layout (partition width 2^31)",
+        "call": lambda tc, H: tc._C._apa_int4_decode_plan(IM, IM, True, False, False),
+        "expect": ("refuse", ["split-K partition width", "= 2147483648", OUTSIDE])},
+    "intn_dequant-f3_K_bits_overflow": {
+        "group": "F3-F03", "entry": "intn_dequant", "clause": "K = 3074457345618258688, bits 3 (K * bits overflows)",
+        "call": intn_e(K3, 3, 128), "expect": ("refuse", [f"packed bits K * bits = {K3} * 3 overflows int64"])},
+    "intn_dequant-f3_K_bits_plus7_overflow": {
+        "group": "F3-F03", "entry": "intn_dequant", "clause": "K = 2^62 - 2, bits 2 (K * bits + 7 overflows)",
+        "call": intn_e(2 ** 62 - 2, 2, 2),
+        "expect": ("refuse", ["packed bits K * bits + 7 = 9223372036854775804 + 7 overflows int64"])},
+    "im2col-f3_C_kh_kw_overflow": {
+        "group": "F3-F03", "entry": "im2col", "clause": "x [0, 2^30, 4, 4], kernel 2^30 x 2^30, padding 2^29",
+        "call": lambda tc, H: tc._C.im2col(E(tc, (0, 2 ** 30, 4, 4), "float32"), 2 ** 30, 2 ** 30, 1, 1, 2 ** 29,
+                                           2 ** 29),
+        "expect": ("refuse", ["output rows C * kh * kw = 1073741824 * 1073741824 * 1073741824 overflows int64"])},
+    "mxfp4_linear_expert-f3_expert_offset_overflow": {
+        "group": "F3-F04", "entry": "mxfp4_linear_expert", "clause": "blocks [3, 2^62, 0, 16], expert_idx 2",
+        "call": mxfp4_expert_offset,
+        "expect": ("refuse", ["expert offset expert_idx * N = 2 * 4611686018427387904 overflows int64"])},
+    "argmax-f3_axis_split_zero_view": {
+        "group": "F3-F03", "entry": "argmax", "clause": "view [2^40, 2^30, 0], axis 2 (outer extent product overflows)",
+        "call": zview_call((1 << 40, 1 << 30, 0), "float32", "argmax", 2),
+        "expect": ("raises", "OverflowError", ["numel_of: the element count of a shape overflows int64"])},
+    "cumsum-f3_axis_split_zero_view": {
+        "group": "F3-F03", "entry": "cumsum", "clause": "view [2^40, 2^30, 0], axis 2 (outer extent product overflows)",
+        "call": zview_call((1 << 40, 1 << 30, 0), "float32", "cumsum", 2),
+        "expect": ("raises", "OverflowError", ["numel_of: the element count of a shape overflows int64"])},
+    "flatten-f3_merged_zero_view": {
+        "group": "F3-F03", "entry": "flatten", "clause": "view [2^40, 2^30, 0], flatten(0, 1)",
+        "call": zview_call((1 << 40, 1 << 30, 0), "float32", "flatten", 0, 1),
+        "expect": ("raises", "OverflowError", ["flatten: the merged extent product overflows int64"])},
+    "kv_int4_pack-f3_rows_zero_view": {
+        "group": "F3-F03", "entry": "kv_int4_pack", "clause": "view [2^40, 2^30, 0, 32] (B * KV overflows)",
+        "call": lambda tc, H: tc.kv_int4_pack(zview((1 << 40, 1 << 30, 0, 32), "float32")(tc), 32),
+        "expect": ("same_as_B",)},
+    "apa_selective_attention_int4-f3_rows64_zero_view": {
+        "group": "F3-F03", "entry": "apa_selective_attention_int4", "clause": "q view [2, 2^62, 0, 2] (B * H overflows)",
+        "call": lambda tc, H: tc._C.apa_selective_attention_int4(zview((2, 1 << 62, 0, 2), "float16")(tc),
+                                                                 E(tc, (2, 1, 1, 2), "float16"),
+                                                                 E(tc, (2, 1, 1, 2), "float16"), 0.125, 1.0, False),
+        "expect": ("same_as_B",)},
+    "fused_sdpa_noncausal-f3_Lq_intmax_heavy": {
+        "group": "F3-F01", "entry": "fused_sdpa_noncausal", "clause": "q float16 [1, 1, 2^31 - 1, 1] (4 GiB host)",
+        "call": fused_sdpa_heavy, "expect": ("same_as_B",)},
+})

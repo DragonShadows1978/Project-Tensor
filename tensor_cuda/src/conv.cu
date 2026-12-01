@@ -168,7 +168,11 @@ ConvDims make_dims(const char* who, const Shape& xs, int kh, int kw, int sh, int
 
 NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
   ConvDims d = make_dims("im2col", x.shape, kh, kw, sh, sw, ph, pw);
-  Shape os = {(int64_t)d.N, (int64_t)d.C * kh * kw, (int64_t)d.OH * d.OW};
+  int64_t ckk = 0;
+  if (__builtin_mul_overflow((int64_t)d.C * kh, (int64_t)kw, &ckk))
+    throw std::runtime_error("im2col: output rows C * kh * kw = " + std::to_string(d.C) + " * " + std::to_string(kh) +
+                             " * " + std::to_string(kw) + " overflows int64; refused");
+  Shape os = {(int64_t)d.N, ckk, (int64_t)d.OH * d.OW};
   NDArray out(os, x.dtype, x.device);
   int64_t n = out.numel();
   if (n) { DISP(x.dtype, T, { im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("im2col"); }

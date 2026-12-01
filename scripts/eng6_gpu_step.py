@@ -6,6 +6,7 @@ before any engine or CUDA import; every child it starts is this file and repeats
   python3 -B -P scripts/eng6_gpu_step.py <line>
   python3 -B -P scripts/eng6_gpu_step.py --child <kind> <package parent> <json args>   (its own children)
 
+ENG6-F3 lines (artifacts/eng6/GPU_LINES_F3.json): g2h_<B|E> (as g2g) and g4h_<B|E>_NN (as g4g); E there means Build EF4.
 ENG6-F2 lines (artifacts/eng6/GPU_LINES_F2.json): g2g_<B|E>, g3g_<B|E|m17> (the g3f rows with output decoys around the
 gather's output, plus the Q6 record rows: refused then accepted, a second refusal naming its own position, two host
 threads, and per-call CUDA allocation counts; the E line also counts Build EF1's per-call record for reference),
@@ -36,12 +37,14 @@ SHIMS = "/tmp/eng6_gpu_shim"
 PKG = {a: os.path.join(ROOT, "tensor_cuda", "build-eng6", a, "pkg") for a in
        ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed",
         "m09_backward_check_skipped", "EF1", "m06f_free_status_dropped", "m07f_error_not_consumed",
-        "m10_fused_k0_unwritten", "m11_gather_unchecked", "m12_scatter_unchecked", "EF3", "m17_record_not_reset")}
+        "m10_fused_k0_unwritten", "m11_gather_unchecked", "m12_scatter_unchecked", "EF3", "m17_record_not_reset",
+        "EF4")}
 ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
        "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
 ARM_F1 = {"B": "B", "E": "EF1", "m06f": "m06f_free_status_dropped", "m07f": "m07f_error_not_consumed",
           "m10": "m10_fused_k0_unwritten", "m11": "m11_gather_unchecked", "m12": "m12_scatter_unchecked"}
 ARM_F2 = {"B": "B", "E": "EF3", "m17": "m17_record_not_reset"}
+ARM_F3 = {"B": "B", "E": "EF4"}
 N_DECOY = 64
 SEED = 20261130
 V_G3, ROW_G3, N_G3 = 50, 8, 17
@@ -678,10 +681,10 @@ def main_line(line):
     rec = {"line": line, "start": time.time(),
            "scripts_sha256": {n: sha(open(os.path.join(ROOT, "scripts", n), "rb").read())
                               for n in ("eng6_gpu_step.py", "eng6_gpu_verdict.py")}}
-    if kind in ("g2f", "g3f", "g4f", "g7f", "g2g", "g3g", "g4g", "g7g"):
+    if kind in ("g2f", "g3f", "g4f", "g7f", "g2g", "g3g", "g4g", "g7g", "g2h", "g4h"):
         rec["f1_inputs_sha256"] = {n: sha(open(os.path.join(ROOT, n), "rb").read()) for n in F1_INPUTS}
-    if kind == "g2g":
-        arm = ARM_F2[line.split("_", 1)[1]]
+    if kind in ("g2g", "g2h"):
+        arm = (ARM_F2 if kind == "g2g" else ARM_F3)[line.split("_", 1)[1]]
         rec["child"] = run_child("g2", PKG[arm], {"seed": SEED, "cases": g2_cases(),
                                                   "npz": os.path.join(d, "outputs.npz")}, timeout=300)
         rec["k0"] = {c["name"]: run_child("g2k0", PKG[arm], {"seed": SEED, "case": c}, timeout=25)
@@ -697,10 +700,11 @@ def main_line(line):
                 rows[f"record_counts_EF1_{'pooled' if pooled else 'raw'}"] = run_child(
                     "g3g_counts", PKG["EF1"], {"pooled": pooled}, cnt, timeout=60)
         rec["rows"] = rows
-    elif kind == "g4g":
+    elif kind in ("g4g", "g4h"):
         _, a, n = line.split("_")
+        arm = (ARM_F2 if kind == "g4g" else ARM_F3)[a]
         p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts", "eng6_suite.py"),
-                            f"gpug_{ARM_F2[a]}", ARM_F2[a], "--budget", "330"], capture_output=True, text=True,
+                            f"gpu{kind[2]}_{arm}", arm, "--budget", "330"], capture_output=True, text=True,
                            timeout=470)
         rec["suite"] = {"exit": p.returncode, "stdout_tail": p.stdout[-3000:], "stderr_tail": p.stderr[-3000:]}
     elif kind == "g7g":

@@ -109,6 +109,8 @@ static void check_int_extent(const char* entry, const char* operand, const Shape
   if (d < s.size()) check_int_value(entry, std::string(operand) + ".shape[" + std::to_string(d) + "]", s[d]);
 }
 static int64_t saturating_extent_product(std::initializer_list<int64_t> xs) {
+  for (int64_t x : xs)
+    if (x == 0) return 0;
   int64_t r = 1;
   for (int64_t x : xs)
     if (__builtin_mul_overflow(r, x, &r)) return std::numeric_limits<int64_t>::max();
@@ -127,6 +129,26 @@ static int64_t checked_extent_mul(const char* entry, const char* what, int64_t a
                              std::to_string(b) + " overflows int64; refused");
   return r;
 }
+// ENG6-F3 F03. Prior art: this file's numel_of (zero-first, then __builtin_mul_overflow).
+static int64_t checked_extent_product(const char* entry, const char* what, std::initializer_list<int64_t> xs) {
+  for (int64_t x : xs)
+    if (x == 0) return 0;
+  int64_t r = 1;
+  for (int64_t x : xs)
+    if (__builtin_mul_overflow(r, x, &r)) {
+      std::string v;
+      for (int64_t y : xs) v += (v.empty() ? "" : " * ") + std::to_string(y);
+      throw std::runtime_error(std::string(entry) + ": " + what + " = " + v + " overflows int64; refused");
+    }
+  return r;
+}
+static int64_t check_kv_rows(const char* entry, int B, int KVH, int S) {
+  const int64_t r = saturating_extent_product({B, KVH, S});
+  check_int_value(entry, "launch grid B * KVH * S", r);
+  return r;
+}
+// ENG6-F3 F01. Prior art: remainder-form ceiling division (Warren, Hacker's Delight, 2nd ed., 2012); fill_grid_blocks.
+static int64_t ceil_div_nonneg(int64_t x, int64_t k) { return x / k + (x % k != 0); }
 
 void cuda_check_last(const char* where) {
   cudaError_t e = cudaGetLastError();
@@ -2509,6 +2531,13 @@ constexpr int TC_APA_SM_COUNT = 56;
 // per-partition key count divides evenly into full strided passes with no
 // short final iteration doing wasted work across most threads.
 constexpr int TC_APA_SPLITK_PART_KEYS = 128 * 16;  // 2048 keys/partition
+constexpr int64_t kMaxGridY = 65535;  // CUDA grid y-dimension limit (cudaDevAttrMaxGridDimY), a hardware limit
+static int checked_split_parts(const char* entry, const char* what, int64_t parts) {
+  if (parts > kMaxGridY)
+    throw std::runtime_error(std::string(entry) + ": " + what + " = " + std::to_string(parts) +
+                             " exceeds the CUDA grid y-dimension limit 65535; refused");
+  return parts < 1 ? 1 : (int)parts;
+}
 
 // apa_selective_stats_kernel: identical arithmetic to apa_selective_kernel's
 // pass 1 (bulk dot over ALL keys in [0, s_max) -> mean/var of |bulk| -> z-
@@ -2892,30 +2921,32 @@ inline bool apa_df_env_enabled(const char* name) {
 inline void apa_int4_fixed_partition_layout(int S, int& num_parts,
                                             int& part_keys) {
   part_keys = TC_APA_SPLITK_PART_KEYS;
-  num_parts = (S + part_keys - 1) / part_keys;
+  num_parts = (int)ceil_div_nonneg(S, part_keys);
   if (num_parts < 1) num_parts = 1;
 }
 
-inline void apa_int4_wave_partition_layout(int rows, int S, int& num_parts,
+inline void apa_int4_wave_partition_layout(const char* entry, int rows, int S, int& num_parts,
                                            int& part_keys) {
   // Enough partitions for one full target-SM wave. At rows=16 this is P=4
   // on the registered 56-SM target.
-  const int wanted = rows > 0 ? (TC_APA_SM_COUNT + rows - 1) / rows : 1;
+  const int wanted = rows > 0 ? (int)ceil_div_nonneg(TC_APA_SM_COUNT, rows) : 1;
   num_parts = wanted > 0 ? wanted : 1;
   if (num_parts > S) num_parts = S;
   // Align partition boundaries to a full 128-key thread sweep.
-  const int raw = (S + num_parts - 1) / num_parts;
-  part_keys = ((raw + 127) / 128) * 128;
-  num_parts = (S + part_keys - 1) / part_keys;
+  const int raw = (int)ceil_div_nonneg(S, num_parts);
+  const int64_t keys64 = ceil_div_nonneg(raw, 128) * 128;
+  check_int_value(entry, "split-K partition width ceil(ceil(S / parts) / 128) * 128", keys64);
+  part_keys = (int)keys64;
+  num_parts = (int)ceil_div_nonneg(S, part_keys);
   if (num_parts < 1) num_parts = 1;
 }
 
 inline void apa_int4_at_least_wave_partition_layout(
-    int rows, int S, int& num_parts, int& part_keys) {
+    const char* entry, int rows, int S, int& num_parts, int& part_keys) {
   int fixed_parts = 0, fixed_keys = 0;
   int wave_parts = 0, wave_keys = 0;
   apa_int4_fixed_partition_layout(S, fixed_parts, fixed_keys);
-  apa_int4_wave_partition_layout(rows, S, wave_parts, wave_keys);
+  apa_int4_wave_partition_layout(entry, rows, S, wave_parts, wave_keys);
   if (fixed_parts >= wave_parts) {
     num_parts = fixed_parts;
     part_keys = fixed_keys;
@@ -2943,7 +2974,7 @@ struct ApaInt4StageLayout {
   int split_part_keys = 0;
 };
 
-inline ApaInt4StageLayout apa_int4_stage_layout(int rows, int S,
+inline ApaInt4StageLayout apa_int4_stage_layout(const char* entry, int rows, int S,
                                                 bool grid_fill,
                                                 bool cache_bulk,
                                                 bool split_stats) {
@@ -2952,7 +2983,7 @@ inline ApaInt4StageLayout apa_int4_stage_layout(int rows, int S,
     // V4 uses at least the fixed 2K-key oversubscription, while retaining a
     // full SM wave for short sequences. The env override is a sweep lever.
     apa_int4_at_least_wave_partition_layout(
-        rows, S, layout.stats_parts, layout.stats_part_keys);
+        entry, rows, S, layout.stats_parts, layout.stats_part_keys);
     const int override_keys = apa_int4_stats_partition_keys_override(S);
     if (override_keys > 0) {
       layout.stats_part_keys = override_keys;
@@ -2968,10 +2999,10 @@ inline ApaInt4StageLayout apa_int4_stage_layout(int rows, int S,
   if (grid_fill) {
     if (cache_bulk)
       apa_int4_at_least_wave_partition_layout(
-          rows, S, layout.split_parts, layout.split_part_keys);
+          entry, rows, S, layout.split_parts, layout.split_part_keys);
     else
       apa_int4_wave_partition_layout(
-          rows, S, layout.split_parts, layout.split_part_keys);
+          entry, rows, S, layout.split_parts, layout.split_part_keys);
   } else {
     apa_int4_fixed_partition_layout(
         S, layout.split_parts, layout.split_part_keys);
@@ -2984,15 +3015,12 @@ inline ApaInt4StageLayout apa_int4_stage_layout(int rows, int S,
 template <typename T>
 static NDArray apa_selective_splitk_dispatch(
     const NDArray& q, const NDArray& k, const NDArray& kq, const NDArray& v,
-    const NDArray* sinks, float scale, float zthr, bool is_causal,
+    const NDArray* sinks, float scale, float zthr, bool is_causal, const char* entry, int rows,
     int B, int H, int L, int S, int D, int VD, int KVH, int group, int cap) {
-  int rows = B * H * L;
+  int part_keys = TC_APA_SPLITK_PART_KEYS;
+  int num_parts = checked_split_parts(entry, "split-K part count ceil(S / 2048)", ceil_div_nonneg(S, part_keys));
   NDArray out({(int64_t)B, (int64_t)H, (int64_t)L, (int64_t)VD}, q.dtype, q.device);
   if (rows == 0) return out;
-
-  int part_keys = TC_APA_SPLITK_PART_KEYS;
-  int num_parts = (S + part_keys - 1) / part_keys;
-  if (num_parts < 1) num_parts = 1;
 
   // Workspace: per-(row,part) online-softmax partials. m/l are one float
   // each; acc is VD floats. Always fp32 regardless of q/k/v dtype — the
@@ -3051,11 +3079,12 @@ NDArray apa_selective_attention(const NDArray& q, const NDArray& k,
   int group = (KVH > 0) ? (H / KVH) : 1;
   if (k.shape[3] != D || kq.shape[3] != D) throw std::runtime_error("apa_selective: q/k/kq dim mismatch");
   if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective: v shape mismatch");
-  if (saturating_extent_product({B, H, L}) > std::numeric_limits<int>::max()) {
+  const int64_t rows64 = saturating_extent_product({B, H, L});
+  if (rows64 > std::numeric_limits<int>::max()) {
     if (VD == 0) return NDArray({(int64_t)B, (int64_t)H, (int64_t)L, 0}, q.dtype, q.device);
-    check_int_value("apa_selective_attention", "rows B * H * L", saturating_extent_product({B, H, L}));
+    check_int_value("apa_selective_attention", "rows B * H * L", rows64);
   }
-  int rows = B * H * L;
+  int rows = (int)rows64;
   int threads = 128;
   int cap = D > VD ? D : VD;
   if (rows > 0 && cap > TC_APA_MAXD) {
@@ -3079,7 +3108,7 @@ NDArray apa_selective_attention(const NDArray& q, const NDArray& k,
     NDArray out;
     DISPATCH_FLOAT(q.dtype, T, {
       out = apa_selective_splitk_dispatch<T>(
-          q, k, kq, v, nullptr, scale, zthr, is_causal,
+          q, k, kq, v, nullptr, scale, zthr, is_causal, "apa_selective_attention", rows,
           B, H, L, S, D, VD, KVH, group, cap);
     });
     cuda_check_last("apa_selective_splitk");
@@ -3367,11 +3396,12 @@ NDArray apa_selective_attention_sink(const NDArray& q, const NDArray& k,
     throw std::runtime_error("apa_selective_sink: sinks shape mismatch");
   if (sinks.dtype != q.dtype)
     throw std::runtime_error("apa_selective_sink: sinks dtype mismatch");
-  if (saturating_extent_product({B, H, L}) > std::numeric_limits<int>::max()) {
+  const int64_t rows64 = saturating_extent_product({B, H, L});
+  if (rows64 > std::numeric_limits<int>::max()) {
     if (VD == 0) return NDArray({(int64_t)B, (int64_t)H, (int64_t)L, 0}, q.dtype, q.device);
-    check_int_value("apa_selective_attention_sink", "rows B * H * L", saturating_extent_product({B, H, L}));
+    check_int_value("apa_selective_attention_sink", "rows B * H * L", rows64);
   }
-  int rows = B * H * L;
+  int rows = (int)rows64;
   int threads = 128;
   int cap = D > VD ? D : VD;
   if (rows > 0 && cap > TC_APA_MAXD) {
@@ -3391,7 +3421,7 @@ NDArray apa_selective_attention_sink(const NDArray& q, const NDArray& k,
     NDArray out;
     DISPATCH_FLOAT(q.dtype, T, {
       out = apa_selective_splitk_dispatch<T>(
-          q, k, kq, v, &sinks, scale, zthr, is_causal,
+          q, k, kq, v, &sinks, scale, zthr, is_causal, "apa_selective_attention_sink", rows,
           B, H, L, S, D, VD, KVH, group, cap);
     });
     cuda_check_last("apa_selective_sink_splitk");
@@ -3741,11 +3771,12 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_fwd_train(
   int KVH=(int)k.shape[1]; int group=(KVH>0)?(H/KVH):1;
   if (k.shape[3] != D || kq.shape[3] != D) throw std::runtime_error("apa_selective_train: q/k/kq dim mismatch");
   if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_train: v shape mismatch");
-  check_int_value("apa_selective_fwd_train", "rows B * H * L", saturating_extent_product({B, H, L}));
+  const int64_t rows64 = saturating_extent_product({B, H, L});
+  check_int_value("apa_selective_fwd_train", "rows B * H * L", rows64);
   NDArray out({(int64_t)B,(int64_t)H,(int64_t)L,(int64_t)VD}, q.dtype, q.device);
   NDArray lse({(int64_t)B,(int64_t)H,(int64_t)L}, DType::Float32, q.device);
   NDArray thr({(int64_t)B,(int64_t)H,(int64_t)L}, DType::Float32, q.device);
-  int rows=B*H*L, threads=128;
+  int rows=(int)rows64, threads=128;
   if (rows>0) {
     int cap = D > VD ? D : VD;
     if (cap>TC_APA_MAXD) throw std::runtime_error("apa_selective_train: head_dim exceeds cap");
@@ -3793,11 +3824,12 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
   NDArray dq({(int64_t)B,(int64_t)H,(int64_t)L,(int64_t)D}, q.dtype, q.device);
   NDArray dk = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}, q.dtype, q.device);
   NDArray dv = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}, q.dtype, q.device);
-  if (saturating_extent_product({B, H, L}) > std::numeric_limits<int>::max()) {
+  const int64_t rows64 = saturating_extent_product({B, H, L});
+  if (rows64 > std::numeric_limits<int>::max()) {
     if (dq.numel() == 0 && dk.numel() == 0 && dv.numel() == 0) return {dq, dk, dv};
-    check_int_value("apa_selective_bwd", "rows B * H * L", saturating_extent_product({B, H, L}));
+    check_int_value("apa_selective_bwd", "rows B * H * L", rows64);
   }
-  int rows=B*H*L, threads=128;
+  int rows=(int)rows64, threads=128;
   if (rows>0) {
     int cap = D > VD ? D : VD;
     if (cap>TC_APA_MAXD) throw std::runtime_error("apa_selective_bwd: head_dim exceeds cap");
@@ -4072,6 +4104,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
     float scale, bool is_causal, const std::string& variant) {
   const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];
   const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;
+  const int kv_rows=(int)check_kv_rows("apa_selective_bwd_bk2", B, KVH, S);
   NDArray dq(q.shape,q.dtype,q.device), dk(k.shape,k.dtype,k.device), dv(v.shape,v.dtype,v.device);
   NDArray rowdot(lse.shape,DType::Float32,q.device);
   const int cap=D>VD?D:VD;
@@ -4096,7 +4129,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
         static_cast<T*>(out.data_ptr()),B,H,L,S,D,VD,scale,is_causal?1:0,KVH,group,
         static_cast<float*>(rowdot.data_ptr()));
       if(bk3::profile) event_check(cudaEventRecord(events[1]));
-      apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<B*KVH*S,128>>>(
+      apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>(
         static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()),
         static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse.data_ptr()),
@@ -4306,7 +4339,7 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
       constexpr bool DT=decltype(dense)::value;
       auto half=[&](auto key) {
         constexpr bool KY=decltype(key)::value;
-        bk3::backward<KY,DT><<<dim3(((KY?S:L)+15)/16,B*(KY?KVH:H)),128>>>(
+        bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>(
           (bk3::BF*)q.data_ptr(),(bk3::BF*)k.data_ptr(),(bk3::BF*)kq.data_ptr(),(bk3::BF*)v.data_ptr(),
           (bk3::BF*)dO.data_ptr(),(bk3::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),
           (bk3::BF*)dq.data_ptr(),(bk3::BF*)dk.data_ptr(),(bk3::BF*)dv.data_ptr(),H,KVH,L,S,D,VD,scale,causal);
@@ -5175,8 +5208,13 @@ static inline void check_intn_bits(int bits, const char* where) {
   }
 }
 
-static inline int64_t intn_packed_bytes(int64_t K, int bits) {
-  return (K * (int64_t)bits + 7) / 8;
+static inline int64_t intn_packed_bytes(const char* where, int64_t K, int bits) {
+  const int64_t kb = checked_extent_mul(where, "packed bits K * bits", K, bits);
+  int64_t r = 0;
+  if (__builtin_add_overflow(kb, (int64_t)7, &r))
+    throw std::runtime_error(std::string(where) + ": packed bits K * bits + 7 = " + std::to_string(kb) +
+                             " + 7 overflows int64; refused");
+  return r / 8;
 }
 
 static inline void validate_intn_weight(const NDArray& packed,
@@ -5203,7 +5241,7 @@ static inline void validate_intn_weight(const NDArray& packed,
                              ": packed and scales must be rank-2");
   int64_t N = packed.shape[0];
   int64_t G = K / group_size;
-  int64_t bytes = intn_packed_bytes(K, bits);
+  int64_t bytes = intn_packed_bytes(where, K, bits);
   if (packed.shape[1] != bytes)
     throw std::runtime_error(std::string(where) + ": packed byte width mismatch");
   if (scales.shape[0] != N || scales.shape[1] != G)
@@ -5255,7 +5293,7 @@ NDArray intn_dequant(const NDArray& packed, const NDArray& scales,
                        "intn_dequant");
   int64_t N = packed.shape[0];
   int64_t G = K / group_size;
-  int64_t bytes = intn_packed_bytes(K, bits);
+  int64_t bytes = intn_packed_bytes("intn_dequant", K, bits);
   NDArray out({K, N}, out_dtype, packed.device);
   int64_t n = K * N;
   if (n) {
@@ -5365,7 +5403,7 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
   int64_t M = x.numel() / K;
   int64_t N = packed.shape[0];
   int64_t G = K / group_size;
-  int64_t bytes = intn_packed_bytes(K, bits);
+  int64_t bytes = intn_packed_bytes("intn_linear_fused", K, bits);
   Shape os;
   for (int d = 0; d < x.ndim() - 1; ++d) os.push_back(x.shape[d]);
   os.push_back(N);
@@ -5783,7 +5821,7 @@ NDArray kv_int4_pack(const NDArray& x, NDArray& scales_out, int group) {
   if (D % group != 0 || D % 2 != 0)
     throw std::runtime_error("kv_int4_pack: D must be even and divisible by group");
   int64_t G = D / group;
-  int64_t rows = B * KV * S;
+  int64_t rows = checked_extent_product("kv_int4_pack", "rows B * KV * S", {B, KV, S});
   // scales = max|x| over each group of `group` elems on D. Reshape to
   // (rows, G, group), abs, max over last -> (rows, G), * (1/8). Done with
   // engine ops so no bespoke reduction kernel (and it stays autograd-free
@@ -6184,9 +6222,9 @@ __global__ void flip_kernel(const T* a, T* out, FlipSpec s, int64_t n) {
 void axis_split(const Shape& shape, int axis, int64_t& outer, int64_t& A, int64_t& inner) {
   int nd = (int)shape.size();
   if (axis < 0) axis += nd;
-  outer = 1; inner = 1; A = shape[axis];
-  for (int d = 0; d < axis; ++d) outer *= shape[d];
-  for (int d = axis + 1; d < nd; ++d) inner *= shape[d];
+  A = shape[axis];
+  outer = numel_of(Shape(shape.begin(), shape.begin() + axis));
+  inner = numel_of(Shape(shape.begin() + axis + 1, shape.end()));
 }
 }  // namespace
 
@@ -7390,8 +7428,10 @@ static NDArray apa_selective_int4_splitk_dispatch(
   const bool cache_bulk = apa_df_env_enabled("TC_APAMQ_DF_V2");
   const bool split_stats = apa_df_env_enabled("TC_APAMQ_DF_V4");
   const ApaInt4StageLayout layout = apa_int4_stage_layout(
-      rows, S, apa_df_env_enabled("TC_APAMQ_DF_V3"), cache_bulk,
+      "apa_selective_int4", rows, S, apa_df_env_enabled("TC_APAMQ_DF_V3"), cache_bulk,
       split_stats);
+  checked_split_parts("apa_selective_int4", "split-K part count", layout.split_parts);
+  if (split_stats) checked_split_parts("apa_selective_int4", "split stats part count", layout.stats_parts);
   NDArray out({(int64_t)B, (int64_t)H, (int64_t)L, (int64_t)VD},
               q.dtype, q.device);
   NDArray thr_ws({(int64_t)rows}, DType::Float32, q.device);
@@ -8159,7 +8199,7 @@ unsigned long long g_refine_total = 0;
 bool qtile_launch_sdpa(const NDArray& q, const NDArray& k, const NDArray& v,
                        NDArray& out, int Lq, int Lk, int D, float scale) {
   if (q.dtype != DType::Float16 || D > 64 || !qtile::enabled()) return false;
-  const int num_qtiles = (Lq + qtile::kTQ - 1) / qtile::kTQ;
+  const int num_qtiles = (int)ceil_div_nonneg(Lq, qtile::kTQ);
   const int64_t blocks =
       (int64_t)q.shape[0] * q.shape[1] * num_qtiles;  // <= rows64 <= INT_MAX
   qtile::attn_noncausal_f16_kernel<false, false>
@@ -8234,7 +8274,7 @@ static NDArray apa_selective_attention_int4_impl(
   if (cap64 > TC_APA_MAXD)
     throw std::runtime_error(
         "apa_selective_int4 head/value dim exceeds TC_APA_MAXD (512)");
-  const int64_t rows64 = B64 * H64 * L64;
+  const int64_t rows64 = saturating_extent_product({B64, H64, L64});
   const int64_t nkeys64 = B64 * KVH64 * S64;
   if (B64 > std::numeric_limits<int>::max() ||
       H64 > std::numeric_limits<int>::max() ||
@@ -8416,7 +8456,7 @@ std::vector<int64_t> apa_int4_decode_plan(int64_t rows, int64_t sequence,
       sequence > std::numeric_limits<int>::max())
     throw std::runtime_error("apa_int4_decode_plan requires positive int geometry");
   const ApaInt4StageLayout layout = apa_int4_stage_layout(
-      (int)rows, (int)sequence, grid_fill, cache_bulk, split_stats);
+      "apa_int4_decode_plan", (int)rows, (int)sequence, grid_fill, cache_bulk, split_stats);
   return {layout.stats_parts,
           layout.stats_part_keys,
           layout.split_parts,
@@ -8509,7 +8549,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
           static_cast<float*>(kscales.data_ptr()), nkeys64, D);
       cuda_check_last("apa_int4_pack");
     }
-    const int num_qtiles = (Lq + qtile::kTQ - 1) / qtile::kTQ;
+    const int num_qtiles = (int)ceil_div_nonneg(Lq, qtile::kTQ);
     const int64_t blocks = (int64_t)B * H * num_qtiles;  // <= rows64
     if (refine_all) {
       // r >= 1: no bulk pass; the kernel is exact streaming SDPA (fp32

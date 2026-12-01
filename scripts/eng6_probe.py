@@ -67,7 +67,9 @@ def child(pkg_parent, key):
     try:
         r = row["call"](tc, H_counted)
         rec["outcome"] = "returned"
-        if isinstance(r, (tuple, list)):
+        if isinstance(r, (tuple, list)) and all(isinstance(x, int) for x in r):
+            rec["value"] = list(r)
+        elif isinstance(r, (tuple, list)):
             rec["result"] = [{"shape": list(x.shape), "dtype": x.dtype, "device": x.device} for x in r]
         else:
             rec["result"] = {"shape": list(r.shape), "dtype": r.dtype, "device": r.device}

@@ -319,11 +319,11 @@ def line_verdict(line, rec, d):
             out["reached_mutated_line"] = reached
             out["verdict"] = "KILLED" if killed and reached else ("NOT_REACHED" if killed else "SURVIVED")
         return out
-    if kind == "g2g":
+    if kind in ("g2g", "g2h"):
         k0 = rec.get("k0", {})
         return {"line": line, "verdict": "RECORDED (judged by g2fcompare)",
                 "n_cases": len((rec.get("child") or {}).get("cases", {})), "n_k0": len(k0)}
-    if kind == "g4g":
+    if kind in ("g4g", "g4h"):
         return {"line": line, "verdict": "RECORDED (judged by eng6_g4_compare.py)", "suite": rec.get("suite")}
     if kind == "g7g":
         return dict(g7g_summary(rec.get("repeats", [])), line=line, verdict="REPORTED")
