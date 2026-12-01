@@ -4360,45 +4360,7 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
   return {dq,dk,dv};
 }
 
-// ----------------------------------------------- APA blend+softmax (post-matmul)
-// Given precomputed bulk and ranking score matrices (each (rows, S), produced by
-// cuBLAS), produce softmax weights for selective APA in ONE fused kernel:
-//   thr_row = mean(|bulk|) + zthr*std(|bulk|)   (over valid keys)
-//   score_j = |bulk_j| >= thr ? ranking_j : bulk_j
-//   weights = softmax(score)
-// Selection is on |bulk| (the cheap quantized scores), matching the fused
-// apa_selective_kernel and the Python reference: APA picks which keys to refine
-// using only the signal it already has, never the expensive |ranking| it is
-// deciding whether to recompute.
-// One block per row; threads cooperate over S. This replaces the
-// abs/mean/std/ge/where/softmax op chain with a single launch. Output overwrites
-// into `out` (rows, S).
-//
-// Causal/window bounds (Phase 3.1, board item 4a): two calling conventions.
-//   1) Sentinel (legacy): Lq <= 0. Caller has ALREADY baked causal/window
-//      masking into bulk/rank as a large-negative additive bias (functional.py
-//      _causal_mask, -1e4). Masked keys are detected via bk <= MASK_LIM and
-//      excluded from the stat; they still get read once (still O(S) memory
-//      traffic on both bulk and rank) but need no separate mask tensor.
-//   2) Index-arithmetic (new): Lq > 0. No mask tensor is read or required —
-//      each row loops only over its valid key range, computed from the exact
-//      bottom-right causal convention in functional.py's _causal_mask
-//      (`np.triu(full(L,S,-1e4), k=1+(S-L))`, i.e. row i sees keys
-//      0..(S-L)+i inclusive) and, for sliding-window layers, GPT-OSS's
-//      _gpt_oss_attention_mask (`k_abs <= q_abs & k_abs > q_abs - window`,
-//      i.e. keys (q_abs-window, q_abs] inclusive). row0 is the ABSOLUTE
-//      query-chunk start (the tiled drivers slice queries into blocks; a row's
-//      absolute query index is row0 + (r % Lq)); Lq is the FULL query length L
-//      (not the chunk length) so S-Lq is the correct cache-prefix offset.
-//      window <= 0 means no sliding window (full causal from key 0).
-//
-// BOUNDED is a compile-time template parameter (same dispatch pattern as A5's
-// WCOOP): the launcher picks the instantiation on Lq>0. BOUNDED=false must
-// compile to codegen identical to the pre-3.1 kernel — a first draft carried
-// the bounds logic as a RUNTIME branch and the lead's regression scan caught
-// the legacy path ~9% slower at prefill_L512-class shapes (0.49→0.536ms)
-// from the added branch + register growth; gate receipt = ptxas registers
-// back to the pre-3.1 values for the BOUNDED=false instantiation.
+// Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
 template <typename T, bool BOUNDED>
 __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
                                           int S, float zthr,
@@ -4410,24 +4372,12 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   const T* rrow = rank + (int64_t)r * S;
   T* orow = out + (int64_t)r * S;
 
-  // Masked keys are marked with a large-negative score by the caller (in BOTH
-  // bulk and rank); exclude them from the |bulk| mean/std (otherwise they poison
-  // the threshold) — they also exp() to ~0 in the softmax so they drop out there.
-  // The causal mask bias is -1e4 (functional.py / _cublas_blend_attention); set
-  // the cutoff safely between real scaled logits (O(+-50)) and -1e4 so a
-  // legitimate very-negative logit is never mistaken for a masked key.
   const float MASK_LIM = -5e3f;
-  int lo = 0, hi = S;  // valid key range [lo, hi) when BOUNDED
+  int lo = 0, hi = S;
   if constexpr (BOUNDED) {
-    // r flattens as (b*H + h)*Lchunk + i_local over THIS launch's rows only
-    // (Lchunk = this chunk's query count, e.g. `blk` in the tiled callers) —
-    // Lq (the FULL query length L) is a different quantity, used only to
-    // compute the absolute cache-prefix offset S-Lq below. Using Lq here
-    // instead of Lchunk was Phase 3.1's first-draft bug: caught by a
-    // multi-chunk parity re-run (attn_block < L), max|Δout| ~21 vs ~0.
     int i_local = r % Lchunk;
     int64_t abs_i = row0 + i_local;
-    int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;  // bottom-right causal bound
+    int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;
     hi = (int)(valid_hi < 0 ? 0 : (valid_hi > S ? S : valid_hi));
     lo = (window > 0) ? (int)((hi - window) < 0 ? 0 : (hi - window)) : 0;
   }
@@ -4456,22 +4406,7 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   float mean = total/cnt;
   float thr = mean + zthr * sqrtf(fmaxf(total_sq/cnt - mean*mean, 0.f));
 
-  // Single fused pass: compute the blended score per key once, track running
-  // max + online-softmax denom (FlashAttention merge), write the UNnormalized
-  // exp weight. Final normalization (1/denom) is folded into the caller's
-  // weights@V matmul instead of a 4th re-read/re-write pass — so this kernel now
-  // makes 2 passes (stat + this) instead of 4. denom is written per-row to
-  // `out`'s companion? No: we renormalize here in one extra cheap reduce, but
-  // never re-read the full row — we keep each thread's written weights and the
-  // block denom, then a final scale uses the already-resident values via shared.
   float m = -1e30f, l = 0.f;
-  // First, the per-thread online softmax over its strided keys (one read each).
-  // Store nothing yet; we need the global max before exp. To avoid a separate
-  // max pass we use the online-softmax rescale trick across the strided scan.
-  // Selection on |bulk|: a masked key (bulk <= MASK_LIM, sentinel path) keeps
-  // its large-negative bulk value (exp()s to ~0); otherwise refine to rank
-  // when |bulk| >= thr. Bounds path: every key in [lo,hi) is valid by
-  // construction, no sentinel check needed.
   if constexpr (BOUNDED) {
     for (int j = lo + tid; j < hi; j += nt) {
       float bk = ld<T>(brow, j);
@@ -4483,13 +4418,13 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   } else {
     for (int j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
-      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+      if (bk <= MASK_LIM) continue;
+      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       float m_new = fmaxf(m, sc);
       l = l * __expf(m - m_new) + __expf(sc - m_new);
       m = m_new;
     }
   }
-  // merge per-thread (m,l) -> global
   red[tid] = m; __syncthreads();
   for (int o = nt/2; o > 0; o >>= 1) { if (tid < o) red[tid]=fmaxf(red[tid],red[tid+o]); __syncthreads(); }
   float gmax = red[0]; __syncthreads();
@@ -4497,14 +4432,6 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   for (int o = nt/2; o > 0; o >>= 1) { if (tid < o) red[tid]+=red[tid+o]; __syncthreads(); }
   float denom = red[0]; __syncthreads();
   float inv = denom > 0.f ? 1.f/denom : 0.f;
-  // second pass: write normalized weights (recompute blended score — cheaper
-  // than a 3rd read of a stored weight, and exact dots aren't involved here).
-  // Clamp sc-gmax at the low end so masked/very-negative scores hit a safe
-  // __expf input (expf flushes to 0 below ~-88 for fp32; clamp avoids any
-  // denormal/edge behaviour) — weight is ~0 there anyway. Bounds path: every
-  // out-of-range column (both below lo and at/above hi) must be written 0 —
-  // the caller's cat/matmul reads the full (rows,S) row, so zero it rather
-  // than leaving it uninitialized.
   if constexpr (BOUNDED) {
     for (int j = tid; j < S; j += nt) {
       if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
@@ -4515,7 +4442,8 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   } else {
     for (int j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
-      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+      if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
+      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
     }
   }
@@ -4561,14 +4489,7 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
   return out;
 }
 
-// Bounds convention identical to apa_blend_softmax_kernel2 above. Lq <= 0 is
-// the legacy sentinel path (mask baked in as -1e4 bias, MASK_LIM-detected);
-// Lq > 0 is index-arithmetic: row0 is the absolute query-chunk start, Lq is
-// the FULL query length L, window <= 0 means full causal (no sliding). L here
-// (the kernel's existing 3rd param) is the CHUNK length used only to recover
-// which head `h` a flat row belongs to (r / L) % H — unrelated to Lq.
-// BOUNDED dispatch as in apa_blend_softmax_kernel2: BOUNDED=false must be
-// codegen-identical to the pre-3.1 kernel (lead's regression scan receipt).
+// Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
 template <typename T, bool BOUNDED>
 __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
                                               const T* sinks, T* out,
@@ -4585,10 +4506,6 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   const float MASK_LIM = -5e3f;
   int lo = 0, hi = S;
   if constexpr (BOUNDED) {
-    // r flattens as (b*H + h)*L + i_local (L = this launch's chunk length,
-    // the SAME L used for `h` above) — Lq (full query length) only enters
-    // the S-Lq cache-prefix offset. Using Lq here instead of L was Phase
-    // 3.1's first-draft bug (matches the non-sink kernel's fix above).
     int i_local = r % L;
     int64_t abs_i = row0 + i_local;
     int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;
@@ -4646,7 +4563,8 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   } else {
     for (int j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
-      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+      if (bk <= MASK_LIM) continue;
+      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       float m_new = fmaxf(m, sc);
       l = l * __expf(m - m_new) + __expf(sc - m_new);
       m = m_new;
@@ -4682,7 +4600,8 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   } else {
     for (int j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
-      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+      if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
+      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
     }
   }
@@ -9804,15 +9723,17 @@ __global__ void forward(const BF* q,const BF* k,const BF* kq,const BF* v,
   int limit=causal?min(S,S-L+qi+16):S;
   for(int pass=0;pass<2;++pass) {
     for(int kj=0;kj<limit;kj+=16) {
+      bool exceptional=false;
       for(int n=tid;n<16*128;n+=128) {
         int j=kj+n/128,d=n%128;
         kqs[n]=(j<S && d<D)?kq[kb+(int64_t)j*D+d]:__float2bfloat16(0.f);
         if(pass) {
           ks[n]=(j<S && d<D)?k[kb+(int64_t)j*D+d]:__float2bfloat16(0.f);
           vs[n]=(j<S && d<VD)?v[vb+(int64_t)j*VD+d]:__float2bfloat16(0.f);
+          exceptional |= causal && j>=S-L+qi+1 && !isfinite(__bfloat162float(vs[n]));
         }
       }
-      __syncthreads();
+      bool masked_tile=__syncthreads_or(exceptional);
       if constexpr(DIAG) {if(tid==0){phase[0]+=float(clock64()-tick);tick=clock64();}}
       if(warp==0) scores(qs,kqs,score,D);
       __syncthreads();
@@ -9855,14 +9776,26 @@ __global__ void forward(const BF* q,const BF* k,const BF* kq,const BF* v,
         }
         __syncthreads();
         if constexpr(DIAG) {if(tid==0){phase[4]+=float(clock64()-tick);tick=clock64();}}
-        for(int col=warp*16;col<128;col+=64) {
-          CF frag;wmma::fill_fragment(frag,0.f);
-          outer(ps,vs,col,frag);
-          wmma::store_matrix_sync(tmp+col,frag,128,wmma::mem_row_major);
+        // Dao et al. (2022), causal tile masking. ENG7 retains the original WMMA dot for each row.
+        int passes=masked_tile?min(16,L-qi):1;
+        for(int r=0;r<passes;++r) {
+          if(masked_tile) {
+            for(int n=tid;n<16*128;n+=128) {
+              int j=kj+n/128,d=n%128;
+              vs[n]=(j<S-L+qi+r+1 && d<VD)?v[vb+(int64_t)j*VD+d]:__float2bfloat16(0.f);
+            }
+            __syncthreads();
+          }
+          for(int col=warp*16;col<128;col+=64) {
+            CF frag;wmma::fill_fragment(frag,0.f);
+            outer(ps,vs,col,frag);
+            wmma::store_matrix_sync(tmp+col,frag,128,wmma::mem_row_major);
+          }
+          __syncthreads();
+          int begin=masked_tile?r*128:0, end=masked_tile?begin+128:16*128;
+          for(int n=begin+tid;n<end;n+=128) acc[n]=acc[n]*corr[n/128]+tmp[n];
+          __syncthreads();
         }
-        __syncthreads();
-        for(int n=tid;n<16*128;n+=128) acc[n]=acc[n]*corr[n/128]+tmp[n];
-        __syncthreads();
         if constexpr(DIAG) {if(tid==0){phase[5]+=float(clock64()-tick);tick=clock64();}}
       }
     }

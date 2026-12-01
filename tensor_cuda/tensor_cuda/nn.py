@@ -354,7 +354,8 @@ class TransformerEncoderLayer(Module):
         return self.linear2(h)
 
     def forward(self, x, attn_mask=None, is_causal=False):
-        x = self.norm1(x + self.self_attn(x, attn_mask, is_causal))
+        # TransformerDecoderLayer (Project-Tensor, 2026), keyword dispatch.
+        x = self.norm1(x + self.self_attn(x, attn_mask=attn_mask, is_causal=is_causal))
         x = self.norm2(x + self._ff(x))
         return x
 
