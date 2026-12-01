@@ -324,3 +324,21 @@ ROWS.update({
                                                                            H((0,), "int64")),
                                         "expect": ("overflow",)},
 })
+
+
+def emb_list(weight, idx):
+    return lambda tc, H: tc.embedding(H(*weight), idx)
+
+
+ROWS.update({
+    "embedding-f11_weight_rank0_list": {"group": "F11", "entry": "embedding", "clause": "weight rank 0, list idx [0, 0]",
+                                        "call": emb_list(((), "float32"), [0, 0]),
+                                        "expect": ("refuse", ["weight must have rank >= 1 (got a rank-0 tensor)"])},
+    "embedding-f11_V0_list_nonempty": {"group": "F11", "entry": "embedding",
+                                       "clause": "V == 0, list idx [[0, 0, 0], [0, 0, 0]]",
+                                       "call": emb_list(((0, 4), "float32"), [[0, 0, 0], [0, 0, 0]]),
+                                       "expect": ("refuse", ["weight has 0 rows (V = 0)", "each of idx's 6 indices"])},
+    "embedding-f11_V0_list_empty": {"group": "F11", "entry": "embedding", "clause": "V == 0, list idx []",
+                                    "call": emb_list(((0, 4), "float32"), []),
+                                    "expect": ("empty_same_as_B", [0, 4], "float32")},
+})

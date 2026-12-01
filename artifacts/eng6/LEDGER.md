@@ -83,3 +83,28 @@ All times UTC, 2026-11-30. CUDA_VISIBLE_DEVICES empty for every engine run; no G
 - m13 kill: GCC UndefinedBehaviorSanitizer (-fsanitize=signed-integer-overflow, GCC 4.9, 2014).
 - Mutants: mutation testing (DeMillo, Lipton and Sayward, 1978).
 - G3 injection: LD_PRELOAD + dlsym(RTLD_NEXT) (ENG3); LFI (Marinescu and Candea, 2009) -- unverified.
+
+# ENG6-F1 Amendment 1 ledger (seat: Claude Opus 5.5, Agent tool; orders/ENG6_F1_A1_WRAPPER_ORDER.md at aed02e967)
+
+All times UTC, 2026-12-01. CUDA_VISIBLE_DEVICES empty for every engine run; no GPU use; no git writes; nothing deleted.
+
+- 00:01 read A1, the F1 order, the ENG6 order, REPORT_F1.md, findings_r2.json ENG6R-F11, HOUSE_RULES, AGENTS.md. Lead GPU queue running (g2f_B first; g4f_B/E_01..10 later in the queue).
+- Scope finding: the g4f lines run scripts/eng6_suite.py, which installs B's or EF1's engine files and module into the worktree, imports the worktree package and sha-checks the whole worktree tree (tensor_cuda/tensor_cuda/*.py included) against BUILD_EF1.json (l128_check). An edit of the worktree's __init__.py would change what those lines test and fail their check. So the worktree's engine tree and package were left untouched; A1.2's change lives in EF2's tree (/tmp/eng6_src_EF2) and package (tensor_cuda/build-eng6/EF2/pkg), with artifacts/eng6/source_F1A1.diff for the lead to apply after the g4f lines (git apply --check: clean).
+- 00:07 eng6_f1a1.py tree: worktree verified equal to BUILD_EF1.json (47 files), copied, A1.2 hunk applied; source_F1A1.diff 6a0c3570.
+- 00:08:04 m14_wrapper_uploads_first appended to MUTANTS.json (earlier bytes unchanged: prefix sha ff64416a reconstructed) and INTENDED_CHANGES_F1A1.json written, both before any EF2 or m14 run. Then eng6_rows.py (3 F11 rows) and the test file (B record path -> B_cpu_probe_F1A1.json).
+- 00:09-00:12 Build EF2 (eng6_build.py, own scope): module 6a9f32e3..., source map ca7c8cb6.... Not byte-identical to EF1 (1962b8cb...): same size; nvcc's per-compilation module ids (paint_raster.cu's carries a process id) differ, __nv_relfatbin grows 0x20, later sections shift, 22 .text bytes are RIP displacements +0x20. With the module ids normalized, cuobjdump SASS (1,955,351 lines) and .rodata strings are identical (MODULE_DIFF_ANALYSIS_F1A1.json).
+- 00:17 Build B's G1 record over 107 rows (B_cpu_probe_F1A1.json). Against F1's record: 104 rows present, 6 differ only in 'values' of Build B's unwritten or out-of-range outputs (fused K = 0, q06b, q06c, mxfp4 G = 0 x2, e03), which no test reads; added F11 rows: rank0+list and V0+list raise 'cudaMalloc failed: no CUDA-capable device is detected' after 4 CUDA calls; V0+[] returns [0, 4] with 0 calls.
+- 00:21 G1 on EF2: 109 passed (g1/G1_EF2_F1A1.xml). F11 refusals: 0 CUDA calls each, messages identical to the native entry's.
+- 00:22 m14 package (EF2's with the hunk; no native build). G1 on m14: 2 failed / 109, exactly the two named rows; marker on all three F11 rows. KILLED.
+- 00:24 suite subset (3 census IDs + the two __init__.py source-reader files, 49 IDs) on B and EF2: identical (4 failed, 44 passed, 1 skipped each). The census IDs fail at their first CUDA allocation, before any embedding call, on both builds.
+
+## F1-A1 deviations
+1. The worktree's tensor_cuda/tensor_cuda/__init__.py is not edited (scope finding above); the lead applies source_F1A1.diff after the g4f lines.
+2. EF2's module is not byte-identical to EF1's (nvcc module ids; see MODULE_DIFF_ANALYSIS_F1A1.json).
+3. m14 has no native build: its hunk is Python only, so its package carries EF2's module.
+4. Build B's record was re-taken for this amendment (B_cpu_probe_F1A1.json); the test file now reads it. F1's record is unchanged on disk.
+
+## F1-A1 prior art
+- Validate-before-side-effects ordering: TensorCUDA ENG2-A2 (this repo, 2026), as F11 suggested; PyTorch's F.embedding also refuses bad weight metadata on the host before kernel launch (unverified, lead to check: "torch embedding weight must be 2-D check").
+- Mutation testing (DeMillo, Lipton and Sayward, 1978).
+- nvcc module ids breaking byte-reproducible builds: reproducible-builds practice (reproducible-builds.org, Debian, ~2013); nvcc's id scheme itself: unverified, lead to check "nvcc __nv_module_id reproducible build".
