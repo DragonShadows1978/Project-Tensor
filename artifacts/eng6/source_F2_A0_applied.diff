@@ -1,0 +1,20 @@
+diff --git a/tensor_cuda/tensor_cuda/__init__.py b/tensor_cuda/tensor_cuda/__init__.py
+index f5bc5300b..2f284cd0f 100644
+--- a/tensor_cuda/tensor_cuda/__init__.py
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1391,7 +1391,14 @@ def einsum(equation, *operands):
+ 
+ def embedding(weight, idx):
+     if not isinstance(idx, Tensor):
+-        idx = _C.tensor(np.ascontiguousarray(np.asarray(idx, dtype=np.int64)), "cuda", False)
++        host = np.ascontiguousarray(np.asarray(idx, dtype=np.int64))
++        if isinstance(weight, Tensor):  # ENG6-F1-A1 (ENG6R-F11); prior art: ENG2-A2's check-before-allocate order
++            if len(weight.shape) == 0:
++                raise RuntimeError("embedding: weight must have rank >= 1 (got a rank-0 tensor)")
++            if weight.shape[0] == 0 and host.size > 0:
++                raise RuntimeError(f"embedding: weight has 0 rows (V = 0), so each of idx's {host.size} indices "
++                                   "is out of range")
++        idx = _C.tensor(host, "cuda", False)
+     return _C.embedding(weight, idx)
+ 
+ 

@@ -675,6 +675,10 @@ std::pair<NDArray, NDArray> apa_gemm_selective_quantize_k(const NDArray& k) {
       k.shape[3] <= 0 || (k.shape[3] & 3) != 0)
     throw std::runtime_error(
         "apa_gemm_selective_quantize_k requires CUDA BF16 [B,KVH,S,D], D%4=0");
+  if (k.shape[3] > std::numeric_limits<int>::max() || k.numel() / k.shape[3] > std::numeric_limits<int>::max())
+    throw std::runtime_error("apa_gemm_selective_quantize_k: rows " + std::to_string(k.numel() / k.shape[3]) +
+                             " or D " + std::to_string(k.shape[3]) +
+                             " exceeds 2147483647, the range this entry computes in int; refused");
   NDArray codes(k.shape, DType::Uint8, k.device);
   NDArray scales({k.shape[0], k.shape[1], k.shape[2]},
                  DType::Float32, k.device);

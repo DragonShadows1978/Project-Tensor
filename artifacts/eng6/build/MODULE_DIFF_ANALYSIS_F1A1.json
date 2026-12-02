@@ -1,0 +1,147 @@
+{
+ "time": "2026-12-01T00:17:42.861679+00:00",
+ "question": "A1.3: is EF2's compiled module byte-identical to EF1's? No (MODULE_COMPARE_F1A1.json). Why:",
+ "native_sources": "EF1 and EF2 source maps differ only in tensor_cuda/tensor_cuda/__init__.py (Python; not compiled)",
+ "sections": {
+  ".text": {
+   "EF1_bytes": 3166930,
+   "EF2_bytes": 3166930,
+   "identical": false,
+   "differing_bytes_same_offset": 22
+  },
+  ".rodata": {
+   "EF1_bytes": 180528,
+   "EF2_bytes": 180528,
+   "identical": false,
+   "differing_bytes_same_offset": 4630
+  },
+  ".data.rel.ro": {
+   "EF1_bytes": 12080,
+   "EF2_bytes": 12080,
+   "identical": true,
+   "differing_bytes_same_offset": 0
+  },
+  ".dynsym": {
+   "EF1_bytes": 10992,
+   "EF2_bytes": 10992,
+   "identical": true,
+   "differing_bytes_same_offset": 0
+  },
+  ".dynstr": {
+   "EF1_bytes": 13777,
+   "EF2_bytes": 13777,
+   "identical": true,
+   "differing_bytes_same_offset": 0
+  },
+  ".eh_frame": {
+   "EF1_bytes": 207264,
+   "EF2_bytes": 207264,
+   "identical": false,
+   "differing_bytes_same_offset": 3726
+  },
+  ".gcc_except_table": {
+   "EF1_bytes": 86988,
+   "EF2_bytes": 86988,
+   "identical": false,
+   "differing_bytes_same_offset": 96
+  },
+  ".nv_fatbin": {
+   "EF1_bytes": 4614432,
+   "EF2_bytes": 4614424,
+   "identical": false,
+   "differing_bytes_same_offset": 4383814
+  },
+  "__nv_relfatbin": {
+   "EF1_bytes": 10208720,
+   "EF2_bytes": 10208752,
+   "identical": false,
+   "differing_bytes_same_offset": 8252968
+  },
+  "__nv_module_id": {
+   "EF1_bytes": 923,
+   "EF2_bytes": 923,
+   "identical": false,
+   "differing_bytes_same_offset": 196
+  },
+  ".nvHRKE": {
+   "EF1_bytes": 1810,
+   "EF2_bytes": 1810,
+   "identical": true,
+   "differing_bytes_same_offset": 0
+  },
+  ".note.gnu.build-id": {
+   "EF1_bytes": 36,
+   "EF2_bytes": 36,
+   "identical": false,
+   "differing_bytes_same_offset": 20
+  }
+ },
+ "nvcc_module_ids": {
+  "EF1": [
+   "_2664b835_11_gemm_apa_cu_8cb45f50_2776175",
+   "_3e755f7c_10_terrain_cu_e7b0d91a",
+   "_621c60b9_9_matmul_cu_c79762e5",
+   "_6c42ba5a_13_paint_bake_cu_c2dd326f",
+   "_a52df040_7_conv_cu_3c79dc71",
+   "_b9ac3187_10_kernels_cu_e6abaa50",
+   "_c935b19a_6_dda_cu_45a6c980",
+   "_d392f533_15_paint_raster_cu_8cb45f50_2775902",
+   "_dcfe27fd_18_terrain_objects_cu_4cad9022",
+   "_e44866e3_16_paint_inpaint_cu_25c4a4df"
+  ],
+  "EF2": [
+   "_065c84a2_15_paint_raster_cu_15bd0eea_2955312",
+   "_1180c6ad_10_terrain_cu_e7b0d91a",
+   "_45786abe_7_conv_cu_3c79dc71",
+   "_49465190_6_dda_cu_45a6c980",
+   "_63950b40_16_paint_inpaint_cu_25c4a4df",
+   "_6ad752ef_18_terrain_objects_cu_4cad9022",
+   "_8d5dd2b2_13_paint_bake_cu_c2dd326f",
+   "_9659a856_10_kernels_cu_e6abaa50",
+   "_d79fafee_11_gemm_apa_cu_15bd0eea_2955575",
+   "_f8f93685_9_matmul_cu_c79762e5"
+  ],
+  "note": "nvcc names each translation unit with a per-compilation id _<hash>_<len>_<file>_cu_<hash>[_<pid>]; paint_raster.cu's carries a process id (EF1 2775902, EF2 2955312), so no two builds can match byte for byte"
+ },
+ "text_difference": {
+  "differing_byte_runs_at_text_offsets": [
+   355582,
+   355630,
+   355678,
+   355726,
+   355774,
+   355822,
+   355870,
+   355918,
+   355966,
+   356014,
+   3164680,
+   3164904,
+   3165128,
+   3165352,
+   3165576,
+   3165800,
+   3166024,
+   3166248,
+   3166472,
+   3166696
+  ],
+  "reading": "each run is a 32-bit RIP-relative displacement that is 0x20 larger in EF2 (e.g. 0xc9adee -> 0xc9ae0e at .text+355582): __nv_relfatbin is 0x20 bytes longer (compressed fatbin of the differing ids), which moves every later section by 0x20"
+ },
+ "sass": {
+  "tool": "/usr/local/cuda-12.6/bin/cuobjdump -sass (no GPU)",
+  "lines": 1955351,
+  "raw_sha256": {
+   "EF1": "2b056ca9ba248215bb78a55df19e21e7ebfd3f8c4ceda36dbf80116e438136ea",
+   "EF2": "3823dd79a9b78cefb3db64bc68869f084e5d598715b1fffd32d6c10bfa038a80"
+  },
+  "normalization": "perl -pe 's/_[0-9a-f]{8}_\\d+_([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_cu_[0-9a-f]{8}(?:_\\d{4,})?/_MODID_$1_cu/g'",
+  "normalized_sha256": {
+   "EF1": "0524a80e67214e286095b7f4efe3912bac6d2708082a622fd62470b0073b2e39",
+   "EF2": "0524a80e67214e286095b7f4efe3912bac6d2708082a622fd62470b0073b2e39"
+  },
+  "normalized_identical": true
+ },
+ "rodata_strings_normalized_identical": true,
+ "scratch": "/tmp/eng6_a1 (sass_*.txt, section dumps)"
+}
