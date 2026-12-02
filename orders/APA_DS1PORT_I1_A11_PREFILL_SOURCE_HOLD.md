@@ -1,7 +1,7 @@
 # APA-DS1PORT-I1 Amendment 11: the 32K SP-tk8 out-of-memory comes from the harness holding every layer's compact prefill K; stop the hold, remove F, carry main's current p1f1 test, stage r9 (Codex; no GPU; harness only)
 
 Amends: `orders/APA_DS1PORT_I1_A9_SPTK8_32K_MEMORY.md` (`0ad3b4251`) and A10 (`c8eda85ea`). The live tree is r8C as the
-lead applied it (`99052c058`); the r8 GPU receipts are committed up to `1a32b3006`. A9 and A10 stand except where this
+lead applied it (`99052c058`); the r8 GPU receipts and A9.5's receipt are committed up to `3256ee0af`. A9 and A10 stand except where this
 amendment changes them. This file is registered before the round starts and is immutable. This is repair 1 of A9's
 allowance of 2 (L56).
 
@@ -148,9 +148,9 @@ text that contains commands.
     speed jobs' SP and SP-tk8 arms.
   - P's pitched-decode arms reach decode without calling the transition (no `prefill=` operand).
   - Every output H1 compares is unchanged.
-- **G3, diff:** product files and build trees are byte-identical to the live tree at this order's commit (the dispatch
-  commit; compare each payload file with its live counterpart there, and `git diff --name-only <dispatch commit>`
-  shows nothing outside `r9_staging/`). The r9 payload touches only:
+- **G3, diff:** product files and build trees are byte-identical to the live tree at the dispatch commit (HEAD when you
+  start; record its hash first). Compare each payload file with its live counterpart there; `git status --porcelain
+  --ignored` at the end shows nothing new outside `r9_staging/` beyond the start listing. The r9 payload touches only:
   - `apa_ab1_arms.py`, plus any harness file A11.1 names;
   - the step and seal scripts' suffix and env rules;
   - A11.6's script;
