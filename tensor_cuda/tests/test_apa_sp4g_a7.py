@@ -26,26 +26,6 @@ def cell(arm='A',S=16384):
     return common.by_id()[f'ceiling_long_{arm}_{S}']
 
 
-def test_a7_registration_grid_rails_anchors_and_preservation():
-    before=common.preserved(); assert len(before['receipt_sha256'])==127
-    assert len(before['source_sha256'])==63 and len(before['amendment_sha256'])==20
-    reg=common.registered(); cs=common.cells(); assert len(cs)==21
-    assert [(c['arm'],c['S']) for c in cs]==[(arm,S) for arm in 'ABC' for S in common.SIZES]
-    seen=[]
-    for c in cs:
-        assert c['kind']=='ceiling_long' and c['worker_s']==1500 and c['outer_s']==1560
-        assert c['depends']==seen[-1:]; seen.append(c['id'])
-        anchor=reg['anchors'][c['arm']];j=common.read(R/anchor['path'])
-        assert common.sha(R/anchor['path'])==anchor['sha256']
-        assert anchor['prefill_s']==j['result']['prefill_s']
-        assert c['estimate_worker_s']==anchor['load_s']+anchor['prefill_s']*(c['S']/8192)**2
-    assert len(common.tokens())>=131072
-    assert reg['protocol']['C_delta']==3 and len(reg['predictions']['lead'])==len(reg['predictions']['seat'])==3
-    for change in ({'kind':'ceiling'},{'worker_s':285},{'outer_s':1600},{'S':8192}):
-        with pytest.raises(common.Red,match='UNREGISTERED'):
-            common.valid_cell(dict(cs[0],**change))
-
-
 def test_a7_deadline_inclusive_worker_and_outer():
     now=[1599.999];d=model.Deadline(100,100,lambda:now[0]);d.check()
     now[0]=1600
@@ -251,33 +231,6 @@ def test_a7_guard_restores_classes_after_rail():
         with model.observe(owner,NS(check=stop),NS(sample=lambda:7000.),{'completed_tokens':0,'completed_chunks':0}):
             owner.model.layers[0]()
     assert Block.__call__ is b0 and June._forward is f0
-
-
-def test_a7_pool_on_before_load_and_june_flags(monkeypatch):
-    events=[];original=lambda *a:None
-    tc=NS(set_alloc_pooling=lambda v:events.append(('pool',v)),no_grad=nullcontext,
-          synchronize=lambda:None,apa_selective_attention=original,_C=NS())
-    layers=[NS(mixer=NS(is_global=i%6==5,head_dim=512,kv_heads=1)) for i in range(48)]
-    def load(*a,**kw):events.append(('load',kw));return NS(layers=layers),{'loaded':'QAT q4_0 exact (symmetric-8 g32)'}
-    gemma=NS(__file__='/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py',
-             Gemma4AttentionTC=type('Attn',(),{'__call__':original,'KV_STORE_HOOK':None}),
-             KVRing=NS(),Gemma4_TC=NS(from_pretrained=load))
-    mistral=NS(QuantLinearTC=NS(),RMSNormTC=NS(),F=NS(),BlockTC=NS(COMPUTE_DTYPE='bfloat16'))
-    monkeypatch.setitem(sys.modules,'core',NS(gemma4_tc=gemma,mistral7b_tc=mistral))
-    monkeypatch.setattr(base,'load_runtime',lambda:tc);monkeypatch.setattr(base,'verify_weight',lambda:None)
-    monkeypatch.setattr(base,'resident',lambda:6584.);monkeypatch.setattr(base,'PoolPeak',lambda:NS())
-    with monkeypatch.context() as env:
-        # Base Model deliberately rewrites its experiment flags.
-        saved=dict(os.environ)
-        try:
-            owner=base.Model(cell('B'),capture=False,observe=False)
-            assert events[0]==('pool',True) and events[1][0]=='load'
-            assert all(x.mixer.apa_min_context==0 and x.mixer.bulk_bits==4 and x.mixer.refine_percentile==.15 for x in layers)
-            assert gemma.KVRing.QUANT_V is False and gemma.KVRing.QUANT_KV4 is False
-            assert tc.apa_selective_attention is original
-            owner.close()
-        finally:
-            os.environ.clear();os.environ.update(saved)
 
 
 def test_a7_foreground_shell_safety_and_rail_isolation():

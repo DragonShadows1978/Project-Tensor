@@ -49,7 +49,7 @@ INCLUDE_DIR = TESTS_DIR.parent / 'include'
 SUBPROC_TIMEOUT = 120
 CUDA_HOME = '/usr/local/cuda-12.6'
 PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
-                                  '/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src/include')
+                                  str(TESTS_DIR.parents[1] / 'tensor_cuda/build/_deps/pybind11-src/include'))
 INJECTED_ERROR = 'cudaErrorLaunchFailure'   # dlpack_operand.cpp kTestInjectedCudaError
 _ABORT_MARKERS = ('FATAL', 'terminate called', 'exception not rethrown', 'Aborted', 'core dumped')
 
@@ -319,6 +319,8 @@ PYBIND11_MODULE(_p1t_fix6_trace, m) {
 
 @pytest.fixture(scope='module')
 def trace_module(tmp_path_factory):
+    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
+        pytest.skip('TensorCUDA build product absent: pybind11 headers')
     d = tmp_path_factory.mktemp('fix6_trace')
     src = d / 'fix6_trace.cpp'
     src.write_text(_TRACE_SRC)
