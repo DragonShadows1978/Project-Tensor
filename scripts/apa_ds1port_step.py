@@ -13,6 +13,8 @@ ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'artifacts/apa_ds1port_impl'
 H=ROOT/'scripts/apa_ds1port_harness'
 ROLES=('FLASH','SP','SP-tk8')
+P1F1_TEST='tensor_cuda/tests/test_apa_p1f1_cpu.py'
+P1F1_NON_PACKED='APA_P1F1_NON_PACKED_MODULE'
 
 def read(path):
     return json.loads(path.read_text())
@@ -134,7 +136,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r7').removesuffix('-r8')
+    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -186,13 +188,32 @@ def main():
             targets=([manifest['suite'][a.key]['file']] if a.step=='suite' else
                      ['tensor_cuda/tests/test_apa_p1_early_counter.py'] if a.step=='tickets' else
                      ['tensor_cuda/tests/test_eng5s_status_checks.py'])
-            cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
+            if targets==[P1F1_TEST]:
+                env.pop(P1F1_NON_PACKED,None)
+                if build=='P':
+                    env[P1F1_NON_PACKED]=str(ROOT/read(ART/'BUILD_P_nonpacked.json')['module'])
+                cmd=['bwrap','--bind','/','/','--dev-bind','/dev','/dev',
+                     '--ro-bind',str(ROOT/P1F1_TEST),str(tree/P1F1_TEST),'--',*cmd]
+            else:
+                cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
         with (out/f'{build}-{role or a.step}.log').open('x') as log:
             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
         if code:break
     if a.step=='suite' and code==0:
         from apa_ds1port_compare import compare_suite
-        pair=compare_suite(read(out/'B-suite.json'),read(out/'P-suite.json'))
+        b,p=(read(out/f'{build}-suite.json') for build in ('B','P'))
+        pair=compare_suite(b,p)
+        if manifest['suite'][a.key]['file']==P1F1_TEST:
+            node=P1F1_TEST+'::test_r9_non_packed_module_raises_clear_error_before_allocating'
+            if node in manifest['suite'][a.key]['ids']:
+                b_call,p_call=(data['phases'][node]['call'] for data in (b,p))
+                expected={f'{node}/call/outcome',f'{node}/call/reason'}
+                if (b_call==dict(outcome='skipped',reason='Skipped: TensorCUDA build product absent: non-packed module')
+                        and p_call==dict(outcome='passed')):
+                    pair['expected_differences']=sorted(expected.intersection(pair['differences']))
+                    pair['differences']=[field for field in pair['differences'] if field not in expected]
+                else:
+                    pair['differences'].append(f'{node}/A11.5 arm outcomes')
         write(out/'pair.json',pair)
         if pair['differences']:code=2
     if a.mutant and (code!=1 or not (out/'mutation-mismatch.json').exists()):code=2

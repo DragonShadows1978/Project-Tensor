@@ -297,23 +297,33 @@ class SPLayer:
         c = self.c; L = q.shape[2]; n = p0 + L
         ea = c.mark() if L == 1 else None
         compact = os.environ['DS1PORT_ARM'] == 'B'
-        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')
-        if not pitched_decode:
+        use_pitched = not compact and (self.tk8 or c.sp_entry != 'variantB')
+        if not use_pitched:
             self.Kv[:, :, p0:n].copy_(k)
             self.Vv[:, :, p0:n].copy_(v)
-        if L > 1 and not getattr(c, 'a9_memory_probe', False):
-            # PyTorch CUDA caching allocator (Paszke et al., 2019), empty_cache.
-            torch.cuda.empty_cache()
-        value_rows = c.to_tc('v', v) if pitched_decode else None
-        if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped
-            vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))
+        quantize_v = self.tk8 and not (c.mutant == 7 and L == 1)
+        value_rows = None
+        if use_pitched or quantize_v:
+            if L > 1:
+                value_rows = bf16_tc(v.shape)
+                tview(value_rows).copy_(v)
+            else:
+                value_rows = c.to_tc('v', v)
+        if quantize_v:
+            vi, vsc = tc.apa_eb2b_quantize(value_rows)
             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))
         eb = c.mark() if ea is not None else None
         nk = n - 1 if (c.mutant == 2 and p0 > 0) else n
         if L > 1:
+            if use_pitched:
+                # Project-Tensor DS1PORT A3.3 (2026): reuse the pitched decode append for each prefill chunk.
+                key_rows = bf16_tc(k.shape)
+                tview(key_rows).copy_(k)
+                self.w.append_pitched(self.Kt, rows=key_rows, v=self.Vt, v_rows=value_rows,
+                                      S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)
-            self.w.append(kp)
-            self.prefill_source=kp
+            if not use_pitched:
+                self.w.append(kp)
             kq = c.recon(self.w, nk)
             kpt, vpt = tview(kp), tview(vp)
             o = k1_attention(q.contiguous(), kpt, kq, vpt, c.delta, causal=True)
@@ -330,14 +340,13 @@ class SPLayer:
         # lead to check S4 search terms.
         kp, vp = self.Kt, self.Vt
         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)
-        if not pitched_decode:
+        if not use_pitched:
             # The two-pass/variant-B predecessor remains compact-only (D6).
             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)
             self.w.append(kp)
         else:
             # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.
             self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
-            self.prefill_source=None
         if self.tk8:
             vi = alias(self.VIt.slice(2,0,nk), (1,c.KVH,nk,c.D), torch.uint8) if compact else alias(self.VIt,(1,c.KVH,c.cap,c.D),torch.uint8)
             vsp=self.VSt.slice(2,0,nk) if compact else self.VSt

@@ -55,7 +55,6 @@ def sptk8_memory(model, size, job, run):
 
     def observe_prefill(runner, br, *args, **kwargs):
         assert br.c.arm == 'SP-tk8'
-        br.c.a9_memory_probe = True
         targets = {id(getattr(layer, name)): (layer.li, name)
                    for layer in br.layers if isinstance(layer, A.SPLayer)
                    for name in ('Kt', 'Vt')}

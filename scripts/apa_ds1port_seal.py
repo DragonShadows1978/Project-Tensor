@@ -261,6 +261,54 @@ def reseal(previous_path, scratch):
     print(sum(row.get('passed', False) for row in rows.values()),'dry runs exit 78;',len(m['suite']),'suite shards;',m['total_ids'],'IDs')
 
 
+def reseal_r9(previous_path):
+    from apa_ds1port_step import P1F1_TEST, check_seal
+    assert sha(previous_path)=='307fa3122be7b524767b65bc8fc70a285c00908830ab9a50111b0d4770fb7b1c'
+    m=read(previous_path)
+    changed={
+        'scripts/apa_ds1port_seal.py',
+        'scripts/apa_ds1port_step.py',
+        'scripts/apa_ds1port_harness/apa_ab1_arms.py',
+        'scripts/apa_ds1port_harness/apa_ab1_jobs.py',
+        'scripts/apa_ds1port_a9_content.py',
+    }
+    assert changed <= m['scripts'].keys()
+    for name, digest in m['scripts'].items():
+        observed=sha(ROOT/name)
+        if name in changed:
+            m['scripts'][name]=observed
+        else:
+            assert digest==observed, name
+    m['scripts'][P1F1_TEST]=sha(ROOT/P1F1_TEST)
+    assert m['scripts'][P1F1_TEST]=='0f1695c8abbad9c0509db89076df09f87c8583ce4349a9a25cc8e5daafc0469c'
+    first=m['a9']['first']
+    forward_steps={'copy', 'speed', 'copy-memory', 'logit-cell', 'logit-window', 'sptk8-memory'}
+    forward=[label for label, line in m['lines'].items() if line['step'] in forward_steps]
+    assert set(forward)==set(m['a9']['f_content_lines']) | set(first) | {
+        label for label, line in m['lines'].items()
+        if label in forward and (line['mutant'] or line['step']=='copy-memory')
+    }
+    next_lines=[label for label in forward if m['lines'][label]['step'] in {'copy', 'speed'}
+                and m['lines'][label]['key'].split('/')[:2]==['q17', '32768']]
+    suite=[label for label, line in m['lines'].items()
+           if line['step']=='suite' and m['suite'][line['key']]['file']==P1F1_TEST]
+    mutants=[label for label,line in m['lines'].items() if line['mutant']]
+    remaining=[label for label in dict.fromkeys(forward+suite)
+               if label not in first+next_lines+mutants]
+    rerun=first+next_lines+remaining+mutants
+    assert len(rerun)==len(set(rerun))
+    for label in rerun:
+        line=m['lines'][label]
+        assert line['argv'][-1]==line['out'] and line['out'].endswith(('-r7','-r8'))
+        line['out']=line['argv'][-1]=line['out'][:-1]+'9'
+    m['a11']=dict(first=first,next=next_lines,remaining=remaining,mutants=mutants,
+                  residual_rise_max_bytes=300_000_000,content_lines=m['a9']['f_content_lines'])
+    path=ART/'STAGED_MANIFEST.json'
+    save(path,m)
+    (ART/'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -273,5 +321,7 @@ if __name__=='__main__':
         verify()
     elif len(sys.argv) == 4 and sys.argv[1] == '--reseal-r7':
         reseal(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r9':
+        reseal_r9(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST')

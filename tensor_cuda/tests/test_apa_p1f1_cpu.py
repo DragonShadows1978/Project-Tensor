@@ -5,8 +5,9 @@ so the packed Python region of tensor_cuda/__init__.py (APA_SPO2_D1_BEGIN bindin
 to APA_SPO2_D1_END binding) is executed from source in a namespace whose _C,
 zeros, quant tables and native _spo2 entries are recording fakes; apa_packed.py
 is loaded from source. R9's loader runs against real binaries in child
-processes: a module built without TC_APA_PACKED (production's) and a packed
-build (Build F, path from APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
+processes: a module built without TC_APA_PACKED (path from
+APA_P1F1_NON_PACKED_MODULE) and a packed build (Build F, path from
+APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
 APA_P1F1_SRC points the loader at a mutant copy of the package (S5).
 
 Prior art: test doubles / recording fakes (Meszaros, xUnit Test Patterns, 2007);
@@ -27,8 +28,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(os.environ.get("APA_P1F1_SRC", ROOT / "tensor_cuda/tensor_cuda"))
-NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
-                         "_tensor_cuda.cpython-312-x86_64-linux-gnu.so")
+NON_PACKED_MODULE = os.environ.get("APA_P1F1_NON_PACKED_MODULE")
 PACKED_MODULE = os.environ.get("APA_P1F1_PACKED_MODULE")
 _COUNTER = itertools.count()
 
@@ -281,12 +281,17 @@ calls = []
 def zeros(*a, **k):
     calls.append("zeros")
     raise AssertionError("allocated")
+# Prior art: CPython extension initialization (PEP 489, 2015), applied to the base engine.
+spec = importlib.util.spec_from_file_location("_tensor_cuda", so)
+engine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(engine)
+assert callable(engine.empty) and hasattr(engine, "Tensor")
 if mode == "simulate_failure":
     real = importlib.util.module_from_spec
     def failing(spec):
         raise ImportError("simulated failure of the second initializer")
     importlib.util.module_from_spec = failing
-ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": types.SimpleNamespace(__file__=so),
+ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": engine,
       "zeros": zeros, "__all__": [], "apa_packed": None}
 result = {}
 try:
@@ -324,7 +329,8 @@ def run_loader(so, mode="normal"):
 
 
 def test_r9_non_packed_module_raises_clear_error_before_allocating():
-    assert NON_PACKED_MODULE.exists()
+    if not NON_PACKED_MODULE or not Path(NON_PACKED_MODULE).is_file():
+        pytest.skip("TensorCUDA build product absent: non-packed module")
     r = run_loader(NON_PACKED_MODULE)
     assert r["import"] == "ok" and r["spo2_is_none"], r
     for name, err in r["errors"].items():

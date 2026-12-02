@@ -1,4 +1,4 @@
-"""Check the r8C content receipts against completed r7 arms."""
+"""Check candidate content receipts against completed r7 arms."""
 import argparse
 import hashlib
 import json
@@ -70,17 +70,19 @@ def main():
     parser.add_argument("--manifest", type=Path, default=Path("artifacts/apa_ds1port_impl/STAGED_MANIFEST.json"))
     parser.add_argument("--r7", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
     parser.add_argument("--candidate", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
-    parser.add_argument("--candidate-suffix", default="r8", choices=("r7", "r8"))
+    parser.add_argument("--candidate-suffix", choices=("r7", "r8", "r9"))
     args = parser.parse_args()
     manifest = read(args.manifest)
-    labels = manifest["a9"]["f_content_lines"]
+    suffix = args.candidate_suffix or ("r9" if "a11" in manifest else "r8")
+    labels = (manifest["a11"]["content_lines"] if "a11" in manifest and suffix != "r8"
+              else manifest["a9"]["f_content_lines"])
     assert labels and manifest["a9"]["alternative"] == "C"
     rows = []
     empty = []
     for label in labels:
         line = manifest["lines"][label]
         before = args.r7 / f"{label}-r7"
-        after = args.candidate / f"{label}-{args.candidate_suffix}"
+        after = args.candidate / f"{label}-{suffix}"
         try:
             paths = expected(line, line["step"], before)
             if not paths:
