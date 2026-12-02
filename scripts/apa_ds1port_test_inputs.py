@@ -123,7 +123,7 @@ def commands(rows, arm, targets):
     if not files:
         return []
     # Linux mount namespaces (Linux 2.4.19, 2002) and Bubblewrap (2016).
-    command = ['bwrap', '--bind', '/', '/']
+    command = ['bwrap', '--bind', '/', '/', '--dev-bind', '/dev', '/dev']
     if any(not Path(row['target']).exists() for row in files):
         command += ['--tmpfs', str(FORGE)]
         for path in (PROJECT, FORGE/'GraftRepository', FORGE/'Project-Voice'):

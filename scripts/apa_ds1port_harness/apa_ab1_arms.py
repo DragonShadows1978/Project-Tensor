@@ -301,6 +301,9 @@ class SPLayer:
         if not pitched_decode:
             self.Kv[:, :, p0:n].copy_(k)
             self.Vv[:, :, p0:n].copy_(v)
+        if L > 1 and not getattr(c, 'a9_memory_probe', False):
+            # PyTorch CUDA caching allocator (Paszke et al., 2019), empty_cache.
+            torch.cuda.empty_cache()
         value_rows = c.to_tc('v', v) if pitched_decode else None
         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped
             vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))

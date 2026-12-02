@@ -27,6 +27,85 @@ def provenance():
     return dict(module=build_record()['module_sha256'],scripts={f:sha(Path(__file__).parent/f) for f in SCRIPTS})
 
 
+
+class _PrefillObserved(Exception):
+    pass
+
+
+def sptk8_memory(model, size, job, run):
+    from port_runtime import OUT, arm, build_record, put
+
+    record = dict(model=model, S=size, job=job, arm='SP-tk8', build=arm(),
+                  module=build_record()['module_sha256'], samples=[], failure=None)
+    prefill = Runner.prefill
+
+    # PyTorch CUDA caching allocator statistics (Paszke et al., 2019).
+    # Project-Tensor A5.5 (2026) supplies the pre-slice device sample.
+    def snapshot(br, phase, **fields):
+        free, total = torch.cuda.mem_get_info()
+        sample = dict(phase=phase, free_bytes=free, total_bytes=total,
+                      torch_memory_allocated=torch.cuda.memory_allocated(),
+                      torch_memory_reserved=torch.cuda.memory_reserved(),
+                      torch_max_memory_allocated=torch.cuda.max_memory_allocated(),
+                      torch_max_memory_reserved=torch.cuda.max_memory_reserved(),
+                      engine_pool_reserved_bytes='not exposed', engine_pool_used_bytes='not exposed',
+                      cache_nbytes=br.nbytes(), **fields)
+        record['samples'].append(sample)
+        return sample
+
+    def observe_prefill(runner, br, *args, **kwargs):
+        assert br.c.arm == 'SP-tk8'
+        br.c.a9_memory_probe = True
+        targets = {id(getattr(layer, name)): (layer.li, name)
+                   for layer in br.layers if isinstance(layer, A.SPLayer)
+                   for name in ('Kt', 'Vt')}
+        tensor = type(next(layer.Kt for layer in br.layers if isinstance(layer, A.SPLayer)))
+        slice_tensor = tensor.slice
+
+        def observe_slice(t, dim, start, length):
+            target = targets.get(id(t))
+            if target is None:
+                return slice_tensor(t, dim, start, length)
+            layer, name = target
+            call = f'{name}.slice({dim}, {start}, {length})'
+            sample = snapshot(br, 'before_slice', layer=layer, position=br.pos,
+                              call=call, requested_bytes=2 * br.c.KVH * length * br.c.D)
+            try:
+                return slice_tensor(t, dim, start, length)
+            except Exception as error:
+                record['failure'] = dict(sample=len(record['samples']) - 1, call=call,
+                                         requested_bytes=sample['requested_bytes'],
+                                         error=f'{type(error).__name__}: {error}')
+                raise
+
+        snapshot(br, 'arm_start')
+        tensor.slice = observe_slice
+        try:
+            prefill(runner, br, *args, **kwargs)
+            snapshot(br, 'end')
+        finally:
+            tensor.slice = slice_tensor
+        raise _PrefillObserved
+
+    Runner.prefill = observe_prefill
+    try:
+        run(model, size, job, 'SP-tk8')
+        raise RuntimeError('SP-tk8 prefill was not observed')
+    except _PrefillObserved:
+        record['outcome'] = 'prefill_complete'
+    except Exception as error:
+        failure = record['failure']
+        message = f'{type(error).__name__}: {error}'
+        if failure and failure['error'] == message and is_oom(error):
+            record['outcome'] = 'allocation_failed'
+        else:
+            record.update(outcome='diagnostic_error', error=message)
+            traceback.print_exc()
+    finally:
+        Runner.prefill = prefill
+    put(OUT / 'memory.json', record)
+
+
 LAST_PROGRESS = {}
 GUARD_S = float(os.environ.get('APA_AB1_GUARD_S', T.JOB_GUARD_S))   # per-invocation override (execution detail)
 

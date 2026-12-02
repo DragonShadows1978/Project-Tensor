@@ -115,6 +115,9 @@ def worker(step,key,role):
                 put(OUT/'mutation-mismatch.json',dict(mutant=arm(),comparison='full-width teacher-forced logits',
                     key=key,mutation=read(ART/'BUILD_MD6.json')['mutation']))
                 return 1
+        elif step=='sptk8-memory':
+            from apa_ab1_jobs import sptk8_memory
+            sptk8_memory(model,int(value),key.split('/')[2],replay.speed_or_copy)
         else:replay.speed_or_copy(model,int(value),step,role)
     return 0
 
@@ -131,7 +134,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r7')
+    line=a.out.name.removesuffix('-r7').removesuffix('-r8')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -151,6 +154,7 @@ def main():
         idx=int(a.key.split('/')[-1])-1
         runs=[('B' if r=='FLASH' else 'P',r) for r in list(itertools.permutations(ROLES))[idx%6]]
     elif a.step=='copy':runs=list(itertools.product(('B','P'),ROLES[1:]))
+    elif a.step=='sptk8-memory':runs=[(a.key.split('/')[-1],'SP-tk8')]
     elif a.step=='copy-memory':runs=[('B','SP-tk8')]
     elif a.step=='compact-timing':
         builds=('B','P') if int(a.key.split('/')[-1])%2 else ('P','B')
