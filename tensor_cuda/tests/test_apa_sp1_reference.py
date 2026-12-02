@@ -15,18 +15,6 @@ ART = ROOT / 'artifacts/apa_sp1'
 REG = json.loads((ART / 'registration.json').read_text())
 
 
-def test_registration_and_original_bytes_pinned():
-    expected = (ART / 'registration.sha256').read_text().split()[0]
-    assert hashlib.sha256((ART / 'registration.json').read_bytes()).hexdigest() == expected
-    for path, pin in REG['pins'].items():
-        original = (ART / pin['snapshot']).read_bytes()
-        assert hashlib.sha256(original).hexdigest() == pin['sha256']
-        current = (ROOT / path).read_bytes()
-        stripped = re.sub(rb'// APA_SP1_ADDITION_BEGIN[^\n]*\n.*?// APA_SP1_ADDITION_END[^\n]*\n',
-                          b'', current, flags=re.S)
-        assert stripped == original, path
-
-
 def test_registered_zthr_has_the_original_host_launcher_fp32_bits():
     path=ROOT/'tensor_cuda/tensor_cuda/quant.py'
     fn=next(n for n in ast.parse(path.read_text()).body

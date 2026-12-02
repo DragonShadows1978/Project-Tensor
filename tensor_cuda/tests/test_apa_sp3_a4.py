@@ -342,7 +342,11 @@ def test_actual_tensor_fused_choice_never_math(flash,efficient,expected):
 
 
 def test_hf_snapshot_cpu_import_load_and_sliced_head(tmp_path,monkeypatch):
-    # CPU math attention is used ONLY for the toy oracle, not the T worker.
+    snapshot=Path(common.registration()['model']['snapshot'])
+    if not snapshot.exists():
+        pytest.skip('external pinned fixture absent: MiniCPM3-4B Hugging Face snapshot')
+    for name in common.read(common.ART/'a4_torch_sources.json')['files']:
+        assert (snapshot/name).is_file(), f'missing snapshot member: {name}'
     monkeypatch.setenv('HF_MODULES_CACHE',str(tmp_path/'modules'))
     import torch
     from transformers import AutoConfig

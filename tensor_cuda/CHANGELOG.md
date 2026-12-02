@@ -64,3 +64,39 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - Census defects (NARROW_CENSUS_F3): apa_selective_bwd_bk2's launch grid B * KVH * S refused above 2147483647;
   flatten's merged extent product checked.
 - G1 row for mxfp4_linear_expert's expert-offset guard (ENG6R3-F04).
+
+## 2026-11-30 — TV1 round 2 (orders/TV1_R2_REWRITE_AND_RETIRE.md with Amendments 1-3), commit: 332b5dab4 (helper 9e0fce225)
+- Tests only; no engine change. Production tests stop reading files git does not track (old build records, receipts,
+  captures), so a fresh checkout can run the default suite (owner requirement: tests run from a clean checkout).
+- 26 test IDs rewritten to build their cases in code against the current engine or generated inputs (the six-rule
+  census in the order).
+- Tests that only check GraftRepository code or old experiment history move to lab files beside their receipts, outside
+  the default run (50 IDs leave the default run; registered in artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json).
+- The 45 tc_signal native-diagnostic IDs read the engine's own build products (CMake pybind11 sources) and come back
+  with a named skip when the build is absent (Amendment 3: the engine's build products are not another project's code).
+- tensor_cuda/tests/support/tv1/registrations.py holds the registered IDs and reasons (committed in 9e0fce225 after the
+  lead's product commit left it out: TV1-R2-REV1 F01).
+
+## 2026-12-01 — TV1 R2 F1 and amendments A1, A2 (orders/TV1_R2_F1_REVIEW_FIXES.md, TV1_R2_F1_A1_G2_FLAGS.md, TV1_R2_F1_A2_NF2_TO_LAB.md), commits: 3bce9ab76, f9f2222dc, e2768ea55
+- Fixes TV1-R2-REV1 F01-F18. p1f1's R9 test finds the non-packed module through APA_P1F1_NON_PACKED_MODULE and skips
+  with a named reason when it is absent; sp3 and sp3_a4 skip with a named reason when the Hugging Face inputs are absent
+  (rule 4); the d96 guard test is rewritten on the current engine; sp2's registration pin is an independent literal and
+  its seed restored; tc_signal fix2-fix8 use this checkout's build directory for pybind11; each LSTM real-fixture test
+  checks Voice's manifest pin and TC_SIGNAL_LSTM_FIXTURES overrides the fixture path.
+- A1: the SP4G A2 bookkeeping test (stats untracked receipts) moves to its lab file, AST-identical to 7a21f68e.
+- A2: the A7 pool test moves to its lab file (it tests the loader that pins GraftRepository's adapter; lead option A).
+  The read audit shows 0 flags on all 22 files on a clean export.
+
+## 2026-12-01 — TV1 R2 F2 (orders/TV1_R2_F2_REVIEW2_FIXES.md), commit: 23c324ee5
+- Fixes TV1-R2-REV2's blocking findings: every gate judge rejects the reviewer's constructed controls; the LSTM, HF and
+  TensorCUDA fixture tests fail on damaged inputs instead of skipping; audit plans, default inventories, pytest phases,
+  export bytes, shard identities and mutant selectors reconciled; the cumulative GPU plan staged with one driver.
+
+## 2026-12-01 — TV1 R2 F3 (orders/TV1_R2_F3_JUDGE_FIXES.md with A1, A2), commit: 4a69057cf
+- Fixes TV1-R2-REV3's blocking findings (judges that failed a correct tree): G3 uses REV3's baseline-membership and
+  rewrite predicates, G4 the registered Build B error allowance, G1 scores the LSTM manifest-pin rows at collection
+  time. Judge replays on the reviewer's oracles; 71 GPU lines staged. TV1-R2-REV4 (confirm): 0 blocking, 3 NITs.
+
+## 2026-12-02 — TV1-M1 merged-tree check (orders/TV1_MERGE_CHECK_M1.md), commit: b294353cc
+- No test change. TV1 merged onto production main d92d6108 (ENG6): the CPU suite per test ID equals d92d6108's except
+  the 50 registered moves; ENG6's 154 test IDs are equal in both arms; ENG6's test file reads no untracked checkout file.

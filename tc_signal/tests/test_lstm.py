@@ -6,8 +6,8 @@ bitwise equal (the second with a different allocator pre-fill). The oracle itsel
 nn.LSTM after the ONNX -> torch gate-order conversion. A transcendental probe checks the cell's sigmoid/tanh in ulps.
 
 Skip guard: the module skips only when torch is not importable or there is no CUDA device; the real-fixture cells skip
-only when Voice's fixtures directory is absent (it is present on this machine; G1's log shows them run). Any other
-exception fails.
+only when Voice's fixtures directory (TC_SIGNAL_LSTM_FIXTURES overrides it) is absent (it is present on this machine;
+G1's log shows them run). Any other exception fails.
 
 Prior art: mutation-tested parity suites (DeMillo, Lipton & Sayward 1978); normwise error (Higham 2002); ONNX LSTM spec
 for the oracle; the DLPack consumer-rule checks reuse M2's test producer (tcs_producer.py). Ours: the cells and probe.
@@ -36,6 +36,7 @@ import tcs_producer as P  # noqa: E402
 from tcs_lstm_oracle import lstm_onnx_f64, lstm_torch_f64, normwise, sigmoid_f64, ulp_error  # noqa: E402
 
 OUTPUTS = ('Y', 'Y_h', 'Y_c')
+FIXTURES_DIR = os.environ.get('TC_SIGNAL_LSTM_FIXTURES', L.FIXTURES_DIR)
 
 
 def _fill_allocator(value):
@@ -158,12 +159,16 @@ def test_lstm_census(cell, receipt):
 
 # ------------------------------------------------------------------------------------------------ real fixtures
 def _fixture_cases():
-    man = os.path.join(L.FIXTURES_DIR, 'manifest.json')
-    if not os.path.exists(man):
+    man = os.path.join(FIXTURES_DIR, 'manifest.json')
+    if not os.path.exists(FIXTURES_DIR):
         return []
-    with open(man) as f:
-        m = json.load(f)
-    return [c for c in m['cases'] if c.get('op_type') == 'LSTM']
+    with open(man, 'rb') as f:
+        data = f.read()
+    # Prior art: SHA-256 (FIPS 180-2, 2002), applied to the parametrization input.
+    cases = [c for c in json.loads(data)['cases'] if c.get('op_type') == 'LSTM']
+    assert cases, 'present manifest has no LSTM cases'
+    assert hashlib.sha256(data).hexdigest() == L.FIXTURES_MANIFEST_SHA256
+    return cases
 
 
 FIXTURE_CASES = _fixture_cases()
@@ -171,9 +176,9 @@ FIXTURE_CASES = _fixture_cases()
 
 def test_lstm_fixture_manifest():
     """The real-data cells read exactly the fixtures Voice's runner checks (manifest sha256 and T4 case count)."""
-    man = os.path.join(L.FIXTURES_DIR, 'manifest.json')
+    man = os.path.join(FIXTURES_DIR, 'manifest.json')
     if not os.path.exists(man):
-        pytest.skip(f'Voice fixtures absent at {L.FIXTURES_DIR}')
+        pytest.skip(f'Voice fixtures absent at {FIXTURES_DIR}')
     with open(man, 'rb') as f:
         assert hashlib.sha256(f.read()).hexdigest() == L.FIXTURES_MANIFEST_SHA256
     assert len(FIXTURE_CASES) == L.FIXTURES_T4_CASES
@@ -181,8 +186,10 @@ def test_lstm_fixture_manifest():
 
 @pytest.mark.parametrize('case', FIXTURE_CASES, ids=[c['id'].replace('T4/', 'real-') for c in FIXTURE_CASES])
 def test_lstm_real_fixture(case, receipt):
-    cz = np.load(os.path.join(L.FIXTURES_DIR, case['case_file']))
-    wz = np.load(os.path.join(L.FIXTURES_DIR, case['weights_file']))
+    with open(os.path.join(FIXTURES_DIR, 'manifest.json'), 'rb') as f:
+        assert hashlib.sha256(f.read()).hexdigest() == L.FIXTURES_MANIFEST_SHA256
+    cz = np.load(os.path.join(FIXTURES_DIR, case['case_file']))
+    wz = np.load(os.path.join(FIXTURES_DIR, case['weights_file']))
     at = case['attrs']
     H, direction = int(at['hidden_size']), at.get('direction', 'forward')
     assert int(at.get('layout', 0)) == 0

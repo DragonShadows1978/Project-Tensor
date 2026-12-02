@@ -41,7 +41,7 @@ SRC_DIR = TESTS_DIR.parent / 'src'
 INCLUDE_DIR = TESTS_DIR.parent / 'include'
 SUBPROC_TIMEOUT = 120
 PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
-                                  '/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src/include')
+                                  str(TESTS_DIR.parents[1] / 'tensor_cuda/build/_deps/pybind11-src/include'))
 
 
 def _cuda_home():
@@ -137,6 +137,8 @@ def test_fix3_v302_aggregate_overflow_refused_before_any_launch(op, cond):
 # ================================================================================================== native harness
 @pytest.fixture(scope='module')
 def fix3_harness(tmp_path_factory):
+    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
+        pytest.skip('TensorCUDA build product absent: pybind11 headers')
     d = tmp_path_factory.mktemp('fix3_harness')
     exe = d / 'fix3_native_harness'
     cuda = _cuda_home()

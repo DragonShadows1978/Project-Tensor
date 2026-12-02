@@ -1,25 +1,14 @@
-"""New binding/flag guards, empty CPU tensors avoid legacy from_host CUDA check.
-
-Empty extents suffice because each tested guard precedes positive-geometry
-validation; no arithmetic, data transfer or CUDA launch is claimed here.
-"""
-import os
-from pathlib import Path
-import sys
+"""CPU checks for native APA SP entry guards."""
 
 import numpy as np
 import pytest
-
-ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'scripts'))
-from apa_sp1_gpu import load_runtime
+import tensor_cuda
 
 
 @pytest.fixture
 def runtime(monkeypatch):
-    tc=load_runtime()
-    monkeypatch.delenv('TC_APA_SP',raising=False)
-    return tc
+    monkeypatch.delenv('TC_APA_SP', raising=False)
+    return tensor_cuda
 
 
 @pytest.mark.parametrize('flag',[None,'0','true','01','2',''])
