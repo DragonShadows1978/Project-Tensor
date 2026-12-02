@@ -1,0 +1,69 @@
+#!/bin/bash
+a11_base=tensor_cuda/build-ds1port
+a11_old=/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so
+a11_pattern='Project-Tensor/tensor_cuda/tensor_cuda/|NON_PACKED_MODULE|test_apa_p1f1_cpu\.py|nonpacked = PROJECT'
+mapfile -d '' a11_tracked < /tmp/apa-a11.zYbTnBTy/sourcepaths
+a11_files=()
+for a11_path in "${a11_tracked[@]}"; do
+    case "$a11_path" in
+        scripts/apa_ds1port_host.py|*/replay.py|*/recovery.py|*/apa_ab1_interop.py|*/DS1_GPU_RUNNER.py|*/apa_ab1_common.py) ;;
+        *.py|*.sh|*.json) a11_files+=("$a11_path") ;;
+    esac
+done
+rg -n -e "$a11_old" -e "$a11_pattern" -- "${a11_files[@]}" "$a11_base"/{B,P,B_hooks,P_hooks,MD1,MD2,MD3,MD4,MD5,MD6,P_nonpacked}/export/tensor_cuda/tests/test_apa_p1f1_cpu.py artifacts/apa_ds1port_impl/TEST_READS_A5.json /tmp/apa-a11.zYbTnBTy/main-test.py
+
+scripts/apa_ds1port_test_inputs.py:66:    nonpacked = PROJECT / 'tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so'
+scripts/apa_ds1port_test_inputs.py:67:    add(nonpacked, nonpacked, ['tensor_cuda/tests/test_apa_p1f1_cpu.py'])
+scripts/apa_p1f2_cpu_g3.py:1:"""APA-P1-F2 S4 / G8 (CPU half): P1's CPU G3 set + test_apa_p1d_policy.py + test_apa_p1f1_cpu.py, before and
+scripts/apa_p1f2_cpu_g3.py:62:        ['tensor_cuda/tests/test_apa_p1d_policy.py', 'tensor_cuda/tests/test_apa_p1f1_cpu.py']
+scripts/apa_p1f3_cpu_g3.py:2:test_apa_p1f1_cpu.py + test_apa_p1f2_cpu.py, before and after, per test ID; plus the S4 receipt of
+scripts/apa_p1f3_cpu_g3.py:68:        ['tensor_cuda/tests/test_apa_p1d_policy.py', 'tensor_cuda/tests/test_apa_p1f1_cpu.py',
+scripts/apa_p1f3_register.py:82:        per_id=('A1 REGISTRATION cpu_g3_files (F2\'s CPU G3 set) + test_apa_p1d_policy.py + test_apa_p1f1_cpu.py + '
+tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:56:  "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so": {
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:57:    "source": "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:58:    "target": "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:60:      "tensor_cuda/tests/test_apa_p1f1_cpu.py"
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:66:      "B": "tensor_cuda/build-ds1port/B/test-inputs/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:67:      "B_hooks": "tensor_cuda/build-ds1port/B_hooks/test-inputs/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:68:      "P": "tensor_cuda/build-ds1port/P/test-inputs/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+artifacts/apa_ds1port_impl/TEST_READS_A5.json:69:      "P_hooks": "tensor_cuda/build-ds1port/P_hooks/test-inputs/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+tensor_cuda/build-ds1port/P/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/P/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/P/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/B/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/B/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/B/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+/tmp/apa-a11.zYbTnBTy/main-test.py:9:APA_P1F1_NON_PACKED_MODULE) and a packed build (Build F, path from
+/tmp/apa-a11.zYbTnBTy/main-test.py:31:NON_PACKED_MODULE = os.environ.get("APA_P1F1_NON_PACKED_MODULE")
+/tmp/apa-a11.zYbTnBTy/main-test.py:332:    if not NON_PACKED_MODULE or not Path(NON_PACKED_MODULE).is_file():
+/tmp/apa-a11.zYbTnBTy/main-test.py:334:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD4/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD4/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD4/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/P_nonpacked/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/P_nonpacked/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/P_nonpacked/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD5/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD5/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD5/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD6/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD6/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD6/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD3/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD3/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD3/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD1/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD1/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD1/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/B_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/B_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/B_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/MD2/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/MD2/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/MD2/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
+tensor_cuda/build-ds1port/P_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:30:NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+tensor_cuda/build-ds1port/P_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:327:    assert NON_PACKED_MODULE.exists()
+tensor_cuda/build-ds1port/P_hooks/export/tensor_cuda/tests/test_apa_p1f1_cpu.py:328:    r = run_loader(NON_PACKED_MODULE)
