@@ -1,0 +1,17 @@
+site	call	array	formed_at	layout_at_call	post_gpu	a5_action	evidence
+a4/witnesses.py:21	digest() definition	any	-	requires C-contiguous (memoryview.cast)	-	unchanged	H2 rows 02,03
+a4/paired.py:55	digest(a) for arrays["out"]	SB2 output words (n,2,D) uint16	px1_witness.py output(): raw(t)[0].transpose(1,0,2).copy()	C-contiguous (ndarray.copy order C)	yes	none needed	H2 rows 03,04 digests c_contiguous true
+a4/paired.py:55	digest(a) for arrays["selected_rows"]	selection rows (n,2) bool	a4/paired.py:53 selected[0].any(axis=-1).T	F-contiguous only, strides (1,n): FAULT	yes	fixed a5/paired.py:53 np.ascontiguousarray(...)	H2 row 02 TypeError at paired.py:55 -> witnesses.py:21; row 03 digest equals saved bytes
+a4/paired.py:54	w.save(folder, n, arrays) -> px1_witness.py:81 np.save	out and selected_rows	as above	out C; selected_rows F in A4 (npy header fortran_order True, matches device 37_selected_rows.npy), C in A5	yes	fixed by the same line	H2 rows 02,03 saved headers vs device_retained
+a4/witnesses.py:148	digest(out)	W1 engine target row (64,) uint16	w.raw(...)[0,1,target], raw = np.empty(t.shape) filled by D2H	C-contiguous 1-D view of the last axis	yes	none needed	H2 row 07
+a4/witnesses.py:230	digest(q), digest(k)	BF16 words (N,D) uint16	fixed_pairs(): (row.view(uint32)>>16).astype(uint16)	C-contiguous (astype)	host operands digested after launch	none needed	H2 rows 08,09,10
+a4/witnesses.py:230	digest(out)	refine output (N,) float32	DevicePairs.launch: np.empty(n) filled by D2H	C-contiguous	yes	none needed	H2 rows 08,09,10
+a4/witnesses.py:240	digest(expected)	host reference (N,) float32	reference(): np.empty(len(q))	C-contiguous	yes (W2)	none needed	H2 row 09
+a4/host_checks.py:43-44	w.digest(q,k,f,fp64)	H1 host arrays	fixed_pairs / np.empty	C-contiguous	no (H1 host check)	not in A5 copies	A4 HARNESS_HOST_CHECK_A4.json
+a4/host_checks.py:80	w.digest(modified)	altered q	w.alter: q.copy()	C-contiguous	no (H1)	not in A5 copies	A4 HARNESS_HOST_CHECK_A4.json
+a4/host_checks.py:90	w.digest(q,k,v)	engine fixture	np.zeros / rng.normal().astype	C-contiguous	no (H1)	not in A5 copies	A4 HARNESS_HOST_CHECK_A4.json
+px1_witness.py:339-353 (sealed)	save(folder, tag, run(...))	GW outputs	output() copy / raw()[0] / np.concatenate	C-contiguous; np.save, no digest	yes	sealed, unchanged	H2 rows 00,01
+scripts/eng7_a3.py:180	w.save(target, tag, run(n, changed))	mixed outputs (n,2,64)	eng7_a04.mixed_workload -> w.output() copy	C-contiguous; np.save, no digest	yes	unchanged	H2 row 01
+scripts/eng7_a04.py:78	w.save(...)	A3 execute path	w.output() copy	C-contiguous; not reached by A4 lines	-	unchanged	grep
+a4/paired.py:102, a4/a4.py:348,351,407, scripts/eng7_a3.py:187,197, px1_witness.py:368	JSON receipt writes	-	-	not arrays	yes	unchanged	H2 all rows
+scripts/eng7_a04.py:35, scripts/eng7_lines.py:35, scripts/eng7_suite.py:30,39,79	hashlib.file_digest	files	-	not memoryview	-	n/a	grep
