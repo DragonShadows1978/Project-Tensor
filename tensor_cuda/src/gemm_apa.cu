@@ -6,6 +6,7 @@
 // by the gate-only debug entry. No score is ever stored in BF16.
 
 #include "tc/core.h"
+#include "gemm_apa_refine.cuh"
 
 #include <cub/block/block_scan.cuh>
 #include <cub/device/device_scan.cuh>
@@ -28,13 +29,9 @@ namespace {
 
 constexpr int kThreads = 256;
 constexpr size_t kLtWorkspaceBytes = 32ull * 1024 * 1024;
-constexpr int kRefinePairChunk = 262144;
 // Chunk-owned score/index/probability storage. Call-global K codes/scales,
 // output, and the cuBLASLt workspace leave headroom below the 384 MiB rail.
 constexpr size_t kChunkTransientBudget = 288ull * 1024 * 1024;
-// Above this gather footprint, a chunk uses the dense exact BF16->FP32 GEMM
-// fallback. It has identical selected-vs-bulk score semantics and avoids an
-// unbounded duplicated-Q/K gather workspace.
 constexpr size_t kSparseGatherBudget = 128ull * 1024 * 1024;
 
 #if defined(TC_APA_GEMM_DEBUG_ASSERTS)
@@ -306,6 +303,7 @@ __global__ void scale_stats_count(const int32_t* accum,
     __syncthreads();
   }
   float total = red[0];
+  __syncthreads();
   red[tid] = sumsq;
   __syncthreads();
   for (int off = blockDim.x / 2; off; off >>= 1) {
@@ -345,9 +343,6 @@ unsigned long long valid_pairs(const SbShape& s, bool causal, int64_t row0,
   return total;
 }
 
-// counters = {chunk_attempted, call_selected, call_dropped, call_overflow}.
-// The index buffers are capacity-sized before launch. Selection beyond cap is
-// deliberately clamped, counted, and surfaced through the public stats API.
 __global__ void compact_pairs_bounded(
     const float* scores, const float* thresholds,
     int* pair_rows, int* pair_keys, unsigned long long* counters, int capacity,
@@ -375,9 +370,10 @@ __global__ void compact_pairs_bounded(
 }
 
 // Blelloch (1990), prefix sums for stream compaction. ENG7 reserves one slice per row.
-__global__ void compact_row_keys(const float* scores, const float* thresholds,
-                                 const int* ends, int* indices, SbShape s,
-                                 bool causal, int64_t row0, int window) {
+__global__ void compact_row_keys(
+    const __nv_bfloat16* q, const __nv_bfloat16* k, float* scores,
+    const float* thresholds, const int* ends, int* indices, SbShape s,
+    float scale, bool causal, int64_t row0, int window) {
   using Scan = cub::BlockScan<int, kThreads>;
   __shared__ typename Scan::TempStorage temporary;
   int row = blockIdx.x, lo, hi;
@@ -394,91 +390,12 @@ __global__ void compact_row_keys(const float* scores, const float* thresholds,
     __syncthreads();
   }
   SB2_DASSERT(cursor == ends[row]);
+  sb2::refine_pairs(q, k, scores, indices, ends, s.S, s.M, s.D, scale);
 }
 
 __global__ void count_refinements(const int* total, int old_capacity, unsigned long long* counters) {
   counters[1] += *total;
   if (*total > old_capacity) counters[3] = 1;
-}
-
-__global__ void gather_selected_bf16(
-    const __nv_bfloat16* q, const __nv_bfloat16* k,
-    const int* indices, int pair0, int pairs,
-    const int* total_selected,
-    __nv_bfloat16* qg, __nv_bfloat16* kg, SbShape s) {
-  int64_t linear = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
-  int64_t total = (int64_t)pairs * s.D;
-  if (linear >= total) return;
-  int p = (int)(linear / s.D);
-  int d = (int)(linear - (int64_t)p * s.D);
-  if ((int64_t)pair0 + p >= *total_selected) {
-    qg[linear] = __float2bfloat16(0.f);
-    kg[linear] = __float2bfloat16(0.f);
-    return;
-  }
-  int index = indices[pair0 + p];
-  int row = index / s.S;
-  int key = index % s.S;
-  SB2_DASSERT(row >= 0 && row < s.rows);
-  SB2_DASSERT(key >= 0 && key < s.S);
-  int bh = row / s.L;
-  int b = bh / s.H;
-  int h = bh % s.H;
-  int kh = h / s.group;
-  qg[linear] = q[(int64_t)row * s.D + d];
-  kg[linear] = k[(((int64_t)b * s.KVH + kh) * s.S + key) * s.D + d];
-}
-
-__global__ void scatter_refined(float* scores, const float* exact,
-                                const int* indices,
-                                int pair0, int pairs,
-                                const int* total_selected,
-                                int rows, int S) {
-  int p = (int)((int64_t)blockIdx.x * blockDim.x + threadIdx.x);
-  if (p >= pairs) return;
-  if ((int64_t)pair0 + p >= *total_selected) return;
-  const int index = indices[pair0 + p];
-  SB2_DASSERT(index >= 0 && index < (int64_t)rows * S);
-  scores[index] = exact[p];
-}
-
-void refine_pairs(const NDArray& q, const NDArray& k, NDArray& scores,
-                  const NDArray& indices, const int* total_selected, int capacity, float scale,
-                  const SbShape& s) {
-  if (capacity == 0) return;
-  const int budget = (int)std::max<size_t>(1, kSparseGatherBudget /
-                                           (2ull * s.D * sizeof(__nv_bfloat16) + sizeof(float)));
-  const int cap = std::min({capacity, kRefinePairChunk, budget});
-  NDArray qg({cap, (int64_t)s.D}, DType::BFloat16, q.device);
-  NDArray kg({cap, (int64_t)s.D}, DType::BFloat16, q.device);
-  NDArray exact({cap}, DType::Float32, q.device);
-  for (int64_t base = 0; base < capacity; base += cap) {
-    int n = (int)std::min<int64_t>(cap, capacity - base);
-    int64_t elems = (int64_t)n * s.D;
-    gather_selected_bf16<<<(unsigned)((elems + kThreads - 1) / kThreads),
-                            kThreads>>>(
-        static_cast<const __nv_bfloat16*>(q.data_ptr()),
-        static_cast<const __nv_bfloat16*>(k.data_ptr()),
-        static_cast<const int*>(indices.data_ptr()), (int)base, n, total_selected,
-        static_cast<__nv_bfloat16*>(qg.data_ptr()),
-        static_cast<__nv_bfloat16*>(kg.data_ptr()), s);
-    cuda_check_last("SB1 gather selected Q/K");
-    const float beta = 0.f;
-    check_blas(cublasGemmStridedBatchedEx(
-                   blas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
-                   1, 1, s.D, &scale,
-                   qg.data_ptr(), CUDA_R_16BF, 1, s.D,
-                   kg.data_ptr(), CUDA_R_16BF, s.D, s.D,
-                   &beta, exact.data_ptr(), CUDA_R_32F, 1, 1,
-                   n, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP),
-               "SB1 skinny BF16 selected GEMM");
-    scatter_refined<<<(n + kThreads - 1) / kThreads, kThreads>>>(
-        static_cast<float*>(scores.data_ptr()),
-        static_cast<const float*>(exact.data_ptr()),
-        static_cast<const int*>(indices.data_ptr()), (int)base, n, total_selected,
-        s.rows, s.S);
-    cuda_check_last("SB1 scatter refined scores");
-  }
 }
 
 __global__ void copy_query_chunk(const __nv_bfloat16* q,
@@ -768,14 +685,16 @@ NDArray apa_gemm_selective_attention(
       NDArray scratch({(int64_t)bytes}, DType::Uint8, q.device);
       check_cuda(cub::DeviceScan::InclusiveSum(scratch.data_ptr(), bytes, counts, row_ends, cs.rows),
                  "SB2 scan row counts");
-      compact_row_keys<<<cs.rows, kThreads>>>(static_cast<const float*>(x.scores.data_ptr()),
+      compact_row_keys<<<cs.rows, kThreads>>>(
+          static_cast<const __nv_bfloat16*>(qchunk.data_ptr()),
+          static_cast<const __nv_bfloat16*>(k.data_ptr()),
+          static_cast<float*>(x.scores.data_ptr()),
           static_cast<const float*>(x.thresholds.data_ptr()), row_ends,
-          static_cast<int*>(x.accum.data_ptr()), cs, is_causal, chunk_row0, window);
-      cuda_check_last("SB2 compact row keys");
+          static_cast<int*>(x.accum.data_ptr()), cs, scale, is_causal, chunk_row0, window);
+      cuda_check_last("SB2 compact and refine row keys");
       const int* total = row_ends + cs.rows - 1;
       count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()));
       cuda_check_last("SB2 count refinements");
-      refine_pairs(qchunk, k, x.scores, x.accum, total, (int)chunk_valid, scale, cs);
       x.accum = NDArray();
     } else {
       NDArray pair_rows({capacity}, DType::Float32, q.device);
@@ -822,8 +741,6 @@ NDArray apa_gemm_selective_attention(
     cuda_check_last("SB2 copy output sub-chunk");
   }
 
-  // The only device-to-host synchronization in an attention call. No compact
-  // count is read before or between refine launches.
   unsigned long long host_counters[4] = {};
   check_cuda(cudaMemcpy(host_counters, counters.data_ptr(),
                         sizeof(host_counters), cudaMemcpyDeviceToHost),
