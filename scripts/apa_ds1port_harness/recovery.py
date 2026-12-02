@@ -16,6 +16,9 @@ def run():
                        ('cudaStreamEndCapture', [handle, ctypes.POINTER(handle)]),
                        ('cudaGraphDestroy', [handle]), ('cudaStreamDestroy', [handle])]:
         getattr(rt, name).argtypes = args
+    for status_call in (rt.cudaPeekAtLastError, rt.cudaGetLastError):
+        status_call.argtypes = []
+        status_call.restype = ctypes.c_int
     rt.cudaGetErrorString.argtypes = [ctypes.c_int]
     rt.cudaGetErrorString.restype = ctypes.c_char_p
 
@@ -50,8 +53,11 @@ def run():
         try:
             return raw(*args, **kwargs)
         finally:
+            # NVIDIA CUDA Runtime API 12.6 (2024), Error Handling.
+            observed['slot_after_refusal'] = rt.cudaPeekAtLastError()
             status = rt.cudaStreamEndCapture(stream, ctypes.byref(graph))
             observed['end_capture_status'] = status
+            observed['slot_consumed'] = rt.cudaGetLastError()
             if graph:
                 check(rt.cudaGraphDestroy(graph))
             if status != 901:

@@ -78,9 +78,10 @@ def verify():
     aux[str(metadata.relative_to(ROOT))]=sha(metadata)
     for row in read(ART/'TEST_READS_A5.json').values():
         assert all(sha(ROOT/file)==row['sha256'] for file in row['copies'].values())
-    save(ART/'G0_SOURCES.json',dict(source_count=len(maps['P']),changed_product=paths,patch_replay='seven B blobs, fuzz zero, all seven P digests matched',
+    observed = dict(source_count=len(maps['P']),changed_product=paths,patch_replay='seven B blobs, fuzz zero, all seven P digests matched',
         builds={k:dict(module=r['module_sha256'],source_receipt=f'BUILD_{k}.json') for k,r in records.items()},
-        auxiliary=aux,patch_file='PORT_A6.patch',patch=sha(ART/'PORT_A6.patch'),mutants={k:records[k]['mutation'] for k in MUTATIONS}))
+        auxiliary=aux,patch_file='PORT_A6.patch',patch=sha(ART/'PORT_A6.patch'),mutants={k:records[k]['mutation'] for k in MUTATIONS})
+    assert observed == read(ART/'G0_SOURCES.json'), 'G0 source map differs from r6'
 
 def manifest():
     b=read(ART/'G8_NATIVE_B.json')
@@ -105,7 +106,7 @@ def manifest():
         cmd=['forge-gpu-run','--min',str(minimum),'--max','540','--label','ds1port-'+label,'--','timeout',str(limit)+'s','python3','-B','-P','scripts/apa_ds1port_step.py',step]
         if key:cmd+=['--key',key]
         if mutant:cmd+=['--mutant',mutant]
-        out='artifacts/apa_ds1port_impl/gpu/'+label+'-r6'
+        out='artifacts/apa_ds1port_impl/gpu/'+label+'-r7'
         cmd+=['--out',out]
         lines[label]=dict(step=step,key=key,mutant=mutant,argv=cmd,out=out,expected_live=1 if mutant else 0)
     for step in ('compact','identity','distinct','prefix','tickets','status','recovery','device-restore','append-rows'):add(step)
@@ -152,7 +153,8 @@ def manifest():
     assert all(r['passed'] for r in h1['steps']+h1['slices'])
     assert len([r for r in h1['steps'] if r['step']=='compact-timing'])==10
     return dict(lines=lines,base_ok=base_ok,suite=shards,total_ids=sum(map(len,groups.values())),gpu_only_reference=str(historique.relative_to(ROOT)),
-        compact_timing=dict(cells=CELLS,entries=ENTRIES,blocks=12,upper95_max=1.05,
+        compact_timing=dict(cells={key:list(lengths) for key,lengths in CELLS.items()},
+                            entries=list(ENTRIES),blocks=12,upper95_max=1.05,
                             arm_orders=[['B','P'],['P','B']],metric='ratio of arithmetic means of block ms per call'),
         cpu_receipts={p:sha(ART/p) for p in ['G0_SOURCES.json','HOST_B.json','HOST_P.json','G3_SCALAR.json',
             'G7_STATUS_P.json','G8_CPU_COMPARISON.json','G8_PAIR.json','G8_NATIVE_B.json','G8_NATIVE_P.json','BINDING_A1.json','A3_MASK.json','COPY_DEPS.json',
@@ -167,53 +169,72 @@ def manifest():
             'G8':'apa_ds1port_pytest.py -c pyproject.toml tensor_cuda/tests tc_signal/tests'},
         scripts=scripts,inputs={str(tok):sha(tok)},hardware='RTX 4070 SUPER 12GB',seed=20261130,bootstrap_draws=50000)
 
+def reseal(previous_path, scratch):
+    from apa_ds1port_step import check_seal
+    previous_digest = sha(previous_path)
+    assert previous_digest == 'cd3a13cf8303cc5a73383ce5bc2d8993ec5c7909b02c40237c45e320478fb565'
+    previous = read(previous_path)
+    verify()
+    m = manifest()
+    assert m.keys() == previous.keys()
+    for field in m.keys() - {'lines', 'scripts'}:
+        assert m[field] == previous[field], f'{field} differs from r6'
+    assert m['scripts'].keys() == previous['scripts'].keys()
+    changed = {name: dict(r6=old, r7=m['scripts'][name])
+               for name, old in previous['scripts'].items() if old != m['scripts'][name]}
+    assert changed.keys() == {'scripts/apa_ds1port_step.py', 'scripts/apa_ds1port_seal.py',
+                              'scripts/apa_ds1port_harness/recovery.py'}
+    assert m['lines'].keys() == previous['lines'].keys()
+    for label, old in previous['lines'].items():
+        expected = old['out'].removesuffix('-r6')+'-r7'
+        assert m['lines'][label] == dict(old, out=expected, argv=[*old['argv'][:-1], expected]), label
+
+    path = ART/'STAGED_MANIFEST.json'
+    save(path, m)
+    digest = sha(path)
+    with (ART/'STAGED_MANIFEST.sha256').open('w') as f:
+        f.write(f'{digest}  {path.name}\n')
+    assert check_seal() == m
+    rows = {}
+    env = dict(os.environ, FORGE_GPU_DRY_RUN='1', FORGE_GPU_RUN_LOG=str(scratch/'forge-r7.log'))
+    with (ART/'DRY_RUNS_A7.jsonl').open('x') as receipt:
+        for label,line in m['lines'].items():
+            if line.get('not_runnable'):
+                rows[label] = dict(out=line['out'], not_runnable=line['not_runnable'], dry_exit=None)
+                continue
+            res = subprocess.run(line['argv'],cwd=ROOT,env=env,text=True,capture_output=True,timeout=15)
+            receipt.write(json.dumps(dict(line=label, argv=line['argv'], command=shlex.join(line['argv']),
+                                          exit=res.returncode, stdout=res.stdout, stderr=res.stderr))+'\n')
+            receipt.flush()
+            prefix = 'forge-gpu-run: DRY RUN '
+            observed = json.loads(res.stdout[len(prefix):]) if res.stdout.startswith(prefix) else {}
+            passed = (res.returncode == line['expected_dry'] and not res.stderr
+                      and observed.get('argv') == line['argv'][line['argv'].index('--')+1:]
+                      and observed.get('would_start') is True)
+            rows[label] = dict(out=line['out'], expected_dry=line['expected_dry'],
+                               dry_exit=res.returncode, passed=passed)
+    copies = read(ART/'TEST_READS_A5.json')
+    g0 = read(ART/'G0_SOURCES.json')
+    save(ART/'RESEAL_A7.json',dict(original_seal=previous_digest, new_seal=digest,
+        unchanged_cpu_receipts=m['cpu_receipts'], unchanged_inputs=m['inputs'],
+        unchanged_scripts={name: value for name, value in m['scripts'].items() if name not in changed},
+        changed_scripts=changed, unchanged_builds=g0['builds'], unchanged_auxiliary=g0['auxiliary'],
+        unchanged_export_sources_per_build=g0['source_count'],
+        unchanged_test_input_copies=sum(len(row['copies']) for row in copies.values()),
+        base_ok_paths=[m['lines'][label]['out'] for label in m['base_ok']], lines=rows))
+    assert sha(path) == digest and all(row.get('passed', False) for row in rows.values() if 'dry_exit' in row and row['dry_exit'] is not None)
+    print(sum(row.get('passed', False) for row in rows.values()),'dry runs exit 78;',len(m['suite']),'suite shards;',m['total_ids'],'IDs')
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
         from apa_ds1port_step import check_seal
         check_seal()
         print('Manifest, dependencies, modules and exported sources match.')
-        sys.exit(0)
-    if sys.argv[1:] == ['--verify-only']:
+    elif sys.argv[1:] == ['--verify-only']:
         verify()
-        sys.exit(0)
-    from apa_ds1port_floor import check
-    check('manifest seal')
-    verify()
-    path = ART/'STAGED_MANIFEST.json'
-    with path.open('w') as f:
-        json.dump(manifest(), f, indent=1)
-        f.write('\n')
-    digest = sha(path)
-    with (ART/'STAGED_MANIFEST.sha256').open('w') as f:
-        f.write(f'{digest}  {path.name}\n')
-    check('wrapper dry runs')
-    from apa_ds1port_step import check_seal
-    m = check_seal()
-    rows = {}
-    env = dict(os.environ, FORGE_GPU_DRY_RUN='1', FORGE_GPU_RUN_LOG='/tmp/ds1port_impl_scratch/forge-r6.log')
-    with (ART/'DRY_RUNS.jsonl').open('w') as receipt:
-        for label,line in m['lines'].items():
-            if line.get('not_runnable'):
-                rows[label] = dict(not_runnable=line['not_runnable'], exit=None)
-                continue
-            res = subprocess.run(line['argv'],cwd=ROOT,env=env,text=True,capture_output=True,timeout=15)
-            rows[label] = dict(command=shlex.join(line['argv']),exit=res.returncode,stdout=res.stdout,stderr=res.stderr)
-            receipt.write(json.dumps(dict(line=label, **rows[label]))+'\n')
-            receipt.flush()
-    save(ART/'DRY_RUNS.json',dict(manifest_sha256=digest,lines=rows))
-    assert sha(path) == digest and all(rows[label]['exit']==line.get('expected_dry') for label,line in m['lines'].items())
-    previous=read(ART/'round5/STAGED_MANIFEST.json')
-    save(ART/'RESEAL_A6.json',dict(
-        original_seal=(ART/'round5/STAGED_MANIFEST.sha256').read_text().split()[0],
-        new_seal=digest, unchanged_B_engine={arm:read(ART/f'BUILD_{arm}.json')['module_sha256']
-            for arm in ('B','B_hooks')},
-        lines={label:dict(status='not_runnable' if m['lines'][label].get('not_runnable') else
-                          're-sealed' if label in previous['lines'] else 'new',
-                          reason=('one device' if m['lines'][label].get('not_runnable') else
-                                  'P-family engine and shared harness changed' if label in previous['lines'] else
-                                  'A5.5 diagnostic' if m['lines'][label]['step']=='copy-memory' else
-                                  'A6.1 compact timing block'),
-                          argv=m['lines'][label]['argv'],dry_exit=row['exit'])
-               for label,row in rows.items()}))
-    print(sum(row['exit']==78 for row in rows.values()),'dry runs exit 78;',len(m['suite']),'suite shards;',m['total_ids'],'IDs')
+    elif len(sys.argv) == 4 and sys.argv[1] == '--reseal-r7':
+        reseal(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH')

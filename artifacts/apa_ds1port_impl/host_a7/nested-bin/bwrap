@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -B
+"""Provide standard devices to the A5 nested bind mount on the H2 host."""
+import os
+import sys
+
+args = sys.argv[1:]
+if args[:3] == ['--bind', '/', '/'] and '--worker' in args:
+    assert os.environ['CUDA_VISIBLE_DEVICES'] == '' and os.environ['DS1PORT_HOST_ONLY'] == '1'
+    extra = args.index('--')
+    args[extra:extra] = ['--dev', '/dev']
+os.execv('/usr/bin/bwrap', ['bwrap', *args])

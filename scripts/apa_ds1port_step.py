@@ -131,7 +131,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r6')
+    line=a.out.name.removesuffix('-r7')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -139,6 +139,8 @@ def main():
         raise ValueError(job['not_runnable'])
     if job.get('live_blocker'):
         raise ValueError(job['live_blocker'])
+    if a.step in ('suite','tickets','status'):
+        sys.path.insert(0,str(H.parent))
     if a.mutant:
         for label in manifest['base_ok']:
             prior=manifest['lines'][label]
@@ -185,8 +187,6 @@ def main():
             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
         if code:break
     if a.step=='suite' and code==0:
-        from sys import path
-        path.insert(0,str(H.parent))
         from apa_ds1port_compare import compare_suite
         pair=compare_suite(read(out/'B-suite.json'),read(out/'P-suite.json'))
         write(out/'pair.json',pair)
