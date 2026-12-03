@@ -147,6 +147,35 @@ def _fused_noncausal_sdpa_enabled():
     return os.environ.get("TC_FUSED_SDPA_NONCAUSAL", "0") == "1"
 
 
+# Dao (2023), bottom-right visibility. ENG7 SB2 (2026) groups full-shape GEMMs by exceptional key.
+def _causal_pv(weights, value):
+    boundaries = tc._C._masked_nonfinite_keys(weights, value)
+    if not boundaries:
+        return tc.matmul(weights, value)
+    rows, keys = weights.shape[-2:]
+    if value.ndim != weights.ndim:
+        value = value.reshape(value.shape[-2:])
+    clean = value.nan_to_num(0., 0., 0.)
+    outputs = []
+    start = 0
+    for cutoff in [*boundaries, keys]:
+        end = cutoff - (keys - rows)
+        operand = value if cutoff == keys else tc.cat([
+            value.slice(-2, 0, cutoff), clean.slice(-2, cutoff, keys - cutoff)], dim=-2)
+        group_weights = weights
+        if tc.is_grad_enabled() and weights.requires_grad:
+            parts = [weights.slice(-2, start, end - start)]
+            if start:
+                parts.insert(0, weights.detach().slice(-2, 0, start))
+            if end < rows:
+                parts.append(weights.detach().slice(-2, end, rows - end))
+            group_weights = tc.cat(parts, dim=-2)
+        product = tc.matmul(group_weights, operand)
+        outputs.append(product.slice(-2, start, end - start))
+        start = end
+    return tc.cat(outputs, dim=-2)
+
+
 def scaled_dot_product_attention(query, key, value, attn_mask=None,
                                  is_causal=False, scale=None):
     """query/key/value: (B, H, L, D). Returns (B, H, L, D)."""
@@ -174,9 +203,9 @@ def scaled_dot_product_attention(query, key, value, attn_mask=None,
         # single-kernel bottom-right causal softmax: no mask tensor, masked
         # columns never read (inference-only; backward raises). APA-MF2.2 Amendment 2:
         # rows whose visible scores are all -inf -> weight 0 (invisible counts as blocked).
-        return tc.matmul(_guarded_softmax(scores, tc.causal_softmax,
-                                          _causal_mask(L, S, query.device.split(":")[0], query.dtype)),
-                         value)
+        weights = _guarded_softmax(scores, tc.causal_softmax,
+                                   _causal_mask(L, S, query.device.split(":")[0], query.dtype))
+        return _causal_pv(weights, value)
     if is_causal:
         # APA-MF2: predicate mask (nonzero bias == masked) -> -inf, never an add
         scores = scores.masked_fill(
@@ -197,7 +226,7 @@ def scaled_dot_product_attention(query, key, value, attn_mask=None,
             s.reshape([B_, H_ * L, 1, S])).reshape([B_, H_, L, S]))
     else:
         weights = _guarded_softmax(scores, lambda s: s.softmax(-1))
-    return tc.matmul(weights, value)
+    return _causal_pv(weights, value) if is_causal and L > 1 else tc.matmul(weights, value)
 
 
 def einsum(equation, *operands):

@@ -1,0 +1,385 @@
+--- a/tensor_cuda/src/gemm_apa.cu
++++ b/tensor_cuda/src/gemm_apa.cu
+@@ -6,6 +6,7 @@
+ // by the gate-only debug entry. No score is ever stored in BF16.
+ 
+ #include "tc/core.h"
++#include "gemm_apa_refine.cuh"
+ 
+ #include <cub/block/block_scan.cuh>
+ #include <cub/device/device_scan.cuh>
+@@ -28,7 +29,6 @@
+ 
+ constexpr int kThreads = 256;
+ constexpr size_t kLtWorkspaceBytes = 32ull * 1024 * 1024;
+-constexpr int kRefinePairChunk = 262144;
+ // Chunk-owned score/index/probability storage. Call-global K codes/scales,
+ // output, and the cuBLASLt workspace leave headroom below the 384 MiB rail.
+ constexpr size_t kChunkTransientBudget = 288ull * 1024 * 1024;
+@@ -306,6 +306,7 @@
+     __syncthreads();
+   }
+   float total = red[0];
++  __syncthreads();
+   red[tid] = sumsq;
+   __syncthreads();
+   for (int off = blockDim.x / 2; off; off >>= 1) {
+@@ -345,9 +346,6 @@
+   return total;
+ }
+ 
+-// counters = {chunk_attempted, call_selected, call_dropped, call_overflow}.
+-// The index buffers are capacity-sized before launch. Selection beyond cap is
+-// deliberately clamped, counted, and surfaced through the public stats API.
+ __global__ void compact_pairs_bounded(
+     const float* scores, const float* thresholds,
+     int* pair_rows, int* pair_keys, unsigned long long* counters, int capacity,
+@@ -401,84 +399,15 @@
+   if (*total > old_capacity) counters[3] = 1;
+ }
+ 
+-__global__ void gather_selected_bf16(
+-    const __nv_bfloat16* q, const __nv_bfloat16* k,
+-    const int* indices, int pair0, int pairs,
+-    const int* total_selected,
+-    __nv_bfloat16* qg, __nv_bfloat16* kg, SbShape s) {
+-  int64_t linear = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+-  int64_t total = (int64_t)pairs * s.D;
+-  if (linear >= total) return;
+-  int p = (int)(linear / s.D);
+-  int d = (int)(linear - (int64_t)p * s.D);
+-  if ((int64_t)pair0 + p >= *total_selected) {
+-    qg[linear] = __float2bfloat16(0.f);
+-    kg[linear] = __float2bfloat16(0.f);
+-    return;
+-  }
+-  int index = indices[pair0 + p];
+-  int row = index / s.S;
+-  int key = index % s.S;
+-  SB2_DASSERT(row >= 0 && row < s.rows);
+-  SB2_DASSERT(key >= 0 && key < s.S);
+-  int bh = row / s.L;
+-  int b = bh / s.H;
+-  int h = bh % s.H;
+-  int kh = h / s.group;
+-  qg[linear] = q[(int64_t)row * s.D + d];
+-  kg[linear] = k[(((int64_t)b * s.KVH + kh) * s.S + key) * s.D + d];
+-}
+-
+-__global__ void scatter_refined(float* scores, const float* exact,
+-                                const int* indices,
+-                                int pair0, int pairs,
+-                                const int* total_selected,
+-                                int rows, int S) {
+-  int p = (int)((int64_t)blockIdx.x * blockDim.x + threadIdx.x);
+-  if (p >= pairs) return;
+-  if ((int64_t)pair0 + p >= *total_selected) return;
+-  const int index = indices[pair0 + p];
+-  SB2_DASSERT(index >= 0 && index < (int64_t)rows * S);
+-  scores[index] = exact[p];
+-}
+-
+ void refine_pairs(const NDArray& q, const NDArray& k, NDArray& scores,
+-                  const NDArray& indices, const int* total_selected, int capacity, float scale,
++                  const NDArray& indices, const int* row_ends, float scale,
+                   const SbShape& s) {
+-  if (capacity == 0) return;
+-  const int budget = (int)std::max<size_t>(1, kSparseGatherBudget /
+-                                           (2ull * s.D * sizeof(__nv_bfloat16) + sizeof(float)));
+-  const int cap = std::min({capacity, kRefinePairChunk, budget});
+-  NDArray qg({cap, (int64_t)s.D}, DType::BFloat16, q.device);
+-  NDArray kg({cap, (int64_t)s.D}, DType::BFloat16, q.device);
+-  NDArray exact({cap}, DType::Float32, q.device);
+-  for (int64_t base = 0; base < capacity; base += cap) {
+-    int n = (int)std::min<int64_t>(cap, capacity - base);
+-    int64_t elems = (int64_t)n * s.D;
+-    gather_selected_bf16<<<(unsigned)((elems + kThreads - 1) / kThreads),
+-                            kThreads>>>(
+-        static_cast<const __nv_bfloat16*>(q.data_ptr()),
+-        static_cast<const __nv_bfloat16*>(k.data_ptr()),
+-        static_cast<const int*>(indices.data_ptr()), (int)base, n, total_selected,
+-        static_cast<__nv_bfloat16*>(qg.data_ptr()),
+-        static_cast<__nv_bfloat16*>(kg.data_ptr()), s);
+-    cuda_check_last("SB1 gather selected Q/K");
+-    const float beta = 0.f;
+-    check_blas(cublasGemmStridedBatchedEx(
+-                   blas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
+-                   1, 1, s.D, &scale,
+-                   qg.data_ptr(), CUDA_R_16BF, 1, s.D,
+-                   kg.data_ptr(), CUDA_R_16BF, s.D, s.D,
+-                   &beta, exact.data_ptr(), CUDA_R_32F, 1, 1,
+-                   n, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP),
+-               "SB1 skinny BF16 selected GEMM");
+-    scatter_refined<<<(n + kThreads - 1) / kThreads, kThreads>>>(
+-        static_cast<float*>(scores.data_ptr()),
+-        static_cast<const float*>(exact.data_ptr()),
+-        static_cast<const int*>(indices.data_ptr()), (int)base, n, total_selected,
+-        s.rows, s.S);
+-    cuda_check_last("SB1 scatter refined scores");
+-  }
++  sb2::refine_row_pairs<<<s.rows, kThreads>>>(
++      static_cast<const __nv_bfloat16*>(q.data_ptr()),
++      static_cast<const __nv_bfloat16*>(k.data_ptr()),
++      static_cast<float*>(scores.data_ptr()),
++      static_cast<const int*>(indices.data_ptr()), row_ends, s.S, s.M, s.D, scale);
++  cuda_check_last("SB2 refine selected scores");
+ }
+ 
+ __global__ void copy_query_chunk(const __nv_bfloat16* q,
+@@ -775,7 +704,7 @@
+       const int* total = row_ends + cs.rows - 1;
+       count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()));
+       cuda_check_last("SB2 count refinements");
+-      refine_pairs(qchunk, k, x.scores, x.accum, total, (int)chunk_valid, scale, cs);
++      refine_pairs(qchunk, k, x.scores, x.accum, row_ends, scale, cs);
+       x.accum = NDArray();
+     } else {
+       NDArray pair_rows({capacity}, DType::Float32, q.device);
+@@ -822,8 +751,6 @@
+     cuda_check_last("SB2 copy output sub-chunk");
+   }
+ 
+-  // The only device-to-host synchronization in an attention call. No compact
+-  // count is read before or between refine launches.
+   unsigned long long host_counters[4] = {};
+   check_cuda(cudaMemcpy(host_counters, counters.data_ptr(),
+                         sizeof(host_counters), cudaMemcpyDeviceToHost),
+--- /dev/null
++++ b/tensor_cuda/src/gemm_apa_refine.cuh
+@@ -0,0 +1,35 @@
++#pragma once
++
++#include <cuda_bf16.h>
++#include <cuda_runtime.h>
++
++#include <cstdint>
++
++namespace tc::sb2 {
++
++// He / Thinking Machines Lab (2025), batch-invariant kernels. SB2 uses a
++// fixed warp reduction per pair from the row's compacted slice.
++__global__ void refine_row_pairs(const __nv_bfloat16* q, const __nv_bfloat16* k,
++                                 float* scores, const int* indices,
++                                 const int* row_ends, int S, int M, int D,
++                                 float scale) {
++  const int row = blockIdx.x;
++  const int lane = threadIdx.x % 32;
++  const int begin = row ? row_ends[row - 1] : 0;
++  const int end = row_ends[row];
++  const auto* qrow = q + (int64_t)row * D;
++  const auto* khead = k + (int64_t)(row / M) * S * D;
++  for (int64_t pair = (int64_t)begin + threadIdx.x / 32; pair < end;
++       pair += blockDim.x / 32) {
++    const int index = indices[pair];
++    const auto* krow = khead + (int64_t)(index % S) * D;
++    float sum = 0.f;
++    for (int64_t d = lane; d < D; d += 32)
++      sum = __fmaf_rn(__bfloat162float(qrow[d]), __bfloat162float(krow[d]), sum);
++    for (int offset = 16; offset != 0; offset /= 2)
++      sum = __fadd_rn(sum, __shfl_down_sync(0xffffffff, sum, offset));
++    if (lane == 0) scores[index] = __fmul_rn(sum, scale);
++  }
++}
++
++}  // namespace tc::sb2
+--- a/tensor_cuda/tensor_cuda/__init__.py
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1313,9 +1313,8 @@
+ def apa_gemm_selective_stats(reset=False):
+     """Return ``(selected, valid, overflow_calls, dropped)`` for GEMM APA.
+ 
+-    ``overflow_calls`` and ``dropped`` make bounded-compaction clamping
+-    observable. A dense exact sub-chunk may flag compact telemetry overflow
+-    while keeping ``dropped == 0`` because it does not consume that list.
++    ``overflow_calls`` counts calls with a sub-chunk above the nominal capacity.
++    All selected pairs are refined, so ``dropped`` is zero.
+     """
+     return _C.apa_gemm_selective_stats(bool(reset))
+ 
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -4360,7 +4360,45 @@
+   return {dq,dk,dv};
+ }
+ 
+-// Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
++// ----------------------------------------------- APA blend+softmax (post-matmul)
++// Given precomputed bulk and ranking score matrices (each (rows, S), produced by
++// cuBLAS), produce softmax weights for selective APA in ONE fused kernel:
++//   thr_row = mean(|bulk|) + zthr*std(|bulk|)   (over valid keys)
++//   score_j = |bulk_j| >= thr ? ranking_j : bulk_j
++//   weights = softmax(score)
++// Selection is on |bulk| (the cheap quantized scores), matching the fused
++// apa_selective_kernel and the Python reference: APA picks which keys to refine
++// using only the signal it already has, never the expensive |ranking| it is
++// deciding whether to recompute.
++// One block per row; threads cooperate over S. This replaces the
++// abs/mean/std/ge/where/softmax op chain with a single launch. Output overwrites
++// into `out` (rows, S).
++//
++// Causal/window bounds (Phase 3.1, board item 4a): two calling conventions.
++//   1) Sentinel (legacy): Lq <= 0. Caller has ALREADY baked causal/window
++//      masking into bulk/rank as a large-negative additive bias (functional.py
++//      _causal_mask, -1e4). Masked keys are detected via bk <= MASK_LIM and
++//      excluded from the stat; they still get read once (still O(S) memory
++//      traffic on both bulk and rank) but need no separate mask tensor.
++//   2) Index-arithmetic (new): Lq > 0. No mask tensor is read or required —
++//      each row loops only over its valid key range, computed from the exact
++//      bottom-right causal convention in functional.py's _causal_mask
++//      (`np.triu(full(L,S,-1e4), k=1+(S-L))`, i.e. row i sees keys
++//      0..(S-L)+i inclusive) and, for sliding-window layers, GPT-OSS's
++//      _gpt_oss_attention_mask (`k_abs <= q_abs & k_abs > q_abs - window`,
++//      i.e. keys (q_abs-window, q_abs] inclusive). row0 is the ABSOLUTE
++//      query-chunk start (the tiled drivers slice queries into blocks; a row's
++//      absolute query index is row0 + (r % Lq)); Lq is the FULL query length L
++//      (not the chunk length) so S-Lq is the correct cache-prefix offset.
++//      window <= 0 means no sliding window (full causal from key 0).
++//
++// BOUNDED is a compile-time template parameter (same dispatch pattern as A5's
++// WCOOP): the launcher picks the instantiation on Lq>0. BOUNDED=false must
++// compile to codegen identical to the pre-3.1 kernel — a first draft carried
++// the bounds logic as a RUNTIME branch and the lead's regression scan caught
++// the legacy path ~9% slower at prefill_L512-class shapes (0.49→0.536ms)
++// from the added branch + register growth; gate receipt = ptxas registers
++// back to the pre-3.1 values for the BOUNDED=false instantiation.
+ template <typename T, bool BOUNDED>
+ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+                                           int S, float zthr,
+@@ -4372,12 +4410,24 @@
+   const T* rrow = rank + (int64_t)r * S;
+   T* orow = out + (int64_t)r * S;
+ 
++  // Masked keys are marked with a large-negative score by the caller (in BOTH
++  // bulk and rank); exclude them from the |bulk| mean/std (otherwise they poison
++  // the threshold) — they also exp() to ~0 in the softmax so they drop out there.
++  // The causal mask bias is -1e4 (functional.py / _cublas_blend_attention); set
++  // the cutoff safely between real scaled logits (O(+-50)) and -1e4 so a
++  // legitimate very-negative logit is never mistaken for a masked key.
+   const float MASK_LIM = -5e3f;
+-  int lo = 0, hi = S;
++  int lo = 0, hi = S;  // valid key range [lo, hi) when BOUNDED
+   if constexpr (BOUNDED) {
++    // r flattens as (b*H + h)*Lchunk + i_local over THIS launch's rows only
++    // (Lchunk = this chunk's query count, e.g. `blk` in the tiled callers) —
++    // Lq (the FULL query length L) is a different quantity, used only to
++    // compute the absolute cache-prefix offset S-Lq below. Using Lq here
++    // instead of Lchunk was Phase 3.1's first-draft bug: caught by a
++    // multi-chunk parity re-run (attn_block < L), max|Δout| ~21 vs ~0.
+     int i_local = r % Lchunk;
+     int64_t abs_i = row0 + i_local;
+-    int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;
++    int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;  // bottom-right causal bound
+     hi = (int)(valid_hi < 0 ? 0 : (valid_hi > S ? S : valid_hi));
+     lo = (window > 0) ? (int)((hi - window) < 0 ? 0 : (hi - window)) : 0;
+   }
+@@ -4406,7 +4456,22 @@
+   float mean = total/cnt;
+   float thr = mean + zthr * sqrtf(fmaxf(total_sq/cnt - mean*mean, 0.f));
+ 
++  // Single fused pass: compute the blended score per key once, track running
++  // max + online-softmax denom (FlashAttention merge), write the UNnormalized
++  // exp weight. Final normalization (1/denom) is folded into the caller's
++  // weights@V matmul instead of a 4th re-read/re-write pass — so this kernel now
++  // makes 2 passes (stat + this) instead of 4. denom is written per-row to
++  // `out`'s companion? No: we renormalize here in one extra cheap reduce, but
++  // never re-read the full row — we keep each thread's written weights and the
++  // block denom, then a final scale uses the already-resident values via shared.
+   float m = -1e30f, l = 0.f;
++  // First, the per-thread online softmax over its strided keys (one read each).
++  // Store nothing yet; we need the global max before exp. To avoid a separate
++  // max pass we use the online-softmax rescale trick across the strided scan.
++  // Selection on |bulk|: a masked key (bulk <= MASK_LIM, sentinel path) keeps
++  // its large-negative bulk value (exp()s to ~0); otherwise refine to rank
++  // when |bulk| >= thr. Bounds path: every key in [lo,hi) is valid by
++  // construction, no sentinel check needed.
+   if constexpr (BOUNDED) {
+     for (int j = lo + tid; j < hi; j += nt) {
+       float bk = ld<T>(brow, j);
+@@ -4418,13 +4483,13 @@
+   } else {
+     for (int j = tid; j < S; j += nt) {
+       float bk = ld<T>(brow, j);
+-      if (bk <= MASK_LIM) continue;
+-      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
++      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+       float m_new = fmaxf(m, sc);
+       l = l * __expf(m - m_new) + __expf(sc - m_new);
+       m = m_new;
+     }
+   }
++  // merge per-thread (m,l) -> global
+   red[tid] = m; __syncthreads();
+   for (int o = nt/2; o > 0; o >>= 1) { if (tid < o) red[tid]=fmaxf(red[tid],red[tid+o]); __syncthreads(); }
+   float gmax = red[0]; __syncthreads();
+@@ -4432,6 +4497,14 @@
+   for (int o = nt/2; o > 0; o >>= 1) { if (tid < o) red[tid]+=red[tid+o]; __syncthreads(); }
+   float denom = red[0]; __syncthreads();
+   float inv = denom > 0.f ? 1.f/denom : 0.f;
++  // second pass: write normalized weights (recompute blended score — cheaper
++  // than a 3rd read of a stored weight, and exact dots aren't involved here).
++  // Clamp sc-gmax at the low end so masked/very-negative scores hit a safe
++  // __expf input (expf flushes to 0 below ~-88 for fp32; clamp avoids any
++  // denormal/edge behaviour) — weight is ~0 there anyway. Bounds path: every
++  // out-of-range column (both below lo and at/above hi) must be written 0 —
++  // the caller's cat/matmul reads the full (rows,S) row, so zero it rather
++  // than leaving it uninitialized.
+   if constexpr (BOUNDED) {
+     for (int j = tid; j < S; j += nt) {
+       if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
+@@ -4442,8 +4515,7 @@
+   } else {
+     for (int j = tid; j < S; j += nt) {
+       float bk = ld<T>(brow, j);
+-      if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
+-      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
++      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
+     }
+   }
+@@ -4489,7 +4561,14 @@
+   return out;
+ }
+ 
+-// Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
++// Bounds convention identical to apa_blend_softmax_kernel2 above. Lq <= 0 is
++// the legacy sentinel path (mask baked in as -1e4 bias, MASK_LIM-detected);
++// Lq > 0 is index-arithmetic: row0 is the absolute query-chunk start, Lq is
++// the FULL query length L, window <= 0 means full causal (no sliding). L here
++// (the kernel's existing 3rd param) is the CHUNK length used only to recover
++// which head `h` a flat row belongs to (r / L) % H — unrelated to Lq.
++// BOUNDED dispatch as in apa_blend_softmax_kernel2: BOUNDED=false must be
++// codegen-identical to the pre-3.1 kernel (lead's regression scan receipt).
+ template <typename T, bool BOUNDED>
+ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+                                               const T* sinks, T* out,
+@@ -4506,6 +4585,10 @@
+   const float MASK_LIM = -5e3f;
+   int lo = 0, hi = S;
+   if constexpr (BOUNDED) {
++    // r flattens as (b*H + h)*L + i_local (L = this launch's chunk length,
++    // the SAME L used for `h` above) — Lq (full query length) only enters
++    // the S-Lq cache-prefix offset. Using Lq here instead of L was Phase
++    // 3.1's first-draft bug (matches the non-sink kernel's fix above).
+     int i_local = r % L;
+     int64_t abs_i = row0 + i_local;
+     int64_t valid_hi = (int64_t)S - Lq + abs_i + 1;
+@@ -4563,8 +4646,7 @@
+   } else {
+     for (int j = tid; j < S; j += nt) {
+       float bk = ld<T>(brow, j);
+-      if (bk <= MASK_LIM) continue;
+-      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
++      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+       float m_new = fmaxf(m, sc);
+       l = l * __expf(m - m_new) + __expf(sc - m_new);
+       m = m_new;
+@@ -4600,8 +4682,7 @@
+   } else {
+     for (int j = tid; j < S; j += nt) {
+       float bk = ld<T>(brow, j);
+-      if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
+-      float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
++      float sc = (bk <= MASK_LIM) ? bk : ((fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk);
+       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
+     }
+   }

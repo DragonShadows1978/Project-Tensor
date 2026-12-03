@@ -1313,9 +1313,8 @@ def apa_gemm_selective_quantize_k(k):
 def apa_gemm_selective_stats(reset=False):
     """Return ``(selected, valid, overflow_calls, dropped)`` for GEMM APA.
 
-    ``overflow_calls`` and ``dropped`` make bounded-compaction clamping
-    observable. A dense exact sub-chunk may flag compact telemetry overflow
-    while keeping ``dropped == 0`` because it does not consume that list.
+    ``overflow_calls`` counts calls with a sub-chunk above the nominal capacity.
+    All selected pairs are refined, so ``dropped`` is zero.
     """
     return _C.apa_gemm_selective_stats(bool(reset))
 
