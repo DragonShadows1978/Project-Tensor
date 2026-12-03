@@ -1,0 +1,13 @@
+#!/usr/bin/python3 -B
+import glob
+import os
+import sys
+
+device_paths = ('/dev/nvidia*', '/dev/char/195:*', '/dev/dri/renderD*', '/dev/dri/card*',
+                '/dev/dxg', '/dev/kfd', '/dev/vfio/[0-9]*')
+accepted = (sys.argv[1:] == ['--require-held'] and os.environ.get('DS1PORT_HOST_ONLY') == '1'
+            and os.environ.get('CUDA_VISIBLE_DEVICES') == ''
+            and not any(glob.glob(pattern) for pattern in device_paths))
+if not accepted:
+    print('H2 lease refused: GPU visibility or host marker check failed', file=sys.stderr)
+sys.exit(0 if accepted else 3)
