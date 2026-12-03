@@ -1,10 +1,6 @@
 # Apply r11
 
-Lead handoff from dispatch `1d4a50ba0c075b1404ce7628d59ef53881cd0bb7` (A13 `61214bccc`, round-2 ruling `a5ea982de`), r10 GPU receipts `f4deee135`. The r11 manifest SHA-256 is `6819927abf1697684eb51343edb97ed7f609401d74d6e1135e84f9fb78cdf825`; the sidecar SHA-256 is `162b000e317b45a2f932c55d2db6b44c0fec3cf872ebb4d1a9d108160d0bc077`. Do not apply before ruling on the G4 conflict below.
-
-## Open conflict for a lead ruling (G4)
-
-`apa_ds1port_seal.py:84-87` (`verify()`) builds `mutants` from each `BUILD_*.json` `mutation` record and asserts the result equals `G0_SOURCES.json`. A13.2's registered MD6 string therefore changes `mutants.MD6.new` as well as `builds.MD6.module`. The round-2 ruling allows only `builds.MD6.module` to change. The staged `G0_SOURCES.json` follows the ruling, so `--verify-only` on the applied tree stops at line 87 with `G0 source map differs from r6`; the only differing key is `mutants.MD6.new` ([VERIFY_R11_DIAGNOSIS.log](VERIFY_R11_DIAGNOSIS.log)). `check_seal()` does not read `mutants`, so the staged lines, H1, H2, G2 and the dry runs are unaffected. If the ruling admits `mutants.MD6.new`, edit that one value in `payload/artifacts/apa_ds1port_impl/G0_SOURCES.json`, re-run `--reseal-r11` on the r10 manifest in a scratch export, and re-stage the manifest, sidecar and `APPLIED.sha256` (the reseal pins the new `G0_SOURCES.json` digest; nothing else moves).
+Lead handoff from round 4 dispatch `a0c78844ede11123ebf38489cae75cda69a8789f` (A13 `61214bccc`, round-2 ruling `a5ea982de`, round-4 ruling `a0c78844e`), r10 GPU receipts `f4deee135`. The r11 manifest SHA-256 is `8e107cf5fae96ca8c2632452bd01837fa5cd262cff10d2ea9b43412fcfab1fd4`; the sidecar SHA-256 is `cff91faa852252abeb1fce2445f6658a3c5250bce5930b5f18fc79ef554d4510`. Round 3's seal (`6819927a…`, kept in `round3/`) is superseded. `G0_SOURCES.json` changes on `builds.MD6.module` and `mutants.MD6.new` only ([G0_SOURCES_DIFF.json](G0_SOURCES_DIFF.json)); `--verify-only` and `--check-seal` pass on the staged tree ([VERIFY_R11_R4.log](VERIFY_R11_R4.log), [CHECK_SEAL_R11_R4.log](CHECK_SEAL_R11_R4.log)).
 
 ## Apply
 
