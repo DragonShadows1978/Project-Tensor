@@ -309,6 +309,55 @@ def reseal_r9(previous_path):
     check_seal()
 
 
+def reseal_r10(previous_path):
+    from apa_ds1port_step import check_seal
+
+    assert sha(previous_path) == 'ff68cfdbf3996f3c6c4c227269664034bfa18bfb16c6a1ec5c15416aa3d6609b'
+    m = read(previous_path)
+    changed = {
+        'scripts/apa_ds1port_harness/append_rows.py',
+        'scripts/apa_ds1port_a9_content.py',
+        'scripts/apa_ds1port_seal.py',
+        'scripts/apa_ds1port_step.py',
+    }
+    for name in changed:
+        observed = sha(ROOT / name)
+        assert observed != m['scripts'][name], name
+        m['scripts'][name] = observed
+
+    lines = m['lines']
+    timed = [row['line'] for row in read(ROOT / 'lead/r9_overlap/RERUN_TIMED.json')['rerun']]
+    assert len(timed) == len(set(timed)) and all(lines[label]['step'] == 'speed' for label in timed)
+    journal = (ROOT / 'lead/r9_queue/RUNNER_R9.jsonl').read_text().splitlines()
+    attempts = {row['line']: row for row in map(json.loads, (s for s in journal if s.startswith('{')))
+                if 'line' in row and 'rc' in row}
+    incomplete = {label for label, line in lines.items()
+                  if line['out'].endswith('-r9') and (not attempts.get(label, {}).get('ran')
+                  or attempts[label]['rc'] != line['expected_live'])}
+    # DS1PORT A11.7 (2026), with A12.5's rerun dependencies and lead overlap receipt.
+    logit_steps = {'logit-cell', 'logit-window'}
+    append_steps = logit_steps | {'append-rows', 'copy', 'copy-memory', 'speed'}
+    first = [label for label, line in lines.items() if not line['mutant'] and line['step'] in logit_steps]
+    mutants = [label for label, line in lines.items() if line['mutant']]
+    remaining = [label for label, line in lines.items() if label not in first and not line['mutant']
+                 and (line['step'] in append_steps or label in incomplete or label in timed)]
+    rerun = first + remaining + mutants
+    assert len(rerun) == len(set(rerun)) and not set(rerun).intersection(m['a11']['first'])
+    for label in rerun:
+        line = lines[label]
+        assert not line.get('not_runnable') and line['argv'][-1] == line['out']
+        assert line['out'].endswith(('-r7', '-r8', '-r9'))
+        line['out'] = line['argv'][-1] = line['out'][:-1] + '10'
+    assert all(lines[label]['step'] in append_steps for label in first + remaining)
+    m['a12'] = dict(first=first, remaining=remaining, mutants=mutants, timed=timed,
+                    content_lines=first + remaining,
+                    md6_logit_rule='exit 1, or exit 2 with a CUDA error traceback through append_pitched')
+    path = ART / 'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -323,5 +372,7 @@ if __name__=='__main__':
         reseal(Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r9':
         reseal_r9(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r10':
+        reseal_r10(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST')

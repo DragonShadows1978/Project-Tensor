@@ -1,29 +1,55 @@
 """Compare engine-owned suffix appends with a separate Build B compact replay."""
 from contextlib import contextmanager
+from weakref import WeakKeyDictionary
+
 from port_runtime import OUT, arm, boot, build_record, put, space
+
+
+class _AppendCalls(list):
+    def __init__(self):
+        super().__init__()
+        self.prefill = []
 
 
 @contextmanager
 def observe(tc):
-    # DS1 A5 copy census (2026); observe committed row operands outside speed blocks.
-    calls=[]
-    if arm()=='B':
+    # DS1 A5 copy census (2026); weak workspace keys from PEP 205 (Fulton, 2001).
+    calls = _AppendCalls()
+    if arm() == 'B':
         yield calls
         return
-    original=tc.ApaSpq1Workspace.append_pitched
+    prefill_ends = WeakKeyDictionary()
+    original = tc.ApaSpq1Workspace.append_pitched
+
     def traced(workspace, k, **kw):
-        start=workspace.valid_rows
-        result=original(workspace,k,**kw)
-        rows,values=kw['rows'],kw['v_rows']
-        assert rows.shape==values.shape and rows.shape[2]==1
-        assert workspace.valid_rows==start+1 and rows.dtype==values.dtype=='bfloat16'
-        calls.append((start,2*rows.shape[0]*rows.shape[1]*rows.shape[2]*rows.shape[3]))
+        start = workspace.valid_rows
+        rows, values = kw['rows'], kw['v_rows']
+        assert rows.shape == values.shape, 'append rows and values must have matching shapes'
+        assert rows.dtype == values.dtype == 'bfloat16', 'append rows and values must be bfloat16'
+        count = rows.shape[2]
+        assert count > 0, 'observed append must contain rows'
+        if count > 1:
+            previous_end = prefill_ends.get(workspace, 0)
+            assert previous_end is not None, 'prefill append follows decode'
+            assert start == previous_end, f'prefill append starts at {start}, expected {previous_end}'
+
+        result = original(workspace, k, **kw)
+        size = 2 * rows.shape[0] * rows.shape[1] * count * rows.shape[3]
+        if count == 1:
+            assert workspace.valid_rows == start + 1, 'decode append must advance valid_rows by one'
+            prefill_ends[workspace] = None
+            calls.append((start, size))
+        else:
+            assert workspace.valid_rows == start + count, 'prefill append must advance valid_rows by its row count'
+            prefill_ends[workspace] = workspace.valid_rows
+            calls.prefill.append((start, count, size))
         return result
-    tc.ApaSpq1Workspace.append_pitched=traced
+
+    tc.ApaSpq1Workspace.append_pitched = traced
     try:
         yield calls
     finally:
-        tc.ApaSpq1Workspace.append_pitched=original
+        tc.ApaSpq1Workspace.append_pitched = original
 
 
 def run():
