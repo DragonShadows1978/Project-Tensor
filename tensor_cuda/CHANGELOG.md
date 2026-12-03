@@ -100,3 +100,44 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 ## 2026-12-02 — TV1-M1 merged-tree check (orders/TV1_MERGE_CHECK_M1.md), commit: b294353cc
 - No test change. TV1 merged onto production main d92d6108 (ENG6): the CPU suite per test ID equals d92d6108's except
   the 50 registered moves; ENG6's 154 test IDs are equal in both arms; ENG6's test file reads no untracked checkout file.
+
+## 2026-12-01 — ENG7-PX round 1 (orders/ENG7_PX_CAUSAL_FIXES.md), commit: 997f661fb (receipts; no engine change)
+- No engine change. The seat stopped at the mechanism check: PX1's A04 fixtures put every key at the sentinel, so the
+  fixed output is all zero, which PX1's comparator refuses (lead order fault; Amendment 1).
+
+## 2026-12-01 — ENG7-PX Amendment 1 (orders/ENG7_PX_A1_A04_ZERO_OUTPUT.md), commit: 4f27cd422
+- TransformerEncoderLayer passes its causal flag and attention mask to attention by keyword, so a causal encoder layer
+  is causal (PX1-A01).
+- SB2 and BK4 forward select masked exceptional values: a future Inf or NaN in V no longer turns earlier rows into NaN
+  through a masked multiply (PX1-A03).
+- Both legacy blend normalizers and their output weights exclude prebiased sentinel keys, so a masked sentinel key gets
+  no weight (PX1-A04).
+- Sparse APA reserves refinement slots per row, so a later row cannot take an earlier row's refinement (PX1-A05).
+
+## 2026-12-01 — ENG7-PX Amendment 2 (orders/ENG7_PX_A2_A02_CALLERS.md), commit: 8ffb84047
+- Dense SDPA and composed APA (functional.py, quant.py callers) exclude causally masked non-finite V from P@V; finite V
+  keeps the original GEMM, bitwise; these callers share SB2's exceptional-key scan (PX1-A02). The scan is a per-call
+  finiteness check with a host sync: eager SDPA bf16 +15.9%, quant015 fp32 +9.7% (A3 re-measure; no cost bar).
+
+## 2026-12-01 — ENG7-PX Amendment 3 (orders/ENG7_PX_A3_GPU_HARNESS.md), commit: d16282a19 (harness; no engine change)
+- No engine change. Mixed A04 witnesses use same-arm device controls and matching Build B baselines; device suites run
+  the staging-pinned lease checker inside bubblewrap; staging records declare prerequisites, checked by H1.
+
+## 2026-12-01 — ENG7-PX Amendment 4 (orders/ENG7_PX_A4_REFINE_PLACEMENT.md), commit: 28ec3acba
+- Sparse SB2 refines each selected BF16 Q/K pair in the row-compaction kernel with a fixed summation order that depends
+  on D alone: lane l starts at +0 and FMAs components l, l+32, l+64, ... < D in FP32 round-to-nearest; the warp adds
+  partials by shuffle-down 16, 8, 4, 2, 1; lane 0 multiplies once by the FP32 scale. cuBLAS is removed from the sparse
+  refine (ENG7-PX-REV1 F01/F02: cuBLAS per-pair bits depend on batch count and pair index, so a pair's score depended on
+  where it landed). Refine work iterates only over each row's selected slice (F03); stats report calls above nominal
+  capacity with zero dropped pairs; the stats reduction synchronizes before reusing shared storage.
+- Accuracy: the kernel's maximum absolute error against FP64 is at most cuBLAS's at D = 64, 96 and 128 (W3); results are
+  placement invariant (W1) and bitwise equal to a fixed-order host reference (W2). Warp reduction: Harris (2007),
+  Luitjens (2014).
+
+## 2026-12-01 — ENG7-PX Amendment 5 (orders/ENG7_PX_A5_G2_SAMPLE_DIGEST.md), commit: e43743968 (harness; no engine change)
+- No engine change. The G2 sparse sample saves and digests a C-contiguous selected-rows array, so the digest and the
+  saved bytes describe one layout; a post-GPU host proof (H2) runs every A4 line kind's host code on stand-in outputs.
+
+## 2026-12-02 — ENG7-M1 (orders/ENG7_MERGE_CHECK_M1.md), commit: 1c74b4443 (check; no engine change)
+- No engine change. ENG7 merged onto production main ed346be0 (TV1): production's suite per test ID equal to main on
+  CPU and GPU apart from ENG7's new test file; ENG7's test file reads no untracked file from a clean checkout.

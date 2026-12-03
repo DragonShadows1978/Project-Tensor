@@ -56,9 +56,25 @@ PX1's shapes and the review's cases:
 - the other PX1-shape cells within about ±5% (single-run noise of this instrument is up to ±40%; register item
   ENG7-COST-INSTRUMENT).
 
-**Merged-tree check.** ENG7's base is contained in production main and main's engine sources equal the base's, so the
-merged engine equals `28ec3acba`'s, the product the gates judged. At merge time the lead re-runs G4's CPU half on the
-merged tree, then builds the engine from merged main, installs it with the previous binaries kept, and checks the
+**Merged-tree check (ENG7 on production main `ed346be0`, after TV1 merged).** Trial merge `d81c461d0` (no
+conflicts; no file changed on both sides since ENG7's base). The merged engine sources equal `28ec3acba`'s, the product
+the gates judged, and production's installed engine is main's (`git diff --quiet`, rc 0 on both). Order
+`ENG7_MERGE_CHECK_M1.md`; the before arm runs production's installed engine, the after arm an engine built from a git
+archive of `d81c461d0` with instd92d's configuration:
+- CPU suite per test ID with TV1's tools and intended list: 6,336 before and 6,348 after IDs, 18,745 phases; the only
+  differences are ENG7's 12 new test IDs, all passing (`1c74b4443`). The lead's L160 replay on a git archive of
+  `1c74b4443` reproduces it (`4690de977`).
+- Clean-checkout reads of ENG7's new test file: Python audit 0 unexpected reads (seat); the lead's strace run (12
+  passed) shows no read of untracked checkout data: its 17 flags are system paths, scratch folders, the linker's probes
+  while the test compiles its own helper library, and the suite driver's export record; the two Hugging Face cache
+  paths are declared external fixtures, as in TV1-M1 (`lead/eng7m1_m3/`).
+- GPU comparison, both arms, on the shards holding the 23 test modules changed since ENG7's base (with TV1's
+  registration support file, the order's 24 files): 1,072 before and 1,084 after IDs, 3,250 phases; the only
+  differences are ENG7's 12 new test IDs, all passing; all 22 lines at exit 0 under the lease (`c3caf93f3`).
+
+At merge the lead builds the engine from merged main, installs it with the previous binaries kept, and checks the
 import from the production path, the regression test on the CPU lane and a GPU smoke.
 
-**Approval.** To be asked via Ember (DECISION_REQUEST_FORMAT); the verbatim reply is recorded here before the merge.
+**Approval.** Asked 2026-12-01 23:50 EST via Ember (`20261201-235005_Project-Tensor_eng7-merge-decision.md`):
+A = merge and install now, with import checks for Voice, GRAPA and GRM; B = keep it in the fork until the SDPA cost is
+cut. Reply 2026-12-02 15:15:43 EST (Discord 1577780327676387492, via Ember, author verified), verbatim: "A— Ship it".
