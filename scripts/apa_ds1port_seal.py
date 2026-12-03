@@ -358,6 +358,44 @@ def reseal_r10(previous_path):
     check_seal()
 
 
+def reseal_r11(previous_path):
+    from apa_ds1port_step import check_seal
+    # DS1PORT A12.5 reseal_r10 (2026), with A13.5's mutant-only re-run set.
+
+    assert sha(previous_path) == 'd149f2e2c4073aa4ce238776bf376a5cbedcbc0bd448d6015270a7f3cf8f6550'
+    m = read(previous_path)
+    changed = {
+        'scripts': {'scripts/apa_ds1port_build.py', 'scripts/apa_ds1port_seal.py', 'scripts/apa_ds1port_step.py'},
+        'cpu_receipts': {'BUILD_MD6.json', 'G0_SOURCES.json'},
+    }
+    for field, base in (('scripts', ROOT), ('cpu_receipts', ART), ('inputs', ROOT)):
+        for name, digest in m[field].items():
+            observed = sha(base / name)
+            if name in changed.get(field, ()):
+                assert observed != digest, name
+                m[field][name] = observed
+            else:
+                assert observed == digest, name
+    record = read(ART / 'BUILD_MD6.json')
+    assert read(ART / 'G0_SOURCES.json')['builds']['MD6'] == dict(module=record['module_sha256'],
+                                                                 source_receipt='BUILD_MD6.json')
+    lines = m['lines']
+    mutants = [label for label, line in lines.items() if line['mutant']]
+    first = [label for label in mutants if not lines[label]['step'].startswith('logit-')]
+    logit = [label for label in mutants if lines[label]['step'].startswith('logit-')]
+    assert len(first) == 6 and len(logit) == 25
+    for label in first + logit:
+        line = lines[label]
+        assert line['expected_live'] == 1 and line['argv'][-1] == line['out'] and line['out'].endswith('-r10')
+        line['out'] = line['argv'][-1] = line['out'].removesuffix('-r10') + '-r11'
+    m['a13'] = dict(first=first, logit=logit, mutants=first + logit,
+                    mutant_rule='exit 1 with mutation-mismatch.json; any other exit fails the line')
+    path = ART / 'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -374,5 +412,7 @@ if __name__=='__main__':
         reseal_r9(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r10':
         reseal_r10(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r11':
+        reseal_r11(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST')

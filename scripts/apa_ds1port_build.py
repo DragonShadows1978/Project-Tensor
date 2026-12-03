@@ -13,7 +13,7 @@ BUILDS = ROOT / "tensor_cuda/build-ds1port"
 # A6 BUILD.py (Project-Tensor, 2026), after DeMillo, Lipton and Sayward (1978).
 # The first anchor ends before P1's optional hook argument.
 MUTATIONS = {
-    "MD6": ("packed_launcher.cuh", "copy_rows(k,rows,start);", "copy_rows(k,rows,start-1);"),
+    "MD6": ("packed_launcher.cuh", "copy_rows(k,rows,start);", "copy_rows(k,rows,start>0?start-1:start);"),
     "MD1": ("eb4.cuh", "OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride",
             "OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride"),
     "MD2": ("eb4.cuh", "vioff=(int64_t)bh*vi_row_stride+j*VD", "vioff=(int64_t)bh*v_row_stride+j*VD"),
@@ -32,7 +32,7 @@ def engine_sources(tree):
                      if p.is_file() and p.suffix in (".h", ".hpp", ".cuh", ".cu", ".cpp", ".py"))
     return {str(p.relative_to(tree)): sha(p) for p in sorted(paths)}
 
-def build(arm):
+def build(arm, commit=None, log=None):
     assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
     import sys
     sys.path.insert(0,str(ROOT/'scripts'))
@@ -41,7 +41,7 @@ def build(arm):
     mem = int(next(l.split()[1] for l in Path("/proc/meminfo").read_text().splitlines() if l.startswith("MemAvailable:")))
     assert mem >= 12*1024**2, f"MemAvailable {mem} KiB"
     commit = subprocess.check_output(["git", "--no-optional-locks", "rev-parse",
-                                      "7a21f68e" if arm.startswith("B") else "HEAD"], text=True).strip()
+                                      commit or ("7a21f68e" if arm.startswith("B") else "HEAD")], text=True).strip()
     dest = BUILDS / arm
     if dest.exists():
         retained = BUILDS/'round5'
@@ -52,8 +52,8 @@ def build(arm):
     dest.mkdir(parents=True)
     tree = dest / "export"
     tree.mkdir()
-    logpath = ROOT / f"logs/apa_ds1port_impl_r6_build_{arm}.log"
-    if logpath.exists():
+    logpath = ROOT / (log or f"logs/apa_ds1port_impl_r6_build_{arm}.log")
+    if logpath.exists() and not log:
         logpath = ROOT / f"logs/apa_ds1port_impl_r6_final_build_{arm}.log"
     record = dict(arm=arm, commit=commit, mem_available_kib=mem, commands=[], log=str(logpath.relative_to(ROOT)),
                   export_patch_sha256=sha(ART / "A6_HEAD.patch"), port_patch_sha256=sha(ART / "PORT_A6.patch"), applied_patch=not arm.startswith("B"))
@@ -97,4 +97,7 @@ def build(arm):
 if __name__ == "__main__":
     cli=argparse.ArgumentParser()
     cli.add_argument("arm",choices=["B","P","B_hooks","P_hooks","P_nonpacked",*MUTATIONS])
-    build(cli.parse_args().arm)
+    cli.add_argument("--commit")
+    cli.add_argument("--log")
+    args=cli.parse_args()
+    build(args.arm, args.commit, args.log)

@@ -50,6 +50,21 @@ def check_seal():
     return manifest
 
 
+def kill(fields):
+    """Return the killed and compact-changed field names of a distinct mutant comparison."""
+    # Killed = output differs from the reference (DeMillo, Lipton and Sayward 1978); prefix rule DS1PORT A6, compact admission A13.2 (2026).
+    killed=[f['name'] for f in fields if f['mismatches']]
+    compact=[f['name'] for f in fields if not f['B_compact']]
+    if not killed:
+        raise ValueError('mutant kill refused: no field differs from the B reference')
+    if not any(n.startswith('B2_H4_KV1_S257') for n in killed):
+        raise ValueError('mutant kill refused: no killed field starts with B2_H4_KV1_S257')
+    unkilled=[n for n in compact if n not in killed]
+    if unkilled:
+        raise ValueError(f'mutant kill refused: compact reference differs from B without a candidate mismatch: {unkilled}')
+    return killed,compact
+
+
 def worker(step,key,role):
     from port_runtime import arm,boot,OUT,put
     from types import SimpleNamespace
@@ -100,10 +115,9 @@ def worker(step,key,role):
         equal=GPU.finish()
         if arm().startswith('MD') and not equal:
             r=read(OUT/(arm()+'-comparison.json'))
-            assert all(f['B_compact'] for f in r['fields'])
-            mismatches=[f['name'] for f in r['fields'] if f['mismatches'] and not f['P_pair']]
-            assert mismatches and any(n.startswith('B2_H4_KV1_S257') for n in mismatches)
-            put(OUT/'mutation-mismatch.json',dict(mutant=arm(),fields=mismatches,mutation=read(ART/f'BUILD_{arm()}.json')['mutation']))
+            killed,compact=kill(r['fields'])
+            put(OUT/'mutation-mismatch.json',dict(mutant=arm(),fields=killed,b_compact_false=compact,
+                mutation=read(ART/f'BUILD_{arm()}.json')['mutation']))
             return 1
         if not equal:return 2
     else:
@@ -136,7 +150,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10')
+    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -165,6 +179,7 @@ def main():
     elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
     else:runs=[('B',''),(a.mutant or 'P','')]
     code=0
+    arm_codes=[]
     for build,role in runs:
         record=read(ART/f'BUILD_{build}.json')
         module=ROOT/record['module']
@@ -198,7 +213,9 @@ def main():
                 cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
         with (out/f'{build}-{role or a.step}.log').open('x') as log:
             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
+        arm_codes.append(dict(build=build,role=role,returncode=code))
         if code:break
+    write(out/'arm_codes.json',dict(line=line,arms=arm_codes))
     if a.step=='suite' and code==0:
         from apa_ds1port_compare import compare_suite
         b,p=(read(out/f'{build}-suite.json') for build in ('B','P'))
