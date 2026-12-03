@@ -1,0 +1,250 @@
+--- a/scripts/apa_ds1port_step.py
++++ b/scripts/apa_ds1port_step.py
+@@ -50,6 +50,21 @@
+     return manifest
+ 
+ 
++def kill(fields):
++    """Return the killed and compact-changed field names of a distinct mutant comparison."""
++    # Killed = output differs from the reference (DeMillo, Lipton and Sayward 1978); prefix rule DS1PORT A6, compact admission A13.2 (2026).
++    killed=[f['name'] for f in fields if f['mismatches']]
++    compact=[f['name'] for f in fields if not f['B_compact']]
++    if not killed:
++        raise ValueError('mutant kill refused: no field differs from the B reference')
++    if not any(n.startswith('B2_H4_KV1_S257') for n in killed):
++        raise ValueError('mutant kill refused: no killed field starts with B2_H4_KV1_S257')
++    unkilled=[n for n in compact if n not in killed]
++    if unkilled:
++        raise ValueError(f'mutant kill refused: compact reference differs from B without a candidate mismatch: {unkilled}')
++    return killed,compact
++
++
+ def worker(step,key,role):
+     from port_runtime import arm,boot,OUT,put
+     from types import SimpleNamespace
+@@ -100,10 +115,9 @@
+         equal=GPU.finish()
+         if arm().startswith('MD') and not equal:
+             r=read(OUT/(arm()+'-comparison.json'))
+-            assert all(f['B_compact'] for f in r['fields'])
+-            mismatches=[f['name'] for f in r['fields'] if f['mismatches'] and not f['P_pair']]
+-            assert mismatches and any(n.startswith('B2_H4_KV1_S257') for n in mismatches)
+-            put(OUT/'mutation-mismatch.json',dict(mutant=arm(),fields=mismatches,mutation=read(ART/f'BUILD_{arm()}.json')['mutation']))
++            killed,compact=kill(r['fields'])
++            put(OUT/'mutation-mismatch.json',dict(mutant=arm(),fields=killed,b_compact_false=compact,
++                mutation=read(ART/f'BUILD_{arm()}.json')['mutation']))
+             return 1
+         if not equal:return 2
+     else:
+@@ -136,7 +150,7 @@
+     a=p.parse_args()
+     if a.worker:return worker(a.step,a.key,a.role)
+     manifest=check_seal()
+-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10')
++    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11')
+     job=manifest['lines'][line]
+     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
+         raise ValueError('arguments differ from sealed line')
+@@ -165,6 +179,7 @@
+     elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
+     else:runs=[('B',''),(a.mutant or 'P','')]
+     code=0
++    arm_codes=[]
+     for build,role in runs:
+         record=read(ART/f'BUILD_{build}.json')
+         module=ROOT/record['module']
+@@ -198,7 +213,9 @@
+                 cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
+         with (out/f'{build}-{role or a.step}.log').open('x') as log:
+             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
++        arm_codes.append(dict(build=build,role=role,returncode=code))
+         if code:break
++    write(out/'arm_codes.json',dict(line=line,arms=arm_codes))
+     if a.step=='suite' and code==0:
+         from apa_ds1port_compare import compare_suite
+         b,p=(read(out/f'{build}-suite.json') for build in ('B','P'))
+--- a/scripts/apa_ds1port_build.py
++++ b/scripts/apa_ds1port_build.py
+@@ -13,7 +13,7 @@
+ # A6 BUILD.py (Project-Tensor, 2026), after DeMillo, Lipton and Sayward (1978).
+ # The first anchor ends before P1's optional hook argument.
+ MUTATIONS = {
+-    "MD6": ("packed_launcher.cuh", "copy_rows(k,rows,start);", "copy_rows(k,rows,start-1);"),
++    "MD6": ("packed_launcher.cuh", "copy_rows(k,rows,start);", "copy_rows(k,rows,start>0?start-1:start);"),
+     "MD1": ("eb4.cuh", "OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride",
+             "OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride"),
+     "MD2": ("eb4.cuh", "vioff=(int64_t)bh*vi_row_stride+j*VD", "vioff=(int64_t)bh*v_row_stride+j*VD"),
+@@ -32,7 +32,7 @@
+                      if p.is_file() and p.suffix in (".h", ".hpp", ".cuh", ".cu", ".cpp", ".py"))
+     return {str(p.relative_to(tree)): sha(p) for p in sorted(paths)}
+ 
+-def build(arm):
++def build(arm, commit=None, log=None):
+     assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
+     import sys
+     sys.path.insert(0,str(ROOT/'scripts'))
+@@ -41,7 +41,7 @@
+     mem = int(next(l.split()[1] for l in Path("/proc/meminfo").read_text().splitlines() if l.startswith("MemAvailable:")))
+     assert mem >= 12*1024**2, f"MemAvailable {mem} KiB"
+     commit = subprocess.check_output(["git", "--no-optional-locks", "rev-parse",
+-                                      "7a21f68e" if arm.startswith("B") else "HEAD"], text=True).strip()
++                                      commit or ("7a21f68e" if arm.startswith("B") else "HEAD")], text=True).strip()
+     dest = BUILDS / arm
+     if dest.exists():
+         retained = BUILDS/'round5'
+@@ -52,8 +52,8 @@
+     dest.mkdir(parents=True)
+     tree = dest / "export"
+     tree.mkdir()
+-    logpath = ROOT / f"logs/apa_ds1port_impl_r6_build_{arm}.log"
+-    if logpath.exists():
++    logpath = ROOT / (log or f"logs/apa_ds1port_impl_r6_build_{arm}.log")
++    if logpath.exists() and not log:
+         logpath = ROOT / f"logs/apa_ds1port_impl_r6_final_build_{arm}.log"
+     record = dict(arm=arm, commit=commit, mem_available_kib=mem, commands=[], log=str(logpath.relative_to(ROOT)),
+                   export_patch_sha256=sha(ART / "A6_HEAD.patch"), port_patch_sha256=sha(ART / "PORT_A6.patch"), applied_patch=not arm.startswith("B"))
+@@ -97,4 +97,7 @@
+ if __name__ == "__main__":
+     cli=argparse.ArgumentParser()
+     cli.add_argument("arm",choices=["B","P","B_hooks","P_hooks","P_nonpacked",*MUTATIONS])
+-    build(cli.parse_args().arm)
++    cli.add_argument("--commit")
++    cli.add_argument("--log")
++    args=cli.parse_args()
++    build(args.arm, args.commit, args.log)
+--- a/scripts/apa_ds1port_seal.py
++++ b/scripts/apa_ds1port_seal.py
+@@ -358,6 +358,44 @@
+     check_seal()
+ 
+ 
++def reseal_r11(previous_path):
++    from apa_ds1port_step import check_seal
++    # DS1PORT A12.5 reseal_r10 (2026), with A13.5's mutant-only re-run set.
++
++    assert sha(previous_path) == 'd149f2e2c4073aa4ce238776bf376a5cbedcbc0bd448d6015270a7f3cf8f6550'
++    m = read(previous_path)
++    changed = {
++        'scripts': {'scripts/apa_ds1port_build.py', 'scripts/apa_ds1port_seal.py', 'scripts/apa_ds1port_step.py'},
++        'cpu_receipts': {'BUILD_MD6.json', 'G0_SOURCES.json'},
++    }
++    for field, base in (('scripts', ROOT), ('cpu_receipts', ART), ('inputs', ROOT)):
++        for name, digest in m[field].items():
++            observed = sha(base / name)
++            if name in changed.get(field, ()):
++                assert observed != digest, name
++                m[field][name] = observed
++            else:
++                assert observed == digest, name
++    record = read(ART / 'BUILD_MD6.json')
++    assert read(ART / 'G0_SOURCES.json')['builds']['MD6'] == dict(module=record['module_sha256'],
++                                                                 source_receipt='BUILD_MD6.json')
++    lines = m['lines']
++    mutants = [label for label, line in lines.items() if line['mutant']]
++    first = [label for label in mutants if not lines[label]['step'].startswith('logit-')]
++    logit = [label for label in mutants if lines[label]['step'].startswith('logit-')]
++    assert len(first) == 6 and len(logit) == 25
++    for label in first + logit:
++        line = lines[label]
++        assert line['expected_live'] == 1 and line['argv'][-1] == line['out'] and line['out'].endswith('-r10')
++        line['out'] = line['argv'][-1] = line['out'].removesuffix('-r10') + '-r11'
++    m['a13'] = dict(first=first, logit=logit, mutants=first + logit,
++                    mutant_rule='exit 1 with mutation-mismatch.json; any other exit fails the line')
++    path = ART / 'STAGED_MANIFEST.json'
++    save(path, m)
++    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
++    check_seal()
++
++
+ if __name__=='__main__':
+     assert os.environ['CUDA_VISIBLE_DEVICES']==''
+     if sys.argv[1:] == ['--check-seal']:
+@@ -374,5 +412,7 @@
+         reseal_r9(Path(sys.argv[2]))
+     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r10':
+         reseal_r10(Path(sys.argv[2]))
++    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r11':
++        reseal_r11(Path(sys.argv[2]))
+     else:
+-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST')
++        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST')
+--- a/artifacts/apa_ds1port_impl/BUILD_MD6.json
++++ b/artifacts/apa_ds1port_impl/BUILD_MD6.json
+@@ -1,13 +1,13 @@
+ {
+   "arm": "MD6",
+   "commit": "baad71f5c7fd0943a9a3cf3324c899d8aaa9ca52",
+-  "mem_available_kib": 34835728,
++  "mem_available_kib": 31689300,
+   "commands": [
+     [
+       "tar",
+       "-x",
+       "-C",
+-      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD6/export"
++      "/tmp/apa-a13-r3c/x/root/tensor_cuda/build-ds1port/MD6/export"
+     ],
+     [
+       "patch",
+@@ -23,9 +23,9 @@
+       "19",
+       "cmake",
+       "-S",
+-      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD6/export/tensor_cuda",
++      "/tmp/apa-a13-r3c/x/root/tensor_cuda/build-ds1port/MD6/export/tensor_cuda",
+       "-B",
+-      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD6/cmake",
++      "/tmp/apa-a13-r3c/x/root/tensor_cuda/build-ds1port/MD6/cmake",
+       "-DCMAKE_BUILD_TYPE=Release",
+       "-DCMAKE_CUDA_ARCHITECTURES=89",
+       "-DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc",
+@@ -41,18 +41,18 @@
+       "19",
+       "cmake",
+       "--build",
+-      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD6/cmake",
++      "/tmp/apa-a13-r3c/x/root/tensor_cuda/build-ds1port/MD6/cmake",
+       "-j4"
+     ]
+   ],
+-  "log": "logs/apa_ds1port_impl_r6_final_build_MD6.log",
++  "log": "logs/apa_ds1port_impl_r11_build_MD6.log",
+   "export_patch_sha256": "2e8524de7c14285c7697ddc3505151306f55963ffe2eb12e47ffbfb0a8d7b060",
+   "port_patch_sha256": "cd9e3107bc60956798aed2845c747965fd1b6923b975fb525ad19b67732b3af6",
+   "applied_patch": true,
+   "mutation": {
+     "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+     "old": "copy_rows(k,rows,start);",
+-    "new": "copy_rows(k,rows,start-1);"
++    "new": "copy_rows(k,rows,start>0?start-1:start);"
+   },
+   "source_sha256": {
+     "tensor_cuda/CMakeLists.txt": "ba1f5d40a7998e1d2c9bb83492898c1012a2328a53ac30947d40f91ff9e5a8f8",
+@@ -74,7 +74,7 @@
+     "tensor_cuda/src/apa_spo/launcher.cuh": "805cd7751a0157bc10789dd83e6d0d605e503278c7c14789896ac680aaa715ed",
+     "tensor_cuda/src/apa_spo/merge.cuh": "e940b1a71a37f30f22dd875e650962232502e307a2f85321bdb6c7b9a204471c",
+     "tensor_cuda/src/apa_spo/packed.cuh": "b34b04f51c15ca4317ffe10928c77d0d73278603400936ffe26783105b95a4bf",
+-    "tensor_cuda/src/apa_spo/packed_launcher.cuh": "8649e584db116ad7d250f9f50aac16aa9b48f7fefd9334b93d4daba5b94cecaf",
++    "tensor_cuda/src/apa_spo/packed_launcher.cuh": "b6a85e4452e6706162b8f62656a4ecc3f936fbd7d203fbf36a131e4649930474",
+     "tensor_cuda/src/apa_spo/packed_prefill.cuh": "c12641259d23277c2a25a77677ae25d18c6d420c8634358a81fea6754ad8925a",
+     "tensor_cuda/src/apa_spo/parallel.cuh": "a42ee95b045b8dab6361a36d4672e3594c9e61b8de818dcffb920651b4324fa8",
+     "tensor_cuda/src/apa_spo/spq4.cuh": "e99ca9af505eafef7173f513be78c1e05ba0df2e4583032431acfb3069fb4e6e",
+@@ -105,6 +105,6 @@
+     "tensor_cuda/tensor_cuda/quantization/affine.py": "8bf31258f8635fa4948d08805fb4909ea6a36189d40f0ee2cc589b796c5e3943"
+   },
+   "module": "tensor_cuda/build-ds1port/MD6/export/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+-  "module_sha256": "0d2078ed6d41688f37ed80b036424c26eb1a131c9dc7c214b895f67c54889841",
++  "module_sha256": "ad4b766852ec5c3f90448bc5d03a24075084ecc15dabc72334075cc9a2103f5f",
+   "status": "built"
+ }
+--- a/artifacts/apa_ds1port_impl/G0_SOURCES.json
++++ b/artifacts/apa_ds1port_impl/G0_SOURCES.json
+@@ -28,7 +28,7 @@
+    "source_receipt": "BUILD_P_hooks.json"
+   },
+   "MD6": {
+-   "module": "0d2078ed6d41688f37ed80b036424c26eb1a131c9dc7c214b895f67c54889841",
++   "module": "ad4b766852ec5c3f90448bc5d03a24075084ecc15dabc72334075cc9a2103f5f",
+    "source_receipt": "BUILD_MD6.json"
+   },
+   "MD1": {
