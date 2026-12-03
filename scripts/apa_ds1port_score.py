@@ -45,7 +45,7 @@ def score(gpu, suffix=''):
             ratios=ratios.tolist(),upper95=upper.tolist(),point_at_most_1p10=(ratios<=1.10).tolist())
     return cells
 
-def compact_score(gpu):
+def compact_score(gpu, *, null=False):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     from apa_ds1port_step import check_seal
 
@@ -53,6 +53,12 @@ def compact_score(gpu):
     registration=manifest['compact_timing']
     assert registration['blocks']==12 and manifest['seed']==20261130 and manifest['bootstrap_draws']==50000
     assert registration['upper95_max']==1.05
+    assert registration['null_upper95_max']==1.05 and registration['warmup_min_ms']==1000
+    prefix='compact-null' if null else 'compact-timing'
+    roles=('A1','A2') if null else ('B','P')
+    arm_orders=registration['null_arm_orders' if null else 'arm_orders']
+    def arm(role):
+        return ('B',role) if null else (role,'')
     builds=json.loads((gpu.parent/'G0_SOURCES.json').read_text())['builds']
     results={}
     for entry in registration['entries']:
@@ -60,8 +66,9 @@ def compact_score(gpu):
             for length in lengths:
                 cell=f'{entry}/{model}/{length}'
                 blocks=[];missing=[];population=set()
+                repeats=registration['repeats'][cell]
                 for idx in range(12):
-                    label=f'compact-timing-{entry}-{model}-{length}-{idx+1:02d}'
+                    label=f'{prefix}-{entry}-{model}-{length}-{idx+1:02d}'
                     line=manifest['lines'][label]
                     folder=gpu/Path(line['out']).name
                     if not (folder/'exit.json').is_file():
@@ -72,35 +79,62 @@ def compact_score(gpu):
                         missing.append(label)
                         continue
                     assert dispatch['line']==label
-                    assert dispatch['arms']==[[a,''] for a in registration['arm_orders'][idx%2]]
-                    pair=[]
-                    for arm in ('B','P'):
-                        record=json.loads((folder/f'{arm}-compact-block.json').read_text())
+                    assert dispatch['arms']==[list(arm(role)) for role in arm_orders[idx%2]]
+                    pair=[];pids=[]
+                    for role in roles:
+                        build, worker_role=arm(role)
+                        name='-'.join(filter(None, (build,worker_role,'compact-block.json')))
+                        record=json.loads((folder/name).read_text())
                         assert (record['entry'],record['model'],record['length'],record['block'])==(entry,model,length,idx+1)
-                        assert record['module']==builds[arm]['module'] and '4070 SUPER' in record['device']
-                        assert (record['steps'],record['warmup'])==(64,8)
+                        assert record['module']==builds[build]['module'] and '4070 SUPER' in record['device']
+                        assert record['steps']==repeats, f"{label}/{role}: steps {record['steps']} != {repeats}"
+                        assert record['warmup_ms']>=registration['warmup_min_ms'], (
+                            f"{label}/{role}: warmup_ms {record['warmup_ms']} < {registration['warmup_min_ms']}")
+                        assert record['role']==worker_role, f"{label}/{role}: unexpected role {record['role']!r}"
+                        if null:
+                            pids.append(record['pid'])
                         population.add((record['input_sha256'],record['device'],tuple(record['geometry'].items())))
                         pair.append(record['ms_per_call'])
+                    if null:
+                        assert pids[0]!=pids[1], f"{label}: A1 and A2 share pid {pids[0]}"
                     blocks.append(pair)
                 if missing:
                     results[cell]=dict(status='unscored',missing_or_failed=missing)
                     continue
                 assert len(population)==1, (cell,population)
-                means,ratios,upper=paired(np.asarray(blocks))
-                results[cell]=dict(status='pass' if upper[0]<=registration['upper95_max'] else 'fail',
-                                   mean_ms=dict(zip(('B','P'),means.tolist())),
-                                   ratio_P_B=float(ratios[0]),upper95=float(upper[0]),blocks=blocks)
+                data=np.asarray(blocks)
+                means,ratios,upper=paired(data)
+                result=dict(mean_ms=dict(zip(roles,means.tolist())),blocks=blocks,
+                            median_block_ratio=float(np.median(data[:,1]/data[:,0])),
+                            second_slower_blocks=int(np.count_nonzero(data[:,1]>data[:,0])))
+                if null:
+                    # Schuirmann (1987), equivalence via both one-sided bounds. A14 uses reciprocal ratios and A6.1's bootstrap.
+                    _,_,reverse_upper=paired(data[:,::-1])
+                    bar=registration['null_upper95_max']
+                    result.update(status='pass' if upper[0]<=bar and reverse_upper[0]<=bar else 'fail',
+                                  ratio_A2_A1=float(ratios[0]),upper95_A2_A1=float(upper[0]),
+                                  upper95_A1_A2=float(reverse_upper[0]))
+                else:
+                    result.update(status='pass' if upper[0]<=registration['upper95_max'] else 'fail',
+                                  ratio_P_B=float(ratios[0]),upper95=float(upper[0]))
+                results[cell]=result
     return results
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('gpu',type=Path)
     cli.add_argument('out',type=Path)
-    cli.add_argument('--compact',action='store_true')
+    mode=cli.add_mutually_exclusive_group()
+    mode.add_argument('--compact',action='store_true')
+    mode.add_argument('--compact-null',action='store_true')
     cli.add_argument('--round6',action='store_true')
     args=cli.parse_args()
     args.out.mkdir(parents=True,exist_ok=False)
-    result=compact_score(args.gpu) if args.compact else score(args.gpu,suffix='-r6' if args.round6 else '')
-    name='compact-timing.json' if args.compact else 'speed.json'
+    if args.compact or args.compact_null:
+        result=compact_score(args.gpu,null=args.compact_null)
+        name='compact-null.json' if args.compact_null else 'compact-timing.json'
+    else:
+        result=score(args.gpu,suffix='-r6' if args.round6 else '')
+        name='speed.json'
     (args.out/name).write_text(json.dumps(result,indent=2)+'\n')
     sys.exit(0 if all(cell['status']=='pass' for cell in result.values()) else 1)

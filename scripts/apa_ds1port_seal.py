@@ -396,6 +396,54 @@ def reseal_r11(previous_path):
     check_seal()
 
 
+def reseal_r12(previous_path):
+    from apa_ds1port_step import check_seal
+    # Project-Tensor DS1PORT A12.5 and A13.5 (2026), with A14's compact timing and null lines.
+
+    assert sha(previous_path) == '8e107cf5fae96ca8c2632452bd01837fa5cd262cff10d2ea9b43412fcfab1fd4'
+    m = read(previous_path)
+    changed = {'scripts/apa_ds1port_harness/compact_timing.py', 'scripts/apa_ds1port_score.py',
+               'scripts/apa_ds1port_step.py', 'scripts/apa_ds1port_seal.py'}
+    assert changed <= m['scripts'].keys()
+    for field, base in (('scripts', ROOT), ('cpu_receipts', ART), ('inputs', ROOT)):
+        for name, digest in m[field].items():
+            observed = sha(base / name)
+            if field == 'scripts' and name in changed:
+                assert observed != digest, name
+                m[field][name] = observed
+            else:
+                assert observed == digest, name
+
+    registration = m['compact_timing']
+    per_geometry = {'q17': {2048: 8192, 8192: 8192, 32768: 1024}, 'q4': {2048: 2048, 8192: 2048}}
+    repeats = {f'{entry}/{model}/{length}': per_geometry[model][length]
+               for entry in registration['entries'] for model, lengths in registration['cells'].items()
+               for length in lengths}
+    registration.update(repeats=repeats, warmup_min_ms=1000, sub_loops=8,
+                        null_arm_orders=[['A1', 'A2'], ['A2', 'A1']], null_upper95_max=1.05)
+    lines = m['lines']
+    timing = {label: line for label, line in lines.items() if line['step'] == 'compact-timing'}
+    assert timing.keys() == {f"compact-timing-{cell.replace('/', '-')}-{block:02d}"
+                             for cell in repeats for block in range(1, 13)}
+    for label, line in timing.items():
+        argv = line['argv']
+        assert argv[-1] == line['out'] and line['out'].endswith(f'/{label}-r7')
+        line['out'] = argv[-1] = line['out'].removesuffix('-r7') + '-r12'
+        null_label = label.replace('compact-timing-', 'compact-null-', 1)
+        null_key = line['key'] + '/aa'
+        null_out = str(Path(line['out']).with_name(null_label + '-r12'))
+        null_argv = argv.copy()
+        null_argv[argv.index('--label') + 1] = 'ds1port-' + null_label
+        null_argv[argv.index('--key') + 1] = null_key
+        null_argv[-1] = null_out
+        assert null_label not in lines
+        lines[null_label] = dict(line, key=null_key, out=null_out, argv=null_argv)
+    path = ART / 'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -414,5 +462,7 @@ if __name__=='__main__':
         reseal_r10(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r11':
         reseal_r11(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r12':
+        reseal_r12(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST')

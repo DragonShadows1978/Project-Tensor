@@ -1,12 +1,11 @@
 """Time only the compact EB3 and EB4 calls."""
 import hashlib
+import os
 import time
 
 CELLS = {'q17': (2048, 8192, 32768), 'q4': (2048, 8192)}
 MODELS = {'q17': 'Qwen3-1.7B', 'q4': 'Qwen3-4B'}
 ENTRIES = ('eb3', 'eb4')
-# Project-Tensor DS1PORT speed harness (2026), eight warmups and 64 timed calls.
-WARMUP, REPEATS = 8, 64
 
 
 def operands(tc, np, geom, length, tensor_device):
@@ -17,10 +16,35 @@ def operands(tc, np, geom, length, tensor_device):
     return tensors, hashlib.sha256(b''.join(a.tobytes() for a in inputs)).hexdigest()
 
 
-def run(key):
+def measure(call, synchronize, repeats, warmup_min_ms, sub_loops):
+    # Project-Tensor DS1PORT A6.1 (2026), synchronized wall time with A14's warmup and sub-loops.
+    batch = repeats // sub_loops
+    warmup_calls = 0
+    warmup_ms = 0.0
+    start = time.perf_counter()
+    while warmup_ms < warmup_min_ms:
+        for _ in range(batch):
+            call()
+        synchronize()
+        warmup_calls += batch
+        warmup_ms = (time.perf_counter() - start) * 1000
+
+    synchronize()
+    sub_ms = []
+    for _ in range(sub_loops):
+        start = time.perf_counter()
+        for _ in range(batch):
+            call()
+        synchronize()
+        sub_ms.append((time.perf_counter() - start) * 1000)
+    return dict(steps=repeats, warmup=warmup_calls, warmup_calls=warmup_calls, warmup_ms=warmup_ms,
+                sub_ms=sub_ms, ms_per_call=sum(sub_ms)/repeats)
+
+
+def run(key, role, registration):
     from port_runtime import OUT, arm, boot, build_record, put
 
-    entry, model, length, block = key.split('/')
+    entry, model, length, block, *_ = key.split('/')
     length = int(length)
     assert entry in ENTRIES and length in CELLS[model] and 1 <= int(block) <= 12
     tc, torch, np, _, common, _ = boot()
@@ -35,14 +59,12 @@ def run(key):
         fraction = common.T.TK8_CAPTURED[MODELS[model]][min(common.T.TK8_CAPTURED[MODELS[model]])]
         args = (*args[:3], vi, vs, *args[3:], fraction)
     kernel = getattr(tc, f'apa_{entry}')
-    for _ in range(WARMUP):
+    def call():
         kernel(*args, carry='row')
-    torch.cuda.synchronize()
-    start = time.perf_counter()
-    for _ in range(REPEATS):
-        kernel(*args, carry='row')
-    torch.cuda.synchronize()
-    ms = (time.perf_counter() - start)*1000/REPEATS
-    put(OUT/f'{arm()}-compact-block.json', dict(entry=entry, model=model, length=length, block=int(block),
-        geometry=geom, input_sha256=digest, steps=REPEATS, warmup=WARMUP, ms_per_call=ms, device=device,
-        module=build_record()['module_sha256']))
+
+    repeats = registration['repeats'][f'{entry}/{model}/{length}']
+    timing = measure(call, torch.cuda.synchronize, repeats, registration['warmup_min_ms'], registration['sub_loops'])
+    name = '-'.join(filter(None, (arm(), role, 'compact-block.json')))
+    put(OUT/name, dict(entry=entry, model=model, length=length, block=int(block), geometry=geom,
+        input_sha256=digest, device=device, module=build_record()['module_sha256'], role=role, pid=os.getpid(),
+        **timing))

@@ -105,7 +105,7 @@ def worker(step,key,role):
         recovery.run()
     elif step=='compact-timing':
         from compact_timing import run
-        run(key)
+        run(key,role,read(ART/'STAGED_MANIFEST.json')['compact_timing'])
     elif step in ('identity','distinct'):
         import GPU
         if step=='identity':
@@ -150,7 +150,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11')
+    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11').removesuffix('-r12')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -173,8 +173,12 @@ def main():
     elif a.step=='sptk8-memory':runs=[(a.key.split('/')[-1],'SP-tk8')]
     elif a.step=='copy-memory':runs=[('B','SP-tk8')]
     elif a.step=='compact-timing':
-        builds=('B','P') if int(a.key.split('/')[-1])%2 else ('P','B')
-        runs=[(build,'') for build in builds]
+        block=int(a.key.split('/')[3])
+        registration=manifest['compact_timing']
+        if a.key.endswith('/aa'):
+            runs=[('B',role) for role in registration['null_arm_orders'][(block-1)%2]]
+        else:
+            runs=[(build,'') for build in registration['arm_orders'][(block-1)%2]]
     elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]
     elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
     else:runs=[('B',''),(a.mutant or 'P','')]
