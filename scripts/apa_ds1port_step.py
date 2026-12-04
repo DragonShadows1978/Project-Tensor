@@ -150,7 +150,7 @@ def main():
     a=p.parse_args()
     if a.worker:return worker(a.step,a.key,a.role)
     manifest=check_seal()
-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11').removesuffix('-r12')
+    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11').removesuffix('-r12').removesuffix('-r13')
     job=manifest['lines'][line]
     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
         raise ValueError('arguments differ from sealed line')
@@ -177,6 +177,9 @@ def main():
         registration=manifest['compact_timing']
         if a.key.endswith('/aa'):
             runs=[('B',role) for role in registration['null_arm_orders'][(block-1)%2]]
+        elif a.key.endswith('/tri'):
+            orders=registration['tri_arm_orders']
+            runs=[tuple(arm) for arm in orders[(block-1)%len(orders)]]
         else:
             runs=[(build,'') for build in registration['arm_orders'][(block-1)%2]]
     elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]

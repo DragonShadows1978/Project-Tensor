@@ -1,4 +1,4 @@
-"""Score the twelve complete paired whole-model blocks in each sealed cell."""
+"""Score complete paired blocks in each sealed speed or compact timing cell."""
 import argparse
 import itertools
 import json
@@ -8,8 +8,9 @@ import numpy as np
 
 def paired(data):
     # Efron and Tibshirani (1993), paired nonparametric bootstrap. The seal fixes the block unit, seed and quantile.
-    assert len(data)==12 and np.isfinite(data).all() and (data>0).all()
-    sample=np.random.default_rng(20261130).integers(0,12,(50000,12))
+    n=len(data)
+    assert n in (12,36) and np.isfinite(data).all() and (data>0).all()
+    sample=np.random.default_rng(20261130).integers(0,n,(50000,n))
     means=data.mean(axis=0)
     resampled=data[sample].mean(axis=1)
     ratios=means[1:]/means[0]
@@ -120,6 +121,134 @@ def compact_score(gpu, *, null=False):
                 results[cell]=result
     return results
 
+
+def tri_record(folder, cell, block, arm, registration, builds):
+    build, role = arm
+    name = '-'.join(filter(None, (build, role, 'compact-block.json')))
+    record = json.loads((folder/name).read_text())
+    entry, model, length = cell.split('/')
+    label = f'{folder.name}/{name}'
+    assert (record['entry'], record['model'], record['length'], record['block']) == (entry, model, int(length), block), label
+    assert record['module'] == builds[build]['module'] and '4070 SUPER' in record['device'], label
+    repeats = registration['repeats'][cell]
+    assert record['steps'] == repeats, f"{label}: steps {record['steps']} != {repeats}"
+    warmup = registration['warmup_min_ms']
+    assert record['warmup_ms'] >= warmup, f"{label}: warmup_ms {record['warmup_ms']} < {warmup}"
+    assert record['role'] == role, f"{label}: unexpected role {record['role']!r}"
+    return record
+
+
+def tri_population(blocks):
+    return {(r['input_sha256'], r['device'], tuple(sorted(r['geometry'].items())))
+            for block in blocks for r in block}
+
+
+def tri_report(data, roles, blocks):
+    ranges = {}
+    for when in ('start', 'end'):
+        keys = ('cpu', 'gpu_sm_mhz', 'gpu_mem_mhz', 'loadavg_1m', 'loadavg_5m', 'loadavg_15m')
+        values = {key: [] for key in keys}
+        for block in blocks:
+            for record in block:
+                diagnostics = record.get('diagnostics')
+                snapshot = diagnostics.get(when) if isinstance(diagnostics, dict) else None
+                if not isinstance(snapshot, dict):
+                    continue
+                for key in keys[:3]:
+                    value = snapshot.get(key)
+                    if isinstance(value, (int, float)) and np.isfinite(value):
+                        values[key].append(value)
+                try:
+                    loads = [float(value) for value in str(snapshot.get('loadavg')).split()[:3]]
+                except ValueError:
+                    continue
+                for key, value in zip(keys[3:], loads):
+                    if np.isfinite(value):
+                        values[key].append(value)
+        ranges[when] = {key: [min(v), max(v)] if v else None for key, v in values.items()}
+    return dict(block_roles=roles, diagnostics_ranges=ranges,
+                median_block_ratio=float(np.median(data[:,1]/data[:,0])),
+                second_slower_blocks=int(np.count_nonzero(data[:,1]>data[:,0])))
+
+
+def compact_tri_score(gpu, *, null=False):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from apa_ds1port_step import check_seal
+
+    manifest = check_seal()
+    registration = manifest['compact_timing']
+    n = registration['tri_blocks']
+    assert n == 36 and manifest['seed'] == 20261130 and manifest['bootstrap_draws'] == 50000
+    assert registration['upper95_max'] == registration['null_upper95_max'] == 1.05
+    assert registration['warmup_min_ms'] == 1000
+    orders = registration['tri_arm_orders']
+    builds = json.loads((gpu.parent/'G0_SOURCES.json').read_text())['builds']
+    results = {}
+    complete = {}
+    for cell in registration['repeats']:
+        missing = []
+        folders = []
+        pairs = []
+        for idx in range(n):
+            block = idx + 1
+            label = f"compact-tri-{cell.replace('/', '-')}-{block:02d}"
+            line = manifest['lines'][label]
+            folder = gpu/Path(line['out']).name
+            exit_path = folder/'exit.json'
+            if not exit_path.is_file():
+                missing.append(label)
+                continue
+            dispatch = json.loads(exit_path.read_text())
+            assert line['expected_live'] == 0
+            if dispatch['exit'] != 0:
+                missing.append(label)
+                continue
+            assert dispatch['line'] == label and dispatch['arms'] == orders[idx % len(orders)], label
+            a1, a2 = (tri_record(folder, cell, block, ('B', role), registration, builds) for role in ('A1', 'A2'))
+            assert a1['pid'] != a2['pid'], f"{label}: A1 and A2 share pid {a1['pid']}"
+            folders.append(folder)
+            pairs.append((a1, a2))
+        if missing:
+            results[cell] = dict(status='unscored', missing_or_failed=missing)
+            continue
+        population = tri_population(pairs)
+        assert len(population) == 1, (cell, population)
+        data = np.asarray([[a1['ms_per_call'], a2['ms_per_call']] for a1, a2 in pairs])
+        # Schuirmann (1987), two one-sided equivalence bounds as adapted by DS1PORT A14 (2026).
+        means, ratios, upper = paired(data)
+        _, _, reverse = paired(data[:,::-1])
+        bar = registration['null_upper95_max']
+        results[cell] = dict(
+            status='pass' if upper[0] <= bar and reverse[0] <= bar else 'fail',
+            mean_ms=dict(zip(('A1', 'A2'), means.tolist())), blocks=data.tolist(),
+            ratio_A2_A1=float(ratios[0]), upper95_A2_A1=float(upper[0]), upper95_A1_A2=float(reverse[0]),
+            **tri_report(data, ('A1', 'A2'), pairs),
+        )
+        complete[cell] = (folders, pairs)
+    if null:
+        return results
+
+    invalid = [cell for cell, result in results.items() if result['status'] != 'pass']
+    if invalid:
+        raise ValueError(f"tri P/B refused: invalid or incomplete null in {', '.join(invalid)}")
+    for cell, (folders, pairs) in complete.items():
+        triples = [(*pair, tri_record(folder, cell, block, ('P', ''), registration, builds))
+                   for block, (folder, pair) in enumerate(zip(folders, pairs), 1)]
+        population = tri_population(triples)
+        assert len(population) == 1, (cell, population)
+        data = np.asarray([[record['ms_per_call'] for record in triple] for triple in triples])
+        # DS1PORT A6.1's arithmetic means (2026), with A14r2.2's average of the two B arms per block.
+        paired_data = np.column_stack((data[:,:2].mean(axis=1), data[:,2]))
+        means, ratios, upper = paired(paired_data)
+        results[cell] = dict(
+            status='pass' if upper[0] <= registration['upper95_max'] else 'fail',
+            mean_ms=dict(zip(('B', 'P'), means.tolist())), blocks=data.tolist(),
+            ratio_P_B=float(ratios[0]), upper95=float(upper[0]),
+            **tri_report(paired_data, ('A1', 'A2', 'P'), triples),
+        )
+    return results
+
+
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('gpu',type=Path)
@@ -127,10 +256,15 @@ if __name__=='__main__':
     mode=cli.add_mutually_exclusive_group()
     mode.add_argument('--compact',action='store_true')
     mode.add_argument('--compact-null',action='store_true')
+    mode.add_argument('--compact-tri',action='store_true')
+    mode.add_argument('--compact-tri-null',action='store_true')
     cli.add_argument('--round6',action='store_true')
     args=cli.parse_args()
     args.out.mkdir(parents=True,exist_ok=False)
-    if args.compact or args.compact_null:
+    if args.compact_tri or args.compact_tri_null:
+        result=compact_tri_score(args.gpu,null=args.compact_tri_null)
+        name='compact-tri-null.json' if args.compact_tri_null else 'compact-tri.json'
+    elif args.compact or args.compact_null:
         result=compact_score(args.gpu,null=args.compact_null)
         name='compact-null.json' if args.compact_null else 'compact-timing.json'
     else:

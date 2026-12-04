@@ -2,6 +2,7 @@
 from collections import defaultdict
 import ast
 import hashlib
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -444,6 +445,49 @@ def reseal_r12(previous_path):
     check_seal()
 
 
+def reseal_r13(previous_path):
+    from apa_ds1port_step import check_seal
+    # Project-Tensor DS1PORT A14.5 (2026), with A14r2.4's tri-only addition and P/B supersession.
+    assert sha(previous_path) == '9b677c35bdf48733efd4f6ded015a90c39445448ffc1b6186d0e79bd8e623f6a'
+    m = read(previous_path)
+    changed = {'scripts/apa_ds1port_harness/compact_timing.py', 'scripts/apa_ds1port_score.py',
+               'scripts/apa_ds1port_step.py', 'scripts/apa_ds1port_seal.py'}
+    assert changed <= m['scripts'].keys()
+    for field, base in (('scripts', ROOT), ('cpu_receipts', ART), ('inputs', ROOT)):
+        for name, digest in m[field].items():
+            observed = sha(base / name)
+            if field == 'scripts' and name in changed:
+                m[field][name] = observed
+            else:
+                assert observed == digest, name
+
+    registration = m['compact_timing']
+    # Project-Tensor DS1PORT whole-model speed gate (2026), with A14r2.1's three distinct arms.
+    registration.update(tri_blocks=36, tri_arm_orders=list(permutations((('B', 'A1'), ('B', 'A2'), ('P', '')))))
+    lines = m['lines']
+    timing = {label: line for label, line in lines.items() if label.startswith('compact-timing-')}
+    assert timing.keys() == {f"compact-timing-{cell.replace('/', '-')}-{block:02d}"
+                             for cell in registration['repeats'] for block in range(1, 13)}
+    for label, line in timing.items():
+        assert line['out'].endswith(f'/{label}-r12') and label not in m['base_ok']
+        line['not_runnable'] = 'superseded by A14 round 2'
+    for cell in registration['repeats']:
+        for block in range(1, registration['tri_blocks'] + 1):
+            label = f"compact-tri-{cell.replace('/', '-')}-{block:02d}"
+            key = f'{cell}/{block:02d}/tri'
+            out = f'artifacts/apa_ds1port_impl/gpu/{label}-r13'
+            assert label not in lines and label not in m['base_ok']
+            argv = ['forge-gpu-run', '--min', '90', '--max', '540', '--label', 'ds1port-' + label,
+                    '--', 'timeout', '210s', 'python3', '-B', '-P', 'scripts/apa_ds1port_step.py',
+                    'compact-timing', '--key', key, '--out', out]
+            lines[label] = dict(step='compact-timing', key=key, mutant='', argv=argv, out=out,
+                                expected_live=0, expected_dry=78)
+    path = ART / 'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -464,5 +508,7 @@ if __name__=='__main__':
         reseal_r11(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r12':
         reseal_r12(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r13':
+        reseal_r13(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST | --reseal-r13 R12_MANIFEST')

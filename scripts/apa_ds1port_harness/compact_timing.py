@@ -1,6 +1,7 @@
 """Time only the compact EB3 and EB4 calls."""
 import hashlib
 import os
+from pathlib import Path
 import time
 
 CELLS = {'q17': (2048, 8192, 32768), 'q4': (2048, 8192)}
@@ -41,13 +42,30 @@ def measure(call, synchronize, repeats, warmup_min_ms, sub_loops):
                 sub_ms=sub_ms, ms_per_call=sum(sub_ms)/repeats)
 
 
+def diagnostics():
+    # Linux procfs (1992; proc_pid_stat(5), proc_loadavg(5)), sampled at the A14r3 boundaries.
+    cpu = loadavg = None
+    try:
+        cpu = int(Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[36])
+    except (OSError, IndexError, ValueError):
+        pass
+    try:
+        loadavg = Path('/proc/loadavg').read_text().strip()
+    except OSError:
+        pass
+    return dict(cpu=cpu, loadavg=loadavg)
+
+
 def run(key, role, registration):
     from port_runtime import OUT, arm, boot, build_record, put
 
-    entry, model, length, block, *_ = key.split('/')
+    entry, model, length, block, *variant = key.split('/')
     length = int(length)
-    assert entry in ENTRIES and length in CELLS[model] and 1 <= int(block) <= 12
+    tri = variant == ['tri']
+    limit = registration['tri_blocks'] if tri else registration['blocks']
+    assert entry in ENTRIES and length in CELLS[model] and 1 <= int(block) <= limit
     tc, torch, np, _, common, _ = boot()
+    start = diagnostics() if tri else None
     device = torch.cuda.get_device_name(0)
     assert '4070 SUPER' in device
     geom = common.GEOM[MODELS[model]]
@@ -64,7 +82,8 @@ def run(key, role, registration):
 
     repeats = registration['repeats'][f'{entry}/{model}/{length}']
     timing = measure(call, torch.cuda.synchronize, repeats, registration['warmup_min_ms'], registration['sub_loops'])
+    extra = dict(diagnostics=dict(start=start, end=diagnostics())) if tri else {}
     name = '-'.join(filter(None, (arm(), role, 'compact-block.json')))
     put(OUT/name, dict(entry=entry, model=model, length=length, block=int(block), geometry=geom,
         input_sha256=digest, device=device, module=build_record()['module_sha256'], role=role, pid=os.getpid(),
-        **timing))
+        **timing, **extra))
