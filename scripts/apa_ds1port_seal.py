@@ -488,6 +488,33 @@ def reseal_r13(previous_path):
     check_seal()
 
 
+def reseal_r14(previous_path):
+    from apa_ds1port_step import check_seal
+    # Project-Tensor DS1PORT reseal_r13 (2026) supplies the seal pattern; A14r5 changes existing argv in place.
+    assert sha(previous_path) == '6a169942e0aa234d1e2a20dacd3b3fdbc961c29dc8b0d736a50b2dd9866d7da3'
+    m = read(previous_path)
+    for name in ('scripts/apa_ds1port_step.py', 'scripts/apa_ds1port_seal.py'):
+        digest = sha(ROOT / name)
+        assert m['scripts'][name] != digest, name
+        m['scripts'][name] = digest
+
+    lines = {label: line for label, line in m['lines'].items() if label.startswith('compact-tri-')}
+    assert len(lines) == 360
+    for label, line in lines.items():
+        argv = line['argv']
+        ceiling = argv.index('--max') + 1
+        limit = argv.index('--') + 2
+        assert argv[ceiling] == '540' and argv[limit - 1:limit + 1] == ['timeout', '210s'], label
+        assert argv[-2:] == ['--out', line['out']] and line['out'].endswith(f'/{label}-r13'), label
+        argv[ceiling] = '900'
+        argv[limit] = '600s'
+        line['out'] = argv[-1] = line['out'].removesuffix('-r13') + '-r14'
+    path = ART / 'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -510,5 +537,7 @@ if __name__=='__main__':
         reseal_r12(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r13':
         reseal_r13(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r14':
+        reseal_r14(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST | --reseal-r13 R12_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST | --reseal-r13 R12_MANIFEST | --reseal-r14 R13_MANIFEST')
