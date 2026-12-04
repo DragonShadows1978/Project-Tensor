@@ -72,7 +72,7 @@ def records(path, *, a1=1.0, a2=1.0, p=1.0, put_p=True, short=False, same_pid=Fa
                 first = cell == next(iter(ROWS)) and nn == 1 and role == 'A2'
                 ms = 1.0 if last_only and cell != last else ms
                 repeats = REG['repeats'][cell]
-                diag = dict(cpu=idx + 1, loadavg='1.21 2.32 3.43 1/123 1111', gpu_sm_mhz=None, gpu_mem_mhz=None)
+                diag = dict(cpu=idx + 1, loadavg='1.21 2.32 3.43 1/123 1111')
                 record = dict(entry=entry, model=model, length=int(length), block=nn,
                               geometry=row['geometry'], input_sha256='other' if build == 'P' and p_population_bad else row['input_sha256'],
                               device='NVIDIA GeForce RTX 4070 SUPER', module=BUILDS[build]['module'],
@@ -134,6 +134,8 @@ def scorer_cases(path):
                     assert row['ratio_P_B'] == row['upper95'] == 1.0
                 assert row['second_slower_blocks'] == (36 if pb_status == 'fail' else 0)
                 assert row['diagnostics_ranges']['start']['cpu'] == [1, 3]
+                assert row['diagnostics_ranges']['end']['loadavg_1m'] == [1.21, 1.21]
+                assert row['diagnostics_ranges']['start']['gpu_sm_mhz'] is None
                 assert row['diagnostics_ranges']['end']['gpu_mem_mhz'] is None
         else:
             pb = invoke(gpu, 'compact-tri', 1, 'tri P/B refused: invalid or incomplete null in ')
@@ -191,27 +193,50 @@ def arm_orders(path):
 
 def diagnostics(path):
     row = ROWS['eb3/q17/2048']
+    events = []
+    read_text = Path.read_text
+    measure = timing.measure
     tc = SimpleNamespace(tensor=lambda array, **_: array, ApaSpq1Workspace=lambda *_, **__: None,
                          apa_eb3=lambda *_, **__: time.sleep(.00001))
     torch = SimpleNamespace(cuda=SimpleNamespace(get_device_name=lambda _: 'NVIDIA GeForce RTX 4070 SUPER',
                                                  synchronize=lambda: None))
     common = SimpleNamespace(GEOM={'Qwen3-1.7B': row['geometry']}, T=SimpleNamespace(DELTA=row['delta']))
-    runtime = SimpleNamespace(boot=lambda: (tc, torch, np, None, common, None), OUT=path, arm=lambda: 'B',
+
+    def boot():
+        events.append('boot return')
+        return tc, torch, np, None, common, None
+
+    def observe_read(source, *args, **kwargs):
+        events.append(str(source))
+        return read_text(source, *args, **kwargs)
+
+    def observe_measure(*args, **kwargs):
+        events.append('measure start')
+        result = measure(*args, **kwargs)
+        events.append('measure return')
+        return result
+
+    runtime = SimpleNamespace(boot=boot, OUT=path, arm=lambda: 'B',
                               build_record=lambda: {'module_sha256': BUILDS['B']['module']}, put=write)
     empty = path/'empty-bin'
     empty.mkdir()
     with patch.dict(sys.modules, port_runtime=runtime), patch.dict(os.environ, PATH=str(empty)):
         assert shutil.which('nvidia-smi') is None
-        timing.run('eb3/q17/2048/36/tri', 'A1', REG)
+        with patch.object(Path, 'read_text', observe_read), patch.object(timing, 'measure', observe_measure):
+            with patch.object(subprocess, 'run') as run:
+                timing.run('eb3/q17/2048/36/tri', 'A1', REG)
+                run.assert_not_called()
+    assert events == ['boot return', '/proc/self/stat', '/proc/loadavg', 'measure start', 'measure return',
+                      '/proc/self/stat', '/proc/loadavg']
     record = json.loads((path/'B-A1-compact-block.json').read_text())
     assert record['block'] == 36 and record['input_sha256'] == row['input_sha256']
     assert record['warmup_ms'] >= 1000 and record['steps'] == REG['repeats']['eb3/q17/2048']
     assert len(record['sub_ms']) == 8 and record['ms_per_call'] == sum(record['sub_ms'])/record['steps']
     assert set(record['diagnostics']) == {'start', 'end'}
     for item in record['diagnostics'].values():
+        assert set(item) == {'cpu', 'loadavg'}
         assert isinstance(item['cpu'], int) and len(item['loadavg'].split()) == 5
-        assert item['gpu_sm_mhz'] is None and item['gpu_mem_mhz'] is None
-    return record
+    return dict(record=record, events=events, path_has_nvidia_smi=False, subprocess_calls=0)
 
 
 def main():

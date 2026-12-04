@@ -2,7 +2,6 @@
 import hashlib
 import os
 from pathlib import Path
-import subprocess
 import time
 
 CELLS = {'q17': (2048, 8192, 32768), 'q4': (2048, 8192)}
@@ -44,8 +43,8 @@ def measure(call, synchronize, repeats, warmup_min_ms, sub_loops):
 
 
 def diagnostics():
-    # Linux procfs (proc_pid_stat(5), proc_loadavg(5)) and NVIDIA nvidia-smi clock telemetry.
-    cpu = loadavg = sm = mem = None
+    # Linux procfs (1992; proc_pid_stat(5), proc_loadavg(5)), sampled at the A14r3 boundaries.
+    cpu = loadavg = None
     try:
         cpu = int(Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[36])
     except (OSError, IndexError, ValueError):
@@ -54,17 +53,7 @@ def diagnostics():
         loadavg = Path('/proc/loadavg').read_text().strip()
     except OSError:
         pass
-    try:
-        clocks = subprocess.run(
-            ['nvidia-smi', '--query-gpu=clocks.sm,clocks.mem', '--format=csv,noheader'],
-            check=True, capture_output=True, text=True, timeout=5,
-        ).stdout.strip().splitlines()
-        if len(clocks) == 1:
-            sm, mem = (int(value) if value.isdecimal() else None
-                       for value in (field.strip().removesuffix(' MHz') for field in clocks[0].split(',')))
-    except (OSError, subprocess.SubprocessError, ValueError):
-        pass
-    return dict(cpu=cpu, loadavg=loadavg, gpu_sm_mhz=sm, gpu_mem_mhz=mem)
+    return dict(cpu=cpu, loadavg=loadavg)
 
 
 def run(key, role, registration):
@@ -75,8 +64,8 @@ def run(key, role, registration):
     tri = variant == ['tri']
     limit = registration['tri_blocks'] if tri else registration['blocks']
     assert entry in ENTRIES and length in CELLS[model] and 1 <= int(block) <= limit
-    start = diagnostics() if tri else None
     tc, torch, np, _, common, _ = boot()
+    start = diagnostics() if tri else None
     device = torch.cuda.get_device_name(0)
     assert '4070 SUPER' in device
     geom = common.GEOM[MODELS[model]]
