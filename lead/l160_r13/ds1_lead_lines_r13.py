@@ -1,4 +1,4 @@
-"""Lead runner for the DS1 r13 seal (A14 round 2/3): the 360 compact-tri lines under the L170 quiet gate (no Tensor seat, load <= 4.0, wait <= 15 min, then run flagged), GPU clocks read around each line; then --compact-tri-null; only if every null cell is valid and inside the sanity band, --compact-tri. P records are never opened before a valid null."""
+"""Lead runner for the DS1 r13 seal (A14 round 2/3): the 360 compact-tri lines under the L170 quiet gate (A14 round 4: wait <= 15 min only on Tensor seats and lead CPU jobs; load recorded, quiet false above 4.0), GPU clocks read around each line; then --compact-tri-null; only if every null cell is valid and inside the sanity band, --compact-tri. P records are never opened before a valid null."""
 import glob
 import hashlib
 import json
@@ -36,9 +36,15 @@ def load1():
 
 
 def seats():
-    out = subprocess.run(["pgrep", "-af", "codex-shim.sh"], capture_output=True, text=True).stdout.splitlines()
-    units = subprocess.run(["systemctl", "--user", "list-units", "--state=running", "--no-legend", "--plain", "*-seat*"],
-                           capture_output=True, text=True).stdout.splitlines()
+    out = []
+    for row in subprocess.run(["pgrep", "-f", "codex-shim.sh"], capture_output=True, text=True).stdout.split():
+        try:
+            if os.readlink(f"/proc/{row}/cwd").startswith("/mnt/ForgeRealm/Project-Tensor"):
+                out.append(f"{row} codex-shim (Tensor)")
+        except OSError:
+            pass
+    units = subprocess.run(["systemctl", "--user", "list-units", "--state=running", "--no-legend", "--plain",
+                            "*-seat*", "*-l160-*", "*-lead-*"], capture_output=True, text=True).stdout.splitlines()
     return [l for l in out if "pgrep" not in l] + [u.split()[0] for u in units if u.strip()]
 
 
@@ -52,10 +58,9 @@ def quiet_gate():
     start = time.time()
     while True:
         s, l = seats(), load1()
-        if not s and l <= LOAD_MAX:
-            return dict(quiet=True, load_start=l, seats=[], waited_s=round(time.time() - start))
-        if time.time() - start >= QUIET_WAIT:
-            return dict(quiet=False, load_start=l, seats=s, waited_s=round(time.time() - start))
+        if not s or time.time() - start >= QUIET_WAIT:
+            return dict(quiet=not s and l <= LOAD_MAX, tensor_clear=not s, load_start=l, seats=s,
+                        waited_s=round(time.time() - start))
         time.sleep(60)
 
 
