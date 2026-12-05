@@ -1,0 +1,228 @@
+{
+ "order": "orders/ENG6_F2_REVIEW2_FIXES.md",
+ "written": "2026-12-01T02:55:27.746340+00:00",
+ "written_before": "any EF3 after-run (G1, G4, mutants); Build B's side is artifacts/eng6/g1/B_cpu_probe_F2.json",
+ "existing_test_edits": "none: no production test is edited (R2); this round's own test file test_eng6_operand_contracts.py gains the F2 rows, the empty_no_calls kind and the F2 B record path",
+ "renamed_row": {
+  "old": "embedding_backward-f09_huge_zero_view",
+  "new": "embedding_backward-f09_huge_zero_view_refused_by_forward",
+  "ruling": "F03",
+  "behaviour": "unchanged (Build B's record for the new key equals F1-A1's for the old key)"
+ },
+ "rows": [
+  {
+   "id": "IC-F2-01",
+   "row": "apa_blend_softmax_sink-f2_rows_over_int_empty",
+   "build_B": "RuntimeError 'CUDA error at apa_blend_softmax_sink: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF3": "returns the empty [1, 1, 4294967301, 0] float32 result with 0 CUDA calls (no launch)",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-02",
+   "row": "apa_selective_attention-f2_q_heads_2pow32",
+   "build_B": "returned {'shape': [0, 0, 1, 4], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'apa_selective_attention: q.shape[1] = 4294967296 is outside ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-03",
+   "row": "apa_selective_attention_sink-f2_q_heads_2pow32",
+   "build_B": "returned {'shape': [0, 0, 1, 4], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'apa_selective_attention_sink: q.shape[1] = 4294967296 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-04",
+   "row": "apa_selective_bwd-f2_q_heads_2pow32",
+   "build_B": "RuntimeError 'apa_selective_bwd: dO shape mismatch' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'apa_selective_bwd: q.shape[1] = 4294967296 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-05",
+   "row": "apa_selective_fwd_train-f2_q_heads_2pow32",
+   "build_B": "returned [{'shape': [0, 0, 1, 4], 'dtype': 'float32', 'device': 'cpu'}, {'shape': [0, 0, 1], 'dtype': 'float32', 'device': 'cpu'}, {'shape': [0, 0, 1], 'dtype': 'float32', 'device': 'cpu'}] with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'apa_selective_fwd_train: q.shape[1] = 4294967296 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-06",
+   "row": "apa_selective_fwd_train-f2_rows_2pow32",
+   "build_B": "returned [{'shape': [2048, 1024, 2048, 0], 'dtype': 'float32', 'device': 'cpu'}, {'shape': [2048, 1024, 2048], 'dtype': 'float32', 'device': 'cpu'}, {'shape': [2048, 1024, 2048], 'dtype': 'float32', 'device': 'cpu'}] with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'apa_selective_fwd_train: rows B * H * L = 4294967296 is outside ...', 0 CUDA calls, nothing allocated",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-07",
+   "row": "argmax_last_axis-f2_rows_2pow31_heavy",
+   "build_B": "RuntimeError 'CUDA error at argmax_last_axis: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF3": "RuntimeError 'argmax_last_axis: rows (launch grid) = 2147483648 is outside ...' before the output allocation, 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-08",
+   "row": "gated_delta_step-f2_H_intmin_Hk_minus1",
+   "build_B": "child killed by signal 8 (SIGFPE)",
+   "build_EF3": "RuntimeError 'gated_delta_step: state.shape[1] = 2147483648 is outside [0, 2147483647] ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-09",
+   "row": "gated_delta_step-f2_q_heads_2pow32",
+   "build_B": "child killed by signal 8 (SIGFPE)",
+   "build_EF3": "RuntimeError 'gated_delta_step: q.shape[1] = 4294967296 is outside ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-10",
+   "row": "gated_delta_step-f2_q_heads_2pow32_minus1",
+   "build_B": "RuntimeError 'CUDA error at gated_delta_step: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF3": "RuntimeError 'gated_delta_step: q.shape[1] = 4294967295 is outside ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-11",
+   "row": "gated_delta_step-f2_state_Dv_2pow32_plus4",
+   "build_B": "RuntimeError 'CUDA error at gated_delta_step: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF3": "RuntimeError 'gated_delta_step: state.shape[3] = 4294967300 is outside ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-12",
+   "row": "im2col-f2_H_2pow32_plus4",
+   "build_B": "returned {'shape': [0, 4, 9], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'im2col: input extent 4294967300 exceeds 2147483647 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-13",
+   "row": "im2col-f2_OH_2pow32_plus1",
+   "build_B": "returned {'shape': [0, 4, 3], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'im2col: output extents (4294967297, 3) exceed 2147483647 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-14",
+   "row": "int4_dequant-f2_K_overflow",
+   "build_B": "ValueError 'NDArray: negative extent' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'int4_dequant: K (2 * packed.shape[1]) = 4611686018427387904 * 2 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-15",
+   "row": "int4_linear-f2_K_overflow",
+   "build_B": "ValueError 'NDArray: negative extent' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'int4_linear: K (2 * packed.shape[1]) = ... overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-16",
+   "row": "int4_linear_fused-f2_K_overflow",
+   "build_B": "RuntimeError 'int4_linear_fused: K mismatch' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'int4_linear_fused: K (2 * packed.shape[1]) = ... overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-17",
+   "row": "kv_int4_unpack-f2_D_overflow",
+   "build_B": "ValueError 'NDArray: negative extent' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'kv_int4_unpack: D (2 * packed.shape[3]) = 4611686018427387904 * 2 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-18",
+   "row": "max_pool2d-f2_W_2pow32_plus4",
+   "build_B": "returned {'shape': [0, 1, 3, 3], 'dtype': 'float32', 'device': 'cpu'} with 0 CUDA calls",
+   "build_EF3": "RuntimeError 'max_pool2d: input extent 4294967300 exceeds 2147483647 ...', 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-19",
+   "row": "mxfp4_linear-f2_K_overflow",
+   "build_B": "RuntimeError 'mxfp4_linear: x last dimension mismatches K' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'mxfp4_linear: K (32 * blocks' group count G) = 288230376151711744 * 32 overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-20",
+   "row": "mxfp4_linear_expert-f2_K_overflow",
+   "build_B": "RuntimeError 'mxfp4_linear_expert: x last dimension mismatches K' after 0 CUDA calls",
+   "build_EF3": "RuntimeError 'mxfp4_linear_expert: K (32 * blocks' group count G) = ... overflows int64; refused', 0 CUDA calls",
+   "ruling": "ENG6-F2 F02 (checked products)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  },
+  {
+   "id": "IC-F2-21",
+   "row": "rms_norm-f2_rows_2pow31_heavy",
+   "build_B": "RuntimeError 'CUDA error at rms_norm: no CUDA-capable device is detected' after 5 CUDA calls",
+   "build_EF3": "RuntimeError 'rms_norm: rows (launch grid) = 2147483648 is outside ...' before the output allocation, 0 CUDA calls",
+   "ruling": "ENG6-F2 F01 (narrowing before arithmetic)",
+   "why_B_is_not_served_correctly": "B narrows an extent (or a launch grid / row count computed from extents) above INT_MAX to a wrong int, or overflows int64 in an unchecked product: a wrong result shape, an unwritten output, a SIGFPE, a refusal with a wrapped number, or a launch on a wrong grid"
+  }
+ ],
+ "classes": [
+  {
+   "id": "IC-F2-C1",
+   "inputs": "gated_delta_step with any of state.shape[0..3], v.shape[1], q.shape[1] above 2147483647",
+   "build_B": "narrowed to int: SIGFPE (INT_MIN % -1), H % 0, a wrong out shape, or a launch on a wrong / zero grid",
+   "build_EF3": "RuntimeError naming the operand extent, before any CUDA call",
+   "ruling": "F01"
+  },
+  {
+   "id": "IC-F2-C2",
+   "inputs": "apa_selective_attention, apa_selective_attention_sink, apa_selective_fwd_train, apa_selective_bwd with q.shape[0..3], k.shape[1..2] or v.shape[3] above 2147483647, or B * H * L above 2147483647 with a non-empty output",
+   "build_B": "narrowed to int: wrong output shapes, unwritten lse/thr, or a launch on a wrapped grid",
+   "build_EF3": "RuntimeError naming the extent or the row count, before any allocation or CUDA call; an all-empty output with B * H * L above 2147483647 returns the same empty result as B",
+   "ruling": "F01"
+  },
+  {
+   "id": "IC-F2-C3",
+   "inputs": "im2col, col2im, avg_pool2d (and backward), max_pool2d with an input extent or an output extent above 2147483647",
+   "build_B": "narrowed to int: a wrong output shape",
+   "build_EF3": "RuntimeError naming the extent",
+   "ruling": "F01"
+  },
+  {
+   "id": "IC-F2-C4",
+   "inputs": "launch grids from a row count above 2147483647 (non-empty data): reduce (trailing fast path), apa_blend_softmax, apa_blend_softmax_sink, argmax_last_axis, causal_softmax, rms_norm, apa_int4_sdpa_noncausal's pack grid, the int4/intn/mxfp4 GEMV and tile grids, apa_gemm_selective_quantize_k's rows or D",
+   "build_B": "(int)/(unsigned) of the count: cudaErrorInvalidConfiguration, or above 2^32 a launch on a wrapped grid (a partial result)",
+   "build_EF3": "RuntimeError naming the grid value; apa_blend_softmax_sink with an empty bulk returns its empty result",
+   "ruling": "F01",
+   "note": "except the heavy G1 rows, these need a single input above 4-64 GiB; most are unreachable on this machine's 12 GiB device (census rows say which)"
+  },
+  {
+   "id": "IC-F2-C5",
+   "inputs": "int4_dequant / int4_linear / int4_linear_fused with 2 * packed.shape[1] above INT64_MAX; mxfp4_linear(_expert) with 32 * G above INT64_MAX; kv_int4_unpack with 2 * packed.shape[3] above INT64_MAX",
+   "build_B": "signed int64 overflow (UB): a negative K/D, then a refusal with a wrapped number or NDArray 'negative extent'",
+   "build_EF3": "RuntimeError naming the entry and the product, before any CUDA call",
+   "ruling": "F02"
+  },
+  {
+   "id": "IC-F2-C6",
+   "inputs": "tc.embedding / embedding backward with a device index tensor",
+   "build_B": "unchanged contract",
+   "build_EF3": "same results, refusals and messages; the device record is persistent per host thread and device (no per-call allocation, memset or free on an accepted call)",
+   "ruling": "Q6",
+   "note": "no observable result changes; CUDA call counts per accepted call drop (cudaMalloc, cudaMemsetAsync, cudaFree of the record)"
+  }
+ ]
+}

@@ -1,0 +1,383 @@
+--- a/scripts/eng6_gpu_step.py
++++ b/scripts/eng6_gpu_step.py
+@@ -8,7 +8,8 @@
+ 
+ Lines (artifacts/eng6/GPU_LINES.json): g2_<arm> (int4 and embedding results on CUDA operands, saved per case),
+ g3_<arm> (embedding device-index refusals, the backward after an in-place index change, free-failure injection, a
+-sticky error), g4_<arm>_NN (production's suite per test ID, scripts/eng6_suite.py), g7 (embedding forward timing, Build
++sticky error; g3r_<arm> is ENG6 A1's re-stage of the same rows), g4_<arm>_NN (production's suite per test ID,
++scripts/eng6_suite.py), g7 (embedding forward timing, Build
+ B and Build E in alternating processes). Results go to artifacts/eng6/gpu/<line>/. This script never removes or
+ overrides CUDA_VISIBLE_DEVICES; it refuses (exit 7) if the environment hides the GPU.
+ 
+@@ -26,9 +27,10 @@
+ SUPPORT = os.path.join(ROOT, "tensor_cuda", "tests", "support")
+ SHIMS = "/tmp/eng6_gpu_shim"
+ PKG = {a: os.path.join(ROOT, "tensor_cuda", "build-eng6", a, "pkg") for a in
+-       ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed")}
++       ("B", "E", "m05_range_check_skipped", "m06_free_status_dropped", "m07_error_not_consumed",
++        "m09_backward_check_skipped")}
+ ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
+-       "m07": "m07_error_not_consumed"}
++       "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
+ SEED = 20261130
+ V_G3, ROW_G3, N_G3 = 50, 8, 17
+ TRAP_PTX = (".version 6.0\n.target sm_50\n.address_size 64\n.visible .entry eng6_trap()\n{\n\ttrap;\n}\n")
+@@ -85,6 +87,7 @@
+ 
+     sys.path.insert(0, os.path.join(ROOT, "scripts"))
+     from eng6_gpu_verdict import readback_bytes as to_bytes
++    from eng6_gpu_verdict import edit_index
+ 
+     if kind == "g2":
+         rng = np.random.default_rng(args["seed"])
+@@ -169,7 +172,8 @@
+         idx_np = rng.integers(0, V_G3, size=(N_G3, 1)).astype(np.int64)
+         idx = C.tensor(idx_np, "cuda", False)
+         y = tc.embedding(w, idx)
+-        C.write_rows(idx, C.tensor(np.array([[args["value"]]], np.int64), "cuda", False), args["pos"])
++        with tc.no_grad():
++            out["edit"] = edit_index(C, idx, args["pos"], args["value"])
+         C.synchronize()
+         try:
+             y.sum().backward()
+@@ -305,12 +309,14 @@
+     os.environ.setdefault("TMPDIR", "/tmp/eng6_tmp")
+     os.makedirs(os.environ["TMPDIR"], exist_ok=True)
+     kind = line.split("_")[0]
+-    rec = {"line": line, "start": time.time()}
++    rec = {"line": line, "start": time.time(),
++           "scripts_sha256": {n: sha(open(os.path.join(ROOT, "scripts", n), "rb").read())
++                              for n in ("eng6_gpu_step.py", "eng6_gpu_verdict.py")}}
+     if kind == "g2":
+         arm = line.split("_", 1)[1]
+         rec["child"] = run_child("g2", PKG[ARM[arm]], {"seed": SEED, "cases": g2_cases(),
+                                                        "npz": os.path.join(d, "outputs.npz")}, timeout=380)
+-    elif kind == "g3":
++    elif kind in ("g3", "g3r"):
+         arm = line.split("_", 1)[1]
+         cnt, inj = build_shims()
+         rows = {}
+--- a/scripts/eng6_gpu_verdict.py
++++ b/scripts/eng6_gpu_verdict.py
+@@ -9,10 +9,13 @@
+ unchanged), control_accepted (a valid index returns, two launches), backward_refused (E3), free_counted (each
+ injection fired once and _storage_free_stats reads failures 1 with the injected error's name), later_entry_clean (the
+ entry after the failed free returns), sticky_kept (after a real trap the later calls keep failing). Build B lines are
+-RECORDED.
++RECORDED. g3r_<arm> (ENG6 A1) uses the same rules; g3r_m09 is KILLED by backward_refused only when its backward row
++printed m09's marker.
+ 
+ Prior art: no prior art known to me beyond byte-wise output comparison (differential testing, McKeeman 1998,
+-unverified -- lead to check).
++unverified -- lead to check). edit_index: the engine's data_ptr / mark_modified external-write contract; PyTorch's
++saved-tensor version counter refuses such an edit instead. m09's reach marker: the reachability condition of mutation
++analysis (RIP model, Offutt and others -- unverified, lead to check).
+ """
+ import json
+ import os
+@@ -23,7 +26,8 @@
+ V_G3, N_G3 = 50, 17
+ POS = {"first": 0, "middle": N_G3 // 2, "last": N_G3 - 1}
+ VAL = {"minus1": -1, "V": V_G3, "V_plus_1000": V_G3 + 1000}
+-KILL_RULE = {"m05": "idx_refused", "m06": "free_counted", "m07": "later_entry_clean"}
++KILL_RULE = {"m05": "idx_refused", "m06": "free_counted", "m07": "later_entry_clean", "m09": "backward_refused"}
++BACKWARD_ROW = "backward_inplace_V_plus_1000_middle"
+ 
+ 
+ def g3_rules(rows):
+@@ -70,7 +74,7 @@
+ 
+ def line_verdict(line, rec, d):
+     kind = line.split("_")[0]
+-    if kind == "g3":
++    if kind in ("g3", "g3r"):
+         arm = line.split("_", 1)[1]
+         rules = g3_rules(rec.get("rows", {}))
+         if arm == "E":
+@@ -79,8 +83,15 @@
+             v = "KILLED" if not rules[KILL_RULE[arm]]["ok"] else "SURVIVED"
+         else:
+             v = "RECORDED"
+-        markers = sorted({m for r in rec.get("rows", {}).values() for m in r.get("mutant_markers", [])})
+-        return {"line": line, "verdict": v, "rules": rules, "mutant_markers": markers}
++        out = {"line": line, "verdict": v, "rules": rules,
++               "mutant_markers": sorted({m for r in rec.get("rows", {}).values() for m in r.get("mutant_markers", [])})}
++        if kind == "g3r" and arm == "m09":
++            brow = rec.get("rows", {}).get(BACKWARD_ROW) or {}
++            reached = f"ENG6_MUTANT_LINE {arm}" in brow.get("mutant_markers", [])
++            out["backward_row_reached_m09_site"] = reached
++            if v == "KILLED" and not reached:
++                out["verdict"] = "NOT_REACHED"
++        return out
+     if kind == "g2":
+         cases = (rec.get("child") or {}).get("cases", {})
+         return {"line": line, "verdict": "RECORDED (judged by g2compare)", "n_cases": len(cases),
+@@ -110,6 +121,65 @@
+     return {"g7": out}
+ 
+ 
++def edit_index(C, idx, pos, value):
++    """In-place edit of int64 idx at flat position pos (write_rows, else an 8-byte write at data_ptr); its record."""
++    import ctypes
++    on_cuda = str(idx.device).startswith("cuda:")
++    if not on_cuda and str(idx.device) != "cpu":
++        raise RuntimeError(f"edit_index: unknown device {idx.device!r}")
++    rec = {"grad_enabled": bool(C.is_grad_enabled()), "device": str(idx.device)}
++    try:
++        C.write_rows(idx, C.tensor(np.array([[value]], np.int64), "cuda" if on_cuda else "cpu", False), pos)
++        rec["write_rows"] = "returned"
++    except Exception as e:  # noqa: BLE001
++        rec["write_rows"] = f"{type(e).__name__}: {e}"
++        dst = ctypes.c_void_p(idx.data_ptr() + 8 * pos)
++        v = ctypes.c_int64(value)
++        if on_cuda:
++            rt = ctypes.CDLL("libcudart.so.12", mode=os.RTLD_NOLOAD | os.RTLD_GLOBAL)
++            rt.cudaMemcpy.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
++            rec["cudaMemcpy"] = int(rt.cudaMemcpy(dst, ctypes.byref(v), 8, 1))
++            if rec["cudaMemcpy"] != 0:
++                raise RuntimeError(f"edit_index: cudaMemcpy returned {rec['cudaMemcpy']}")
++        else:
++            ctypes.memmove(dst, ctypes.byref(v), 8)
++        idx.mark_modified()
++        rec["direct_write"] = "data_ptr"
++    rec["value_after"] = int(np.asarray(idx.numpy()).ravel()[pos])
++    rec["revision_after"] = int(idx.revision)
++    return rec
++
++
++def edit_index_selftest(pkg_parent):
++    """L48: edit_index then the backward on host tensors (CUDA hidden): weight [V, 0] float32, idx [N, 1] int64."""
++    sys.path.insert(0, pkg_parent)
++    import tensor_cuda as tc
++    C = tc._C
++    steps, recs = [], {}
++    for edit in (False, True):
++        w = C.tensor(np.zeros((V_G3, 0), np.float32), "cpu", True)
++        idx = C.tensor((np.arange(N_G3, dtype=np.int64) % V_G3).reshape(N_G3, 1), "cpu", False)
++        y = tc.embedding(w, idx)
++        r = {}
++        if edit:
++            with tc.no_grad():
++                r["edit"] = edit_index(C, idx, N_G3 // 2, V_G3 + 1000)
++        try:
++            y.backward()
++            r.update(outcome="returned", grad_shape=list(w.grad.shape))
++        except Exception as e:  # noqa: BLE001
++            r.update(outcome="raised", exc_type=type(e).__name__, message=str(e))
++        recs["edited" if edit else "unedited"] = r
++    e = recs["edited"]
++    steps.append(("edit_index on a host int64 idx under no_grad: grad mode off, write_rows refused, value written",
++                  e["edit"]["grad_enabled"] is False and e["edit"]["write_rows"] != "returned"
++                  and e["edit"]["value_after"] == V_G3 + 1000))
++    steps.append(("host backward after the edit -> backward_refused's message",
++                  g3_rules({BACKWARD_ROW: e})["backward_refused"]["ok"]))
++    steps.append(("host backward without the edit returns", recs["unedited"]["outcome"] == "returned"))
++    return steps, recs
++
++
+ def readback_bytes(t):
+     """Device or host tensor -> (numpy array, its raw bytes); bfloat16 is widened to float32 exactly first."""
+     if t.dtype == "bfloat16":
+@@ -222,6 +292,40 @@
+     steps.append(("g3_E FAIL when _storage_free_stats is absent (Build B)",
+                   line_verdict("g3_E", {"rows": absent}, None)["verdict"] == "FAIL"))
+     steps.append(("g3_E FAIL on an empty row set", line_verdict("g3_E", {"rows": {}}, None)["verdict"] == "FAIL"))
++    steps.append(("g3r_E all rules pass on the passing set", line_verdict("g3r_E", {"rows": good}, None)["verdict"] ==
++                  "PASS"))
++    steps.append(("g3r_B RECORDED", line_verdict("g3r_B", {"rows": good}, None)["verdict"] == "RECORDED"))
++    for arm, bad in (("m05", m05), ("m06", m06), ("m07", m07)):
++        steps.append((f"g3r_{arm} KILLED by its own rule", line_verdict(f"g3r_{arm}", {"rows": bad}, None)["verdict"]
++                      == "KILLED"))
++    died = json.loads(json.dumps(good))
++    died[BACKWARD_ROW] = {"outcome": "child_died", "returncode": 1, "mutant_markers": [],
++                          "stderr_tail": "RuntimeError: op supports float32/float16/bfloat16 only"}
++    steps.append(("g3r_E FAIL when the backward row's child dies before the backward",
++                  line_verdict("g3r_E", {"rows": died}, None)["verdict"] == "FAIL"))
++    steps.append(("g3r_m09 NOT_REACHED when the backward row died without m09's marker",
++                  line_verdict("g3r_m09", {"rows": died}, None)["verdict"] == "NOT_REACHED"))
++    m09 = json.loads(json.dumps(good))
++    m09[BACKWARD_ROW] = {"outcome": "returned", "mutant_markers": ["ENG6_MUTANT_LINE m09"]}
++    steps.append(("g3r_m09 KILLED when the backward returns after printing m09's marker",
++                  line_verdict("g3r_m09", {"rows": m09}, None)["verdict"] == "KILLED"))
++    m09b = json.loads(json.dumps(good))
++    m09b[BACKWARD_ROW] = {"outcome": "raised", "message": "CUDA error at embedding_bwd: an illegal memory access",
++                          "mutant_markers": ["ENG6_MUTANT_LINE m09"]}
++    steps.append(("g3r_m09 KILLED when the unchecked scatter raises a CUDA error after m09's marker",
++                  line_verdict("g3r_m09", {"rows": m09b}, None)["verdict"] == "KILLED"))
++    m09c = json.loads(json.dumps(good))
++    m09c[BACKWARD_ROW]["mutant_markers"] = ["ENG6_MUTANT_LINE m09"]
++    steps.append(("g3r_m09 SURVIVED when the backward is still refused",
++                  line_verdict("g3r_m09", {"rows": m09c}, None)["verdict"] == "SURVIVED"))
++    wrongval = json.loads(json.dumps(good))
++    wrongval[BACKWARD_ROW]["message"] = wrongval[BACKWARD_ROW]["message"].replace("value 1050;", "value 50;")
++    steps.append(("g3r_E FAIL when the backward names another value",
++                  line_verdict("g3r_E", {"rows": wrongval}, None)["verdict"] == "FAIL"))
++    fwdmsg = json.loads(json.dumps(good))
++    fwdmsg[BACKWARD_ROW]["message"] = fwdmsg[BACKWARD_ROW]["message"].replace("embedding backward:", "embedding:")
++    steps.append(("g3r_E FAIL when the refusal is the forward's message",
++                  line_verdict("g3r_E", {"rows": fwdmsg}, None)["verdict"] == "FAIL"))
+     rng = np.random.default_rng(1)
+     for dt, item in (("float32", 4), ("float16", 2), ("bfloat16-as-float32", 4), ("uint8", 1)):
+         for n in (1, 2, 37):
+@@ -274,6 +378,9 @@
+         if len(sys.argv) > 3:
+             rb = readback_selftest(sys.argv[3])
+             res["steps"] += [{"step": s, "ok": bool(ok)} for s, ok in rb]
++            if "--edit-index" in sys.argv:
++                es, res["edit_index_records"] = edit_index_selftest(sys.argv[3])
++                res["steps"] += [{"step": s, "ok": bool(ok)} for s, ok in es]
+             res["all_ok"] = all(s["ok"] for s in res["steps"])
+         json.dump(res, open(sys.argv[2], "w"), indent=1)
+         print("selftest", res["all_ok"], sum(s["ok"] for s in res["steps"]), "/", len(res["steps"]))
+--- a/scripts/eng6_gpu_line.py
++++ b/scripts/eng6_gpu_line.py
+@@ -2,6 +2,8 @@
+ 
+   python3 -B -P scripts/eng6_gpu_line.py stage          artifacts/eng6/GPU_LINES.json + one FORGE_GPU_DRY_RUN=1 dry run
+                                                          per line (expected exit 78)
++  python3 -B -P scripts/eng6_gpu_line.py stage_a1       ENG6 A1: artifacts/eng6/GPU_LINES_A1.json + one dry run per
++                                                         g3r line
+   python3 -B -P scripts/eng6_gpu_line.py run <line>     (the lead, from the worktree root) refuses before the lease if
+                                                          artifacts/eng6/gpu/<line>/ exists or a module differs from its
+                                                          build receipt (L103); runs the line's forge command, retrying
+@@ -30,7 +32,9 @@
+ GPU_DIR = os.path.join(ROOT, "artifacts/eng6/gpu")
+ DRY_DIR = os.path.join(ROOT, "artifacts/eng6/gpu_dry")
+ ARM = {"B": "B", "E": "E", "m05": "m05_range_check_skipped", "m06": "m06_free_status_dropped",
+-       "m07": "m07_error_not_consumed"}
++       "m07": "m07_error_not_consumed", "m09": "m09_backward_check_skipped"}
++A1_PATH = os.path.join(ROOT, "artifacts/eng6/GPU_LINES_A1.json")
++A1_SCRIPTS = ("scripts/eng6_gpu_step.py", "scripts/eng6_gpu_verdict.py", "scripts/eng6_gpu_line.py")
+ LINES = {}
+ for a in ("B", "E"):
+     LINES[f"g2_{a}"] = (120, 420, [a], 3 << 30, f"G2 on Build {a}: int4 (dequant / two-stage / fused GEMV and tile, "
+@@ -40,6 +44,11 @@
+     LINES[f"g3_{a}"] = (120, 420, [ARM[a]], 3 << 30, f"G3 on {ARM[a]}: device-index refusals (-1, V, V + 1000 at the "
+                                                      f"first, middle, last position), backward after an in-place index "
+                                                      f"change, cudaFree / cudaFreeAsync injection, a sticky trap")
++A1_LINES = []
++for a in ("E", "B", "m05", "m06", "m07", "m09"):
++    A1_LINES.append(f"g3r_{a}")
++    LINES[f"g3r_{a}"] = (60, 420, [ARM[a]], 3 << 30,
++                         f"G3 re-stage (ENG6 A1) on {ARM[a]}: every g3 row; the backward row edits idx under no_grad")
+ for a in ("B", "E"):
+     for i in range(1, 11):
+         LINES[f"g4_{a}_{i:02d}"] = (480, 500, [a], 6 << 30, f"G4 production suite on Build {a}, chunk {i} of at most "
+@@ -95,7 +104,7 @@
+                   f"artifacts/eng6/g4/gpu_{arm}/progress.json and outcomes.json (updated per chunk)",
+                   "the worktree's engine files and module while a B chunk runs (Build E's restored and sha-checked: "
+                   "L128)"]
+-    elif line.startswith("g3_"):
++    elif line.startswith(("g3_", "g3r_")):
+         paths += ["/tmp/eng6_gpu_shim/*.so (rebuilt each run)"]
+     return paths
+ 
+@@ -153,11 +162,73 @@
+         "lines": rows}, open(out_path, "w"), indent=1)
+ 
+ 
++def scripts_sha():
++    return {p: sha(os.path.join(ROOT, p)) for p in A1_SCRIPTS}
++
++
++def stage_a1():
++    if os.path.exists(A1_PATH):
++        raise SystemExit("GPU_LINES_A1.json exists; each line is dry-run once")
++    for line in A1_LINES:
++        if os.path.exists(os.path.join(DRY_DIR, f"{line}.json")):
++            raise SystemExit(f"gpu_dry/{line}.json exists; each line is dry-run once")
++    scripts = scripts_sha()
++    rows = []
++    for line in A1_LINES:
++        mn, inner, arms, peak, desc = LINES[line]
++        argv = forge_argv(line)
++        bad = module_checks(line)
++        env = dict(os.environ, FORGE_GPU_DRY_RUN="1")
++        t0 = now()
++        p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120, cwd=ROOT)
++        json.dump({"line": line, "time": t0, "argv": argv, "exit": p.returncode, "stdout": p.stdout[-3000:],
++                   "stderr": p.stderr[-3000:], "module_checks_failed": bad, "scripts_sha256": scripts},
++                  open(os.path.join(DRY_DIR, f"{line}.json"), "w"), indent=1)
++        rows.append({"line": line, "description": desc,
++                     "lead_command": " ".join(PY + ["scripts/eng6_gpu_line.py", "run", line]),
++                     "forge_command": " ".join(shlex.quote(a) for a in argv), "min_s": mn, "max_s": 540,
++                     "inner_timeout_s": inner, "modules": {a: receipt_sha(a) for a in arms},
++                     "expected_peak_host_bytes": peak, "write_once_paths": write_once(line),
++                     "step_script": "scripts/eng6_gpu_step.py",
++                     "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
++                     "dry_run_exit": p.returncode, "dry_run_receipt": f"artifacts/eng6/gpu_dry/{line}.json",
++                     "module_check_at_staging": "ok" if not bad else bad})
++        print(line, "dry-run exit", p.returncode, "module check", "ok" if not bad else bad)
++    json.dump({
++        "written_utc": now(),
++        "order": "orders/ENG6_A1_G3_BACKWARD_ROW.md A1.4 (amends orders/ENG6_OPERAND_CONTRACTS.md)",
++        "cwd": "this worktree's root (tensor_fork_apa_wt_eng6)",
++        "run_each_with": "python3 -B -P scripts/eng6_gpu_line.py run <line>",
++        "scripts_sha256": scripts,
++        "one_script_version": "run refuses a g3r line before the lease (exit 4) when any of scripts_sha256 differs",
++        "environment": "the lead's environment with the GPU visible; no ENG6 script removes or overrides "
++                       "CUDA_VISIBLE_DEVICES (the step refuses with exit 7 if it is empty)",
++        "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets "
++                 "RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
++        "old_g3_receipts": "artifacts/eng6/gpu/g3_* stay as the record; no g3r line reads them",
++        "expected": {"g3r_E": "VERDICT PASS on all six rules; backward row raises 'embedding backward: index out of "
++                              "range at position 8 (flat): value 1050; ...'",
++                     "g3r_B": "RECORDED", "g3r_m05": "KILLED (rule idx_refused)",
++                     "g3r_m06": "KILLED (rule free_counted)", "g3r_m07": "KILLED (rule later_entry_clean)",
++                     "g3r_m09": "KILLED (rule backward_refused, with 'ENG6_MUTANT_LINE m09' in the backward row's "
++                                "stderr; NOT_REACHED otherwise)"},
++        "post_device_steps": "scripts/eng6_gpu_verdict.py line_verdict (VERDICT.json written by the step); self-test: "
++                             "artifacts/eng6/gpu_dry/VERDICT_SELFTEST_A1.json",
++        "lines": rows}, open(A1_PATH, "w"), indent=1)
++
++
+ def run(line):
+     d = os.path.join(GPU_DIR, line)
+     if os.path.exists(d):
+         print("REFUSED:", d, "exists (write-once; move it aside to retry)")
+         return 5
++    if line.startswith("g3r_"):
++        staged = json.load(open(A1_PATH))["scripts_sha256"]
++        now_sha = scripts_sha()
++        if now_sha != staged:
++            print("REFUSED before the lease: scripts differ from GPU_LINES_A1.json", json.dumps(
++                {k: [staged.get(k), now_sha.get(k)] for k in now_sha if staged.get(k) != now_sha.get(k)}))
++            return 4
+     bad = module_checks(line)
+     if bad:
+         print("REFUSED (L103) before the lease:", json.dumps(bad))
+@@ -200,5 +271,7 @@
+     cmd = sys.argv[1]
+     if cmd == "stage":
+         stage()
++    elif cmd == "stage_a1":
++        stage_a1()
+     elif cmd == "run":
+         sys.exit(run(sys.argv[2]))
+--- a/artifacts/eng6/MUTANTS.json
++++ b/artifacts/eng6/MUTANTS.json
+@@ -35,6 +35,11 @@
+   {"id": "m08_one_div_fix_reverted", "gate": "G1 (CPU)",
+    "old": "  if (group == 0) throw std::runtime_error(\"kv_int4_pack: group must be nonzero (got 0)\");\n",
+    "new": "  fprintf(stderr, \"ENG6_MUTANT_LINE m08\\n\");\n",
+-   "expected_failing_assertion": "test_g1_refusal[kv_int4_pack-z_group_zero] (D % 0 kills the child)"}
++   "expected_failing_assertion": "test_g1_refusal[kv_int4_pack-z_group_zero] (D % 0 kills the child)"},
++  {"id": "m09_backward_check_skipped", "gate": "G3 (staged GPU line g3r_m09; orders/ENG6_A1_G3_BACKWARD_ROW.md A1.3)",
++   "registered": "ENG6 Amendment 1 A1.3, 2026-11-30T21:20:47.381348+00:00, before m09 is built or run",
++   "old": "  embedding_check_indices(idx, V, \"embedding backward\");\n",
++   "new": "  fprintf(stderr, \"ENG6_MUTANT_LINE m09\\n\");\n",
++   "expected_failing_assertion": "scripts/eng6_gpu_verdict.py G3 rule 'backward_refused' on row backward_inplace_V_plus_1000_middle: the backward after the no-grad index edit is not refused with 'embedding backward: index out of range at position 8 ' naming value 1050 (E3's backward index check is removed; the forward check E1/E2 stays)"}
+  ]
+ }
+--- a/artifacts/eng6/MUTANT_RESULTS.json
++++ b/artifacts/eng6/MUTANT_RESULTS.json
+@@ -9,6 +9,7 @@
+   {"id": "m05_range_check_skipped", "module_sha256": "f27aa25bec5a4f060ac0dba52a04d66dc9bea956dd2944817643d1b1af3779ca", "mode": "GPU", "result": "STAGED (line g3_m05, dry-run exit 78)", "expected": "VERDICT KILLED by rule idx_refused"},
+   {"id": "m06_free_status_dropped", "module_sha256": "3a6d8a6725058fc05268977633e38a5853a249a94fe2b2fdbb5d8402636bd39c", "mode": "GPU", "result": "STAGED (line g3_m06, dry-run exit 78)", "expected": "VERDICT KILLED by rule free_counted"},
+   {"id": "m07_error_not_consumed", "module_sha256": "2def810423f1c74afff2fd8c11923b8090145af6a987149922cb1f39d3ec6964", "mode": "GPU", "result": "STAGED (line g3_m07, dry-run exit 78)", "expected": "VERDICT KILLED by rule later_entry_clean"},
+-  {"id": "m08_one_div_fix_reverted", "module_sha256": "683cddbd1b4a3dfb5a94edec8804362498dada0b8bcc5a3428e632280e1e044f", "mode": "CPU", "result": "KILLED", "evidence": "1 failed of 1 (test_g1_refusal[kv_int4_pack-z_group_zero]: the child died on SIGFPE); marker m08 printed"}
++  {"id": "m08_one_div_fix_reverted", "module_sha256": "683cddbd1b4a3dfb5a94edec8804362498dada0b8bcc5a3428e632280e1e044f", "mode": "CPU", "result": "KILLED", "evidence": "1 failed of 1 (test_g1_refusal[kv_int4_pack-z_group_zero]: the child died on SIGFPE); marker m08 printed"},
++  {"id": "m09_backward_check_skipped", "module_sha256": "667f7db98a90fd675ed0219c80822200a750b3442949f76fdd6aa1f068fed0fe", "mode": "GPU", "result": "STAGED (line g3r_m09, dry-run exit 78; ENG6 A1)", "expected": "VERDICT KILLED by rule backward_refused, with ENG6_MUTANT_LINE m09 in the backward row (NOT_REACHED otherwise)", "cpu_pre_evidence": "artifacts/eng6/CPU_E3_A1.json: on host tensors the edited backward returns on m09 (marker m09 printed) and on B, and is refused on E"}
+  ]
+ }

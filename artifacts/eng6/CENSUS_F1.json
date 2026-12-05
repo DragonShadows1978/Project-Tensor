@@ -1,0 +1,181 @@
+{
+ "order": "orders/ENG6_F1_REVIEW_FIXES.md (Mechanism & scope: operand census; L118)",
+ "written": "2026-11-30T23:25:39.871652+00:00",
+ "line_numbers": "tensor_cuda/src/kernels.cu (Build EF1)",
+ "operand_census": {
+  "embedding_gather_kernel_call_sites": [
+   {
+    "site": "kernels.cu:5838",
+    "what": "embed_fwd_kernel<float> in record-only mode (row = 0, CUDA idx): reads each index once, checks it, writes nothing"
+   },
+   {
+    "site": "kernels.cu:5841",
+    "what": "embed_fwd_kernel<T> gather (row > 0): each thread reads idx[i] once (SASS: one LDG.E.64 per thread, artifacts/eng6/SASS_F1.json), checks 0 <= v < V, and only then reads weight[v * row + j]"
+   },
+   {
+    "site": "callers",
+    "what": "embedding_forward (kernels.cu:5815) <- ops::embedding (ops.cpp:1405) <- bindings.cpp 'embedding' <- tc.embedding (tensor_cuda/__init__.py:1392-1395) <- nn.Embedding.forward (nn.py:121); no other caller of the kernel"
+   }
+  ],
+  "embedding_scatter_kernel_call_sites": [
+   {
+    "site": "kernels.cu:5867",
+    "what": "embed_bwd_kernel<float> in record-only mode (row = 0, CUDA idx)"
+   },
+   {
+    "site": "kernels.cu:5870",
+    "what": "embed_bwd_kernel<T> scatter-add (row > 0): reads idx[i] once, checks, only then atomicAdd into gWf[v * row + j]"
+   },
+   {
+    "site": "callers",
+    "what": "embedding_backward (kernels.cu:5849) <- the autograd closure of ops::embedding (ops.cpp:1410), which holds the forward's idx storage (idx_nd shares the Storage)"
+   }
+  ],
+  "bad_index_record": [
+   {
+    "site": "kernels.cu:1888",
+    "what": "embed_note_bad: atomicMin on the flat position, then a lock-guarded (lpos, value) pair"
+   },
+   {
+    "site": "kernels.cu:5796",
+    "what": "embedding_index_record: 32-byte record, one cudaMemsetAsync to 0xFF"
+   },
+   {
+    "site": "kernels.cu:5803",
+    "what": "embedding_refuse_recorded: one 8-byte readback (every call); a refused call reads the 16-byte (position, value) pair of the record, never idx"
+   }
+  ],
+  "host_index_check": [
+   {
+    "site": "kernels.cu:5787",
+    "what": "embedding_check_host_indices (host idx only; no CUDA call): forward :5829, backward :5854. A host idx with row > 0 is then gathered by the kernel with no record (bad = nullptr): an index changed between the host loop and the kernel is skipped (memory-safe) but not reported -- reachable only through HOST-COMPUTE-HMM (F04, out of scope)"
+   }
+  ],
+  "int4_K0_paths": [
+   {
+    "site": "kernels.cu:4686-4714",
+    "what": "validate_int4_weight: the K == 0 refusal is removed (F01); every other Q1 clause stands, so at K = 0 scales must be [N, 0] and a non-empty zeros [N, 0]"
+   },
+   {
+    "site": "kernels.cu:4724",
+    "what": "int4_dequant: K = 0 -> G = 0, out [K, N] = [0, N], no launch (Build B's result)"
+   },
+   {
+    "site": "kernels.cu:4746",
+    "what": "int4_linear: K = 0 -> int4_dequant [0, N] then matmul's K = 0 path zeros_checked (matmul.cu:192): Build B's zero-filled [M, N]"
+   },
+   {
+    "site": "kernels.cu:4870",
+    "what": "int4_linear_fused: K = 0 -> zeros_checked(os, x.dtype, x.device, 'int4_linear_fused zero fill'), the same helper and bytes as the two-stage path"
+   },
+   {
+    "site": "in-repo callers",
+    "what": "ops.cpp:906 (int4 backward's dequant), ops.cpp:913 (int4_linear), ops.cpp:921 (int4_linear_fused), bindings.cpp int4_dequant binding"
+   }
+  ],
+  "checked_product_uses": [
+   {
+    "site": "kernels.cu:4674",
+    "what": "extent_product = numel_of over a slice (zero-first, then __builtin_mul_overflow)"
+   },
+   {
+    "site": "kernels.cu:4871",
+    "what": "int4_linear_fused M = product of x.shape[:-1] (was x.numel() / K)"
+   },
+   {
+    "site": "kernels.cu:5559",
+    "what": "mxfp4_linear_launch M = product of x.shape[:-1]"
+   },
+   {
+    "site": "kernels.cu:5779",
+    "what": "embedding_row = product of weight.shape[1:]; used at :5827 (forward, after the V = 0 and nidx = 0 returns) and :5857 (backward, nidx > 0)"
+   },
+   {
+    "site": "kernels.cu:5859",
+    "what": "backward n = nidx * row with __builtin_mul_overflow (was a plain multiply)"
+   }
+  ],
+  "free_stats": [
+   {
+    "site": "kernels.cu:522-535",
+    "what": "one std::atomic<uint64> holding (count << 16 | error code); the destructor's note publishes both with one CAS; storage_free_stats reads both with one load"
+   },
+   {
+    "site": "kernels.cu:569",
+    "what": "Storage::~Storage calls note_storage_free_failure on a failed cudaFree / cudaFreeAsync (unchanged)"
+   },
+   {
+    "site": "bindings.cpp _storage_free_stats",
+    "what": "unchanged binding; reads the snapshot"
+   }
+  ]
+ },
+ "L118_consumers": [
+  {
+   "consumer": "tensor_cuda/tests/test_eng6_operand_contracts.py (G1)",
+   "reads": "engine (all changed sites on host), scripts/eng6_rows.py, eng6_probe.py, B record",
+   "touched": "yes (F01 rows, F08, F09)",
+   "rerun": "yes: 106 passed (G1_EF1_F1.xml)"
+  },
+  {
+   "consumer": "production suite (G4 CPU)",
+   "reads": "the engine",
+   "touched": "engine yes; no test edited",
+   "rerun": "yes: cpuf_B, cpuf_EF1"
+  },
+  {
+   "consumer": "G2 lines g2_B, g2_E (ENG6, PASS)",
+   "reads": "eng6_gpu_step.py g2 child (unchanged code), Build E",
+   "touched": "script file changed (new kinds only); Build E superseded by EF1",
+   "rerun": "no; superseded by g2f_* (staged)"
+  },
+  {
+   "consumer": "G3 lines g3_*, g3r_* (ENG6, A1)",
+   "reads": "eng6_gpu_step.py, eng6_gpu_verdict.py, GPU_LINES_A1.json script hashes",
+   "touched": "scripts changed (old children and rules kept unchanged in text; new F1 kinds and rules added); g3r runner would refuse (exit 4) on the changed hashes",
+   "rerun": "no; superseded by g3f_* (staged)"
+  },
+  {
+   "consumer": "G4 GPU lines g4_B_*, g4_E_* (ENG6, PASS)",
+   "reads": "eng6_suite.py",
+   "touched": "suite now restores EF1 (RESTORE) and sha-checks against BUILD_EF1.json",
+   "rerun": "no; superseded by g4f_* (staged)"
+  },
+  {
+   "consumer": "G7 line g7 (ENG6, REPORTED)",
+   "reads": "eng6_gpu_step.py g7 child (unchanged)",
+   "touched": "no code change in the child",
+   "rerun": "no; g7f staged for B vs EF1"
+  },
+  {
+   "consumer": "verdict self-tests VERDICT_SELFTEST.json / _A1.json",
+   "reads": "eng6_gpu_verdict.py",
+   "touched": "file changed (functions added, old ones unchanged)",
+   "rerun": "yes: the A1 self-test re-run on Build EF1's package (VERDICT_SELFTEST_A1_rerun_F1.json); new selftest_f1"
+  },
+  {
+   "consumer": "scripts/eng6_a1_cpu_e3.py / CPU_E3_A1.json",
+   "reads": "engine host backward path",
+   "touched": "engine host path unchanged in behaviour (host loop kept)",
+   "rerun": "covered by the A1 self-test re-run (its edit_index steps)"
+  },
+  {
+   "consumer": "scripts/eng6_g4_compare.py",
+   "reads": "INTENDED_CHANGES.json, INTENDED_CHANGES_F1.json",
+   "touched": "yes (reads both)",
+   "rerun": "yes for G4 CPU (G4_CPU_COMPARE_F1.json)"
+  },
+  {
+   "consumer": "scripts/eng6_mutants.py / MUTANTS.json",
+   "reads": "kernels.cu hunks",
+   "touched": "F1 mutants appended; m01-m04, m08 hunks: m04's text no longer exists in EF1; m05, m09 hunks no longer exist (superseded by m11, m12)",
+   "rerun": "F1 mutants only"
+  },
+  {
+   "consumer": "DIV_CENSUS.json (Z1)",
+   "reads": "kernels.cu divisions",
+   "touched": "two divisions removed (x.numel() / K in int4_linear_fused, the old embedding row division was already gone); no new division",
+   "rerun": "no (no new divisor site)"
+  }
+ ]
+}

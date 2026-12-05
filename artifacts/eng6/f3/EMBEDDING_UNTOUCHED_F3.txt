@@ -1,0 +1,34 @@
+# ENG6-F3: G3 and G7 are not re-run; the embedding path is byte-identical between EF3 (HEAD) and EF4 (worktree)
+$ git diff --stat HEAD -- tensor_cuda/src tensor_cuda/include tensor_cuda/tensor_cuda
+ tensor_cuda/src/conv.cu    |   6 +-
+ tensor_cuda/src/kernels.cu | 134 +++++++++++++++++++++++++++++----------------
+ tensor_cuda/src/ops.cpp    |   6 +-
+ 3 files changed, 97 insertions(+), 49 deletions(-)
+$ grep -c 'embed' over the diff's changed lines and hunk headers
+0
+$ grep -n 'saturating_extent_product\|check_kv_rows\|ceil_div_nonneg\|checked_split_parts\|checked_extent_product' tensor_cuda/src/kernels.cu (the changed helpers' users)
+111:static int64_t saturating_extent_product(std::initializer_list<int64_t> xs) {
+133:static int64_t checked_extent_product(const char* entry, const char* what, std::initializer_list<int64_t> xs) {
+145:static int64_t check_kv_rows(const char* entry, int B, int KVH, int S) {
+146:  const int64_t r = saturating_extent_product({B, KVH, S});
+151:static int64_t ceil_div_nonneg(int64_t x, int64_t k) { return x / k + (x % k != 0); }
+2535:static int checked_split_parts(const char* entry, const char* what, int64_t parts) {
+2924:  num_parts = (int)ceil_div_nonneg(S, part_keys);
+2932:  const int wanted = rows > 0 ? (int)ceil_div_nonneg(TC_APA_SM_COUNT, rows) : 1;
+2936:  const int raw = (int)ceil_div_nonneg(S, num_parts);
+2937:  const int64_t keys64 = ceil_div_nonneg(raw, 128) * 128;
+2940:  num_parts = (int)ceil_div_nonneg(S, part_keys);
+3021:  int num_parts = checked_split_parts(entry, "split-K part count ceil(S / 2048)", ceil_div_nonneg(S, part_keys));
+3082:  const int64_t rows64 = saturating_extent_product({B, H, L});
+3399:  const int64_t rows64 = saturating_extent_product({B, H, L});
+3774:  const int64_t rows64 = saturating_extent_product({B, H, L});
+3827:  const int64_t rows64 = saturating_extent_product({B, H, L});
+4107:  const int kv_rows=(int)check_kv_rows("apa_selective_bwd_bk2", B, KVH, S);
+4342:        bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>(
+5824:  int64_t rows = checked_extent_product("kv_int4_pack", "rows B * KV * S", {B, KV, S});
+7433:  checked_split_parts("apa_selective_int4", "split-K part count", layout.split_parts);
+7434:  if (split_stats) checked_split_parts("apa_selective_int4", "split stats part count", layout.stats_parts);
+8202:  const int num_qtiles = (int)ceil_div_nonneg(Lq, qtile::kTQ);
+8277:  const int64_t rows64 = saturating_extent_product({B64, H64, L64});
+8552:    const int num_qtiles = (int)ceil_div_nonneg(Lq, qtile::kTQ);
+# function bodies compared EF3 vs EF4 (python brace match): embedding_forward, embedding_backward, embed_fwd_kernel, embed_bwd_kernel, embed_note_bad, embedding_index_record, embedding_refuse_recorded, extent_product, embedding_row: all identical

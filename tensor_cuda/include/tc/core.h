@@ -104,6 +104,8 @@ struct Storage {
 // P1T-FIX1 (F05): external Storages whose device drain failed in the destructor
 // and whose producer memory was therefore deliberately leaked (process-wide).
 unsigned long long storage_external_drain_leaks();
+// ENG6 S1: failed device frees in Storage::~Storage and the last failure's CUDA error name (nullptr: none yet).
+void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept;
 
 // --------------------------------------------------------------------- NDArray
 // A view-able handle over a Storage: shape + dtype + element offset. In Phase 1
@@ -231,6 +233,9 @@ NDArray pad_into(const NDArray& small, const Shape& big_shape, int dim, int64_t 
 // trans_b reads b as (N,K) row-major via OP_T (no transpose copy); alpha is
 // folded into the GEMM (applied in the fp32 accumulator, before the 16-bit store).
 NDArray matmul(const NDArray& a, const NDArray& b, float alpha = 1.f, bool trans_b = false);
+std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& value);
+NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
+                  int64_t first_query, int window);
 
 // ENG4 (M5): the one operand predicate of the matmul forward (tc::matmul) and the fp32 backward
 // (ops::matmul_backward). It reads only shapes, dtypes and devices (no CUDA call). Accepted (M2):

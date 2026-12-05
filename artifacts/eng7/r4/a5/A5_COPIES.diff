@@ -1,0 +1,161 @@
+--- a4/a4.py
++++ a5/a5.py
+@@ -1,4 +1,4 @@
+-"""Stage and run registered ENG7 A4 lines and CPU gates."""
++"""Stage and run the registered ENG7 A5 G2 sparse line."""
+ from collections import Counter
+ import difflib
+ import json
+@@ -9,17 +9,20 @@
+ import subprocess
+ import sys
+ 
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "a4"))
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+ from build_a4 import ART, ROOT, OLD, SCRATCH, ARMS, REFINE, NVCC, dump
+ import eng7_a3 as a3
+ import eng7_lines as reg
+ import eng7_step as historical_step
+ 
+-DEVICE = ART / "device"
++A5 = Path(__file__).resolve().parent
++DEVICE = A5 / "device"
++LINE = "eng7-a5-G2-gemm_bfloat16"
+ HARNESS = SCRATCH / "harness"
+ HIST_DEVICE = OLD / "device"
+ SUITE = HARNESS / "eng7_gpu_suite.py"
+-DRY = a3.DRY
++DRY = dict(a3.DRY, FORGE_GPU_RUN_LOG=str(SCRATCH.parent / "a5/forge.log"))
+ TOOLS = ("forge-gpu-run", "forge-gpu-lease-check", "timeout", "nice", "bwrap")
+ SB2 = ("gemm", "gemm-cached", "gemm-nonfinite", "queue", "queue-key", "gemm-dense")
+ CUS = Path("/usr/local/cuda-12.6/targets/x86_64-linux/lib")
+@@ -31,7 +34,7 @@
+ 
+ 
+ def pins():
+-    p = a3.read(ART / "PINS_A4.json")
++    p = a3.read(A5 / "PINS_A5.json")
+     tools = {}
+     for name, row in p["tools"].items():
+         path = a3.recorded_path(row["path"])
+@@ -69,52 +72,16 @@
+ def pin():
+     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+         raise ValueError("hidden CUDA devices required")
+-    HARNESS.mkdir(parents=True)
+-    tools = {name: a3.executable(name) for name in TOOLS}
+-    tools["python"] = Path(sys.executable).resolve(strict=True)
+-    for name, filename in (("cudart", "libcudart.so.12"), ("cublas", "libcublas.so.12")):
+-        tools[name] = (CUS / filename).resolve(strict=True)
+-    tool_pins = {k: dict(path=mark(v), sha256=reg.sha(v)) for k, v in tools.items()}
+-    dump(HARNESS / "PINS_A3.json", {"tools": tool_pins})
+-    shutil.copyfile(ROOT / "scripts/eng7_suite.py", SUITE)
+-    for arm in ("B", "P", "M01", "M04"):
+-        shutil.copyfile(ART / f"BUILD_{arm}.json", HARNESS / f"BUILD_{arm}.json")
+-    bindings = {}
+-    old_reg = (reg.SEALED / "px1_lines.py").read_text()
+-    if reg.sha(reg.SEALED / "px1_lines.py") != reg.REGISTRY or reg.sha(reg.SEALED / "px1_witness.py") != reg.WITNESS:
+-        raise ValueError("sealed PX1 witness drift")
+-    for arm in ("B", *ARMS):
+-        rec = receipt(arm)
+-        tree, module = Path(rec["export"]), Path(rec["module"])
+-        location = tree / "scripts"
+-        location.mkdir(exist_ok=True)
+-        bound = old_reg.replace('PACKAGE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda")',
+-                                f'PACKAGE = Path("{module.parent}")').replace(
+-                                    "bd0070a47c0f86902317538e37ffcfbea746513b797388b7d668b45c98504740", rec["module_sha256"])
+-        if arm != "B":
+-            with (location / "px1_lines.py").open("x") as dest:
+-                dest.write(bound)
+-            shutil.copyfile(reg.SEALED / "px1_witness.py", location / "px1_witness.py")
+-            (DEVICE / arm).mkdir(parents=True, exist_ok=True)
+-            (tree / "artifacts").mkdir(exist_ok=True)
+-            (tree / "artifacts/px1").symlink_to(DEVICE / arm, target_is_directory=True)
+-        if (location / "px1_lines.py").read_text() != bound or reg.sha(location / "px1_witness.py") != reg.WITNESS:
+-            raise ValueError(f"witness binding differs from exact pin edit: {arm}")
+-        bindings[arm] = dict(registry_sha256=reg.sha(location / "px1_lines.py"), witness_sha256=reg.WITNESS,
+-                             diff="".join(difflib.unified_diff(old_reg.splitlines(True), bound.splitlines(True),
+-                                                              "sealed/px1_lines.py", "bound/px1_lines.py")))
+-    dump(ART / "WITNESS_BINDINGS.json", bindings)
+-    tree = Path(receipt("P")["export"])
+-    table = tree / "artifacts/apa_sp2/e_q_table.json"
+-    table_source = tree / "artifacts/_lead_copies/apa_sp2/e_q_table.json"
+-    if reg.sha(table_source) != table.with_suffix(".sha256").read_text().split()[0]:
+-        raise ValueError("dense-public suite operand mismatch")
+-    shutil.copyfile(table_source, table)
+-    dump(ART / "PINS_A4.json", dict(tools=tool_pins,
+-         files={str(path): reg.sha(path) for path in (SUITE, HARNESS / "PINS_A3.json", table,
++    a4_pins = a3.read(ART / "PINS_A4.json")
++    for row in a4_pins["tools"].values():
++        if reg.sha(a3.recorded_path(row["path"])) != row["sha256"]:
++            raise ValueError("A4 tool pin drift: " + row["path"])
++    dump(A5 / "PINS_A5.json", dict(tools=a4_pins["tools"],
++         files={str(path): reg.sha(path) for path in (
+              ROOT / "scripts/eng7_a3.py", ROOT / "scripts/eng7_step.py", ROOT / "scripts/eng7_a04.py",
+-             ART / "a4.py", ART / "build_a4.py", ART / "witnesses.py", ART / "paired.py",
+-             ART / "host_checks.py", ART / "WITNESS_BINDINGS.json")},
++             ROOT / "scripts/eng7_lines.py", ROOT / "scripts/eng7_build.py", ROOT / "scripts/eng7_patches.py",
++             ART / "build_a4.py", ART / "PINS_A4.json", ART / "WITNESS_BINDINGS.json", ART / "BUILD_WITNESSES.json",
++             A5 / "a5.py", A5 / "witnesses.py", A5 / "paired.py")},
+          a3_manifest_sha256=reg.sha(ART.parent / "GPU_LINES.json")))
+ 
+ 
+@@ -182,7 +149,7 @@
+         ("M05R-W1-kernel", "w1_kernel", "M05R", "PLACEMENT_DEPENDENT"),
+     ):
+         cases["eng7-a4-" + name] = dict(kind=kind, arms=[arm], operand="D64-D96-D128", expected=outcome)
+-    return cases
++    return {LINE: cases["eng7-a4-G2-gemm_bfloat16"]}
+ 
+ 
+ def dependencies(desc):
+@@ -234,7 +201,7 @@
+     if Path.cwd() != ROOT:
+         raise ValueError("launch from the worktree root")
+     desc, tools = lines()[line], pins()
+-    pinned = a3.read(ART / "PINS_A4.json")
++    pinned = a3.read(A5 / "PINS_A5.json")
+     if reg.sha(ART.parent / "GPU_LINES.json") != pinned["a3_manifest_sha256"]:
+         raise ValueError("A3 manifest drift")
+     for path, digest in pinned["files"].items():
+@@ -265,7 +232,8 @@
+ 
+ 
+ def stage():
+-    a3.require_dry()
++    if any(os.environ.get(k) != v for k, v in DRY.items()):
++        raise RuntimeError("registered dry environment required")
+     tools = pins()
+     rows = []
+     for line, desc in lines().items():
+@@ -276,8 +244,8 @@
+                          result=str(destination(line, desc)), command=shlex.join(entry),
+                          leased_command=mark(shlex.join(dispatch(line, tools))), dry_run_exit=p.returncode,
+                          stdout=mark(p.stdout), stderr=mark(p.stderr)))
+-    dump(ART / "GPU_LINES_A4.json", dict(cwd=str(ROOT), env=DRY, lines=rows,
+-         builds={arm: receipt(arm) for arm in ("B", *ARMS)}))
++    dump(A5 / "GPU_LINES_A5.json", dict(cwd=str(ROOT), env=DRY, lines=rows,
++         builds={arm: receipt(arm) for arm in ("B", "P")}))
+     print(len(rows), "staged;", sum(row["dry_run_exit"] == 78 for row in rows), "exit 78")
+     return int(any(row["dry_run_exit"] != 78 for row in rows))
+ 
+--- a4/paired.py
++++ a5/paired.py
+@@ -7,7 +7,7 @@
+ 
+ import numpy as np
+ 
+-from a4 import ROOT, STEP, dump, px1, a3
++from a5 import ROOT, STEP, dump, px1, a3
+ from witnesses import BUDGET, f32, selection, digest
+ 
+ 
+@@ -50,7 +50,7 @@
+         if not (0 < stats[0] <= chunks[0]["nominal"] < stats[1] and stats[2:] == [0, 0]
+                 and np.count_nonzero(selected) == stats[0]):
+             raise ValueError(f"below-cap selection census failed: {stats}, {chunks}")
+-        arrays["selected_rows"] = selected[0].any(axis=-1).T
++        arrays["selected_rows"] = np.ascontiguousarray(selected[0].any(axis=-1).T)
+     w.save(folder, str(n), arrays)
+     return dict(stats=stats, chunks=chunks, arrays={key: digest(a) for key, a in arrays.items()})
+ 

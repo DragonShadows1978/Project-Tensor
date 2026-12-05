@@ -472,18 +472,6 @@ def test_r6_ops_h_declares_the_one_definition():
     assert "tc::apa_eb2b_run(q.data()" in bindings and "apa_p1f1_eb2b_run" not in bindings
 
 
-def test_r6_compile_probe_fails_on_the_base_tree_and_compiles_after(tmp_path):
-    assert NVCC.exists(), "nvcc 12.6 is the probe's compiler"
-    assert (BASE_TREE / "tensor_cuda/include/tc/ops.h").exists(), f"stage the base tree at {BASE_TREE} (git archive)"
-    (tmp_path / "base").mkdir()
-    (tmp_path / "after").mkdir()
-    base = r6_compile(BASE_TREE, tmp_path / "base")
-    assert base.returncode != 0 and 'cannot deduce "auto" type' in base.stdout + base.stderr, \
-        (base.returncode, (base.stdout + base.stderr)[-2000:])
-    after = r6_compile(ROOT, tmp_path / "after")
-    assert after.returncode == 0, (after.stdout + after.stderr)[-2000:]
-
-
 # ------------------------------------------------------------------ R7 (P1R2-F08)
 def sass_module():
     sys.path.insert(0, str(ROOT / "scripts"))

@@ -1,0 +1,371 @@
+diff --git a/tc_signal/tests/test_fix2_findings.py b/tc_signal/tests/test_fix2_findings.py
+index dfa565f05..f56f3b705 100644
+--- a/tc_signal/tests/test_fix2_findings.py
++++ b/tc_signal/tests/test_fix2_findings.py
+@@ -293,6 +293,8 @@ def test_n2_every_plan_refuses_zero_extent_overflow_as_overflow():
+ # ------------------------------------------------------------------------------------------------ native harness
+ @pytest.fixture(scope='module')
+ def native_harness(tmp_path_factory):
++    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
++        pytest.skip('TensorCUDA build product absent: pybind11 headers')
+     d = tmp_path_factory.mktemp('fix2_harness')
+     exe = d / 'fix2_native_harness'
+     cuda = _cuda_include()
+diff --git a/tc_signal/tests/test_fix3_findings.py b/tc_signal/tests/test_fix3_findings.py
+index 3ffaccf19..33b002dc9 100644
+--- a/tc_signal/tests/test_fix3_findings.py
++++ b/tc_signal/tests/test_fix3_findings.py
+@@ -137,6 +137,8 @@ def test_fix3_v302_aggregate_overflow_refused_before_any_launch(op, cond):
+ # ================================================================================================== native harness
+ @pytest.fixture(scope='module')
+ def fix3_harness(tmp_path_factory):
++    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
++        pytest.skip('TensorCUDA build product absent: pybind11 headers')
+     d = tmp_path_factory.mktemp('fix3_harness')
+     exe = d / 'fix3_native_harness'
+     cuda = _cuda_home()
+diff --git a/tc_signal/tests/test_fix6_findings.py b/tc_signal/tests/test_fix6_findings.py
+index 4bafa9891..37e378889 100644
+--- a/tc_signal/tests/test_fix6_findings.py
++++ b/tc_signal/tests/test_fix6_findings.py
+@@ -319,6 +319,8 @@ PYBIND11_MODULE(_p1t_fix6_trace, m) {
+ 
+ @pytest.fixture(scope='module')
+ def trace_module(tmp_path_factory):
++    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
++        pytest.skip('TensorCUDA build product absent: pybind11 headers')
+     d = tmp_path_factory.mktemp('fix6_trace')
+     src = d / 'fix6_trace.cpp'
+     src.write_text(_TRACE_SRC)
+diff --git a/tc_signal/tests/test_fix7_findings.py b/tc_signal/tests/test_fix7_findings.py
+index 00b275fd4..394ba10f8 100644
+--- a/tc_signal/tests/test_fix7_findings.py
++++ b/tc_signal/tests/test_fix7_findings.py
+@@ -741,6 +741,8 @@ _NAME = {100: 'cudaErrorNoDevice', 101: 'cudaErrorInvalidDevice', 719: 'cudaErro
+ 
+ @pytest.fixture(scope='module')
+ def trace_module(tmp_path_factory):
++    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
++        pytest.skip('TensorCUDA build product absent: pybind11 headers')
+     d = tmp_path_factory.mktemp('fix7_trace')
+     src = d / 'fix7_trace.cpp'
+     src.write_text(_TRACE_SRC)
+diff --git a/tc_signal/tests/test_fix8_findings.py b/tc_signal/tests/test_fix8_findings.py
+index e0205e9ed..4d529dd0e 100644
+--- a/tc_signal/tests/test_fix8_findings.py
++++ b/tc_signal/tests/test_fix8_findings.py
+@@ -183,6 +183,8 @@ PYBIND11_MODULE(_p1t_fix8_trace, m) {
+ 
+ @pytest.fixture(scope='module')
+ def trace_dir(tmp_path_factory):
++    if not (Path(PYBIND11_INCLUDE) / 'pybind11/pybind11.h').is_file():
++        pytest.skip('TensorCUDA build product absent: pybind11 headers')
+     d = tmp_path_factory.mktemp('fix8_trace')
+     src = d / 'fix8_trace.cpp'
+     src.write_text(_TRACE_SRC)
+--- r3/artifacts/p1t_fix2/lab_test_test_fix2_findings.py
++++ r4/artifacts/p1t_fix2/lab_test_test_fix2_findings.py
+@@ -1,23 +1 @@
+-"""Historical pytest cases."""
+-
+-from pathlib import Path
+-import runpy
+-import sys
+-
+-_origin = Path(__file__).resolve().parents[2] / 'tc_signal/tests/test_fix2_findings.py'
+-sys.path.insert(0, str(_origin.parent))
+-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
+-                  if not name.startswith(("__", "test_"))})
+-
+-
+-def test_n2_native_ck_census_refuses_without_ubsan_diagnostics(native_harness):
+-    r, lines, summary = _harness(native_harness, 'ck_census')
+-    assert 'runtime error' not in r.stderr, r.stderr                      # UBSan (fno-sanitize-recover aborts too)
+-    assert r.returncode == 0 and summary and summary['failures'] == 0, (r.returncode, r.stdout[-3000:], r.stderr)
+-
+-
+-def test_n3_native_real_allocation_failure_sweep_never_terminates(native_harness):
+-    r, lines, summary = _harness(native_harness, 'oom_sweep')
+-    assert 'runtime error' not in r.stderr and 'terminate called' not in r.stderr, r.stderr[-3000:]
+-    assert r.returncode == 0 and summary and summary['pass'] is True, (r.returncode, summary, r.stdout[-3000:])
+-    assert summary['allocs_in_drain_and_sync'] == 0 and summary['injected_in_dtor'] >= 1, summary
++"""Native diagnostics returned to tc_signal/tests under TV1R2 A3."""
+--- r3/artifacts/p1t_fix3/lab_test_test_fix3_findings.py
++++ r4/artifacts/p1t_fix3/lab_test_test_fix3_findings.py
+@@ -1,19 +1 @@
+-"""Historical pytest cases."""
+-
+-from pathlib import Path
+-import runpy
+-import sys
+-
+-_origin = Path(__file__).resolve().parents[2] / 'tc_signal/tests/test_fix3_findings.py'
+-sys.path.insert(0, str(_origin.parent))
+-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
+-                  if not name.startswith(("__", "test_"))})
+-
+-
+-@pytest.mark.parametrize('mode', ['accounting', 'dtor'])
+-def test_fix3_v302_native_byte_accounting_overflow_safe(fix3_harness, mode):
+-    r, summary, bad = _harness(fix3_harness, mode)
+-    assert 'runtime error' not in r.stderr, r.stderr                            # UBSan (and -fno-sanitize-recover)
+-    assert r.returncode == 0 and summary and summary['failures'] == 0 and not bad, (r.returncode, bad, r.stdout[-3000:],
+-                                                                                    r.stderr[-2000:])
+-    assert summary['cases'] == (17 if mode == 'accounting' else 11), summary
++"""Native diagnostics returned to tc_signal/tests under TV1R2 A3."""
+--- r3/artifacts/p1t_fix6/lab_test_test_fix6_findings.py
++++ r4/artifacts/p1t_fix6/lab_test_test_fix6_findings.py
+@@ -1,30 +1 @@
+-"""Historical pytest cases."""
+-
+-from pathlib import Path
+-import runpy
+-import sys
+-
+-_origin = Path(__file__).resolve().parents[2] / 'tc_signal/tests/test_fix6_findings.py'
+-sys.path.insert(0, str(_origin.parent))
+-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
+-                  if not name.startswith(("__", "test_"))})
+-
+-
+-def test_fix6_v601_release_started_after_synchronize_began_is_not_waited_for(trace_module):
+-    # The reviewer's sync_late_release_cpu.py scenario on this tree's dlpack_operand.cpp (host trace module).
+-    r, res = _run(_LATE_SCRIPT, trace_module)
+-    _ok(r, res)
+-    assert res['waited_for_later'] is False and res['elapsed'] < 0.5, res   # acd42fa / mutant (a): True, ~0.7 s
+-    assert res['late_finished'] is True, res
+-
+-
+-@pytest.mark.parametrize('mode', ['query', 'sync', 'device'])
+-def test_fix6_v603_drain_failure_survives_a_message_allocation_failure_host_trace(trace_module, mode):
+-    # The reviewer's release_trace_cpu.py diagnostic_oom_{query,sync,device} on this tree's dlpack_operand.cpp.
+-    r, res = _run(_TRACE_OOM_SCRIPT, trace_module, mode)
+-    _ok(r, res)
+-    assert res['first'] == 'MemoryError' and res['persisted'] == 1, res
+-    assert 'cudaErrorInvalidValue' in res['second'], res               # acd42fa / mutant (c): 'success'
+-    assert res['third'] == 'success' and res['after'] == 0, res       # raised exactly once
+-    if mode == 'query':
+-        assert res['deleter_calls'] == 0 and 'deliberately leaked' in res['second'], res   # no completion proof
++"""Native diagnostics returned to tc_signal/tests under TV1R2 A3."""
+--- r3/artifacts/p1t_fix7/lab_test_test_fix7_findings.py
++++ r4/artifacts/p1t_fix7/lab_test_test_fix7_findings.py
+@@ -1,127 +1 @@
+-"""Historical pytest cases."""
+-
+-from pathlib import Path
+-import runpy
+-import sys
+-
+-_origin = Path(__file__).resolve().parents[2] / 'tc_signal/tests/test_fix7_findings.py'
+-sys.path.insert(0, str(_origin.parent))
+-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
+-                  if not name.startswith(("__", "test_"))})
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_v702_query_failure_after_a_successful_sync_names_cudaEventQuery(trace_module, oom):
+-    res = _trace(trace_module, 'query_after_sync', oom)
+-    m = res['msg']
+-    _once(m, 'the completion event of a pending entry on device 0 could not be queried '
+-             '(cudaEventQuery: cudaErrorIllegalAddress', 'cudaEventQuery')
+-    assert 'could not be synchronized' not in m and 'cudaStreamSynchronize' not in m, m   # 429446d: both
+-    assert 'deliberately leaked' in m, m                              # no completion proof: leaked, not released
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_v702_sync_failure_names_cudaStreamSynchronize(trace_module, oom):
+-    m = _trace(trace_module, 'sync', oom)['msg']
+-    _once(m, 'the legacy stream of device 0 could not be synchronized (cudaStreamSynchronize: cudaErrorLaunchFailure',
+-          'cudaStreamSynchronize')
+-    assert 'cudaEventQuery' not in m, m
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_v702_sync_and_query_failures_are_each_named_once(trace_module, oom):
+-    m = _trace(trace_module, 'both', oom)['msg']
+-    _once(m, 'the legacy stream of device 1 could not be synchronized (cudaStreamSynchronize: cudaErrorLaunchFailure',
+-          'the completion event of a pending entry on device 0 could not be queried (cudaEventQuery: '
+-          'cudaErrorIllegalAddress', 'cudaStreamSynchronize', 'cudaEventQuery')
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_v702_spill_failure_names_its_device(trace_module, oom):
+-    m = _trace(trace_module, 'spill', oom)['msg']
+-    _once(m, 'the legacy stream of device 67 could not be synchronized (cudaStreamSynchronize: cudaErrorLaunchFailure',
+-          'device 67 is beyond the first 64 devices')
+-    assert 'device -1' not in m, m                                    # 429446d: "the legacy stream of device -1"
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_v702_current_device_query_failure_names_cudaGetDevice_and_no_device(trace_module, oom):
+-    m = _trace(trace_module, 'current_device', oom)['msg']
+-    _once(m, 'the current-device query cudaGetDevice failed (cudaErrorNoDevice', 'cudaGetDevice')
+-    assert 'device -1' not in m and 'could not be synchronized' not in m, m
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_sweep_j_guard_switch_failure_names_cudaSetDevice_not_the_sync(trace_module, oom):
+-    m = _trace(trace_module, 'guard_set', oom)['msg']
+-    _once(m, 'the legacy stream of device 1 was not synchronized: switching to device 1 failed '
+-             '(cudaSetDevice: cudaErrorInvalidDevice', 'cudaSetDevice')
+-    assert 'cudaStreamSynchronize' not in m and 'could not be synchronized' not in m, m   # 429446d: both
+-
+-
+-@pytest.mark.parametrize('oom', [False, True], ids=['plain', 'message_oom'])
+-def test_fix7_sweep_j_guard_read_failure_names_cudaGetDevice_not_the_sync(trace_module, oom):
+-    m = _trace(trace_module, 'guard_get', oom)['msg']
+-    _once(m, 'the legacy stream of device 1 was not synchronized: the current-device query before switching to '
+-             'device 1 failed (cudaGetDevice: cudaErrorNoDevice', 'cudaGetDevice')
+-    assert 'cudaStreamSynchronize' not in m and 'could not be synchronized' not in m, m
+-
+-
+-def test_fix7_sweep_j_bound_drain_names_one_consistent_first_failure(trace_module):
+-    m = _trace(trace_module, 'bound_drain', False)['msg']
+-    # The bound drain's current-device query failed first, then device 1's stream sync. 429446d paired device 1 with
+-    # the query's error ("the first on device 1 (cudaErrorNoDevice ...)").
+-    _once(m, '1 earlier release-path failure(s) since the last synchronize, the first (in a bound drain of the pending '
+-             'list): the current-device query cudaGetDevice failed (cudaErrorNoDevice')
+-    assert 'device 1 (cudaErrorNoDevice' not in m, m
+-
+-
+-def test_fix7_sweep_j_fallback_sync_failure_and_record_failure_are_named(trace_module):
+-    m = _trace(trace_module, 'fallback_record', False)['msg']
+-    _once(m, 'recording a call\'s completion event (cudaEventRecord on the operands\' device; the call\'s operands were '
+-             'synchronized instead) on device 1 (cudaErrorInvalidResourceHandle',
+-          'the first (in the synchronous fallback of a call that could not queue its completion event): the legacy '
+-          'stream of device 1 could not be synchronized (cudaStreamSynchronize: cudaErrorLaunchFailure')
+-
+-
+-def test_fix7_sweep_j_record_guard_failure_names_cudaSetDevice_not_cudaEventRecord(trace_module):
+-    m = _trace(trace_module, 'fallback_record_guard', False)['msg']
+-    _once(m, "a call's completion event on device 1 was not recorded (the call's operands were synchronized instead): "
+-             'switching to device 1 failed (cudaSetDevice: cudaErrorInvalidDevice')
+-    assert 'cudaEventRecord' not in m, m                              # 429446d: "recording ... (cudaEventRecord ..."
+-
+-
+-def test_fix7_sweep_j_event_destroy_failure_is_named(trace_module):
+-    m = _trace(trace_module, 'destroy', False)['msg']
+-    _once(m, 'cudaEventDestroy on device 0 (cudaErrorInvalidResourceHandle')
+-
+-
+-def test_fix7_sweep_j_destroy_guard_failure_names_cudaSetDevice_not_cudaEventDestroy(trace_module):
+-    m = _trace(trace_module, 'destroy_guard', False)['msg']
+-    _once(m, 'a completion event of device 1 was not destroyed: switching to device 1 failed (cudaSetDevice: '
+-             'cudaErrorInvalidDevice')
+-    assert 'cudaEventDestroy' not in m, m                             # 429446d: "cudaEventDestroy on device 1"
+-
+-
+-def test_fix7_sweep_j_failures_beyond_the_report_capacity_are_counted_not_mislabelled(trace_module):
+-    m = _trace(trace_module, 'unnamed', False)['msg']
+-    assert m.count('could not be queried (cudaEventQuery: cudaErrorIllegalAddress') == 8, m      # kSyncReportMax
+-    _once(m, '2 more failure(s) of this drain, not named (the report names the first 8)')
+-    assert 'device failure' not in m and 'could not be synchronized' not in m, m       # 429446d: "2 more device failure(s)"
+-
+-
+-def test_fix7_sweep_j_a_pending_error_says_its_call_and_device_are_unknown(trace_module):
+-    m = _trace(trace_module, 'prior', False)['msg']
+-    _once(m, 'a CUDA error was already pending in this thread when synchronize() was called (cudaErrorIllegalAddress',
+-          'the call that set it and its device are unknown: the slot records neither')
+-    c = _trace(trace_module, 'prior_launch', False)['create']
+-    assert c is not None and 'already pending in this thread before this call\'s first launch' in c, c
+-    assert 'the call that set it and its device are unknown: the slot records neither' in c, c
+-
+-
+-def test_fix7_sweep_j_event_creation_guard_failure_names_cudaSetDevice(trace_module):
+-    res = _trace(trace_module, 'create_guard', False)
+-    c = res['create']
+-    assert c is not None and 'cannot create the completion event on CUDA device 2: cudaErrorInvalidDevice' in c, res
+-    assert 'switching to that device failed, cudaSetDevice returned it; no event was created' in c, res
+-    assert 'cudaEventCreateWithFlags' not in c and res['msg'] is None, res
++"""Native diagnostics returned to tc_signal/tests under TV1R2 A3."""
+--- r3/artifacts/p1t_fix8/lab_test_test_fix8_findings.py
++++ r4/artifacts/p1t_fix8/lab_test_test_fix8_findings.py
+@@ -1,87 +1 @@
+-"""Historical pytest cases."""
+-
+-from pathlib import Path
+-import runpy
+-import sys
+-
+-_origin = Path(__file__).resolve().parents[2] / 'tc_signal/tests/test_fix8_findings.py'
+-sys.path.insert(0, str(_origin.parent))
+-globals().update({name: value for name, value in runpy.run_path(str(_origin)).items()
+-                  if not name.startswith(("__", "test_"))})
+-
+-
+-@pytest.mark.parametrize('oom', ['plain', 'oom'])
+-@pytest.mark.parametrize('site', ['create', 'record', 'query', 'destroy'])
+-def test_fix8_v801_failed_marker_call_is_reported_once_naming_call_purpose_device(trace_dir, site, oom):
+-    r, res = _trace(trace_dir, site, oom)
+-    _ok(r, res)
+-    calls = res['calls']
+-    if oom == 'oom':
+-        assert calls[0][0] == 'MemoryError', res       # its message could not be built: the record is kept...
+-        calls = calls[1:]
+-    assert calls[0][0] == 'RuntimeError', res          # ...and raised (by the next synchronize() under OOM)
+-    msg = calls[0][1]
+-    assert f'({API[site]}: cudaError' in msg and MARKER in msg, msg
+-    assert msg.count(API[site]) == 1, msg               # named exactly once
+-    assert calls[1] == ['ok', None], res                # reported exactly once: the next synchronize() succeeds
+-    assert res['marker'] == 1 and res['unreported'] == 0 and res['slot'] == 0, res
+-    err = r.stderr
+-    if site == 'destroy':                               # completion was proved by the marker before its destroy
+-        assert res['watchdogs'] == 0, res
+-        assert 'interpreter exit is waiting' in err and '(its marker event completed)' in err, err
+-    else:                                               # the marker failed: a watchdog diagnosed the stream sync
+-        assert res['watchdogs'] == 1, res
+-        assert 'diagnosed by a watchdog thread, because the wait\'s marker event failed' in err, err
+-        assert 'finished after' in err and '(cudaStreamSynchronize returned)' in err, err
+-        assert '(its marker event completed)' not in err, err     # no completion claimed from a failed marker
+-
+-
+-def test_fix8_v801_finished_is_printed_only_after_proof(trace_dir):
+-    # The marker query fails AND the stream sync that follows fails: nothing proved completion, so no "finished".
+-    r, res = _trace(trace_dir, 'query+sync', 'plain')
+-    _ok(r, res)
+-    msg = res['calls'][0][1]
+-    assert '(cudaEventQuery: cudaErrorInvalidValue' in msg and 'cudaStreamSynchronize: cudaErrorInvalidValue' in msg, msg
+-    assert 'interpreter exit is waiting' in r.stderr and 'finished after' not in r.stderr, r.stderr
+-
+-
+-def test_fix8_v801_healthy_marker_writes_no_failure(trace_dir):
+-    r, res = _trace(trace_dir, 'none', 'plain')
+-    _ok(r, res)
+-    assert res['calls'] == [['ok', None]] and res['marker'] == 0 and res['watchdogs'] == 0, res
+-    assert 'interpreter exit is waiting' in r.stderr and '(its marker event completed)' in r.stderr, r.stderr
+-
+-
+-def test_fix8_sweep_k_acquire_event_failure_survives_its_report_allocation_failure(trace_dir):
+-    # The completion event cannot be created and the RuntimeError naming it cannot be built: the failure is recorded
+-    # (tagged) before the slot entry is consumed, and the next synchronize() raises it (FIX7: consumed, then lost).
+-    r, res = _run(r'''
+-import json
+-import _p1t_fix8_trace as n
+-outcome = n.acquire_with_oom()
+-calls = []
+-for _ in range(2):
+-    try:
+-        n.synchronize(); calls.append(None)
+-    except RuntimeError as e:
+-        calls.append(str(e))
+-print('RESULT ' + json.dumps({'outcome': list(outcome), 'calls': calls}), flush=True)
+-''', env=_env(PYTHONPATH=trace_dir, CUDA_VISIBLE_DEVICES=''))
+-    _ok(r, res)
+-    assert res['outcome'] == ['bad_alloc', 0], res
+-    assert 'creating a call\'s completion event on device 0 failed (cudaEventCreateWithFlags: ' \
+-           'cudaErrorMemoryAllocation' in (res['calls'][0] or ''), res
+-    assert res['calls'][1] is None, res                 # exactly once
+-
+-
+-@pytest.mark.parametrize('which', ['launch', 'cublas', 'call', 'cuda'])
+-def test_fix8_sweep_k_raise_helpers_consume_only_after_their_report_exists(trace_dir, which):
+-    r, res = _run(r'''
+-import json, sys
+-import _p1t_fix8_trace as n
+-print('RESULT ' + json.dumps({'oom': list(n.guard_helper(sys.argv[1], True)),
+-                              'control': list(n.guard_helper(sys.argv[1], False))}), flush=True)
+-''', which, env=_env(PYTHONPATH=trace_dir, CUDA_VISIBLE_DEVICES=''))
+-    _ok(r, res)
+-    assert res['oom'] == ['bad_alloc', 1], res          # the report could not be built: the entry stays in the slot
+-    assert res['control'] == ['runtime_error', 0], res  # the report exists: the entry is consumed (rule 1)
++"""Native diagnostics returned to tc_signal/tests under TV1R2 A3."""

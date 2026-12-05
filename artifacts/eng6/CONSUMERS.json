@@ -1,0 +1,43 @@
+{
+ "order": "orders/ENG6_OPERAND_CONTRACTS.md L89, L90, L118 (operand census: consumer call sites, grep only)",
+ "method": "rg -n -g '*.py' over this worktree (WorkTree/, Fork/, artifacts/ and scripts/eng6_* excluded) and the three consumer roots, patterns: `.embedding(`, `Embedding(`, `int4_linear(`, `int4_linear_fused(`, `int4_dequant(`, `kv_int4_pack(`, `kv_int4_unpack(`, `gated_delta_step(`, `mxfp4_linear(`, `mxfp4_linear_expert(`, `im2col(`, `col2im(`, `avg_pool2d(`, `max_pool2d(`; C++ callers by grep of tensor_cuda/src",
+ "verdict_L90": "no product caller or consumer site passes an operand this round refuses: every traced embedding index is built as int64 (the engine has no int32 dtype at all: tc.tensor refuses NumPy int32), every int4 group_size, kv_int4 group, conv stride and mxfp4 group count at these sites is a positive config or literal value; not RED",
+ "roles": {
+  "product_cpp_callers": {"count": 21, "sites": [
+   "kernels.cu int4_linear -> int4_dequant", "ops.cpp:906 int4_grad -> tc::int4_dequant (backward of both int4 linears)",
+   "ops.cpp:913 ops::int4_linear", "ops.cpp:921 ops::int4_linear_fused", "bindings.cpp:2399 int4_dequant binding",
+   "ops.cpp:1405 ops::embedding -> embedding_forward", "ops.cpp:1410 embedding closure -> embedding_backward",
+   "ops.cpp:972 mxfp4_linear", "ops.cpp:981 mxfp4_linear_expert", "bindings.cpp:2389 gated_delta_step",
+   "bindings.cpp:2420 kv_int4_pack", "bindings.cpp:2427 kv_int4_unpack",
+   "conv.cu im2col / col2im / avgpool2d / avgpool2d_bwd / maxpool2d -> make_dims (5)",
+   "ops.cpp:1374 / 1377 / 1383 / 1385 / 1389 / 1392 / 1397 conv and pool entries and their backward closures"],
+   "note": "the checks sit in the C++ functions the bindings call (validate_int4_weight inside int4_dequant / int4_linear / int4_linear_fused; E1/E2 inside embedding_forward, E3 inside embedding_backward; the stride check inside make_dims), so every caller, the int4 backward's dequant and Embedding.forward included, gets them (L89)"},
+  "product_python_callers": {"count": 27, "sites": [
+   "tensor_cuda/tensor_cuda/nn.py:121 Embedding.forward -> tc.embedding",
+   "tensor_cuda/tensor_cuda/nn.py:383, 409 im2col; :451 col2im; :467 max_pool2d; :479, :674 avg_pool2d",
+   "tensor_cuda/tensor_cuda/__init__.py:1101, 1109, 1142, 1173, 1182, 1189, 1194, 1205, 1395 (the public wrappers)",
+   "tensor_cuda/bench/harness.py:275, 286 mxfp4", "core/trinity_nano_tc.py:223, 226 int4 linears",
+   "external/kimi-swarm/core/model_loader.py:58; mistral7b_tc.py:123, 125 int4 linears; kv_manager.py:128, 129, 203, 206 kv_int4 (group=32)",
+   "scripts/quant_weight_sweep.py:220 int4_linear_fused", "scripts/apa_mf2_2_probe/gpu_probe.py and apa_mf2_2b_probe/gpu_probe.py: max_pool2d stride 2 / 1, kv_int4_pack group 32"]},
+  "consumer_sites": {
+   "Project-Voice/engine": {"count": 7, "sites": [
+    "kokoro_tc/model.py:802 tc.embedding(word, idx) with idx = tc.tensor(ids, dtype='int64') (:799)",
+    "kokoro_tc/model.py:850 tc.embedding(te_emb, st['ids']) (the same int64 idx)",
+    "kokoro_tc/model.py:862 self.tc.embedding(rows, idx_t), idx_t = tc.tensor(idx, dtype='int64') (:974, :1004)",
+    "tensor_requests/p1t_tests/adapters/tensorcuda_stub.py:93 _C.im2col(x4, 1, K, 1, s, 0, pb); :124 _C.col2im(..., 1, s, ...) (stride s from the conv spec)",
+    "tensorcuda_stub.py:21, :80 (text mentions)"]},
+   "GRAPA-Native-LLM": {"count": 4, "sites": [
+    "grapa/model.py:72, :87 and grapa/model_mla.py:82, :93 tensor_cuda.nn.Embedding (idx converted to int64 at grapa/model.py:82-83)",
+    "tests/cc46c_standin_probe.py:56 tc.embedding (test stand-in)", "tests/test_cc46c.py:334 tc.nn.Embedding(8, 4)"]},
+   "GraftRepository": {"count": 19, "sites": [
+    "core/gemma4_tc.py:129 int4_linear_fused; :251, :263, :270, :289 kv_int4_pack/unpack with KVRing.KV4_GROUP",
+    "core/mistral7b_tc.py:137 int4_linear_fused, :139 int4_linear, :189 tc.embedding(weight, idx_int64)",
+    "core/gpt_oss20b_tc.py:1020, :1027 mxfp4_linear_expert; :1042, :1044 mxfp4_linear",
+    "core/deepseek_v2_lite_tc.py:201 kv_int4_pack, :209 kv_int4_unpack (self.group)",
+    "core/qwen35_tc.py:241 gated_delta_step",
+    "scribe/student.py:130 tc.embedding(weight, idx) with idx int64 (:129)",
+    "tests/gemma4_l47_engine_bisect.py:66, :68 int4_dequant; tests/gemv_parity.py:35, :36, :50 int4 linears"]}},
+  "test_sites": {"note": "existing tests that call the changed entries (outcomes compared per ID by G4): test_int4_linear.py, test_int4_symmetric.py, test_eng1.py (E5 pooling geometry), test_ext_phase7.py, test_gated_delta_step.py, test_integration.py, test_mxfp4_linear.py, test_nn_phase3.py, test_w8a16_matmul.py, bench_w8a16_k0b.py"},
+  "harness": {"count": "13 scripts + 1 test file + 1 support source", "files": "scripts/eng6_{build,divscan,census,rows,probe,suite,g4_compare,gpu_step,gpu_line,gpu_verdict,mutants,cpudrive,readaudit}.py (those present at the end of the round), tensor_cuda/tests/test_eng6_operand_contracts.py, tensor_cuda/tests/support/eng6_free_inject.c"}
+ }
+}

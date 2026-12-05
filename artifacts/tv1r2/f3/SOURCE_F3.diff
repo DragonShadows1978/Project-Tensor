@@ -1,0 +1,218 @@
+diff --git a/scripts/tv1r2_compare.py b/scripts/tv1r2_compare.py
+index dcc56359e1760e6e1d1c1565993df3f879a95cac..98003ec706f3097ccce017aa9d7321561feb21e1 100644
+--- a/scripts/tv1r2_compare.py
++++ b/scripts/tv1r2_compare.py
+@@ -55,7 +55,7 @@ def outcome_map(receipts):
+     return collection, phases, products
+ 
+ 
+-# Prior art: pytest phase reports (2004 onward), differential testing (1998); F2 reconciles default IDs.
++# Prior art: pytest phase reports (2004 onward), McKeeman (1998) differential testing; REV3 P4 (2026) baseline membership.
+ def verdict(before, after, lab, intended, default_collection=None, before_default=None):
+     b_col, b, _ = outcome_map(before)
+     a_col, a, products = outcome_map(after)
+@@ -100,11 +100,11 @@ def verdict(before, after, lab, intended, default_collection=None, before_defaul
+         origin = node.partition("::")[0]
+         if (node in b_ids and not complete(old)) or (node in a_ids and not complete(new)):
+             missing_evidence.append(node)
+-        if old.get("call") == ("passed", "") and (node not in default and node not in moves):
++        if old.get("call") == ("passed", "") and node in baseline and (node not in default and node not in moves):
+             missing_default.append(node)
+         if node in moves:
+             continue
+-        if node in rewrites and not (node in a_ids and node in default and node in b_ids):
++        if node in rewrites and not (node in a_ids and node in b_ids and (node in default or node not in baseline)):
+             missing_evidence.append(node)
+         if change == "return-to-suite" and not (node in b_ids & a_ids & baseline & default):
+             registered = row.get("new_cpu", "").removeprefix("collection skipped: ")
+diff --git a/scripts/tv1r2_f1_g4.py b/scripts/tv1r2_f1_g4.py
+index 95df281cca0235bcbb243d795dba7244267de384..f6e67dae92dff0e1d59e76616e9d92e8d7c60f5a 100644
+--- a/scripts/tv1r2_f1_g4.py
++++ b/scripts/tv1r2_f1_g4.py
+@@ -46,11 +46,17 @@ def collect(export, private, targets, importlib_mode):
+     return code, json.loads(out.read_text())
+ 
+ 
++# Prior art: REV3 P5 (2026), Build B collection set difference; McKeeman (1998), differential testing.
++def allowed_root_errors():
++    path = Path(__file__).resolve().parents[1] / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json"
++    return {node for node, state in json.loads(path.read_text())["before_outcomes"] if state == "failed"}
++
++
+ # Prior art: Python ast module (2.6, 2008) for structural identity of moved code.
+ def passed(result):
+     root = result["root_collection"]
+     return bool("failed_ids" in root and root["errors"] == len(root["failed_ids"]) and result["moves"] and result["returned"] and root["collected"]
+-                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not root["origin_errors"]
++                and root["exit"] in (0, 1) and not root["unexpected_errors"] and not (set(root["origin_errors"]) - allowed_root_errors())
+                 and result["origin_collection"]["exit"] == 0 and not result["origin_collection"]["missing"] and not result["origin_collection"]["errors"]
+                 and all(m["lab_ast_equal"] and (not m["in_production"] or m["production_allowed"])
+                         for m in result["moves"])
+@@ -133,8 +139,7 @@ def main():
+     origins = sorted(moved)
+     origin_code, origin_collect = collect(export, args.scratch / "origins", origins, False)
+     origin_ids = {node.partition("::")[0] for node in origin_collect["collected"]}
+-    registered = json.loads((export / "artifacts/tv1r2/G4_ROOT_BEFORE_AFTER.json").read_text())
+-    allowed = {node for node, state in registered["before_outcomes"] if state == "failed"}
++    allowed = allowed_root_errors()
+     errors = {c["id"] for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"}
+     lab_ids = set(lab_collect["collected"])
+     root_ids = set(root_collect["collected"])
+@@ -148,7 +153,7 @@ def main():
+                             extra=sorted(lab_ids - expected_lab), errors=lab_collect["collection_outcomes"]),
+         origin_collection=dict(exit=origin_code, missing=sorted(set(origins) - origin_ids),
+                                errors=[c for c in origin_collect["collection_outcomes"] if c["outcome"] == "failed"]),
+-        root_collection=dict(origin_errors=sorted(errors & set(origins)), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
++        root_collection=dict(origin_errors=sorted((errors & set(origins)) - allowed), unexpected_errors=sorted(errors - allowed), failed_ids=sorted(errors), exit=root_code, collected=len(root_ids),
+                              lab_ids_in_root=sorted(i for i in root_ids if "lab_test_" in i),
+                              moved_ids_in_root=sorted(moved_ids & root_ids),
+                              errors=len([c for c in root_collect["collection_outcomes"] if c["outcome"] == "failed"])),
+diff --git a/scripts/tv1r2_f1_gpu.py b/scripts/tv1r2_f1_gpu.py
+index 6d308dccc4e40d78c8ab8ad0775d51a2ca8ebdba..284bb4d8e44b1c3533c2b8877af45a3f3e91582e 100644
+--- a/scripts/tv1r2_f1_gpu.py
++++ b/scripts/tv1r2_f1_gpu.py
+@@ -43,10 +43,11 @@ def sha(text):
+ 
+ 
+ def exports(plan):
+-    after = f"/tmp/tv1r2f2_export_{plan['commit'][:12]}"
++    version = plan.get("round", "f2")
++    after = f"/tmp/tv1r2{version}_export_{plan['commit'][:12]}"
+     if plan["patch"]:
+         after += f"_p{plan['patch_sha256'][:12]}"
+-    return dict(before=Path(f"/tmp/tv1r2f2_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
++    return dict(before=Path(f"/tmp/tv1r2{version}_export_{plan['before_commit'][:12]}_{plan['driver_sha256'][:12]}"), after=Path(after))
+ 
+ 
+ def ensure_exports(plan):
+@@ -116,18 +117,19 @@ def stage(args):
+     old = read(ROOT / "artifacts/tv1r2/GPU_PLAN.json")
+     commit = sha(args.commit)
+     patch_sha = load("tv1r2_f1_export").digest(REPO / args.patch) if args.patch else None
++    version = "f2" if Path(args.plan).name == "GPU_PLAN_F2.json" else "f3"
+     lines = {}
+     for name, shard in old["lines"].items():
+-        lines["f2-" + name] = dict(arm=shard["arm"], files=shard["files"])
++        lines[f"{version}-{name}"] = dict(arm=shard["arm"], files=shard["files"])
+     intended = "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json"
+-    lines["f2-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
+-    plan = dict(driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
++    lines[f"{version}-lab-01"]["files"] = sorted({r["lab"] for r in read(ROOT / intended) if r["change"] == "retire-to-lab"})
++    plan = dict(round=version, driver_sha256=load("tv1r2_f1_export").digest(ROOT / "scripts/tv1r2_suite.py"), commit=commit, before_commit=sha(BEFORE_COMMIT), patch=args.patch, patch_sha256=patch_sha,
+                 lines=lines, intended=intended)
+     plan_path = Path(args.plan)
+     write(REPO / plan_path, plan)
+     paths = ensure_exports(plan)
+     rows = []
+-    log = os.environ.get("FORGE_GPU_RUN_LOG", "/tmp/tv1r2f2_scratch/forge.log")
++    log = os.environ.get("FORGE_GPU_RUN_LOG", f"/tmp/tv1r2{version}_scratch/forge.log")
+     for line, shard in lines.items():
+         command = forge(line, str(plan_path))
+         env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=log)
+@@ -137,7 +139,7 @@ def stage(args):
+                       log_sha256=hashlib.sha256((process.stdout + process.stderr).encode()).hexdigest(),
+                       lead_command=f"python3 -B -P {STEP} --plan {plan_path} run {line}",
+                       forge_command=shlex.join(command), step_script=str(paths["after"] / STEP),
+-                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2f2_gpu_{line}/"])
++                      write_once_paths=[f"artifacts/tv1r2/gpu/{line}/", f"/tmp/tv1r2{version}_gpu_{line}/"])
+         rows.append(record)
+         if process.returncode != 78 or "forge-gpu-run: DRY RUN " not in process.stdout:
+             break
+@@ -161,7 +163,7 @@ def run(args):
+     if out.exists():
+         raise SystemExit(f"TV1R2F1 output exists {out}")
+     ensure_exports(plan)
+-    private = Path(f"/tmp/tv1r2f2_gpu_{args.line}")
++    private = Path(f"/tmp/tv1r2{plan.get('round', 'f2')}_gpu_{args.line}")
+     private.mkdir()
+     env = dict(os.environ, FORGE_GPU_DRY_RUN="0", FORGE_GPU_RUN_LOG=str(private / "forge.log"), TMPDIR=str(private))
+     process = subprocess.run(forge(args.line, args.plan), env=env, capture_output=True, cwd=REPO)
+@@ -221,7 +223,7 @@ def step(args):
+         process = subprocess.run(overlay + runner + ["--out", str(result), "--basetemp", str(private / "pytest")]
+                                  + shard["files"], env=env)
+         code = 0 if result.is_file() and process.returncode in (0, 1, 5) else 1
+-    if args.line == "f2-before-01":
++    if args.line == f"{plan.get('round', 'f2')}-before-01":
+         default = out / "default_collection.json"
+         proc = subprocess.run(overlay + runner + ["--out", str(default), "--basetemp", str(private / "default-bt"),
+                                                   "--collect"], env=env)
+@@ -238,8 +240,9 @@ def compare(args):
+     for arm, path in exports(plan).items():
+         check_export(plan, path, arm)
+     if ROOT != exports(plan)["after"]:
+-        raise SystemExit("run the comparison command recorded in GPU_LINES_F2")
+-    return compare_shards(args, ART / "gpu", ART / "f2/G3_GPU_COMPARE_F2.json")
++        raise SystemExit("run the comparison command recorded in the staged GPU lines")
++    version = plan.get("round", "f2")
++    return compare_shards(args, ART / "gpu", ART / version / f"G3_GPU_COMPARE_{version.upper()}.json")
+ 
+ 
+ def compare_shards(args, base, out):
+@@ -255,7 +258,7 @@ def compare_shards(args, base, out):
+         if marker["exit"] != 0 or marker["binding"] != expected or result["binding"] != expected:
+             raise SystemExit(f"shard identity mismatch {line}")
+         required = ["outcomes.json"]
+-        if line == "f2-before-01" or shard["arm"] == "lab":
++        if line == f"{plan.get('round', 'f2')}-before-01" or shard["arm"] == "lab":
+             required.append("default_collection.json")
+         for name in required:
+             path = base / line / name
+@@ -267,6 +270,7 @@ def compare_shards(args, base, out):
+         groups[shard["arm"]].append(outcome)
+         if "default_collection.json" in required:
+             default[shard["arm"]] = read(base / line / "default_collection.json")["collected"]
++    # Prior art: REV3 P4 (2026); CPU and GPU receipts share the baseline-relative verdict.
+     verdict = load("tv1r2_compare").verdict(groups["before"], groups["after"], groups["lab"],
+                                             read(exports(plan)["after"] / plan["intended"]), default["lab"], default["before"])
+     verdict.update(plan=args.plan, commit=plan["commit"], patch_sha256=plan["patch_sha256"],
+@@ -276,7 +280,7 @@ def compare_shards(args, base, out):
+ 
+ 
+ def smoke(args):
+-    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f2_smoke_", dir="/tmp"))
++    scratch = Path(tempfile.mkdtemp(prefix="tv1r2f3_smoke_", dir="/tmp"))
+     rows = read(ROOT / "artifacts/tv1r2/f1/INTENDED_CHANGES_F1A2.json")
+     selected = [next(r for r in rows if r["change"] == change) for change in ("retire-to-lab", "return-to-suite", "rewrite")]
+     moved, returned, rewrite = (r["id"] for r in selected)
+@@ -331,7 +335,7 @@ def smoke(args):
+ 
+ def main():
+     parser = argparse.ArgumentParser()
+-    parser.add_argument("--plan", default="artifacts/tv1r2/f2/GPU_PLAN_F2.json")
++    parser.add_argument("--plan", default="artifacts/tv1r2/f3/GPU_PLAN_F3.json")
+     sub = parser.add_subparsers(dest="action", required=True)
+     staged = sub.add_parser("stage")
+     staged.add_argument("--commit", default="HEAD")
+diff --git a/scripts/tv1r2_f1_mutants.py b/scripts/tv1r2_f1_mutants.py
+index fd71b720d1f83b075306a1e28270a2c229801c2e..55fbbb22c3e6c2f98b4be507836cb10c36d01bd6 100644
+--- a/scripts/tv1r2_f1_mutants.py
++++ b/scripts/tv1r2_f1_mutants.py
+@@ -124,18 +124,24 @@ def run_mutant(export, scratch, name, specs, products, source_root):
+     rows = []
+     for spec in specs:
+         actual = next((s for s in report["phases"] if s["phase"] == "call" and s["id"] == spec["id"]), {})
+-        if name == LSTM and not actual:
++        if name == LSTM:
+             refused = [c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]]
+-            actual = dict(reason=refused[0]["reason"], detail=refused[0]["detail"]) if refused else {}
++            actual = refused[0] if len(refused) == 1 else {}
+         if name == "empty-lstm-population":
+             actual = next((c for c in report["collection_outcomes"] if c["id"] == spec["id"].partition("::")[0]), {})
+         trace = actual.get("captured_stderr", "") + actual.get("detail", "")
+         expected = spec["failure"] in actual.get("detail", "")
+-        reached = (reached_marker(name) in trace if name != LSTM else bool(re.search(
+-            r"^>\s+assert hashlib\.sha256\(f\.read\(\)\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256", trace, re.M)))
++        reached = reached_marker(name) in trace
+         if spec.get("registered") == "F2":
+             reached = expected
+         expected_exits = (1, 4) if name == "empty-lstm-population" else (1,)
++        if name == LSTM:
++            # Prior art: REV3 P10 (2026), pytest collection traceback at the registered pin.
++            reached = bool(re.search(
++                r"^tc_signal/tests/test_lstm\.py:170: in _fixture_cases\n"
++                r"    assert hashlib\.sha256\(data\)\.hexdigest\(\) == L\.FIXTURES_MANIFEST_SHA256\nE   assert ",
++                actual.get("detail", ""), re.M))
++            expected_exits = (4,)
+         killed = process.returncode in expected_exits and actual.get("outcome") == "failed" and expected and reached
+         rows.append(dict(spec, status="killed" if killed else "failed-gate", exit=process.returncode,
+                          outcome=actual.get("outcome"), reached=reached, expected_assertion=expected,

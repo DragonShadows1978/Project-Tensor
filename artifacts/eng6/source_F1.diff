@@ -1,0 +1,466 @@
+diff --git a/tensor_cuda/include/tc/core.h b/tensor_cuda/include/tc/core.h
+index 9b6c8c39e..0eb288a2d 100644
+--- a/tensor_cuda/include/tc/core.h
++++ b/tensor_cuda/include/tc/core.h
+@@ -104,6 +104,8 @@ struct Storage {
+ // P1T-FIX1 (F05): external Storages whose device drain failed in the destructor
+ // and whose producer memory was therefore deliberately leaked (process-wide).
+ unsigned long long storage_external_drain_leaks();
++// ENG6 S1: failed device frees in Storage::~Storage and the last failure's CUDA error name (nullptr: none yet).
++void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept;
+ 
+ // --------------------------------------------------------------------- NDArray
+ // A view-able handle over a Storage: shape + dtype + element offset. In Phase 1
+diff --git a/tensor_cuda/src/bindings.cpp b/tensor_cuda/src/bindings.cpp
+index f0f96e871..342e77003 100644
+--- a/tensor_cuda/src/bindings.cpp
++++ b/tensor_cuda/src/bindings.cpp
+@@ -2954,6 +2954,18 @@ waiting, for every graph.)doc");
+      "shutdown_runner_closes / shutdown_runner_in_flight_at_close (the exit runner's own closes after the hook raised "
+      "before closing), shutdown_lock_retries (failed lifecycle-mutex locks the exit close retried) and "
+      "shutdown_lock_diagnostics (the stderr lines that retry loop wrote: it is diagnosed like the exit wait).");
++  m.def("_storage_free_stats", [](py::args a, py::kwargs k) {
++    const CoreCallArgs c("_storage_free_stats", a, k, {});
++    (void)c;
++    unsigned long long failures = 0;
++    const char* last = nullptr;
++    storage_free_stats(&failures, &last);
++    py::dict d;
++    d["failures"] = failures;
++    d["last_error"] = last ? py::object(py::str(last)) : py::object(py::none());
++    return d;
++  }, "ENG6 S1 (private diagnostic): device frees that failed in the Storage destructor (counted, never raised) and "
++     "the last failure's CUDA error name.");
+   // P1T-FIX2 (N5): construct the release lifecycle state now, so no release path is the first to allocate it.
+   (void)release_lifecycle();
+   m.def("_dlpack_raise_unraisable",
+diff --git a/tensor_cuda/src/conv.cu b/tensor_cuda/src/conv.cu
+index b4e55aea0..f1982ff7a 100644
+--- a/tensor_cuda/src/conv.cu
++++ b/tensor_cuda/src/conv.cu
+@@ -123,7 +123,10 @@ __global__ void maxpool_bwd_kernel(const T* g, const int64_t* argmax, float* xg,
+   else if ((DT) == DType::Float16) { using T = __half; __VA_ARGS__; } \
+   else throw std::runtime_error("conv/pool: float32/float16 only"); } while (0)
+ 
+-ConvDims make_dims(const Shape& xs, int kh, int kw, int sh, int sw, int ph, int pw) {
++ConvDims make_dims(const char* who, const Shape& xs, int kh, int kw, int sh, int sw, int ph, int pw) {
++  if (sh == 0 || sw == 0)
++    throw std::runtime_error(std::string(who) + ": conv/pool stride (" + std::to_string(sh) + ", " +
++                             std::to_string(sw) + ") must be nonzero");
+   ConvDims d;
+   d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];
+   d.kh = kh; d.kw = kw; d.sh = sh; d.sw = sw; d.ph = ph; d.pw = pw;
+@@ -155,7 +158,7 @@ ConvDims make_dims(const Shape& xs, int kh, int kw, int sh, int sw, int ph, int
+ }  // namespace
+ 
+ NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
+-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
++  ConvDims d = make_dims("im2col", x.shape, kh, kw, sh, sw, ph, pw);
+   Shape os = {(int64_t)d.N, (int64_t)d.C * kh * kw, (int64_t)d.OH * d.OW};
+   NDArray out(os, x.dtype, x.device);
+   int64_t n = out.numel();
+@@ -163,28 +166,28 @@ NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw)
+   return out;
+ }
+ NDArray col2im(const NDArray& cols, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
+-  ConvDims d = make_dims(x_shape, kh, kw, sh, sw, ph, pw);
++  ConvDims d = make_dims("col2im", x_shape, kh, kw, sh, sw, ph, pw);
+   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, cols.device);
+   int64_t n = cols.numel();
+   if (n) { DISP(cols.dtype, T, { col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("col2im"); }
+   return xgf.astype(cols.dtype);
+ }
+ NDArray avgpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
+-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
++  ConvDims d = make_dims("avg_pool2d", x.shape, kh, kw, sh, sw, ph, pw);
+   NDArray out({(int64_t)d.N, (int64_t)d.C, (int64_t)d.OH, (int64_t)d.OW}, x.dtype, x.device);
+   int64_t n = out.numel();
+   if (n) { DISP(x.dtype, T, { avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("avgpool"); }
+   return out;
+ }
+ NDArray avgpool2d_bwd(const NDArray& g, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
+-  ConvDims d = make_dims(x_shape, kh, kw, sh, sw, ph, pw);
++  ConvDims d = make_dims("avg_pool2d backward", x_shape, kh, kw, sh, sw, ph, pw);
+   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, g.device);
+   int64_t n = g.numel();
+   if (n) { DISP(g.dtype, T, { avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("avgpool_bwd"); }
+   return xgf.astype(g.dtype);
+ }
+ NDArray maxpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw, NDArray& argmax_out) {
+-  ConvDims d = make_dims(x.shape, kh, kw, sh, sw, ph, pw);
++  ConvDims d = make_dims("max_pool2d", x.shape, kh, kw, sh, sw, ph, pw);
+   Shape os = {(int64_t)d.N, (int64_t)d.C, (int64_t)d.OH, (int64_t)d.OW};
+   NDArray out(os, x.dtype, x.device);
+   argmax_out = NDArray(os, DType::Int64, x.device);
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index 2973d3dd9..4cb0c2792 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -512,6 +512,29 @@ std::string cuda_storage_device_mismatch(const NDArray& a, const char* who) {
+   return std::string();
+ }
+ 
++// ENG6 S1/S2. Prior art: the CUDA runtime's error model (each call returns its status and records a failure in the
++// thread's last-error slot; cudaGetLastError returns and resets it, except a sticky error, which persists) and
++// PyTorch's C10_CUDA_CHECK_WARN (check, consume, never throw in a destructor), as in this file's P1T drain path.
++// Taken: check the free's own status and consume it. Ours: the counter and the last error name.
++// ENG6-F1 F05. Prior art: packing several fields into one atomic word updated by compare-and-swap (IBM System/370
++// compare-and-swap, 1970s; tagged/versioned words) -- unverified, lead to check. Ours: count and error code in one word.
++namespace {
++std::atomic<unsigned long long> g_storage_free_state{0};
++void note_storage_free_failure(cudaError_t e) noexcept {
++  unsigned long long cur = g_storage_free_state.load();
++  while (!g_storage_free_state.compare_exchange_weak(
++      cur, (((cur >> 16) + 1ULL) << 16) | (static_cast<unsigned long long>(e) & 0xFFFFULL))) {
++  }
++  (void)cudaGetLastError();
++}
++}  // namespace
++
++void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept {
++  const unsigned long long s = g_storage_free_state.load();
++  *failures = s >> 16;
++  *last_error = *failures ? cudaGetErrorName(static_cast<cudaError_t>(s & 0xFFFFULL)) : nullptr;
++}
++
+ Storage::~Storage() {
+   if (external_release) {
+     // Imported (DLPack) memory belongs to its producer: never cudaFree it and
+@@ -542,8 +565,8 @@ Storage::~Storage() {
+   }
+   if (!ptr) return;
+   if (device.is_cuda()) {
+-    if (pooled) cudaFreeAsync(ptr, 0);
+-    else cudaFree(ptr);
++    const cudaError_t e = pooled ? cudaFreeAsync(ptr, 0) : cudaFree(ptr);
++    if (e != cudaSuccess) note_storage_free_failure(e);
+   } else {
+     std::free(ptr);
+   }
+@@ -1858,19 +1881,48 @@ NDArray cat_nd(const std::vector<NDArray>& arrs, int dim) {
+ }
+ // ------------------------------------------------------------- embedding + optim
+ namespace {
++// ENG6 E2/E3, ENG6-F1 F10. Prior art: PyTorch's embedding index check ("index out of range in self"; a host check for
++// CPU tensors, CUDA_KERNEL_ASSERT at the read in its CUDA indexing kernels); the atomicCAS spin lock of "CUDA by
++// Example" (Sanders and Kandrot, 2010). Taken: refuse every index outside [0, V), checked at the read; the lock. Ours:
++// no device assert -- the first bad flat position (atomicMin) and its value go to a record the host reads after.
++__device__ __forceinline__ void embed_note_bad(unsigned long long* rec, int64_t i, int64_t v) {
++  const unsigned long long p = static_cast<unsigned long long>(i);
++  if (atomicMin(&rec[0], p) <= p) return;
++  while (atomicCAS(&rec[1], ~0ULL, 0ULL) != ~0ULL) {
++  }
++  volatile unsigned long long* r = rec;
++  if (p < r[2]) {
++    r[2] = p;
++    r[3] = static_cast<unsigned long long>(v);
++  }
++  __threadfence();
++  atomicExch(&rec[1], ~0ULL);
++}
+ template <typename T>
+-__global__ void embed_fwd_kernel(const T* w, const int64_t* idx, T* out, int64_t row, int64_t n) {
++__global__ void embed_fwd_kernel(const T* w, const int64_t* idx, T* out, int64_t row, int64_t n, int64_t V,
++                                 unsigned long long* bad) {
+   int64_t k = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+   if (k >= n) return;
+-  int64_t i = k / row, j = k % row;
+-  st<T>(out, k, ld<T>(w, idx[i] * row + j));
++  const int64_t i = row ? k / row : k;
++  const int64_t v = idx[i];
++  if (v < 0 || v >= V) {
++    if (bad) embed_note_bad(bad, i, v);
++    return;
++  }
++  if (row) st<T>(out, k, ld<T>(w, v * row + k % row));
+ }
+ template <typename T>
+-__global__ void embed_bwd_kernel(const T* grad, const int64_t* idx, float* gWf, int64_t row, int64_t n) {
++__global__ void embed_bwd_kernel(const T* grad, const int64_t* idx, float* gWf, int64_t row, int64_t n, int64_t V,
++                                 unsigned long long* bad) {
+   int64_t k = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+   if (k >= n) return;
+-  int64_t i = k / row, j = k % row;
+-  atomicAdd(&gWf[idx[i] * row + j], ld<T>(grad, k));
++  const int64_t i = row ? k / row : k;
++  const int64_t v = idx[i];
++  if (v < 0 || v >= V) {
++    if (bad) embed_note_bad(bad, i, v);
++    return;
++  }
++  if (row) atomicAdd(&gWf[v * row + k % row], ld<T>(grad, k));
+ }
+ template <typename T>
+ __global__ void sgd_kernel(T* p, const T* g, T* buf, int64_t n, float lr, float mom, float wd) {
+@@ -4618,22 +4670,60 @@ __global__ void int4_dequant_t_kernel(const uint8_t* packed, const __half* scale
+   st<T>(out_kn, idx, w);
+ }
+ 
++// ENG6-F1 F09. Prior art: this file's numel_of (zero-first, then __builtin_mul_overflow; GCC 5, 2015). Taken: all of it.
++static int64_t extent_product(const Shape& s, size_t begin, size_t end) {
++  return numel_of(Shape(s.begin() + begin, s.begin() + end));
++}
++
++static std::string int4_shape_text(const Shape& s) {
++  std::string t = "[";
++  for (size_t d = 0; d < s.size(); ++d) t += (d ? ", " : "") + std::to_string(s[d]);
++  return t + "]";
++}
++
++// ENG6 Q1. Prior art: GPTQ (Frantar et al., 2022) / AWQ (Lin et al., 2023) group-quantized int4 layouts, whose scales
++// are [N, K / group_size]; this engine's validate_intn_weight. Taken: the layout and the intn clause wording.
++static void validate_int4_weight(const NDArray& packed, const NDArray& scales, const NDArray& zeros, int group_size,
++                                 const char* where) {
++  const std::string w(where);
++  if (packed.ndim() != 2)
++    throw std::runtime_error(w + ": packed must be rank 2 [N, K / 2] (got shape " + int4_shape_text(packed.shape) + ")");
++  if (packed.dtype != DType::Uint8)
++    throw std::runtime_error(w + ": packed must be uint8 (got " + dtype_name(packed.dtype) + ")");
++  if (scales.ndim() != 2)
++    throw std::runtime_error(w + ": scales must be rank 2 [N, K / group_size] (got shape " +
++                             int4_shape_text(scales.shape) + ")");
++  if (scales.dtype != DType::Float16)
++    throw std::runtime_error(w + ": scales must be float16 (got " + dtype_name(scales.dtype) + ")");
++  if (group_size <= 0)
++    throw std::runtime_error(w + ": group_size must be > 0 (got " + std::to_string(group_size) + ")");
++  const int64_t K = packed.shape[1] * 2;
++  if (K % group_size != 0)
++    throw std::runtime_error(w + ": in_features K = " + std::to_string(K) + " (2 * packed.shape[1]) must be divisible "
++                             "by group_size " + std::to_string(group_size));
++  const Shape want{packed.shape[0], K / group_size};
++  if (scales.shape != want)
++    throw std::runtime_error(w + ": scales must be [N, K / group_size] = " + int4_shape_text(want) + " (got " +
++                             int4_shape_text(scales.shape) + ")");
++  if (zeros.numel() > 0) {
++    if (zeros.dtype != DType::Float16)
++      throw std::runtime_error(w + ": zeros must be float16 when non-empty (got " + dtype_name(zeros.dtype) + ")");
++    if (zeros.shape != want)
++      throw std::runtime_error(w + ": zeros must be empty or [N, K / group_size] = " + int4_shape_text(want) +
++                               " (got " + int4_shape_text(zeros.shape) + ")");
++  }
++}
++
++static void validate_int4_x(const NDArray& x, const NDArray& packed, const char* where) {
++  if (x.ndim() == 0) throw std::runtime_error(std::string(where) + ": x must have rank >= 1 (got a rank-0 tensor)");
++  if (x.shape[x.ndim() - 1] != packed.shape[1] * 2)
++    throw std::runtime_error(std::string(where) + ": x.shape[-1] = " + std::to_string(x.shape[x.ndim() - 1]) +
++                             " must equal K = " + std::to_string(packed.shape[1] * 2) + " (2 * packed.shape[1])");
++}
++
+ NDArray int4_dequant(const NDArray& packed, const NDArray& scales,
+                      const NDArray& zeros, int group_size, DType out_dtype) {
+-  // The kernel reinterprets scales/zeros as __half* unconditionally; fp32 inputs
+-  // would be read as 2-byte halves (garbage weights, silently). Fail loud.
+-  // An EMPTY zeros tensor selects the symmetric-8 convention (z = -8*s).
+-  if (scales.dtype != DType::Float16 ||
+-      (zeros.numel() > 0 && zeros.dtype != DType::Float16)) {
+-    throw std::runtime_error(
+-        "int4_dequant: scales and zeros must be float16 (got scales=" +
+-        std::string(dtype_name(scales.dtype)) + ", zeros=" +
+-        std::string(dtype_name(zeros.dtype)) + ")");
+-  }
+-  if (packed.dtype != DType::Uint8) {
+-    throw std::runtime_error("int4_dequant: packed weights must be uint8 (got " +
+-                             std::string(dtype_name(packed.dtype)) + ")");
+-  }
++  validate_int4_weight(packed, scales, zeros, group_size, "int4_dequant");
+   int64_t N = packed.shape[0];
+   int64_t K = packed.shape[1] * 2;
+   int64_t G = K / group_size;
+@@ -4656,6 +4746,8 @@ NDArray int4_dequant(const NDArray& packed, const NDArray& scales,
+ NDArray int4_linear(const NDArray& x, const NDArray& packed,
+                     const NDArray& scales, const NDArray& zeros, int group_size) {
+   // Dequant W into (K, N) and matmul: (..., K) @ (K, N) -> (..., N).
++  validate_int4_weight(packed, scales, zeros, group_size, "int4_linear");
++  validate_int4_x(x, packed, "int4_linear");
+   NDArray w_kn = int4_dequant(packed, scales, zeros, group_size, x.dtype);
+   return matmul(x, w_kn);
+ }
+@@ -4767,21 +4859,17 @@ __global__ void int4_gemv_kernel(
+ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
+                           const NDArray& scales, const NDArray& zeros,
+                           int group_size) {
+-  if (scales.dtype != DType::Float16 ||
+-      (zeros.numel() > 0 && zeros.dtype != DType::Float16))
+-    throw std::runtime_error("int4_linear_fused: scales/zeros must be float16");
+-  if (packed.dtype != DType::Uint8)
+-    throw std::runtime_error("int4_linear_fused: packed must be uint8");
++  validate_int4_weight(packed, scales, zeros, group_size, "int4_linear_fused");
++  validate_int4_x(x, packed, "int4_linear_fused");
+   int nd = x.ndim();
+   int64_t K = x.shape[nd - 1];
+   int64_t N = packed.shape[0];
+-  if (packed.shape[1] * 2 != K)
+-    throw std::runtime_error("int4_linear_fused: K mismatch");
+-  int64_t M = x.numel() / K;
+-  int G = (int)(K / group_size);
+   Shape os;
+   for (int d = 0; d < nd - 1; ++d) os.push_back(x.shape[d]);
+   os.push_back(N);
++  if (K == 0) return zeros_checked(os, x.dtype, x.device, "int4_linear_fused zero fill");
++  int64_t M = extent_product(x.shape, 0, nd - 1);
++  int G = (int)(K / group_size);
+   NDArray out(os, x.dtype, x.device);
+   if (M == 0 || N == 0) return out;
+   // GEMV fast path: decode-shaped calls. Guards: 8-weight vector loads must
+@@ -5468,7 +5556,10 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
+   if (x.shape[x.ndim() - 1] != K)
+     throw std::runtime_error(std::string(where) +
+                              ": x last dimension mismatches K");
+-  int64_t M = x.numel() / K;
++  int64_t M = extent_product(x.shape, 0, x.ndim() - 1);
++  if (K == 0 && M > 0 && N > 0)
++    throw std::runtime_error(std::string(where) + ": blocks has 0 groups (blocks.shape[-2] = 0, so K = 0) for a "
++                             "non-empty output; refused");
+   Shape os;
+   for (int d = 0; d < x.ndim() - 1; ++d) os.push_back(x.shape[d]);
+   os.push_back(N);
+@@ -5627,6 +5718,7 @@ NDArray kv_int4_pack(const NDArray& x, NDArray& scales_out, int group) {
+   if (x.ndim() != 4)
+     throw std::runtime_error("kv_int4_pack: expects (B,KV,S,D)");
+   int64_t B = x.shape[0], KV = x.shape[1], S = x.shape[2], D = x.shape[3];
++  if (group == 0) throw std::runtime_error("kv_int4_pack: group must be nonzero (got 0)");
+   if (D % group != 0 || D % 2 != 0)
+     throw std::runtime_error("kv_int4_pack: D must be even and divisible by group");
+   int64_t G = D / group;
+@@ -5667,6 +5759,7 @@ NDArray kv_int4_unpack(const NDArray& packed, const NDArray& scales,
+   int64_t D = packed.shape[3] * 2;
+   if (lo < 0 || n < 0 || lo + n > S)
+     throw std::runtime_error("kv_int4_unpack: slice out of range");
++  if (group == 0) throw std::runtime_error("kv_int4_unpack: group must be nonzero (got 0)");
+   int64_t G = D / group;
+   NDArray out({B, KV, n, D}, out_dtype, packed.device);
+   int64_t total = B * KV * n * D;
+@@ -5683,36 +5776,104 @@ NDArray kv_int4_unpack(const NDArray& packed, const NDArray& scales,
+   return out;
+ }
+ 
++static int64_t embedding_row(const Shape& weight_shape) { return extent_product(weight_shape, 1, weight_shape.size()); }
++
++[[noreturn]] static void embedding_index_refusal(const char* entry, int64_t pos, int64_t value, int64_t V) {
++  throw std::runtime_error(std::string(entry) + ": index out of range at position " + std::to_string(pos) +
++                           " (flat): value " + std::to_string(value) + "; weight has " + std::to_string(V) +
++                           " rows, so indices must be in [0, " + std::to_string(V) + ")");
++}
++
++static void embedding_check_host_indices(const NDArray& idx, int64_t V, const char* entry) {
++  const int64_t n = idx.numel();
++  const int64_t* p = static_cast<const int64_t*>(idx.data_ptr());
++  for (int64_t k = 0; k < n; ++k) {
++    const int64_t v = p[k];
++    if (v < 0 || v >= V) embedding_index_refusal(entry, k, v, V);
++  }
++}
++
++static NDArray embedding_index_record(const NDArray& idx, const char* entry) {
++  NDArray rec({4}, DType::Int64, idx.device);
++  check_cuda_status(cudaMemsetAsync(rec.data_ptr(), 0xFF, 4 * sizeof(unsigned long long), 0), entry,
++                    "cudaMemsetAsync (index record)");
++  return rec;
++}
++
++static void embedding_refuse_recorded(const NDArray& rec, int64_t V, const char* entry) {
++  unsigned long long pos = 0;
++  check_cuda_status(cudaMemcpy(&pos, rec.data_ptr(), sizeof(pos), cudaMemcpyDeviceToHost), entry,
++                    "cudaMemcpy (index check readback)");
++  if (pos == ~0ULL) return;
++  unsigned long long pv[2] = {0, 0};
++  check_cuda_status(cudaMemcpy(pv, static_cast<const unsigned long long*>(rec.data_ptr()) + 2, sizeof(pv),
++                               cudaMemcpyDeviceToHost),
++                    entry, "cudaMemcpy (offending index record)");
++  embedding_index_refusal(entry, static_cast<int64_t>(pv[0]), static_cast<int64_t>(pv[1]), V);
++}
++
+ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
++  if (weight.ndim() == 0) throw std::runtime_error("embedding: weight must have rank >= 1 (got a rank-0 tensor)");
++  if (idx.dtype != DType::Int64)
++    throw std::runtime_error(std::string("embedding: idx must be int64 (got ") + dtype_name(idx.dtype) + ")");
+   int64_t V = weight.shape[0];
+-  int64_t row = weight.numel() / V;
+   int64_t nidx = idx.numel();
++  if (V == 0 && nidx > 0)
++    throw std::runtime_error("embedding: weight has 0 rows (V = 0), so each of idx's " + std::to_string(nidx) +
++                             " indices is out of range");
+   Shape os(idx.shape);
+   for (size_t d = 1; d < weight.shape.size(); ++d) os.push_back(weight.shape[d]);
++  if (nidx == 0) return NDArray(os, weight.dtype, weight.device);
++  const int64_t row = embedding_row(weight.shape);
++  const bool dev_idx = idx.device.is_cuda();
++  if (!dev_idx) embedding_check_host_indices(idx, V, "embedding");
+   NDArray out(os, weight.dtype, weight.device);
+-  int64_t n = nidx * row;
+-  if (n) {
++  const int64_t n = out.numel();
++  if (!dev_idx && n == 0) return out;
++  NDArray rec;
++  if (dev_idx) rec = embedding_index_record(idx, "embedding");
++  unsigned long long* bad = dev_idx ? static_cast<unsigned long long*>(rec.data_ptr()) : nullptr;
++  const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
++  if (row == 0) {
++    embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
++  } else {
+     DISPATCH_FLOAT(weight.dtype, T, {
+-      embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()),
+-          static_cast<int64_t*>(idx.data_ptr()), static_cast<T*>(out.data_ptr()), row, n);
++      embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip,
++                                            static_cast<T*>(out.data_ptr()), row, n, V, bad);
+     });
+-    cuda_check_last("embedding_fwd");
+   }
++  cuda_check_last("embedding_fwd");
++  if (dev_idx) embedding_refuse_recorded(rec, V, "embedding");
+   return out;
+ }
+ NDArray embedding_backward(const NDArray& grad, const NDArray& idx,
+                            const Shape& weight_shape, DType weight_dtype) {
+   int64_t V = weight_shape[0];
+-  int64_t row = numel_of(weight_shape) / V;
+   int64_t nidx = idx.numel();
++  const bool dev_idx = idx.device.is_cuda();
++  if (!dev_idx) embedding_check_host_indices(idx, V, "embedding backward");
+   NDArray gWf = NDArray::zeros(weight_shape, DType::Float32, grad.device);
+-  int64_t n = nidx * row;
+-  if (n) {
+-    DISPATCH_FLOAT(grad.dtype, T, {
+-      embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()),
+-          static_cast<int64_t*>(idx.data_ptr()), static_cast<float*>(gWf.data_ptr()), row, n);
+-    });
+-    cuda_check_last("embedding_bwd");
++  if (nidx > 0) {
++    const int64_t row = embedding_row(weight_shape);
++    int64_t n = 0;
++    if (__builtin_mul_overflow(nidx, row, &n))
++      throw std::overflow_error("embedding backward: idx.numel() * row overflows int64");
++    if (dev_idx || n) {
++      NDArray rec;
++      if (dev_idx) rec = embedding_index_record(idx, "embedding backward");
++      unsigned long long* bad = dev_idx ? static_cast<unsigned long long*>(rec.data_ptr()) : nullptr;
++      const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
++      if (row == 0) {
++        embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
++      } else {
++        DISPATCH_FLOAT(grad.dtype, T, {
++          embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip,
++                                                static_cast<float*>(gWf.data_ptr()), row, n, V, bad);
++        });
++      }
++      cuda_check_last("embedding_bwd");
++      if (dev_idx) embedding_refuse_recorded(rec, V, "embedding backward");
++    }
+   }
+   return gWf.astype(weight_dtype);
+ }
+@@ -9249,7 +9410,12 @@ std::pair<NDArray, NDArray> gated_delta_step(
+   const int Hk = (int)q.shape[1];
+   if (Dk % 32 || Dk > 256 || Dv % 4)
+     throw std::runtime_error("gated_delta_step: Dk%32==0<=256, Dv%4==0");
+-  if ((int)v.shape[1] != H || H % Hk)
++  if ((int)v.shape[1] != H)
++    throw std::runtime_error("gated_delta_step: head mismatch");
++  if (Hk == 0)
++    throw std::runtime_error("gated_delta_step: q.shape[1] = " + std::to_string(q.shape[1]) +
++                             " gives 0 key heads (Hk = (int)q.shape[1]); refused");
++  if (H % Hk)
+     throw std::runtime_error("gated_delta_step: head mismatch");
+   NDArray out({(int64_t)B, (int64_t)H, (int64_t)Dv}, DType::Float32,
+               state.device);

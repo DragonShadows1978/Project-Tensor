@@ -1,0 +1,131 @@
+--- a/tensor_cuda/include/tc/core.h
++++ b/tensor_cuda/include/tc/core.h
+@@ -233,8 +233,6 @@
+ // trans_b reads b as (N,K) row-major via OP_T (no transpose copy); alpha is
+ // folded into the GEMM (applied in the fp32 accumulator, before the 16-bit store).
+ NDArray matmul(const NDArray& a, const NDArray& b, float alpha = 1.f, bool trans_b = false);
+-NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
+-                  int64_t first_query, int window);
+ 
+ // ENG4 (M5): the one operand predicate of the matmul forward (tc::matmul) and the fp32 backward
+ // (ops::matmul_backward). It reads only shapes, dtypes and devices (no CUDA call). Accepted (M2):
+--- a/tensor_cuda/src/matmul.cu
++++ b/tensor_cuda/src/matmul.cu
+@@ -10,7 +10,6 @@
+ #include <cublas_v2.h>
+ #include <cuda_fp16.h>
+ #include <cuda_bf16.h>
+-#include <algorithm>
+ #include <climits>
+ #include <cstring>
+ #include <stdexcept>
+@@ -251,97 +250,4 @@
+   return out;
+ }
+ 
+-namespace {
+-template<class Word> __device__ bool nonfinite_word(Word value, Word exponent) {
+-  return (value & exponent) == exponent;
+-}
+-
+-template<class Word>
+-__global__ void mark_nonfinite_keys(const Word* value, unsigned int* keys, int64_t n,
+-                                    int cols, int keys_per_batch, Word exponent) {
+-  int64_t i = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+-  for (; i < n; i += (int64_t)gridDim.x * blockDim.x) {
+-    if (nonfinite_word(value[i], exponent)) atomicOr(keys + (i / cols) % keys_per_batch, 1u);
+-  }
+-}
+-
+-template<class Word>
+-__global__ void select_values(Word* output, const Word* value, int64_t n, int cols,
+-                              int keys, int lo, int hi, Word exponent) {
+-  int64_t i = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+-  for (; i < n; i += (int64_t)gridDim.x * blockDim.x) {
+-    int key = (i / cols) % keys;
+-    Word v = value[i];
+-    output[i] = (key < lo || key >= hi) && nonfinite_word(v, exponent) ? Word(0) : v;
+-  }
+-}
+-
+-void pv_check(cudaError_t status) {
+-  if (status != cudaSuccess) throw std::runtime_error(std::string("causal PV: ") + cudaGetErrorString(status));
+-}
+-
+-// Dao et al. (2022), predicate masking. ENG7 groups equal visibility of exceptional V keys around the original GEMM.
+-template<class Word>
+-NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
+-                        int64_t first, int window, const MatmulOperandPlan& plan, Word exponent) {
+-  int keys = plan.k, cols = plan.n;
+-  int grid = (int)std::min<int64_t>(65535, (value.numel() - 1) / 256 + 1);
+-  NDArray flags = zeros_checked({keys}, DType::Float32, value.device, "causal PV key flags");
+-  mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
+-      static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent);
+-  cuda_check_last("causal PV mark keys");
+-  std::vector<unsigned int> host(keys);
+-  pv_check(cudaMemcpy(host.data(), flags.data_ptr(), keys * sizeof(unsigned int), cudaMemcpyDeviceToHost));
+-  std::vector<int> exceptional;
+-  for (int k = 0; k < keys; ++k) if (host[k]) exceptional.push_back(k);
+-  if (exceptional.empty()) return matmul(weights, value);
+-  NDArray filtered(value.shape, value.dtype, value.device);
+-  NDArray out(plan.out_shape, weights.dtype, weights.device);
+-  auto bounds = [&](int r) {
+-    int hi = (int)std::clamp<int64_t>(first + r + 1, 0, keys);
+-    return std::pair<int,int>{window > 0 ? std::max(0, hi - window) : 0, hi};
+-  };
+-  auto visible = [&](std::pair<int,int> range) {
+-    return std::make_pair(std::lower_bound(exceptional.begin(), exceptional.end(), range.first),
+-                          std::lower_bound(exceptional.begin(), exceptional.end(), range.second));
+-  };
+-  for (int r = 0; r < rows;) {
+-    auto range = bounds(r);
+-    auto span = visible(range);
+-    int end = r + 1;
+-    while (end < rows && visible(bounds(end)) == span) ++end;
+-    bool mask = span.first != exceptional.begin() || span.second != exceptional.end();
+-    if (mask) {
+-      select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()),
+-                                   value.numel(), cols, keys, range.first, range.second, exponent);
+-      cuda_check_last("causal PV select");
+-    }
+-    NDArray group = matmul(weights, mask ? filtered : value);
+-    if (r == 0 && end == rows) return group;
+-    size_t offset = (size_t)r * cols * sizeof(Word);
+-    size_t width = (size_t)(end - r) * cols * sizeof(Word);
+-    for (int64_t start = 0; start < out.numel(); start += (int64_t)rows * cols) {
+-      size_t byte = (size_t)start * sizeof(Word) + offset;
+-      pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte,
+-                               static_cast<const char*>(group.data_ptr()) + byte,
+-                               width, cudaMemcpyDeviceToDevice));
+-    }
+-    r = end;
+-  }
+-  return out;
+-}
+-} // namespace
+-
+-NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
+-                  int64_t first_query, int window) {
+-  const auto plan = matmul_operand_plan(weights, value, false);
+-  if (plan.issue != MatmulOperandIssue::None || !value.device.is_cuda() || !plan.k ||
+-      !plan.m || !plan.n || !plan.batch) return matmul(weights, value);
+-  if (chunk_rows <= 0 || plan.m % chunk_rows != 0) throw std::logic_error("causal PV row geometry");
+-  if (value.dtype == DType::Float32)
+-    return causal_pv_typed(weights, value, chunk_rows, first_query, window, plan, uint32_t(0x7f800000));
+-  return causal_pv_typed(weights, value, chunk_rows, first_query, window, plan,
+-                         uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80));
+-}
+-
+ }  // namespace tc
+--- a/tensor_cuda/src/gemm_apa.cu
++++ b/tensor_cuda/src/gemm_apa.cu
+@@ -810,8 +810,7 @@
+         is_causal ? 1 : 0, chunk_row0, window);
+     cuda_check_last("SB2 fp32-score softmax");
+     NDArray pg = probs.reshape({cs.B, cs.KVH, cs.M, cs.S});
+-    NDArray outg = is_causal ? causal_pv(pg, v, cs.L, (int64_t)cs.S - cs.full_lq + chunk_row0, window)
+-                             : matmul(pg, v, 1.f, false);
++    NDArray outg = matmul(pg, v, 1.f, false);
+     NDArray outchunk = outg.reshape({cs.B, cs.H, cs.L, cs.VD});
+     int64_t oelems = outchunk.numel();
+     copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads),

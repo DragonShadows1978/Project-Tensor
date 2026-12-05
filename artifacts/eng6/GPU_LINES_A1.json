@@ -1,0 +1,158 @@
+{
+ "written_utc": "2026-11-30T21:30:26.995451+00:00",
+ "order": "orders/ENG6_A1_G3_BACKWARD_ROW.md A1.4 (amends orders/ENG6_OPERAND_CONTRACTS.md)",
+ "cwd": "this worktree's root (tensor_fork_apa_wt_eng6)",
+ "run_each_with": "python3 -B -P scripts/eng6_gpu_line.py run <line>",
+ "scripts_sha256": {
+  "scripts/eng6_gpu_step.py": "cf7e53cd5e5e3bcc9a5f31f36097f183b6b02ea431c64c39bf8d414ed8a1e726",
+  "scripts/eng6_gpu_verdict.py": "bdbc3b97f15500580bc7b863b57fc107ea3bb60bf37d8304d46fc0feb9bee175",
+  "scripts/eng6_gpu_line.py": "a6e7d433faabc92992f640cdbf4757ed2fa3cb7f0371b293e5fbcfac7e70ab02"
+ },
+ "one_script_version": "run refuses a g3r line before the lease (exit 4) when any of scripts_sha256 differs",
+ "environment": "the lead's environment with the GPU visible; no ENG6 script removes or overrides CUDA_VISIBLE_DEVICES (the step refuses with exit 7 if it is empty)",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
+ "old_g3_receipts": "artifacts/eng6/gpu/g3_* stay as the record; no g3r line reads them",
+ "expected": {
+  "g3r_E": "VERDICT PASS on all six rules; backward row raises 'embedding backward: index out of range at position 8 (flat): value 1050; ...'",
+  "g3r_B": "RECORDED",
+  "g3r_m05": "KILLED (rule idx_refused)",
+  "g3r_m06": "KILLED (rule free_counted)",
+  "g3r_m07": "KILLED (rule later_entry_clean)",
+  "g3r_m09": "KILLED (rule backward_refused, with 'ENG6_MUTANT_LINE m09' in the backward row's stderr; NOT_REACHED otherwise)"
+ },
+ "post_device_steps": "scripts/eng6_gpu_verdict.py line_verdict (VERDICT.json written by the step); self-test: artifacts/eng6/gpu_dry/VERDICT_SELFTEST_A1.json",
+ "lines": [
+  {
+   "line": "g3r_E",
+   "description": "G3 re-stage (ENG6 A1) on E: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_E",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_E -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_E",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "E": "6990a042a53bba7b3329eab7817143477e7d053621f48fc2e980d4887b23d76d"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_E/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_E.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3r_B",
+   "description": "G3 re-stage (ENG6 A1) on B: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_B",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_B -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_B",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "a02d74742227556996a0430f3b88c8b90dba3047f937af17e0a789400c222ac2"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_B/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_B.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3r_m05",
+   "description": "G3 re-stage (ENG6 A1) on m05_range_check_skipped: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_m05",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_m05 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_m05",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m05_range_check_skipped": "f27aa25bec5a4f060ac0dba52a04d66dc9bea956dd2944817643d1b1af3779ca"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_m05/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_m05.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3r_m06",
+   "description": "G3 re-stage (ENG6 A1) on m06_free_status_dropped: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_m06",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_m06 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_m06",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m06_free_status_dropped": "3a6d8a6725058fc05268977633e38a5853a249a94fe2b2fdbb5d8402636bd39c"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_m06/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_m06.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3r_m07",
+   "description": "G3 re-stage (ENG6 A1) on m07_error_not_consumed: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_m07",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_m07 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_m07",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m07_error_not_consumed": "2def810423f1c74afff2fd8c11923b8090145af6a987149922cb1f39d3ec6964"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_m07/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_m07.json",
+   "module_check_at_staging": "ok"
+  },
+  {
+   "line": "g3r_m09",
+   "description": "G3 re-stage (ENG6 A1) on m09_backward_check_skipped: every g3 row; the backward row edits idx under no_grad",
+   "lead_command": "python3 -B -P scripts/eng6_gpu_line.py run g3r_m09",
+   "forge_command": "forge-gpu-run --min 60 --max 540 --label eng6-g3r_m09 -- timeout 420s python3 -B -P scripts/eng6_gpu_step.py g3r_m09",
+   "min_s": 60,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "m09_backward_check_skipped": "667f7db98a90fd675ed0219c80822200a750b3442949f76fdd6aa1f068fed0fe"
+   },
+   "expected_peak_host_bytes": 3221225472,
+   "write_once_paths": [
+    "artifacts/eng6/gpu/g3r_m09/",
+    "/tmp/eng6_gpu_shim/*.so (rebuilt each run)"
+   ],
+   "step_script": "scripts/eng6_gpu_step.py",
+   "lease_check_site": "scripts/eng6_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_exit": 78,
+   "dry_run_receipt": "artifacts/eng6/gpu_dry/g3r_m09.json",
+   "module_check_at_staging": "ok"
+  }
+ ]
+}

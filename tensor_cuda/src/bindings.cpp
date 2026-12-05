@@ -2099,6 +2099,9 @@ PYBIND11_MODULE(_tensor_cuda, m) {
         py::arg("requires_grad") = false);
 
   // free-function ops
+  m.def("_masked_nonfinite_keys", [](const Tensor& weights, const Tensor& value) {
+    return tc::masked_nonfinite_keys(weights.data(), value.data());
+  });
   m.def("matmul", &ops::matmul, py::arg("a"), py::arg("b"),
         py::arg("alpha") = 1.f, py::arg("trans_b") = false);
   m.def("rms_norm", &ops::rms_norm, py::arg("x"), py::arg("w"), py::arg("eps"));
@@ -2954,6 +2957,18 @@ waiting, for every graph.)doc");
      "shutdown_runner_closes / shutdown_runner_in_flight_at_close (the exit runner's own closes after the hook raised "
      "before closing), shutdown_lock_retries (failed lifecycle-mutex locks the exit close retried) and "
      "shutdown_lock_diagnostics (the stderr lines that retry loop wrote: it is diagnosed like the exit wait).");
+  m.def("_storage_free_stats", [](py::args a, py::kwargs k) {
+    const CoreCallArgs c("_storage_free_stats", a, k, {});
+    (void)c;
+    unsigned long long failures = 0;
+    const char* last = nullptr;
+    storage_free_stats(&failures, &last);
+    py::dict d;
+    d["failures"] = failures;
+    d["last_error"] = last ? py::object(py::str(last)) : py::object(py::none());
+    return d;
+  }, "ENG6 S1 (private diagnostic): device frees that failed in the Storage destructor (counted, never raised) and "
+     "the last failure's CUDA error name.");
   // P1T-FIX2 (N5): construct the release lifecycle state now, so no release path is the first to allocate it.
   (void)release_lifecycle();
   m.def("_dlpack_raise_unraisable",

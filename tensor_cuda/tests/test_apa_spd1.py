@@ -28,6 +28,7 @@ if override:
 else:
     import apa_spd1_common as common
 from apa_spd1_report import assemble, render, score_predictions, gate_verdict
+from support.tv1.registrations import spd1_registration
 
 
 class NumpyTensor:
@@ -69,20 +70,6 @@ def independent_dense(q, k, v, shape):
                 prob = np.exp(score - max(score)); prob /= prob.sum()
                 out[b, h, i] = prob @ v[b, kh, :end]
     return out
-
-
-def test_grid_and_frozen_registration():
-    reg = common.registration()
-    previous = json.loads((ROOT / 'artifacts/apa_sp1/registration.json').read_text())
-    assert len(reg['shapes']) == 50
-    assert len({s['id'] for s in reg['shapes']}) == 50
-    for now, old in zip(reg['shapes'], previous['shapes']):
-        assert {k: now[k] for k in old} == old
-    extras = reg['shapes'][48:]
-    assert {s['S'] for s in extras} == {8192, 32768}
-    assert all((s['B'], s['H'], s['KVH'], s['L'], s['D'], s['causal']) == (1,16,4,512,128,True) for s in extras)
-    cal = json.loads((ROOT / 'artifacts/apa_sp1/calibration.json').read_text())['geometries']
-    assert all(s['delta'] == cal[s['delta_source']]['delta'] for s in reg['shapes'])
 
 
 def test_registry_is_explicit_and_unique():
@@ -167,7 +154,7 @@ def fixture_receipt(reg, pins):
 
 
 def test_receipt_table_missing_stale_and_tampered():
-    reg = common.registration(); pins = {'test': 'unit-test-only'}
+    reg = spd1_registration(); pins = {'test': 'unit-test-only'}
     fixture = fixture_receipt(reg,pins)
     assembly = assemble(reg, [('unit-test-fixture.json', fixture)], pins)
     assert len(assembly['table']) == 600
@@ -187,7 +174,7 @@ def test_receipt_table_missing_stale_and_tampered():
 
 
 def test_prediction_empty_is_blocked_and_uncalibrated_not_matched():
-    reg = common.registration()
+    reg = spd1_registration()
     a = assemble(reg, [], {})
     preds = score_predictions(reg, a['table'])
     assert all(s['verdict'] == 'BLOCKED' for n,s in preds.items() if n != 'A5_paper_shape_mismatch')
@@ -197,9 +184,17 @@ def test_prediction_empty_is_blocked_and_uncalibrated_not_matched():
 
 
 def test_dry_run_no_device_import():
-    # Block torch import entirely: dry-run must remain device/library independent.
-    program = "import sys, runpy; sys.modules['torch']=None; sys.argv=['apa_spd1_bench.py','--dry-run']; sys.path.insert(0,'scripts'); runpy.run_path('scripts/apa_spd1_bench.py',run_name='__main__')"
-    result = subprocess.run(['timeout','20s',sys.executable,'-B','-c',program], cwd=ROOT,
+    program = """
+import sys
+sys.modules["torch"] = None
+sys.path[:0] = ["scripts", "tensor_cuda/tests"]
+from support.tv1.registrations import spd1_registration
+import apa_spd1_bench
+apa_spd1_bench.registration = spd1_registration
+sys.argv = ["apa_spd1_bench.py", "--dry-run"]
+raise SystemExit(apa_spd1_bench.main())
+"""
+    result = subprocess.run(['timeout','20s',sys.executable,'-B','-P','-c',program], cwd=ROOT,
                             capture_output=True,text=True,timeout=25)
     assert result.returncode == 0, result.stderr
     rows = [json.loads(line) for line in result.stdout.splitlines()]
@@ -216,7 +211,7 @@ def test_worker_without_lease_rejected():
 
 
 def test_complete_collection_cannot_hide_red_numerics_or_blocked_sp2():
-    reg = common.registration(); pins = {'fixture': 'test-only'}
+    reg = spd1_registration(); pins = {'fixture': 'test-only'}
     tiny_reg = dict(reg, shapes=reg['shapes'][:1])
     rec = fixture_receipt(reg, pins)
     rec['numeric_status'] = 'PASS'

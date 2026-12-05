@@ -1,0 +1,96 @@
+{
+ "order": "orders/ENG6_A1_G3_BACKWARD_ROW.md A1.5 (L118)",
+ "search": "rg over this worktree for eng6_gpu_step|eng6_gpu_verdict|eng6_gpu_line|eng6/GPU_LINES|MUTANTS.json|MUTANT_RESULTS (scripts, tensor_cuda/tests, lead, orders, artifacts/eng6); matches outside ENG6 name other orders' files",
+ "consumers": [
+  {
+   "consumer": "lines g2_B, g2_E (G2, finished: G2_COMPARE PASS)",
+   "reads": "eng6_gpu_step.py main_line + child g2; eng6_gpu_verdict.readback_bytes, line_verdict(g2)",
+   "touched": "only incidentally: every STEP.json now carries scripts_sha256 and every child imports edit_index; the g2 branch and readback_bytes are unchanged",
+   "rerun": false
+  },
+  {
+   "consumer": "lines g3_E, g3_B, g3_m05, g3_m06, g3_m07 (G3/G5, finished; g3_E FAIL on the harness fault)",
+   "reads": "eng6_gpu_step.py child g3_backward and the other g3 children; eng6_gpu_verdict g3_rules / line_verdict",
+   "touched": "yes: g3_backward now edits idx under tc.no_grad() through edit_index; g3_rules unchanged (re-judging the five recorded STEP.json files with the A1 code gives the recorded verdicts and identical rules: gpu_dry/REJUDGE_OLD_G3_A1.json). Superseded for G3 by g3r_*; receipts stay as the record",
+   "rerun": false
+  },
+  {
+   "consumer": "lines g3r_E, g3r_B, g3r_m05, g3r_m06, g3r_m07, g3r_m09 (A1.4, new)",
+   "reads": "all three scripts, GPU_LINES_A1.json, the six per-arm packages",
+   "touched": "yes (the subject of A1)",
+   "rerun": "staged; dry-run exit 78 each"
+  },
+  {
+   "consumer": "lines g4_B_01..10, g4_E_01..10 (G4 GPU half, finished: G4_GPU_COMPARE PASS)",
+   "reads": "eng6_gpu_step.py main_line g4 -> eng6_suite.py; eng6_gpu_verdict line_verdict(g4); eng6_g4_compare.py afterwards",
+   "touched": "only the scripts_sha256 field in STEP.json; g4 branch, eng6_suite.py and eng6_g4_compare.py unchanged",
+   "rerun": false
+  },
+  {
+   "consumer": "line g7 (G7, finished: REPORTED)",
+   "reads": "eng6_gpu_step.py child g7; eng6_gpu_verdict g7_summary",
+   "touched": "only the scripts_sha256 field and the child's extra import; g7 child and g7_summary unchanged",
+   "rerun": false
+  },
+  {
+   "consumer": "eng6_gpu_line.py stage (GPU_LINES.json, 28 lines, finished)",
+   "reads": "LINES registry",
+   "touched": "LINES gained the six g3r entries; stage() refuses because GPU_LINES.json exists, so it is never re-run; GPU_LINES.json unchanged",
+   "rerun": false
+  },
+  {
+   "consumer": "eng6_gpu_line.py run <line> (the lead's runner, every line)",
+   "reads": "LINES, BUILD_<arm>.json receipts, GPU_LINES_A1.json for g3r lines",
+   "touched": "g3r lines only: refuse before the lease (exit 4) when step/verdict/line script sha256 differs from GPU_LINES_A1.json; old lines take the unchanged path",
+   "rerun": false
+  },
+  {
+   "consumer": "eng6_gpu_verdict.py g2compare (G2_COMPARE.json)",
+   "reads": "compare_cases, nonconstant",
+   "touched": "no",
+   "rerun": false
+  },
+  {
+   "consumer": "eng6_gpu_verdict.py selftest (L48)",
+   "reads": "line_verdict, g3_rules, compare_cases, g7_summary, readback_bytes",
+   "touched": "extended: 12 g3r/m09 steps + 3 edit_index host steps; the 43 earlier steps unchanged; VERDICT_SELFTEST.json (43/43) stays; VERDICT_SELFTEST_A1.json 58/58",
+   "rerun": "A1 self-test run"
+  },
+  {
+   "consumer": "scripts/eng6_mutants.py",
+   "reads": "MUTANTS.json",
+   "touched": "MUTANTS.json gained m09 (earlier entries byte-identical); 'build m09_backward_check_skipped' used; CPU_TESTS has no m09 entry (GPU mutant)",
+   "rerun": "build m09 only"
+  },
+  {
+   "consumer": "MUTANT_RESULTS.json",
+   "reads": "(record)",
+   "touched": "m09 STAGED row appended; earlier rows byte-identical",
+   "rerun": false
+  },
+  {
+   "consumer": "scripts/eng6_a1_cpu_e3.py (new, A1.2)",
+   "reads": "eng6_gpu_verdict edit_index, edit_index_selftest, g3_rules",
+   "touched": "new",
+   "rerun": "run: CPU_E3_A1.json"
+  },
+  {
+   "consumer": "tensor_cuda/tests/test_eng6_operand_contracts.py (G1)",
+   "reads": "none of the three scripts or registries at run time (docstring cites MUTANTS.json; reads ENG6_E_RECORD and the B record)",
+   "touched": "no",
+   "rerun": false
+  },
+  {
+   "consumer": "production test suite (G4 CPU and GPU)",
+   "reads": "none of them",
+   "touched": "no",
+   "rerun": false
+  },
+  {
+   "consumer": "engine sources and Build B/E/m01-m08 modules",
+   "reads": "-",
+   "touched": "no (tree sha-checked against BUILD_E.json: 0 differences)",
+   "rerun": false
+  }
+ ]
+}

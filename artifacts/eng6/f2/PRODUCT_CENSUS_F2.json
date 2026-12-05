@@ -1,0 +1,80 @@
+{
+ "order": "orders/ENG6_F2_REVIEW2_FIXES.md F02",
+ "grep": "grep -nE 'shape\\[[^]]+\\] *\\* *[A-Za-z0-9_(]|[A-Za-z0-9_)\\]] *\\* *[A-Za-z_.]*shape\\[|shape\\.back\\(\\) *\\*' kernels.cu bindings.cpp (pre-F2 tree), plus the named products and the variables holding extents in the changed functions",
+ "rows": [
+  {
+   "site": "kernels.cu:4700 (pre-F2) validate_int4_weight K = packed.shape[1] * 2",
+   "class": "defect",
+   "fix": "checked_extent_mul (EF3 validate_int4_weight); returns K",
+   "g1_rows": [
+    "int4_dequant-f2_K_overflow",
+    "int4_linear-f2_K_overflow",
+    "int4_linear_fused-f2_K_overflow"
+   ],
+   "mutant": "m16_k_product_unchecked"
+  },
+  {
+   "site": "kernels.cu:4719,4721 (pre-F2) validate_int4_x recomputed packed.shape[1] * 2",
+   "class": "defect",
+   "fix": "takes the validator's checked K"
+  },
+  {
+   "site": "kernels.cu:4728 (pre-F2) int4_dequant recomputed K",
+   "class": "defect",
+   "fix": "uses the validator's checked K"
+  },
+  {
+   "site": "kernels.cu:4870 (pre-F2) int4_linear_fused K = x.shape[-1]",
+   "class": "cannot_overflow",
+   "reason": "no product; equals the validator's checked K after validate_int4_x"
+  },
+  {
+   "site": "kernels.cu:4733 (pre-F2) int4_dequant n = K * N",
+   "class": "cannot_overflow",
+   "reason": "a zero factor gives 0; with both nonzero, packed [N, K / 2] is allocated, so N * K <= 2 * its bytes"
+  },
+  {
+   "site": "kernels.cu:5555 (pre-F2) mxfp4_linear_launch K = G * 32",
+   "class": "defect",
+   "fix": "checked_extent_mul",
+   "g1_rows": [
+    "mxfp4_linear-f2_K_overflow",
+    "mxfp4_linear_expert-f2_K_overflow"
+   ]
+  },
+  {
+   "site": "kernels.cu:5627-5628 (pre-F2) mxfp4_linear_expert offsets expert_idx * N * G (* 16)",
+   "class": "fixed (checked) though no admitted shape overflows",
+   "fix": "three checked_extent_mul steps",
+   "reason_no_row": "expert_idx < E and the NDArray bound keeps E * N * G * 16 (the nonzero extents' product times 1 byte) <= INT64_MAX; a zero factor appears only after expert_idx * N, which is < E * N; so no public input reaches an overflow and no G1 row can be built"
+  },
+  {
+   "site": "kernels.cu:5759 (pre-F2) kv_int4_unpack D = packed.shape[3] * 2",
+   "class": "defect",
+   "fix": "checked_extent_mul",
+   "g1_rows": [
+    "kv_int4_unpack-f2_D_overflow"
+   ]
+  },
+  {
+   "site": "kernels.cu:5763 (pre-F2) kv_int4_unpack total = B * KV * n * D",
+   "class": "cannot_overflow",
+   "reason": "B * KV * n <= B * KV * S (packed's nonzero extents) and out [B, KV, n, D] is allocated when nonzero; a zero factor before D gives 0"
+  },
+  {
+   "site": "kernels.cu:8032 (pre-F2) qtile blocks = q.shape[0] * q.shape[1] * num_qtiles",
+   "class": "guarded",
+   "reason": "<= rows64 <= INT_MAX (fused_sdpa_noncausal / apa_int4_sdpa_noncausal refusals)"
+  },
+  {
+   "site": "kernels.cu extent_product uses (fused M, mxfp4 M, embedding row) and the backward's nidx * row",
+   "class": "guarded",
+   "reason": "F1 F09: numel_of over a slice, __builtin_mul_overflow"
+  },
+  {
+   "site": "bindings.cpp",
+   "class": "none",
+   "reason": "no shape[i] * constant or shape[i] * shape[j] product (grep)"
+  }
+ ]
+}
