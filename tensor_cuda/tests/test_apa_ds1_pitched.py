@@ -11,6 +11,11 @@ if not torch.cuda.is_available():
     pytest.skip("CUDA device required", allow_module_level=True)
 
 
+@pytest.fixture(autouse=True)
+def experimental_entries(monkeypatch):
+    monkeypatch.setenv("TC_APA_SP", "1")
+
+
 def cuda(array, dtype="bfloat16"):
     return tc.tensor(array, dtype=dtype, device="cuda")
 

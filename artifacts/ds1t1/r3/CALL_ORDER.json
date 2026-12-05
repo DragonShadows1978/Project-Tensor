@@ -1,0 +1,206 @@
+{
+  "file": "tensor_cuda/tests/test_apa_ds1_pitched.py",
+  "module_level": [
+    {
+      "line": 1,
+      "kind": "Import",
+      "source": "import numpy as np"
+    },
+    {
+      "line": 2,
+      "kind": "Import",
+      "source": "import pytest"
+    },
+    {
+      "line": 3,
+      "kind": "Import",
+      "source": "import torch"
+    },
+    {
+      "line": 5,
+      "kind": "Import",
+      "source": "import tensor_cuda as tc"
+    },
+    {
+      "line": 8,
+      "kind": "If",
+      "source": "if tc._spo2 is None:",
+      "gate_calls": [
+        "9: pytest.skip"
+      ]
+    },
+    {
+      "line": 10,
+      "kind": "If",
+      "source": "if not torch.cuda.is_available():",
+      "gate_calls": [
+        "11: pytest.skip"
+      ]
+    },
+    {
+      "line": 15,
+      "kind": "FunctionDef",
+      "source": "@pytest.fixture(autouse=True)",
+      "decorators": [
+        "pytest.fixture(autouse=True)"
+      ],
+      "gating_decorators": []
+    },
+    {
+      "line": 19,
+      "kind": "FunctionDef",
+      "source": "def cuda(array, dtype='bfloat16'):",
+      "decorators": [],
+      "gating_decorators": []
+    },
+    {
+      "line": 23,
+      "kind": "FunctionDef",
+      "source": "def pad_rows(tensor, capacity, tail):",
+      "decorators": [],
+      "gating_decorators": []
+    },
+    {
+      "line": 41,
+      "kind": "FunctionDef",
+      "source": "@pytest.mark.parametrize('B,H,KV,S,capacities', [pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id='w1-s65'), pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id='w1-s600'), pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id='distinct-full-chunk')])",
+      "decorators": [
+        "pytest.mark.parametrize('B,H,KV,S,capacities', [pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id='w1-s65'), pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id='w1-s600'), pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id='distinct-full-chunk')])"
+      ],
+      "gating_decorators": []
+    },
+    {
+      "line": 81,
+      "kind": "FunctionDef",
+      "source": "@pytest.mark.parametrize('refusal', ['valid_rows_omitted', 'tq_false', 'no_rows_positional'])",
+      "decorators": [
+        "pytest.mark.parametrize('refusal', ['valid_rows_omitted', 'tq_false', 'no_rows_positional'])"
+      ],
+      "gating_decorators": []
+    }
+  ],
+  "fixtures": [
+    {
+      "name": "experimental_entries",
+      "line": 15,
+      "decorators": [
+        "pytest.fixture(autouse=True)"
+      ],
+      "body": [
+        "monkeypatch.setenv('TC_APA_SP', '1')"
+      ]
+    }
+  ],
+  "tests": {
+    "test_pitched_matches_compact": {
+      "line": 41,
+      "params": [
+        "B",
+        "H",
+        "KV",
+        "S",
+        "capacities"
+      ],
+      "decorators": [
+        "pytest.mark.parametrize('B,H,KV,S,capacities', [pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id='w1-s65'), pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id='w1-s600'), pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id='distinct-full-chunk')])"
+      ],
+      "gating_decorators": [],
+      "calls_up_to_first_eb_entry": [
+        "44: np.random.default_rng",
+        "45: cuda",
+        "45: rng.standard_normal",
+        "46: rng.standard_normal",
+        "46: rng.standard_normal((B, KV, S, D)).astype",
+        "47: rng.standard_normal",
+        "47: rng.standard_normal((B, KV, v_cap, D)).astype",
+        "50: cuda",
+        "50: cuda",
+        "51: np.full",
+        "53: cuda",
+        "53: cuda",
+        "54: cuda",
+        "54: cuda",
+        "55: tc.ApaSpq1Workspace",
+        "56: tc.ApaSpq1Workspace",
+        "57: kp.numpy",
+        "57: kp.numpy()[:, :, S:].tobytes",
+        "58: pitched.append_pitched",
+        "60: pitched.codes.numpy",
+        "60: pitched.codes.numpy()[:, :, :S].tobytes",
+        "60: compact.codes.numpy",
+        "60: compact.codes.numpy().tobytes",
+        "61: pitched.scales.numpy",
+        "61: pitched.scales.numpy()[:, :, :S].tobytes",
+        "61: compact.scales.numpy",
+        "61: compact.scales.numpy().tobytes",
+        "62: kp.numpy",
+        "62: kp.numpy()[:, :, :S].tobytes",
+        "62: kc.numpy",
+        "62: kc.numpy().tobytes",
+        "63: kp.numpy",
+        "63: kp.numpy()[:, :, S:].tobytes",
+        "65: tc.apa_eb2b_quantize",
+        "66: pad_rows",
+        "66: pad_rows",
+        "67: dict",
+        "69: tc.apa_eb3"
+      ],
+      "first_eb_entry": "69: tc.apa_eb3",
+      "skip_or_xfail_calls_before_it": [],
+      "return_or_raise_before_it": []
+    },
+    "test_pitched_append_refusal_preserves_buffers": {
+      "line": 81,
+      "params": [
+        "refusal"
+      ],
+      "decorators": [
+        "pytest.mark.parametrize('refusal', ['valid_rows_omitted', 'tq_false', 'no_rows_positional'])"
+      ],
+      "gating_decorators": [],
+      "calls_up_to_first_eb_entry": [
+        "83: np.random.default_rng",
+        "84: rng.standard_normal",
+        "84: rng.standard_normal((1, 2, capacity, D)).astype",
+        "85: cuda",
+        "85: cuda",
+        "85: cuda",
+        "86: tc.ApaSpq1Workspace",
+        "88: t.numpy",
+        "88: t.numpy().tobytes",
+        "92: dict",
+        "94: pytest.raises",
+        "95: append",
+        "96: str",
+        "98: pytest.raises",
+        "99: append",
+        "100: str",
+        "102: pytest.raises",
+        "103: append",
+        "105: t.numpy",
+        "105: t.numpy().tobytes"
+      ],
+      "first_eb_entry": null,
+      "skip_or_xfail_calls_before_it": [],
+      "return_or_raise_before_it": []
+    }
+  },
+  "module_level_gates": [
+    {
+      "line": 8,
+      "kind": "If",
+      "source": "if tc._spo2 is None:",
+      "gate_calls": [
+        "9: pytest.skip"
+      ]
+    },
+    {
+      "line": 10,
+      "kind": "If",
+      "source": "if not torch.cuda.is_available():",
+      "gate_calls": [
+        "11: pytest.skip"
+      ]
+    }
+  ]
+}
