@@ -1,0 +1,89 @@
+## Diff A stat (ad69c50db..6bc3efc72)
+ tensor_cuda/include/tc/ops.h                |  2 +-
+ tensor_cuda/src/apa_spo/packed_launcher.cuh | 74 +++++++++++------------------
+ tensor_cuda/src/bindings.cpp                | 11 ++---
+ tensor_cuda/tensor_cuda/__init__.py         |  2 +
+ 4 files changed, 37 insertions(+), 52 deletions(-)
+## Diff B stat (2ae7d04ff..49f53e558)
+ tensor_cuda/include/tc/ops.h                |   4 +
+ tensor_cuda/src/apa_spo/eb3.cuh             |  80 ++++++++++----
+ tensor_cuda/src/apa_spo/eb4.cuh             |  85 ++++++++++-----
+ tensor_cuda/src/apa_spo/packed.cuh          |   5 +-
+ tensor_cuda/src/apa_spo/packed_launcher.cuh | 161 +++++++++++++++++++++++++++-
+ tensor_cuda/src/bindings.cpp                |  42 ++++++++
+ tensor_cuda/tensor_cuda/__init__.py         | 101 ++++++++++++++++-
+ 7 files changed, 422 insertions(+), 56 deletions(-)
+## DS1 own stat (7a21f68e4..6bc3efc72)
+ tensor_cuda/include/tc/ops.h                |   4 +
+ tensor_cuda/src/apa_spo/eb3.cuh             |  80 ++++++++++----
+ tensor_cuda/src/apa_spo/eb4.cuh             |  85 ++++++++++-----
+ tensor_cuda/src/apa_spo/packed.cuh          |   5 +-
+ tensor_cuda/src/apa_spo/packed_launcher.cuh | 161 +++++++++++++++++++++++++++-
+ tensor_cuda/src/bindings.cpp                |  42 ++++++++
+ tensor_cuda/tensor_cuda/__init__.py         | 101 ++++++++++++++++-
+ 7 files changed, 422 insertions(+), 56 deletions(-)
+## merge-base(2ae7d04ff,6bc3efc72)
+7a21f68e4509134ca301b625756552aabedeed85
+## hunk bodies of Diff B vs DS1-own, ignoring @@ line numbers and index lines
+IDENTICAL
+## per-file blob equality DS1 tip vs promotion tree
+tensor_cuda/include/tc/ops.h EQUAL
+tensor_cuda/src/apa_spo/eb3.cuh EQUAL
+tensor_cuda/src/apa_spo/eb4.cuh EQUAL
+tensor_cuda/src/apa_spo/packed.cuh EQUAL
+tensor_cuda/src/apa_spo/packed_launcher.cuh EQUAL
+tensor_cuda/src/bindings.cpp DIFFER
+tensor_cuda/tensor_cuda/__init__.py DIFFER
+## main's engine diff files (7a21f68e4..2ae7d04ff)
+ tensor_cuda/include/tc/core.h         |   5 +
+ tensor_cuda/src/bindings.cpp          |  15 +
+ tensor_cuda/src/conv.cu               |  30 +-
+ tensor_cuda/src/gemm_apa.cu           | 182 ++++-----
+ tensor_cuda/src/gemm_apa_refine.cuh   |  34 ++
+ tensor_cuda/src/kernels.cu            | 669 ++++++++++++++++++++++++----------
+ tensor_cuda/src/matmul.cu             | 114 ++++++
+ tensor_cuda/src/ops.cpp               |   6 +-
+ tensor_cuda/tensor_cuda/__init__.py   |  14 +-
+ tensor_cuda/tensor_cuda/functional.py |  37 +-
+ tensor_cuda/tensor_cuda/nn.py         |   3 +-
+ tensor_cuda/tensor_cuda/quant.py      |   2 +-
+ 12 files changed, 782 insertions(+), 329 deletions(-)
+## main's hunks in bindings.cpp / __init__.py (line ranges)
++++ b/tensor_cuda/src/bindings.cpp
+@@ -2101,0 +2102,3 @@ PYBIND11_MODULE(_tensor_cuda, m) {
+@@ -2956,0 +2960,12 @@ waiting, for every graph.)doc");
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1316,3 +1316,2 @@ def apa_gemm_selective_stats(reset=False):
+@@ -1394 +1393,8 @@ def embedding(weight, idx):
+## DS1 hunks in merged bindings.cpp / __init__.py (line ranges)
++++ b/tensor_cuda/src/bindings.cpp
+@@ -3028,0 +3029,16 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
+@@ -3044,0 +3061 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
+@@ -3046,0 +3064,8 @@ PYBIND11_MODULE(_tensor_cuda_spo2,m) {
+@@ -3108,0 +3134,8 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
+@@ -3124,0 +3158,9 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1666,0 +1667,15 @@ if _spo2 is not None:
+@@ -1738,0 +1754,66 @@ class ApaSpq1Workspace:
+@@ -1796,0 +1878,7 @@ if _spo2 is not None and hasattr(_spo2, "eb3_run"):
+@@ -1799 +1887 @@ if _spo2 is not None and hasattr(_spo2, "eb3_run"):
+@@ -1812,0 +1901,7 @@ if _spo2 is not None and hasattr(_spo2, "eb4_run"):
+@@ -1815 +1910 @@ if _spo2 is not None and hasattr(_spo2, "eb4_run"):
+@@ -1828,0 +1924 @@ if _spo2 is None:
+@@ -1830,0 +1927 @@ if _spo2 is None:
+## engine/test paths equal between 4917185ca (built) and 49f53e558, and 49f53e558 vs HEAD
+4917185ca == 49f53e558 (tensor_cuda tests tc_signal)
+49f53e558 == HEAD (tensor_cuda tests tc_signal)
+## helper functions DS1 calls, base vs merged (kernels.cu)
+^void cuda_check_last base=514f04a31ed8e267 merged=514f04a31ed8e267 SAME
+^void check_cuda_status base=04e484b29efc2c3a merged=04e484b29efc2c3a SAME
+^class CheckedDeviceGuard base=4ab3952c5ff30d98 merged=4ab3952c5ff30d98 SAME
+^bool same_device base=e40e24e699981032 merged=e40e24e699981032 SAME
+^inline void apa_int4_fixed_partition_layout base=fe9290f6537f29ae merged=6cfcaa5e2ab5d06f CHANGED
+## launcher.cuh / apa_packed.py / core.h Storage struct unchanged base vs merged
+launcher.cuh SAME
+apa_packed.py SAME
+## production tests in 49f53e558 naming any DS1 entry
+git grep rc=1 (1 = no match)
+## R9 stub list in production's non-packed test
+303:    for name in ("ApaSpq1Workspace", "apa_eb2b", "apa_eb3", "apa_eb4", "apa_eb2b_quantize"):

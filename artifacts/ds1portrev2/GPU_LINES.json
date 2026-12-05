@@ -1,0 +1,24 @@
+{
+ "order": "APA-DS1PORT-REV2",
+ "lines": [
+  {
+   "id": "ds1portrev2-w1",
+   "command": "forge-gpu-run --min 480 --max 540 --label ds1portrev2-w1 -- timeout 500s python3 -B -P artifacts/ds1portrev2/gpu/w1_merged_pitched.py artifacts/ds1portrev2/gpu/w1",
+   "cwd": "worktree root: /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1merge",
+   "script": "artifacts/ds1portrev2/gpu/w1_merged_pitched.py",
+   "script_sha256": "2857aec75d71d9ba3392b735099c90a2c031284eb4def50e24472191837cc0f5",
+   "imports": {"module": "tensor_cuda/build-ds1merge/products/packed/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+               "module_sha256": "4766cc2e54dac4f868d02edea584284c88bafc2ca02111bb7355205871de6d21",
+               "package": "tensor_cuda/tensor_cuda (equal to 49f53e558; __init__.py sha256 dfc92989..., apa_packed.py sha256 0577524c...)"},
+   "guards": ["forge-gpu-lease-check --require-held before any engine import (refuses otherwise)",
+              "output folder must be new (mkdir exist_ok=False)",
+              "module and package sha256 checked; any other module refused"],
+   "writes": "artifacts/ds1portrev2/gpu/w1/ (lease.txt, w1.json)",
+   "measures": "on the merged packed build: pitched append (seed transition, prefill copy) vs compact workspace codes/scales; apa_eb3_pitched/apa_eb4_pitched vs apa_eb3/apa_eb4 bitwise, carry partition and row, at (B,H,KVH,S,cap)=(1,4,2,65,70) and (2,8,2,600,640) with KVH=2 so per-head pitch is exercised and a 3e4 sentinel tail beyond S; A6.3 refusals with real CUDA operands (valid_rows omitted, tq=False, DS1-era no-rows positional form) with bytes and revisions unchanged; _storage_free_stats unchanged across all of it",
+   "pass_rule": "exit 0 and w1.json verdict PASS (every boolean true, every refusal type/message prefix as listed, storage_free_stats after == before)",
+   "dry_run": {"env": "FORGE_GPU_DRY_RUN=1 FORGE_GPU_RUN_LOG=/tmp/ds1portrev2_scratch/forge.log", "exit": 78, "log": "artifacts/ds1portrev2/gpu/w1_dryrun.log"},
+   "cpu_selftest": {"no_lease_exit": 1, "no_lease_message": "refused: forge-gpu-lease-check --require-held rc=3", "existing_folder": "FileExistsError, exit 1"},
+   "min_max_margin": "480 <= 480 <= 540 - 30"
+  }
+ ]
+}
