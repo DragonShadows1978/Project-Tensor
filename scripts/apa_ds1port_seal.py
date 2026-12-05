@@ -1,5 +1,5 @@
 """Verify exported files and exercise each sealed command with the real dry-run wrapper."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import ast
 import hashlib
 from itertools import permutations
@@ -24,10 +24,10 @@ BUILT = ['B','P','B_hooks','P_hooks',*MUTATIONS,'P_nonpacked']
 LSTM_TEST = 'tc_signal/tests/test_lstm.py'
 LSTM_FIXTURE = f'{LSTM_TEST}::test_lstm_real_fixture['
 
-def verify():
+def verify_ds1(receipts):
     records={}
     for arm in BUILT:
-        r=read(ART/f'BUILD_{arm}.json')
+        r=read(ART/receipts[arm])
         assert r['arm']==arm and r['status']=='built'
         if arm.startswith('B'):
             assert not r['applied_patch']
@@ -83,9 +83,68 @@ def verify():
     for row in read(ART/'TEST_READS_A5.json').values():
         assert all(sha(ROOT/file)==row['sha256'] for file in row['copies'].values())
     observed = dict(source_count=len(maps['P']),changed_product=paths,patch_replay='seven B blobs, fuzz zero, all seven P digests matched',
-        builds={k:dict(module=r['module_sha256'],source_receipt=f'BUILD_{k}.json') for k,r in records.items()},
+        builds={k:dict(module=r['module_sha256'],source_receipt=receipts[k]) for k,r in records.items()},
         auxiliary=aux,patch_file='PORT_A6.patch',patch=sha(ART/'PORT_A6.patch'),mutants={k:records[k]['mutation'] for k in MUTATIONS})
-    assert observed == read(ART/'G0_SOURCES.json'), 'G0 source map differs from r6'
+    return observed
+
+
+MERGED_COMMITS = {'B': '2ae7d04ff', 'P': '49f53e558'}
+
+
+def merged_sources(tree, commit):
+    # Git (Torvalds, 2005); DS1PORT A15 G3 (2026) compares an export with the commit's blob bytes.
+    roots = ('tensor_cuda/src', 'tensor_cuda/include', 'tensor_cuda/tensor_cuda',
+             'tensor_cuda/CMakeLists.txt', 'tc_signal')
+    git = ['git', '--no-optional-locks']
+    entries = subprocess.check_output([*git, 'ls-tree', '-rz', commit, '--', *roots], cwd=ROOT)
+    expected = {}
+    for entry in entries.split(b'\0')[:-1]:
+        header, name = entry.split(b'\t', 1)
+        _, kind, blob = header.split()
+        assert kind == b'blob', entry
+        data = subprocess.check_output([*git, 'cat-file', 'blob', blob.decode()], cwd=ROOT)
+        expected[os.fsdecode(name)] = hashlib.sha256(data).hexdigest()
+
+    actual = {}
+    for name in roots:
+        root = tree/name
+        files = root.rglob('*') if root.is_dir() else (root,)
+        for path in files:
+            if path.is_file() and path.suffix not in ('.so', '.pyc'):
+                actual[str(path.relative_to(tree))] = sha(path)
+    assert actual == expected, f'engine-source map differs at {tree}'
+    return actual
+
+
+def verify():
+    g0 = read(ART/'G0_SOURCES.json')
+    merged = any(f'{arm}_r14' in g0['builds'] for arm in MERGED_COMMITS)
+    receipts = {arm: f'BUILD_{arm}.json' for arm in BUILT}
+    if merged:
+        receipts.update(B='BUILD_B_r14.json', P='BUILD_P_r14.json')
+    observed = verify_ds1(receipts)
+    if merged:
+        builds = observed['builds']
+        for arm in MERGED_COMMITS:
+            builds[f'{arm}_r14'] = builds.pop(arm)
+        assert builds == {arm: value for arm, value in g0['builds'].items()
+                          if arm not in MERGED_COMMITS}, 'DS1 r14 build-family map differs'
+        print('Verified DS1 r14 build family (B_r14, P_r14, hooks, non-packed and six mutants).')
+        for arm, revision in MERGED_COMMITS.items():
+            name = f'BUILD_{arm}.json'
+            record = read(ART/name)
+            commit = subprocess.check_output(['git', '--no-optional-locks', 'rev-parse', revision],
+                                             cwd=ROOT, text=True).strip()
+            assert record['arm'] == arm and record['status'] == 'built' and record['commit'] == commit, name
+            module = ROOT/record['module']
+            tree = BUILDS/f'{arm}_M'/'export'
+            assert module.parents[2] == tree, module
+            assert sha(module) == record['module_sha256'] == record['copied_sha256'], module
+            sources = merged_sources(tree, commit)
+            assert record['source_sha256'] == sources, name
+            builds[arm] = dict(module=record['module_sha256'], source_receipt=name)
+            print(f'Verified merged {arm} at {commit}, {len(sources)} source files, module {record["copied_sha256"]}.')
+    assert observed == g0, 'G0 source map differs'
 
 def refresh_lstm_ids(ids):
     census = runpy.run_path(str(BUILDS/'B/export/tc_signal/tests/tcs_lstm_census.py'))
@@ -515,6 +574,70 @@ def reseal_r14(previous_path):
     check_seal()
 
 
+
+def reseal_r15(previous_path):
+    from apa_ds1port_step import check_seal
+
+    # DS1PORT reseal_r14 (2026) supplies the predecessor hash and in-place argv update.
+    assert sha(previous_path) == 'abc42a92c31efa3015231d931e4c890c59f3e67d4d3df6f7d0c856bb12bcd0a6'
+    m = read(previous_path)
+    wanted = dict.fromkeys(('status', 'identity', 'distinct', 'prefix', 'recovery',
+                            'append-rows', 'compact', 'copy-memory'), 1)
+    wanted.update({'logit-cell': 5, 'logit-window': 20, 'copy': 5, 'sptk8-memory': 4,
+                   'speed': 60, 'compact-timing': 360})
+    counts = Counter()
+    suffixes = Counter()
+    for label, line in m['lines'].items():
+        step = line['step']
+        if line['mutant'] or step not in wanted or (step == 'compact-timing' and not line['key'].endswith('/tri')):
+            continue
+        argv, out = line['argv'], line['out']
+        prefix, suffix = out.rsplit('-', 1)
+        assert argv[-2:] == ['--out', out] and Path(prefix).name == label, label
+        counts[step] += 1
+        suffixes[suffix] += 1
+        line['out'] = argv[-1] = prefix + '-r15'
+    assert counts == wanted and suffixes == {'r7': 6, 'r9': 4, 'r10': 92, 'r14': 360}
+    for stem in ('step', 'seal', 'h1', 'bind'):
+        name = f'scripts/apa_ds1port_{stem}.py'
+        digest = sha(ROOT/name)
+        assert m['scripts'][name] != digest, name
+        m['scripts'][name] = digest
+
+    payload = ART/'r15b_staging/payload/artifacts/apa_ds1port_impl'
+    pins = m['cpu_receipts']
+    g0_path = ART/'G0_SOURCES.json'
+    assert sha(g0_path) == pins[g0_path.name]
+    g0 = read(g0_path)
+    builds = g0['builds']
+    for arm in MERGED_COMMITS:
+        name = f'BUILD_{arm}.json'
+        historic = f'BUILD_{arm}_r14.json'
+        assert sha(ART/name) == pins[name]
+        assert builds[arm]['source_receipt'] == name and historic not in pins
+        (ART/historic).write_bytes((ART/name).read_bytes())
+        pins[historic] = pins[name]
+        builds[f'{arm}_r14'] = dict(builds[arm], source_receipt=historic)
+        record = read(payload/name)
+        assert record['arm'] == arm and record['copied_sha256'] == record['module_sha256']
+        (ART/name).write_bytes((payload/name).read_bytes())
+        pins[name] = sha(ART/name)
+        builds[arm] = dict(module=record['module_sha256'], source_receipt=name)
+    name = read(ART/'BUILD_P.json')['binding']
+    assert name == 'BINDING_R15.json' and name not in pins
+    binding = read(payload/name)
+    assert binding['build_P'] == builds['P']['module'] and not binding['totals'].get('refused')
+    (ART/name).write_bytes((payload/name).read_bytes())
+    pins[name] = sha(ART/name)
+    save(g0_path, g0)
+    pins[g0_path.name] = sha(g0_path)
+
+    path = ART/'STAGED_MANIFEST.json'
+    save(path, m)
+    (ART/'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    check_seal()
+
+
 if __name__=='__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
     if sys.argv[1:] == ['--check-seal']:
@@ -539,5 +662,7 @@ if __name__=='__main__':
         reseal_r13(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r14':
         reseal_r14(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r15':
+        reseal_r15(Path(sys.argv[2]))
     else:
-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST | --reseal-r13 R12_MANIFEST | --reseal-r14 R13_MANIFEST')
+        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST | --reseal-r13 R12_MANIFEST | --reseal-r14 R13_MANIFEST | --reseal-r15 R14_MANIFEST')

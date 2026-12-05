@@ -111,7 +111,8 @@ def main():
     assert Path(tc._C.__file__).resolve()==ROOT/build['module']
     sys.path.insert(0,str((ROOT/build['module']).parents[3]))
     from apa_ab1_interop import alias,info
-    binding=json.loads((ART/'BINDING_A1.json').read_text())
+    binding=json.loads((ART/build.get('binding', 'BINDING_A1.json')).read_text())
+    assert digest(Path(tc._C.__file__).read_bytes())==build['module_sha256']
     assert binding['build_P']==build['module_sha256'] and not binding['totals'].get('refused')
     test_reads=json.loads((ART/'TEST_READS_A5.json').read_text())
     code_rows=[r for r in test_reads.values() if r['relative']]

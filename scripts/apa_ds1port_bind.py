@@ -1,4 +1,5 @@
 """Bind the copied calls against the isolated P extension and its Python package."""
+import argparse
 import ast
 from collections import Counter
 import difflib
@@ -14,9 +15,6 @@ ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'artifacts/apa_ds1port_impl'
 H=ROOT/'scripts/apa_ds1port_harness'
 P=ROOT/'tensor_cuda/build-ds1port/P'
-sys.path[:0]=[str(P/'export/tensor_cuda'),str(P)]
-import tensor_cuda as tc
-import _apa_ab1_interop as interop
 
 def signature(f,bound):
     try:
@@ -35,7 +33,7 @@ def signature(f,bound):
         sig=sig.replace(parameters=list(sig.parameters.values())[1:])
     return sig
 
-def resolve(f):
+def resolve(f, tc, interop):
     if f.startswith('tc.') and '(' not in f:
         target=tc
         for name in f.split('.')[1:]:
@@ -59,7 +57,15 @@ def resolve(f):
 
 def main():
     assert os.environ['CUDA_VISIBLE_DEVICES']==''
-    build=json.loads((ART/'BUILD_P.json').read_text())
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--build-record', type=Path, default=ART/'BUILD_P.json')
+    parser.add_argument('--output', type=Path)
+    args = parser.parse_args()
+    build = json.loads(args.build_record.read_text())
+    tree = (ROOT/build['module']).parents[2]
+    sys.path[:0] = [str(tree/'tensor_cuda'), str(P)]
+    import tensor_cuda as tc
+    import _apa_ab1_interop as interop
     assert Path(tc._C.__file__).resolve()==ROOT/build['module']
     assert hashlib.sha256(Path(tc._C.__file__).read_bytes()).hexdigest()==build['module_sha256']
     deps=json.loads((ART/'COPY_DEPS.json').read_text())
@@ -73,7 +79,7 @@ def main():
         orig=[r for r in prior['calls'] if r['source']==item['source']]
         local=[]
         for n in sorted((x for x in ast.walk(ast.parse(source)) if isinstance(x,ast.Call)),key=lambda x:(x.lineno,x.col_offset)):
-            f=ast.unparse(n.func);target,bound=resolve(f)
+            f=ast.unparse(n.func);target,bound=resolve(f, tc, interop)
             if target is None:continue
             sig=signature(target,bound)
             ex=ast.get_source_segment(source,n)
@@ -149,10 +155,11 @@ def main():
         new=(ROOT/item['destination']).read_text()
         item['diffs']=list(difflib.unified_diff(old.splitlines(),new.splitlines(),fromfile=item['source'],tofile=item['destination'],lineterm=''))
         item['final_sha256']=hashlib.sha256((ROOT/item['destination']).read_bytes()).hexdigest()
-    (ART/'COPY_DEPS.json').write_text(json.dumps(deps,indent=2)+'\n')
+    if args.output is None:
+        (ART/'COPY_DEPS.json').write_text(json.dumps(deps,indent=2)+'\n')
     result=dict(build_P=build['module_sha256'],patch=build['port_patch_sha256'],baseline=prior['baseline'],ds1=prior['ds1'],
                 evidence='argument binding on imported P and interop; device execution staged',original_rows=origin,calls=records,totals=Counter(r['status'] for r in records))
-    (ART/'BINDING_A1.json').write_text(json.dumps(result,indent=2)+'\n')
+    (args.output or ART/'BINDING_A1.json').write_text(json.dumps(result,indent=2)+'\n')
     print(len(origin),result['totals'])
     return int(bool(result['totals']['refused']))
 if __name__=='__main__':sys.exit(main())
