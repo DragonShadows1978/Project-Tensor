@@ -1,0 +1,419 @@
+worktree exit=0 matches=287
+tensor_cuda/include/tc/ops.h:317:std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray&,const NDArray&,int,int64_t,int64_t,int64_t);
+tensor_cuda/include/tc/ops.h:320:void apa_spq1_pack_pitched(NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,bool,int64_t,int64_t,int64_t,const NDArray*,const NDArray&,NDArray*,const NDArray*);
+tensor_cuda/include/tc/ops.h:336:std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int);
+tensor_cuda/include/tc/ops.h:337:std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
+scripts/apa_ds1def_probe.py:37:    "apa_eb2b", "apa_eb3", "apa_eb3_pitched", "apa_eb4", "apa_eb4_pitched",
+scripts/apa_ds1def_probe.py:50:    "run", "packed_run", "packed_prefill", "packed_prepare_pitched",
+scripts/apa_ds1def_probe.py:51:    "packed_append_pitched", "eb2b_run", "eb3_run", "eb3_run_pitched",
+scripts/apa_ds1def_probe.py:65:    "workspace_append_pitched": signature(tc.ApaSpq1Workspace.append_pitched),
+tensor_cuda/src/bindings.cpp:3023:      else result=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant);
+tensor_cuda/src/bindings.cpp:3039:      else result=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant,S,kr,vr,rows);
+tensor_cuda/src/bindings.cpp:3061: m.def("packed_prepare_pitched",[](Tensor& k,Tensor& r,int start,int64_t S,int64_t kr,int64_t valid_rows){auto p=tc::apa_spq1_prepare_pitched(k.data(),r.data(),start,S,kr,valid_rows);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));},py::arg("k"),py::arg("r"),py::arg("start"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1);
+tensor_cuda/src/bindings.cpp:3064: m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rotation,Tensor& bnd,int start,
+tensor_cuda/src/bindings.cpp:3066:   tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rotation.data(),bnd.data(),
+tensor_cuda/src/bindings.cpp:3127:   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
+tensor_cuda/src/bindings.cpp:3130:   auto r=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant);
+tensor_cuda/src/bindings.cpp:3135:   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
+tensor_cuda/src/bindings.cpp:3138:   auto r=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant,visible,k_row_stride,v_row_stride,valid_rows);
+tensor_cuda/src/bindings.cpp:3146:     throw std::invalid_argument("ApaDecodeSession: table source must be CPU float32");
+tensor_cuda/src/bindings.cpp:3150: m.def("_session_append",[](Tensor& k,Tensor& v,Tensor& codes,Tensor& scales,const Tensor& rotation,
+tensor_cuda/src/bindings.cpp:3155: m.def("_session_decode",[](const Tensor& q,const Tensor& k,const Tensor& v,const Tensor& codes,const Tensor& scales,
+tensor_cuda/src/apa_spo/eb4.cuh:681:// Validation and arena as apa_eb3_run (EB3 2026), plus EB2b's int8 V operands and the tk8 scratch. Returns
+scripts/apa_ds1port_a3_check.py:42:        sig = inspect.signature(tc.ApaSpq1Workspace.append_pitched)
+scripts/apa_ds1port_a3_check.py:49:        result['native_append'] = tc._spo2.packed_append_pitched.__doc__.splitlines()[0]
+scripts/apa_ds1def_harness/session_gpu.py:92:            cache = tc.ApaDecodeSession(kc, batch=b, heads=h, kv_heads=kv, v_capacity=vc,
+scripts/apa_ds1def_harness/session_gpu.py:117:                diagnostics = tc.apa_eb3(q, kp, vp, w, 128**-.5, 8.1, diagnostics=True, **options)[:5]
+scripts/apa_ds1def_harness/session_gpu.py:118:                normal = tc.apa_eb3(q, kp, vp, w, 128**-.5, 8.1, **options)
+scripts/apa_ds1def_harness/session_gpu.py:163:    cache = tc.ApaDecodeSession(64, batch=2, heads=4, kv_heads=2, v_capacity=70, packed_capacity=75)
+scripts/apa_ds1def_harness/session_gpu.py:286:        old_decode = getattr(tc._spo2, "_session_decode", None)
+scripts/apa_ds1def_harness/session_gpu.py:295:            tc._spo2._session_decode = launch
+scripts/apa_ds1def_harness/session_gpu.py:359:                tc._spo2._session_decode = old_decode
+scripts/apa_ds1def_harness/append_rows.py:22:    original = tc.ApaSpq1Workspace.append_pitched
+scripts/apa_ds1def_harness/append_rows.py:48:    tc.ApaSpq1Workspace.append_pitched = traced
+scripts/apa_ds1def_harness/append_rows.py:52:        tc.ApaSpq1Workspace.append_pitched = original
+scripts/apa_ds1def_harness/append_rows.py:78:            w.append_pitched(k,rows=host_row,S=start+1,valid_rows=start+1,k_row_stride=capacity*128)
+scripts/apa_ds1def_harness/append_rows.py:96:            w.append_pitched(k, rows=keys, v=v, v_rows=values, S=end,
+scripts/apa_ds1def_harness/append_rows.py:128:            w.append_pitched(k, rows=empty, S=capacity, valid_rows=capacity, k_row_stride=capacity*128)
+scripts/apa_ds1def_harness/GPU.py:73:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=ck*128)
+scripts/apa_ds1def_harness/GPU.py:78:        compact=tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry="row")
+scripts/apa_ds1def_harness/GPU.py:79:        pitched=compact if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:14:- SP: decode tc.apa_eb3(..., carry='row') variant 0 (EB3); prefill SPO1 K1 Triton (apa_triton/k1.py) on the F-TQ4
+scripts/apa_ds1def_harness/apa_ab1_arms.py:326:                self.w.append_pitched(self.Kt, rows=key_rows, v=self.Vt, v_rows=value_rows,
+scripts/apa_ds1def_harness/apa_ab1_arms.py:355:            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:367:                r=tc.apa_eb3(qt,kp,vp,self.w,c.scale,c.delta,carry='row',diagnostics=diag)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:369:                r = tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:405:        self.session = tc.ApaDecodeSession(c.cap, batch=1, heads=c.H, kv_heads=c.KVH)
+scripts/apa_p1f2_gpu.py:578:                                         lambda e=e: tc.apa_eb3(e.q, e.k, e.v, e.ws['tq4'].packed, e.scale, 2.0,
+scripts/apa_p1f2_gpu.py:584:                r = tc.apa_eb3(e.q, e.k, e.v, e.ws['tq4'].packed, e.scale, 2.0, timeline=True)
+scripts/apa_p1f2_gpu.py:641:                fn = lambda: tc.apa_eb3(e.q, e.k, e.v, e.ws['tq4'].packed, e.scale, 2.0, timeline=True)
+scripts/apa_p1f2_gpu.py:923:                                             lambda e=e: tc.apa_eb3(e.q, e.k, e.v, e.ws['tq4'].packed, e.scale, 2.0,
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:120:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:135:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:136:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:257:        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:315:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:320:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:323:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:325:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:327:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:348:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:354:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:364:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:365:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+tensor_cuda/tensor_cuda/apa_decode_session.py:17:        raise ValueError("ApaDecodeSession: device must be cuda or cuda:<ordinal>")
+tensor_cuda/tensor_cuda/apa_decode_session.py:20:        raise ValueError("ApaDecodeSession: device must be cuda or cuda:<ordinal>")
+tensor_cuda/tensor_cuda/apa_decode_session.py:33:class ApaDecodeSession:
+tensor_cuda/tensor_cuda/apa_decode_session.py:50:            raise ValueError("ApaDecodeSession: capacity and geometry must be integers")
+tensor_cuda/tensor_cuda/apa_decode_session.py:53:            raise ValueError("ApaDecodeSession: capacity and geometry must be positive")
+tensor_cuda/tensor_cuda/apa_decode_session.py:55:            raise ValueError("ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads")
+tensor_cuda/tensor_cuda/apa_decode_session.py:61:            raise ValueError("ApaDecodeSession: capacity or geometry exceeds native range")
+tensor_cuda/tensor_cuda/apa_decode_session.py:63:        if _spo2 is None or not hasattr(_spo2, "_session_decode"):
+tensor_cuda/tensor_cuda/apa_decode_session.py:64:            raise RuntimeError("ApaDecodeSession: requires a packed EB3 build")
+tensor_cuda/tensor_cuda/apa_decode_session.py:87:        raise TypeError("ApaDecodeSession: sessions cannot be copied or serialized")
+tensor_cuda/tensor_cuda/apa_decode_session.py:97:            raise RuntimeError("ApaDecodeSession: requires the creating producer thread")
+tensor_cuda/tensor_cuda/apa_decode_session.py:102:            raise ValueError("ApaDecodeSession: stale append generation")
+tensor_cuda/tensor_cuda/apa_decode_session.py:108:            raise ValueError("ApaDecodeSession: stale storage binding or revision")
+tensor_cuda/tensor_cuda/apa_decode_session.py:113:            raise TypeError("ApaDecodeSession: operands must be TensorCUDA tensors")
+tensor_cuda/tensor_cuda/apa_decode_session.py:116:            raise ValueError("ApaDecodeSession: operand geometry mismatch")
+tensor_cuda/tensor_cuda/apa_decode_session.py:118:            raise ValueError("ApaDecodeSession: decode requires L=1")
+tensor_cuda/tensor_cuda/apa_decode_session.py:120:            raise ValueError("ApaDecodeSession: K/V row counts must match and be positive")
+tensor_cuda/tensor_cuda/apa_decode_session.py:122:            raise ValueError("ApaDecodeSession: operands must be bfloat16")
+tensor_cuda/tensor_cuda/apa_decode_session.py:124:            raise ValueError("ApaDecodeSession: operands must be on the session CUDA device")
+tensor_cuda/tensor_cuda/apa_decode_session.py:131:            raise ValueError("ApaDecodeSession: already seeded")
+tensor_cuda/tensor_cuda/apa_decode_session.py:133:            raise ValueError("ApaDecodeSession: seed_prefill must succeed first")
+tensor_cuda/tensor_cuda/apa_decode_session.py:136:            raise ValueError("ApaDecodeSession: append exceeds capacity")
+tensor_cuda/tensor_cuda/apa_decode_session.py:144:                    raise ValueError("ApaDecodeSession: append source overlaps cache storage")
+tensor_cuda/tensor_cuda/apa_decode_session.py:146:        _spo2._session_append(*self._kv, *self._workspace, rotation, boundaries, start, k, v)
+tensor_cuda/tensor_cuda/apa_decode_session.py:160:            raise ValueError("ApaDecodeSession: seed_prefill must succeed first")
+tensor_cuda/tensor_cuda/apa_decode_session.py:164:            raise ValueError("ApaDecodeSession: query must be 8-byte aligned")
+tensor_cuda/tensor_cuda/apa_decode_session.py:166:        return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:41:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:56:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:57:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+scripts/apa_ds1def_harness/recovery.py:35:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,k_row_stride=70*128,valid_rows=n)
+scripts/apa_ds1def_harness/recovery.py:49:    raw = tc._spo2.packed_append_pitched
+scripts/apa_ds1def_harness/recovery.py:66:        tc._spo2.packed_append_pitched = captured_pack
+scripts/apa_ds1def_harness/recovery.py:71:            expected = 'apa_spq1_pack_pitched: cudaMemcpy2DAsync failed: cudaErrorStreamCaptureImplicit: ' + rt.cudaGetErrorString(906).decode()
+scripts/apa_ds1def_harness/recovery.py:76:        tc._spo2.packed_append_pitched = raw
+scripts/apa_ds1def_harness/recovery.py:90:    results = [(tc.apa_eb3(q,kc,vc,wc,.125,8.1,carry='row'),
+scripts/apa_ds1def_harness/recovery.py:91:                tc.apa_eb3_pitched(q,k,v,w,.125,8.1,**kw)),
+scripts/apa_ds1def_harness/replay.py:60:        save('eb3/'+carry,lambda:tc.apa_eb3(q,k,v,w,.125,8.1,diagnostics=True,**kw)[:5])
+scripts/apa_ds1def_harness/replay.py:177:        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65-wp.valid_rows),S=65,k_row_stride=70*128,valid_rows=65)
+scripts/apa_ds1def_harness/replay.py:186:        for label,c,p in [('eb3',tc.apa_eb3(q,compact_k,compact_v,wc,.125,8.1,carry='row'),tc.apa_eb3_pitched(q,k,v,wp,.125,8.1,carry='row',**kw)),
+scripts/apa_ds1def_harness/replay.py:194:      'prepare':lambda extra:native.packed_prepare_pitched(k,wp.rotation,64,**meta,**extra),
+scripts/apa_ds1def_harness/replay.py:195:      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,wp.rotation,wp.boundaries,64,rows=append_rows,**meta,**extra),
+scripts/apa_ds1def_harness/replay.py:230:                try:workspace.append_pitched(cap_k,rows=host_rows,**opts)
+scripts/apa_ds1def_harness/replay.py:234:                workspace.append_pitched(cap_k,rows=new_rows,v=cap_v,v_rows=value_rows,**opts)
+scripts/apa_ds1def_harness/replay.py:261:    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S-w.valid_rows),S=S,k_row_stride=cap*D,valid_rows=S)
+scripts/apa_ds1def_harness/CAPACITY.py:23:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/CAPACITY.py:28:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+scripts/apa_ds1def_harness/CAPACITY.py:31:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+scripts/apa_ds1def_harness/CAPACITY.py:33:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+scripts/apa_ds1def_harness/CAPACITY.py:35:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+scripts/apa_ds1def_harness/CAPACITY.py:56:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+scripts/apa_ds1def_harness/CAPACITY.py:62:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+scripts/apa_ds1def_harness/CAPACITY.py:72:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+scripts/apa_ds1def_harness/CAPACITY.py:73:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+tensor_cuda/tensor_cuda/__init__.py:1754:    def append_pitched(self, k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None):
+tensor_cuda/tensor_cuda/__init__.py:1801:        _spo2.packed_append_pitched(k,self.codes,self.scales,self.rotation,self.boundaries,
+tensor_cuda/tensor_cuda/__init__.py:1872:    def apa_eb3(q, k, v, packed, scale, delta, *, sinks=None, carry="partition",
+tensor_cuda/tensor_cuda/__init__.py:1878:    def apa_eb3_pitched(q, k, v, packed, scale, delta, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, sinks=None, carry="partition",
+tensor_cuda/tensor_cuda/__init__.py:1887:    __all__ += ["apa_eb3", "apa_eb3_pitched", "apa_eb3_resources"]
+tensor_cuda/tensor_cuda/__init__.py:1923:    apa_eb3 = _packed_stub("apa_eb3")
+tensor_cuda/tensor_cuda/__init__.py:1924:    apa_eb3_pitched = _packed_stub("apa_eb3_pitched")
+tensor_cuda/tensor_cuda/__init__.py:1931:from .apa_decode_session import ApaDecodeSession
+tensor_cuda/tensor_cuda/__init__.py:1933:__all__ += ["ApaDecodeSession"]
+scripts/apa_ds1def_register.py:194:                    legacy_guards=12, refusal_messages_prefixed="ApaDecodeSession: ",
+tensor_cuda/src/apa_spo/packed_launcher.cuh:63: check_cuda_status(cudaGetDevice(&current),"ApaDecodeSession","cudaGetDevice");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:64: if(current!=expected)throw std::invalid_argument("ApaDecodeSession: current CUDA device differs from session device");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:76: check_cuda_status(cudaMallocAsync(&storage->ptr,storage->nbytes,0),"ApaDecodeSession","cudaMallocAsync");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:157: CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare_pitched");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:171:std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
+tensor_cuda/src/apa_spo/packed_launcher.cuh:265: CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:272:     src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),"apa_spq1_pack_pitched","cudaMemcpy2DAsync");
+tensor_cuda/src/apa_spo/packed_launcher.cuh:287:void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
+tensor_cuda/src/apa_spo/packed_launcher.cuh:298:   throw std::invalid_argument("ApaDecodeSession: invalid append span");
+scripts/apa_p1f2_census.py:54:        dict(site=where(f'{SPO}/eb3.cuh', 'std::vector<NDArray> apa_eb3_run('), kernel='EB3 (rotate_q, bulk_copy, bulk_swap, spq6::bulk_mma_tq)',
+scripts/apa_p1f2_census.py:126:        dict(entry='apa_eb3_run', site=where(f'{SPO}/eb3.cuh', 'apa_spo_require_key_range("apa_eb3",S)'),
+scripts/apa_p1f3_census.py:35:    ('eb3.cuh', 'std::vector<NDArray> apa_eb3_run(', 'B*H>std::numeric_limits<int>::max()/4',
+scripts/apa_p1f3_census.py:78:        ('eb3.cuh', 'std::vector<NDArray> apa_eb3_run(', 'apa_eb3'),
+scripts/apa_ds1port_harness/recovery.py:35:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,k_row_stride=70*128,valid_rows=n)
+scripts/apa_ds1port_harness/recovery.py:49:    raw = tc._spo2.packed_append_pitched
+scripts/apa_ds1port_harness/recovery.py:66:        tc._spo2.packed_append_pitched = captured_pack
+scripts/apa_ds1port_harness/recovery.py:71:            expected = 'apa_spq1_pack_pitched: cudaMemcpy2DAsync failed: cudaErrorStreamCaptureImplicit: ' + rt.cudaGetErrorString(906).decode()
+scripts/apa_ds1port_harness/recovery.py:76:        tc._spo2.packed_append_pitched = raw
+scripts/apa_ds1port_harness/recovery.py:90:    results = [(tc.apa_eb3(q,kc,vc,wc,.125,8.1,carry='row'),
+scripts/apa_ds1port_harness/recovery.py:91:                tc.apa_eb3_pitched(q,k,v,w,.125,8.1,**kw)),
+scripts/apa_ds1port_stubs.py:26:    for name in ('apa_eb3_pitched', 'apa_eb4_pitched'):
+scripts/apa_ds1port_seal.py:414:                    md6_logit_rule='exit 1, or exit 2 with a CUDA error traceback through append_pitched')
+tensor_cuda/src/apa_spo/eb3.cuh:925:  apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
+tensor_cuda/src/apa_spo/eb3.cuh:931:      if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
+tensor_cuda/src/apa_spo/eb3.cuh:934:  if(q.ndim()!=4 || k.ndim()!=4 || v.ndim()!=4)throw std::runtime_error("apa_eb3: q/k/v must be rank four");
+tensor_cuda/src/apa_spo/eb3.cuh:935:  if(q.dtype!=DType::BFloat16 || k.dtype!=DType::BFloat16 || v.dtype!=DType::BFloat16)throw std::runtime_error("apa_eb3: bfloat16 q/k/v required");
+tensor_cuda/src/apa_spo/eb3.cuh:936:  for(const NDArray* a:{&q,&k,&v,&codes,&sc,&rot,&cb})if(!a->device.is_cuda() || a->device.index!=q.device.index)throw std::runtime_error("apa_eb3: inputs must share one CUDA device");
+tensor_cuda/src/apa_spo/eb3.cuh:937:  apa_spo_require_extents("apa_eb3",{&q,&k,&v});   // R11: empty extents raise as the dense entry
+tensor_cuda/src/apa_spo/eb3.cuh:942:  if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
+tensor_cuda/src/apa_spo/eb3.cuh:943:  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb3: shape/GQA mismatch");
+tensor_cuda/src/apa_spo/eb3.cuh:944:  if(D!=128 || VD!=128)throw std::runtime_error("apa_eb3: D=VD=128 only");
+tensor_cuda/src/apa_spo/eb3.cuh:946:  if(G<2 || G>spq4::MAXG)throw std::runtime_error("apa_eb3: needs 2 <= H/KVH <= 8");
+tensor_cuda/src/apa_spo/eb3.cuh:947:  if((!pitched && (S<1)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
+tensor_cuda/src/apa_spo/eb3.cuh:948:  if(!pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+tensor_cuda/src/apa_spo/eb3.cuh:949:  if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: rotation shape/dtype");
+tensor_cuda/src/apa_spo/eb3.cuh:950:  if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: codebook shape/dtype");
+tensor_cuda/src/apa_spo/eb3.cuh:953:  if(variant<0 || variant>=eb3::NVARIANTS)throw std::runtime_error("apa_eb3: unknown variant");
+tensor_cuda/src/apa_spo/eb3.cuh:955:  if(variant!=eb3::tune::REGISTERED_VARIANT && G!=2 && G!=4)throw std::runtime_error("apa_eb3: ablation variants are built for G=2,4 only");
+tensor_cuda/src/apa_spo/eb3.cuh:956:  if(diag && variant!=eb3::tune::REGISTERED_VARIANT)throw std::runtime_error("apa_eb3: diagnostics only on the registered variant");
+tensor_cuda/src/apa_spo/eb3.cuh:957:  if(timeline && variant!=eb3::tune::REGISTERED_VARIANT && variant!=6 && variant!=1)throw std::runtime_error("apa_eb3: timeline only on variants 0, 1, 6");
+tensor_cuda/src/apa_spo/eb3.cuh:965:    throw std::invalid_argument("apa_eb3: timeline=True has select templates for G=H/KVH in {2,4} only (got G="+
+tensor_cuda/src/apa_spo/eb3.cuh:970:  apa_spo_require_aligned("apa_eb3","q",q,8);
+tensor_cuda/src/apa_spo/eb3.cuh:971:  apa_spo_require_aligned("apa_eb3","k",k,16);
+tensor_cuda/src/apa_spo/eb3.cuh:972:  apa_spo_require_aligned("apa_eb3","v",v,16);
+tensor_cuda/src/apa_spo/eb3.cuh:973:  apa_spo_require_aligned("apa_eb3","codes",codes,16);
+tensor_cuda/src/apa_spo/eb3.cuh:974:  if(VA.rot==1)apa_spo_require_aligned("apa_eb3","rotation",rot,16);
+tensor_cuda/src/apa_spo/eb3.cuh:989:  if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+tensor_cuda/src/apa_spo/eb3.cuh:990:  if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
+tensor_cuda/src/apa_spo/eb3.cuh:993:  eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
+tensor_cuda/src/apa_spo/eb3.cuh:995:  if(pk%spq4::C)throw std::runtime_error("apa_eb3: partition must align to chunk");
+tensor_cuda/src/apa_spo/eb3.cuh:1015:      throw std::runtime_error("apa_eb3: poison memset");
+tensor_cuda/src/apa_spo/eb3.cuh:1027:  if(cursor!=total)throw std::runtime_error("apa_eb3: workspace layout mismatch");
+tensor_cuda/src/apa_spo/eb3.cuh:1080:      default: throw std::runtime_error("apa_eb3: bulk id");
+tensor_cuda/src/apa_spo/eb3.cuh:1116:              default: throw std::runtime_error("apa_eb3: G range");
+tensor_cuda/src/apa_spo/eb3.cuh:1118:          }else throw std::runtime_error("apa_eb3: G not instantiated for this variant");
+tensor_cuda/src/apa_spo/eb3.cuh:1132:        if(diag){if constexpr(REGC)byG(T{},F{},vpf,fuse,F{},kpf);else throw std::runtime_error("apa_eb3: diag combination");}
+tensor_cuda/src/apa_spo/eb3.cuh:1133:        else if(timeline){if constexpr(REGC || OCC)byG(F{},F{},vpf,fuse,T{},kpf);else throw std::runtime_error("apa_eb3: timeline combination");}
+tensor_cuda/src/apa_spo/eb3.cuh:1140:      else throw std::runtime_error("apa_eb3: select option combination not instantiated");
+tensor_cuda/src/apa_spo/eb3.cuh:1157:std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+tensor_cuda/src/apa_spo/eb3.cuh:1162:std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+tensor_cuda/src/apa_spo/eb3.cuh:1175:   throw std::invalid_argument("ApaDecodeSession: invalid decode span");
+scripts/apa_ds1port_a4_check.py:47:    raw=tc._spo2.packed_append_pitched
+scripts/apa_ds1port_a4_check.py:53:    tc._spo2.packed_append_pitched=record
+scripts/apa_ds1port_a4_check.py:56:        inspect.signature(w.append_pitched).bind(k,**kw)
+scripts/apa_ds1port_a4_check.py:57:        w.append_pitched(k,**kw)
+scripts/apa_ds1port_a4_check.py:62:        tc._spo2.packed_append_pitched=raw
+scripts/apa_ds1port_a4_check.py:65:    site,=[r for r in binding['calls'] if r['entry']=='self.w.append_pitched']
+scripts/apa_p1f1_gpu.py:296:        return arrays_of(tc.apa_eb3(c.q, c.k, c.v, c.ws['tq4'].packed, c.scale, delta, sinks=sinks, carry=carry,
+scripts/apa_p1f1_gpu.py:576:        return tc.apa_eb3(q, k, v, packed, c.scale, 2.0, carry='partition')
+scripts/apa_p1f1_gpu.py:772:        'eb3': lambda cc, **kw: tc.apa_eb3(cc.q, cc.k, cc.v, cc.ws['tq4'].packed, cc.scale, 2.0, carry=kw.get('carry', 'partition')),
+scripts/apa_p1f1_gpu.py:915:        return npf(tc.apa_eb3(qt, kt, vt, w.packed, scale, 8.1, carry='row', poison=True))
+scripts/apa_p1f1_gpu.py:965:            tc.apa_eb3(c.q, c.k, c.v, c.ws['tq4'].packed, c.scale, 2.0)
+scripts/apa_p1f1_gpu.py:966:            checks.append(dict(id='LF5 S3 knob: apa_eb3 with APA_FXTC1_VARIANT=0 raises as today', ok=False))
+scripts/apa_p1f1_gpu.py:968:            checks.append(dict(id='LF5 S3 knob: apa_eb3 with APA_FXTC1_VARIANT=0 raises as today',
+tensor_cuda/src/apa_spo/spq4.cuh:446:// APA-EB3 opt-in latency path (separate entry apa_eb3_run). Prior art and
+scripts/apa_ds1port_harness/replay.py:60:        save('eb3/'+carry,lambda:tc.apa_eb3(q,k,v,w,.125,8.1,diagnostics=True,**kw)[:5])
+scripts/apa_ds1port_harness/replay.py:177:        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65-wp.valid_rows),S=65,k_row_stride=70*128,valid_rows=65)
+scripts/apa_ds1port_harness/replay.py:186:        for label,c,p in [('eb3',tc.apa_eb3(q,compact_k,compact_v,wc,.125,8.1,carry='row'),tc.apa_eb3_pitched(q,k,v,wp,.125,8.1,carry='row',**kw)),
+scripts/apa_ds1port_harness/replay.py:194:      'prepare':lambda extra:native.packed_prepare_pitched(k,wp.rotation,64,**meta,**extra),
+scripts/apa_ds1port_harness/replay.py:195:      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,wp.rotation,wp.boundaries,64,rows=append_rows,**meta,**extra),
+scripts/apa_ds1port_harness/replay.py:230:                try:workspace.append_pitched(cap_k,rows=host_rows,**opts)
+scripts/apa_ds1port_harness/replay.py:234:                workspace.append_pitched(cap_k,rows=new_rows,v=cap_v,v_rows=value_rows,**opts)
+scripts/apa_ds1port_harness/replay.py:261:    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S-w.valid_rows),S=S,k_row_stride=cap*D,valid_rows=S)
+tensor_cuda/src/apa_spo/eb3_tuning.cuh:38:// the runtime `variant` argument of apa_eb3_run; 0 is the registered path,
+scripts/apa_ds1port_harness/CAPACITY.py:23:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/CAPACITY.py:28:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+scripts/apa_ds1port_harness/CAPACITY.py:31:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+scripts/apa_ds1port_harness/CAPACITY.py:33:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/CAPACITY.py:35:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+scripts/apa_ds1port_harness/CAPACITY.py:56:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+scripts/apa_ds1port_harness/CAPACITY.py:62:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+scripts/apa_ds1port_harness/CAPACITY.py:72:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+scripts/apa_ds1port_harness/CAPACITY.py:73:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+scripts/apa_ds1port_harness/append_rows.py:22:    original = tc.ApaSpq1Workspace.append_pitched
+scripts/apa_ds1port_harness/append_rows.py:48:    tc.ApaSpq1Workspace.append_pitched = traced
+scripts/apa_ds1port_harness/append_rows.py:52:        tc.ApaSpq1Workspace.append_pitched = original
+scripts/apa_ds1port_harness/append_rows.py:78:            w.append_pitched(k,rows=host_row,S=start+1,valid_rows=start+1,k_row_stride=capacity*128)
+scripts/apa_ds1port_harness/append_rows.py:96:            w.append_pitched(k, rows=keys, v=v, v_rows=values, S=end,
+scripts/apa_ds1port_harness/append_rows.py:128:            w.append_pitched(k, rows=empty, S=capacity, valid_rows=capacity, k_row_stride=capacity*128)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:120:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:135:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:136:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:257:        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:315:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:320:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:323:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:325:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:327:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:348:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:354:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:364:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:365:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+scripts/apa_ds1port_harness/apa_ab1_arms.py:14:- SP: decode tc.apa_eb3(..., carry='row') variant 0 (EB3); prefill SPO1 K1 Triton (apa_triton/k1.py) on the F-TQ4
+scripts/apa_ds1port_harness/apa_ab1_arms.py:322:                self.w.append_pitched(self.Kt, rows=key_rows, v=self.Vt, v_rows=value_rows,
+scripts/apa_ds1port_harness/apa_ab1_arms.py:349:            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+scripts/apa_ds1port_harness/apa_ab1_arms.py:361:                r=tc.apa_eb3(qt,kp,vp,self.w,c.scale,c.delta,carry='row',diagnostics=diag)
+scripts/apa_ds1port_harness/apa_ab1_arms.py:363:                r = tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)
+scripts/apa_ds1port_harness/GPU.py:73:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=ck*128)
+scripts/apa_ds1port_harness/GPU.py:78:        compact=tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry="row")
+scripts/apa_ds1port_harness/GPU.py:79:        pitched=compact if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)
+scripts/apa_ds1port_harness/IDENTITY_COPY.py:41:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+scripts/apa_ds1port_harness/IDENTITY_COPY.py:56:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+scripts/apa_ds1port_harness/IDENTITY_COPY.py:57:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+tensor_cuda/tests/test_apa_p1f2_cpu.py:429:    run = eb3[eb3.index("std::vector<NDArray> apa_eb3_run("):]
+scripts/apa_p1f1_boundary.py:58:        dict(rule='R3', input='apa_eb3 / apa_eb4 without carry', build_F='carry="partition" (default; not a refusal)',
+scripts/apa_p1f1_boundary.py:65:             build_B='ApaSpq1Workspace allocated, then AttributeError on None; apa_eb2b/apa_eb3/apa_eb4 absent; REV1 F09'),
+scripts/apa_ds1port_resources.py:46:        public_stubs='apa_eb3_pitched and apa_eb4_pitched raise R9 on non-packed builds',
+scripts/apa_ds1port_host.py:47:                    watch(f'{name}/{label}/{desc}',lambda:native.packed_append_pitched(*args_rows,**options))
+scripts/apa_ds1port_host.py:81:            w.append_pitched(k,rows=rows,S=n,k_row_stride=3*128,valid_rows=n)
+scripts/apa_ds1port_host.py:113:            tc._spo2.packed_append_pitched(*args,64,rows=rows,S=65,k_row_stride=70*128,**extra)
+scripts/apa_ds1port_host.py:135:            tc._spo2.packed_append_pitched(dest,codes,scales,rotation,table,64,rows=value,
+tensor_cuda/tests/test_apa_ds1def_host.py:41:    refused(trace, ValueError, "ApaDecodeSession: " + reason,
+tensor_cuda/tests/test_apa_ds1def_host.py:42:            lambda: tc.ApaDecodeSession(*args, **kwargs))
+tensor_cuda/tests/test_apa_ds1def_host.py:46:    obj = tc.ApaDecodeSession.__new__(tc.ApaDecodeSession)
+tensor_cuda/tests/test_apa_ds1def_host.py:81:    refused(trace, error, "ApaDecodeSession: " + message, call)
+tensor_cuda/tests/test_apa_ds1def_host.py:134:        "python-eb3": lambda: tc.apa_eb3(*eb3),
+tensor_cuda/tests/test_apa_ds1def_host.py:135:        "python-eb3-pitched": lambda: tc.apa_eb3_pitched(*eb3, **options),
+tensor_cuda/tests/test_apa_p1_tickets.py:109:    for text, name in [(eb3, 'apa_eb3_run'), (eb4, 'apa_eb4_run')]:
+scripts/apa_ds1def_build.py:43:        old = "return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,"
+scripts/apa_ds1def_build.py:45:               "        return _spo2._session_decode(q, k, v, *self._workspace, rotation, codebook,")
+scripts/apa_ds1port_bind.py:43:        return getattr(tc._spo2,{'oldprepare':'packed_prepare_pitched','oldappend':'packed_append_pitched'}[f]),False
+scripts/apa_ds1port_bind.py:50:    if f in ('w.append','wi.append','wc.append','wp.append','self.w.append','enc.append','w.append_pitched','wp.append_pitched','self.w.append_pitched'):
+scripts/apa_ds1port_bind.py:133:        dict(case='SP and SP-tk8 model decode on P', old='torch K backing slice copy then metadata-only append_pitched',
+scripts/apa_ds1port_bind.py:134:             new="append_pitched(backing, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+scripts/apa_ds1port_bind.py:137:             binding=[r for r in records if r['entry']=='self.w.append_pitched']),
+scripts/apa_ds1port_bind.py:144:        calls=[r for r in records if r['entry'].endswith('.append_pitched')])
+scripts/apa_p1f3_register.py:40:                                "eb3.cuh apa_eb3_run, eb4.cuh apa_eb4_run), and N = S - start formed in int64 in the "
+scripts/apa_p1f3_register.py:156:                                  '("apa_spq4_run (packed_run)", "apa_eb2b", "apa_eb3", "apa_eb4") and the operand '
+tensor_cuda/tests/test_apa_p1f3_cpu.py:142:    ("eb3.cuh", "std::vector<NDArray> apa_eb3_run(", "apa_eb3"),
+tensor_cuda/tests/test_apa_p1f1_cpu.py:120:    for name in ("apa_eb3", "apa_eb4"):
+tensor_cuda/tests/test_apa_p1f1_cpu.py:125:    ns["apa_eb3"](q, k, v, ("c", "s", "r", "b"), 0.1, 2.0)
+tensor_cuda/tests/test_apa_p1f1_cpu.py:130:    ns["apa_eb3"](q, k, v, ("c", "s", "r", "b"), 0.1, 2.0, carry="row")
+tensor_cuda/tests/test_apa_p1f1_cpu.py:251:        lambda kk: ns["apa_eb3"](q, kk, v, w, 0.1, 2.0),
+tensor_cuda/tests/test_apa_p1f1_cpu.py:303:    for name in ("ApaSpq1Workspace", "apa_eb2b", "apa_eb3", "apa_eb4", "apa_eb2b_quantize",
+tensor_cuda/tests/test_apa_p1f1_cpu.py:304:                 "apa_eb3_pitched", "apa_eb4_pitched"):
+tensor_cuda/tests/test_apa_p1f1_cpu.py:337:    for name in ("apa_eb3_pitched", "apa_eb4_pitched"):
+tensor_cuda/tests/test_apa_p1f1_cpu.py:346:    assert "apa_eb3" not in r["all"]
+tensor_cuda/tests/test_apa_ds1_pitched.py:58:    pitched.append_pitched(kp, rows=rows, S=S, valid_rows=S, k_row_stride=k_cap * D)
+tensor_cuda/tests/test_apa_ds1_pitched.py:69:        c3 = tc.apa_eb3(q, kc, vc, compact, 0.125, 8.1, carry=carry)
+tensor_cuda/tests/test_apa_ds1_pitched.py:70:        p3 = tc.apa_eb3_pitched(q, kp, vp, pitched, 0.125, 8.1, carry=carry, **pitch)
+tensor_cuda/tests/test_apa_ds1_pitched.py:90:    append = tc._spo2.packed_append_pitched
+ds1 exit=0 matches=129
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/IDENTITY_COPY.py:41:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/IDENTITY_COPY.py:56:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/IDENTITY_COPY.py:57:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:22:    original = tc.ApaSpq1Workspace.append_pitched
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:48:    tc.ApaSpq1Workspace.append_pitched = traced
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:52:        tc.ApaSpq1Workspace.append_pitched = original
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:78:            w.append_pitched(k,rows=host_row,S=start+1,valid_rows=start+1,k_row_stride=capacity*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:96:            w.append_pitched(k, rows=keys, v=v, v_rows=values, S=end,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/append_rows.py:128:            w.append_pitched(k, rows=empty, S=capacity, valid_rows=capacity, k_row_stride=capacity*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/GPU.py:73:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=ck*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/GPU.py:78:        compact=tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry="row")
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/GPU.py:79:        pitched=compact if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:35:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,k_row_stride=70*128,valid_rows=n)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:49:    raw = tc._spo2.packed_append_pitched
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:66:        tc._spo2.packed_append_pitched = captured_pack
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:71:            expected = 'apa_spq1_pack_pitched: cudaMemcpy2DAsync failed: cudaErrorStreamCaptureImplicit: ' + rt.cudaGetErrorString(906).decode()
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:76:        tc._spo2.packed_append_pitched = raw
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:90:    results = [(tc.apa_eb3(q,kc,vc,wc,.125,8.1,carry='row'),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/recovery.py:91:                tc.apa_eb3_pitched(q,k,v,w,.125,8.1,**kw)),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:23:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:28:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:31:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:33:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:35:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:56:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:62:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:72:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/CAPACITY.py:73:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/apa_ab1_arms.py:14:- SP: decode tc.apa_eb3(..., carry='row') variant 0 (EB3); prefill SPO1 K1 Triton (apa_triton/k1.py) on the F-TQ4
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/apa_ab1_arms.py:322:                self.w.append_pitched(self.Kt, rows=key_rows, v=self.Vt, v_rows=value_rows,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/apa_ab1_arms.py:349:            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/apa_ab1_arms.py:361:                r=tc.apa_eb3(qt,kp,vp,self.w,c.scale,c.delta,carry='row',diagnostics=diag)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/apa_ab1_arms.py:363:                r = tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:60:        save('eb3/'+carry,lambda:tc.apa_eb3(q,k,v,w,.125,8.1,diagnostics=True,**kw)[:5])
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:177:        wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,65-wp.valid_rows),S=65,k_row_stride=70*128,valid_rows=65)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:186:        for label,c,p in [('eb3',tc.apa_eb3(q,compact_k,compact_v,wc,.125,8.1,carry='row'),tc.apa_eb3_pitched(q,k,v,wp,.125,8.1,carry='row',**kw)),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:194:      'prepare':lambda extra:native.packed_prepare_pitched(k,wp.rotation,64,**meta,**extra),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:195:      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,wp.rotation,wp.boundaries,64,rows=append_rows,**meta,**extra),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:230:                try:workspace.append_pitched(cap_k,rows=host_rows,**opts)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:234:                workspace.append_pitched(cap_k,rows=new_rows,v=cap_v,v_rows=value_rows,**opts)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/replay.py:261:    w.append_pitched(kt,rows=kt.slice(2,w.valid_rows,S-w.valid_rows),S=S,k_row_stride=cap*D,valid_rows=S)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:120:            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n-wp.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:135:                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry="row",diagnostics=True)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:136:                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry="row",diagnostics=True,**pitched)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:257:        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:315:        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n-w.valid_rows),S=n,valid_rows=n,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:320:    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:323:    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:325:    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:327:    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:348:    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:354:    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:364:    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py:365:    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb4.cuh:681:// Validation and arena as apa_eb3_run (EB3 2026), plus EB2b's int8 V operands and the tk8 scratch. Returns
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:120:std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:135: CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare_pitched");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:175:void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:225: CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:232:     src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),"apa_spq1_pack_pitched","cudaMemcpy2DAsync");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/packed_launcher.cuh:238:   const auto [rot,norm]=apa_spq1_prepare_pitched(k,rotated,start,S,pitch,valid_rows);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3008:      else result=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3024:      else result=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant,S,kr,vr,rows);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3046: m.def("packed_prepare_pitched",[](Tensor& k,Tensor& r,int start,int64_t S,int64_t kr,int64_t valid_rows){auto p=tc::apa_spq1_prepare_pitched(k.data(),r.data(),start,S,kr,valid_rows);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));},py::arg("k"),py::arg("r"),py::arg("start"),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("valid_rows")=-1);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3049: m.def("packed_append_pitched",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rotation,Tensor& bnd,int start,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3051:   tc::apa_spq1_pack_pitched(k.data(),codes.data(),sc.data(),rotation.data(),bnd.data(),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3112:   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3115:   auto r=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3120:   if(packed.size()!=4)throw std::runtime_error("apa_eb3: packed tuple must be codes,scales,rotation,codebook");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/bindings.cpp:3123:   auto r=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant,visible,k_row_stride,v_row_stride,valid_rows);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:120:    for name in ("apa_eb3", "apa_eb4"):
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:125:    ns["apa_eb3"](q, k, v, ("c", "s", "r", "b"), 0.1, 2.0)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:130:    ns["apa_eb3"](q, k, v, ("c", "s", "r", "b"), 0.1, 2.0, carry="row")
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:251:        lambda kk: ns["apa_eb3"](q, kk, v, w, 0.1, 2.0),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:303:    for name in ("ApaSpq1Workspace", "apa_eb2b", "apa_eb3", "apa_eb4", "apa_eb2b_quantize"):
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f1_cpu.py:339:    assert "apa_eb3" not in r["all"]
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:920:std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:924:  apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:929:    if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:931:  if(q.ndim()!=4 || k.ndim()!=4 || v.ndim()!=4)throw std::runtime_error("apa_eb3: q/k/v must be rank four");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:932:  if(q.dtype!=DType::BFloat16 || k.dtype!=DType::BFloat16 || v.dtype!=DType::BFloat16)throw std::runtime_error("apa_eb3: bfloat16 q/k/v required");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:933:  for(const NDArray* a:{&q,&k,&v,&codes,&sc,&rot,&cb})if(!a->device.is_cuda() || a->device.index!=q.device.index)throw std::runtime_error("apa_eb3: inputs must share one CUDA device");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:934:  apa_spo_require_extents("apa_eb3",{&q,&k,&v});   // R11: empty extents raise as the dense entry
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:939:  if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:940:  if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb3: shape/GQA mismatch");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:941:  if(D!=128 || VD!=128)throw std::runtime_error("apa_eb3: D=VD=128 only");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:943:  if(G<2 || G>spq4::MAXG)throw std::runtime_error("apa_eb3: needs 2 <= H/KVH <= 8");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:944:  if((!pitched && (S<1)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:945:  if(!pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:946:  if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: rotation shape/dtype");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:947:  if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: codebook shape/dtype");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:950:  if(variant<0 || variant>=eb3::NVARIANTS)throw std::runtime_error("apa_eb3: unknown variant");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:952:  if(variant!=eb3::tune::REGISTERED_VARIANT && G!=2 && G!=4)throw std::runtime_error("apa_eb3: ablation variants are built for G=2,4 only");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:953:  if(diag && variant!=eb3::tune::REGISTERED_VARIANT)throw std::runtime_error("apa_eb3: diagnostics only on the registered variant");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:954:  if(timeline && variant!=eb3::tune::REGISTERED_VARIANT && variant!=6 && variant!=1)throw std::runtime_error("apa_eb3: timeline only on variants 0, 1, 6");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:962:    throw std::invalid_argument("apa_eb3: timeline=True has select templates for G=H/KVH in {2,4} only (got G="+
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:967:  apa_spo_require_aligned("apa_eb3","q",q,8);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:968:  apa_spo_require_aligned("apa_eb3","k",k,16);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:969:  apa_spo_require_aligned("apa_eb3","v",v,16);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:970:  apa_spo_require_aligned("apa_eb3","codes",codes,16);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:971:  if(VA.rot==1)apa_spo_require_aligned("apa_eb3","rotation",rot,16);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:986:  if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:987:  if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:989:  eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:991:  if(pk%spq4::C)throw std::runtime_error("apa_eb3: partition must align to chunk");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1007:      throw std::runtime_error("apa_eb3: poison memset");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1019:  if(cursor!=total)throw std::runtime_error("apa_eb3: workspace layout mismatch");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1072:      default: throw std::runtime_error("apa_eb3: bulk id");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1108:              default: throw std::runtime_error("apa_eb3: G range");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1110:          }else throw std::runtime_error("apa_eb3: G not instantiated for this variant");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1124:        if(diag){if constexpr(REGC)byG(T{},F{},vpf,fuse,F{},kpf);else throw std::runtime_error("apa_eb3: diag combination");}
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1125:        else if(timeline){if constexpr(REGC || OCC)byG(F{},F{},vpf,fuse,T{},kpf);else throw std::runtime_error("apa_eb3: timeline combination");}
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1132:      else throw std::runtime_error("apa_eb3: select option combination not instantiated");
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1149:std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1152:  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,false,-1,-1,-1,-1);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1154:std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3.cuh:1157:  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,true,visible,k_row_stride,v_row_stride,valid_rows);
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/eb3_tuning.cuh:38:// the runtime `variant` argument of apa_eb3_run; 0 is the registered path,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1748:    def append_pitched(self, k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None):
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1795:        _spo2.packed_append_pitched(k,self.codes,self.scales,self.rotation,self.boundaries,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1866:    def apa_eb3(q, k, v, packed, scale, delta, *, sinks=None, carry="partition",
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1872:    def apa_eb3_pitched(q, k, v, packed, scale, delta, *, S, valid_rows, k_row_stride=-1, v_row_stride=-1, sinks=None, carry="partition",
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1881:    __all__ += ["apa_eb3", "apa_eb3_pitched", "apa_eb3_resources"]
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1917:    apa_eb3 = _packed_stub("apa_eb3")
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tensor_cuda/__init__.py:1918:    apa_eb3_pitched = _packed_stub("apa_eb3_pitched")
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/src/apa_spo/spq4.cuh:446:// APA-EB3 opt-in latency path (separate entry apa_eb3_run). Prior art and
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f3_cpu.py:142:    ("eb3.cuh", "std::vector<NDArray> apa_eb3_run(", "apa_eb3"),
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1f2_cpu.py:429:    run = eb3[eb3.index("std::vector<NDArray> apa_eb3_run("):]
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/tests/test_apa_p1_tickets.py:109:    for text, name in [(eb3, 'apa_eb3_run'), (eb4, 'apa_eb4_run')]:
+consumers exit=1 matches=0

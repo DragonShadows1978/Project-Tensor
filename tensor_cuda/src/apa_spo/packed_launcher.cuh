@@ -57,6 +57,27 @@ int64_t apa_ds1_row(const NDArray& a,int64_t S,int64_t pitch,int64_t width,int a
  return apa_ds1::row(S,a.shape[0],a.shape[1],a.shape[2],width,dtype_size(a.dtype),pitch,
    a.offset,a.storage->nbytes,reinterpret_cast<uint64_t>(a.storage->ptr),align,palign);
 }
+#ifdef TC_APA_EB3
+void apa_session_require_device(int expected){
+ int current=-1;
+ check_cuda_status(cudaGetDevice(&current),"ApaDecodeSession","cudaGetDevice");
+ if(current!=expected)throw std::invalid_argument("ApaDecodeSession: current CUDA device differs from session device");
+}
+
+// NVIDIA CUDA 11.2 (2020) stream-ordered allocator, reused for session scratch.
+static NDArray apa_session_empty(Shape shape,DType dtype,Device device){
+ NDArray a;
+ a.shape=std::move(shape);
+ a.dtype=dtype;
+ a.device=device;
+ auto storage=std::make_shared<Storage>(0,device);
+ storage->nbytes=ndarray_checked_nbytes(a.shape,dtype);
+ storage->pooled=true;
+ check_cuda_status(cudaMallocAsync(&storage->ptr,storage->nbytes,0),"ApaDecodeSession","cudaMallocAsync");
+ a.storage=std::move(storage);
+ return a;
+}
+#endif
 // APA_SPQ1_BEGIN packed_launcher
 // Prior art: D1/SPO2 validation and arena (2026); Python/pybind tensor tuples
 // for caller-owned buffers. Existing public entry forwards unchanged defaults.
@@ -117,7 +138,8 @@ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray& k,const NDArray& r,in
  cuda_check_last("apa_spq1_prepare");return {rot,norm};
 }
 // Prior art: DS1 (2026) descriptor, P1-S3 CheckedDeviceGuard (2026).
-std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
+template<bool Session>
+static std::pair<NDArray,NDArray> apa_spq1_prepare_pitched_impl(const NDArray& k,const NDArray& r,int start,
  int64_t requested,int64_t pitch,int64_t valid_rows){
  if(k.ndim()!=4 || !k.device.is_cuda() || (k.dtype!=DType::Float32 && k.dtype!=DType::BFloat16))
    throw std::runtime_error("prepare K shape/dtype/device");
@@ -133,12 +155,22 @@ std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArr
  const auto N=S-start;
  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
  CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare_pitched");
- NDArray rot({B,H,N,D},DType::Float32,k.device),norm({B,H,N,1},DType::Float32,k.device);
+ auto scratch=[&](Shape shape){
+#ifdef TC_APA_EB3
+   if constexpr(Session)return apa_session_empty(std::move(shape),DType::Float32,k.device);
+#endif
+   return NDArray(shape,DType::Float32,k.device);
+ };
+ NDArray rot=scratch({B,H,N,D}),norm=scratch({B,H,N,1});
  spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(),
    (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch);
  cuda_check_last("apa_spq1_prepare");
  device.restore();
  return {rot,norm};
+}
+std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
+ int64_t requested,int64_t pitch,int64_t valid_rows){
+ return apa_spq1_prepare_pitched_impl<false>(k,r,start,requested,pitch,valid_rows);
 }
 // APA_SPQ1_END prepare_launcher
 void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,const NDArray& norms,const NDArray& bnd,int start,bool tq){
@@ -172,7 +204,8 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
  }
  cuda_check_last("apa_spq1_pack_rows");
 }
-void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
+template<bool Session>
+static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
  const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,
  int64_t valid_rows,const NDArray* prefill,const NDArray& rows,NDArray* v,const NDArray* v_rows){
  if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
@@ -222,6 +255,13 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& 
  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
  const auto blocks=apa_spo_ceil_div(apa_spo_product({B,H,N,D/2}),128);
  apa_spo_require_int_range("apa_spq1_pack (packed_append)","pack_tq grid blocks (B*KV*N*D/2+127)/128",blocks);
+#ifdef TC_APA_EB3
+ if constexpr(Session){
+   apa_ds1_row(rows,N,N*D,D,1,1);
+   apa_ds1_row(*v_rows,N,N*D,D,1,1);
+   apa_session_require_device(k.device.index);
+ }
+#endif
  CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
  // NVIDIA CUDA Runtime 12.6 (2024), cudaMemcpy2DAsync; DS1 (2026) capacity pitch.
  auto copy_rows=[&](NDArray& dst,const NDArray& src,int64_t offset){
@@ -235,7 +275,7 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& 
  if(N){
    copy_rows(k,rows,start);
    if(v)copy_rows(*v,*v_rows,start);
-   const auto [rot,norm]=apa_spq1_prepare_pitched(k,rotated,start,S,pitch,valid_rows);
+   const auto [rot,norm]=apa_spq1_prepare_pitched_impl<Session>(k,rotated,start,S,pitch,valid_rows);
    spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(),
      (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start);
    cuda_check_last("apa_spq1_pack_rows");
@@ -244,6 +284,23 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& 
  if(N || prefill)k.mark_modified();
  if(N && v)v->mark_modified();
 }
+void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
+ const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,
+ int64_t valid_rows,const NDArray* prefill,const NDArray& rows,NDArray* v,const NDArray* v_rows){
+ apa_spq1_pack_pitched_impl<false>(k,codes,sc,rotated,bnd,start,tq,requested,pitch,valid_rows,prefill,rows,v,v_rows);
+}
+
+#ifdef TC_APA_EB3
+void apa_session_append(NDArray& k,NDArray& v,NDArray& codes,NDArray& sc,const NDArray& rotation,
+ const NDArray& boundaries,int start,const NDArray& k_rows,const NDArray& v_rows){
+ if(k.ndim()!=4 || k_rows.ndim()!=4 || start<0 || k_rows.shape[2]<=0 ||
+    k_rows.shape[2]>k.shape[2]-start)
+   throw std::invalid_argument("ApaDecodeSession: invalid append span");
+ const int64_t end=start+k_rows.shape[2];
+ apa_spq1_pack_pitched_impl<true>(k,codes,sc,rotation,boundaries,start,true,end,k.shape[2]*128,
+                                    end,nullptr,k_rows,&v,&v_rows);
+}
+#endif
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,const NDArray& r,const NDArray& cb,float scale,float delta,bool causal,const NDArray* sinks,bool diag,const std::string& fmt,const std::string& carry){
  // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
  apa_spo_require_attention_extents("apa_spq1 packed r2 (packed_run)",{{"q",&q},{"k",&k},{"v",&v}});

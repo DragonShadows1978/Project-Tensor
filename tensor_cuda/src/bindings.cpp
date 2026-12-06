@@ -3140,6 +3140,27 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("valid_rows")=-1);
  m.def("eb3_resources",[](){py::list l;for(auto& t:tc::apa_eb3_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
+ m.def("_session_require_device",&tc::apa_session_require_device);
+ m.def("_session_upload_table",[](const Tensor& source,int index){
+   if(source.device().is_cuda() || source.dtype()!=DType::Float32)
+     throw std::invalid_argument("ApaDecodeSession: table source must be CPU float32");
+   tc::apa_session_require_device(index);
+   return Tensor::make(source.data().to(Device{DeviceType::CUDA,index}),false);
+ });
+ m.def("_session_append",[](Tensor& k,Tensor& v,Tensor& codes,Tensor& scales,const Tensor& rotation,
+      const Tensor& boundaries,int start,const Tensor& k_rows,const Tensor& v_rows){
+   tc::apa_session_append(k.data(),v.data(),codes.data(),scales.data(),rotation.data(),boundaries.data(),
+                          start,k_rows.data(),v_rows.data());
+ });
+ m.def("_session_decode",[](const Tensor& q,const Tensor& k,const Tensor& v,const Tensor& codes,const Tensor& scales,
+      const Tensor& rotation,const Tensor& codebook,int64_t visible,bool diagnostics)->py::object{
+   auto r=tc::apa_session_decode(q.data(),k.data(),v.data(),codes.data(),scales.data(),rotation.data(),codebook.data(),
+                                visible,diagnostics);
+   if(!diagnostics)return py::cast(Tensor::make(r[0],false));
+   py::tuple result(5);
+   for(size_t i=0;i<result.size();++i)result[i]=py::cast(Tensor::make(r[i],false));
+   return result;
+ });
 // APA_EB3_END binding
 #endif
 #ifdef TC_APA_EB4
