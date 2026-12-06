@@ -1,0 +1,492 @@
+{
+  "production_base": "6010c96ec745b22b053490e8310542dfd9a6c174",
+  "evidence_class": "static consumer-root inspection, file:line is local snapshot; no consumer execution",
+  "counts": {
+    "GRM": {
+      "core_direct": 14,
+      "direct_files": 5,
+      "scribe_direct": 0,
+      "indirect_attention_producers": 7,
+      "bound_key_preparation_edges": 9
+    },
+    "GRAPA": {
+      "direct": 3,
+      "direct_files": 2,
+      "indirect_dispatch_to_direct_attention": 2,
+      "local_refine_all_only": 2,
+      "table_prep_producers": 2
+    },
+    "Voice": {
+      "direct": 0,
+      "indirect": 0
+    },
+    "SP_family_production_callers": 0
+  },
+  "count_policy": "Direct sites are syntactic calls into the named TensorCUDA APA API, excluding comments/definitions. Shared helpers and inherited model users add effective edges without inventing extra direct sites. Counts use only the ordered roots. Private _quantize_keys preparations are shown separately.",
+  "source_roots": {
+    "GRM": "/mnt/ForgeRealm/GraftRepository",
+    "GRAPA": "/mnt/ForgeRealm/GRAPA-Native-LLM",
+    "Voice": "/mnt/ForgeRealm/Project-Voice/engine"
+  },
+  "direct": [
+    {
+      "repo": "GRM",
+      "file": "core/minicpm3_tc.py",
+      "line": 295,
+      "entry": "apa_selective_attention",
+      "role": "decode L=1 and prefill L>1 when S>4096",
+      "kv_cache": "Growing latent c_n and shared positional k_pe tuples re-concatenated at :220\u2013222. Full exact K/V regenerated through kv_b, reshape/transpose, dimension slices, shared positional expand and composite K at :259\u2013270. Dense Kq reconstructed at :279.",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10, bulk=8, scale=96**-.5",
+      "prefix_materialization": "B*S*(bC*256 + bPE*32) latent/rope cat. Rebuild writes B*H*S*(64+64)*b (projection and transpose each), B*H*S*(64+64)*b (K/V component slices), B*H*S*32*b (expanded PE), and K=B*H*S*96*b (composite K), plus KQ and FP32 quant work. Fused path additionally writes B*H*S*32*b padding and B*H*S*96*b padded V (:292\u2013296).",
+      "migration": "Defer. D96/VD64, expanded group 1 and 8-bit bulk cannot directly use EB3. Capacity must cover expanded rows or a new latent-aware backend, with owner decision on scores, cache/memory and scope."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gpt_oss20b_tc.py",
+      "line": 492,
+      "entry": "apa_blend_softmax_sink",
+      "role": "decode L=1 and prefill L>1 through :760, sliding/fused unavailable",
+      "kv_cache": "Growing raw K/V tuple re-concatenated per call (:713\u2013715), plus full-span Kq reconstruction (:734\u2013741). Graft concatenations initially (:704\u2013711).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=8, sinks and explicit Lq/row0/window",
+      "prefix_materialization": "K+V cat; KQ and FP32 quant work. Sink blend expands K/Kq/V to H (if grouped, writes H-head K+KQ+V at :476\u2013478). Matmuls use trans_b, no explicit transpose copy.",
+      "migration": "Defer. D64 and 8-bit K policy, GQA and sink/window semantics require a scoped successor plus owner numerical decision. Sliding uses a lower bound that EB3 has no argument for."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gpt_oss20b_tc.py",
+      "line": 744,
+      "entry": "apa_selective_attention_sink",
+      "role": "decode L=1 and prefill L>1 non-sliding",
+      "kv_cache": "Growing raw K/V tuple re-concatenated per call (:713\u2013715), plus full-span Kq reconstruction (:734\u2013741). Graft concatenations initially (:704\u2013711).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=8, per-head sink, causal True",
+      "prefix_materialization": "K+V cat; KQ and FP32 quant work. Sink blend expands K/Kq/V to H (if grouped, writes H-head K+KQ+V at :476\u2013478). Matmuls use trans_b, no explicit transpose copy.",
+      "migration": "Defer. D64 and 8-bit K policy, GQA and sink/window semantics require a scoped successor plus owner numerical decision. Sliding uses a lower bound that EB3 has no argument for."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 591,
+      "entry": "apa_gemm_selective_attention",
+      "role": "cached decode",
+      "kv_cache": "KVRing capacity buffers raw or quantized K/V (:231\u2013246,:248\u2013294); append in place then obtain compact prefix (:561\u2013581). Global mode grows buffers and copies old state only at capacity (:301\u2013350).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4",
+      "prefix_materialization": "Raw path K+V from slice. KV4 unpacks full visible K/V to same-size K+V. INT8 V path materializes B*KVH*C*VD*bV cast before slice, then V slice/subtract/multiply and VS compute-dtype slice; capacity-growth copies prior raw or packed buffers once per growth (:257\u2013294,:317\u2013339). Re-quantizes whole K to int8: B*KVH*S*(D+4).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 596,
+      "entry": "apa_selective_attention_int4",
+      "role": "cached decode",
+      "kv_cache": "KVRing capacity buffers raw or quantized K/V (:231\u2013246,:248\u2013294); append in place then obtain compact prefix (:561\u2013581). Global mode grows buffers and copies old state only at capacity (:301\u2013350).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4",
+      "prefix_materialization": "Raw path K+V from slice. KV4 unpacks full visible K/V to same-size K+V. INT8 V path materializes B*KVH*C*VD*bV cast before slice, then V slice/subtract/multiply and VS compute-dtype slice; capacity-growth copies prior raw or packed buffers once per growth (:257\u2013294,:317\u2013339). Re-packs whole K: B*KVH*S*(D/2+4).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 609,
+      "entry": "apa_selective_attention",
+      "role": "cached decode",
+      "kv_cache": "KVRing capacity buffers raw or quantized K/V (:231\u2013246,:248\u2013294); append in place then obtain compact prefix (:561\u2013581). Global mode grows buffers and copies old state only at capacity (:301\u2013350).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4",
+      "prefix_materialization": "Raw path K+V from slice. KV4 unpacks full visible K/V to same-size K+V. INT8 V path materializes B*KVH*C*VD*bV cast before slice, then V slice/subtract/multiply and VS compute-dtype slice; capacity-growth copies prior raw or packed buffers once per growth (:257\u2013294,:317\u2013339). Kq capacity ring returns a copied KQ slice (:353\u2013388).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 676,
+      "entry": "apa_gemm_selective_attention",
+      "role": "prefill/chunk path, also L=1 with no cache",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4, Lq=S, row0=absolute position, window=0",
+      "prefix_materialization": "K+V from cache cat if used. ordered() may slice/dequant, with wrapped two-piece slices + another K+V cat (:390\u2013409). Dense Kq prefill chunks (>4096) copy total K across slices plus KQ concatenate and FP32 stages (:695\u2013704). INT8 writes B*KVH*S*(D+4).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 682,
+      "entry": "apa_selective_attention_int4",
+      "role": "prefill/chunk path, also L=1 with no cache",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4",
+      "prefix_materialization": "K+V from cache cat if used. ordered() may slice/dequant, with wrapped two-piece slices + another K+V cat (:390\u2013409). Dense Kq prefill chunks (>4096) copy total K across slices plus KQ concatenate and FP32 stages (:695\u2013704). INT4 writes B*KVH*S*(D/2+4).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 712,
+      "entry": "apa_selective_attention",
+      "role": "prefill/chunk path, also L=1 with no cache",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, scale=1.0, global S>2048, dense bulk=4",
+      "prefix_materialization": "K+V from cache cat if used. ordered() may slice/dequant, with wrapped two-piece slices + another K+V cat (:390\u2013409). Dense Kq prefill chunks (>4096) copy total K across slices plus KQ concatenate and FP32 stages (:695\u2013704).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 283,
+      "entry": "apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 MQA fold helper; Gemma global calls",
+      "kv_cache": "Helper has no cache; caller owns it",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)) via z parameter; Lq/row0, window=0",
+      "prefix_materialization": "Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Retain shared helper; Gemma deferred."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 298,
+      "entry": "apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 grouped or MHA helper; model callers below",
+      "kv_cache": "Helper has no cache; caller owns it",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)) via z parameter; Lq/row0, window=0",
+      "prefix_materialization": "Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 475,
+      "entry": "apa_selective_attention",
+      "role": "decode L=1 and prefill L>1 fused long/fast-disabled branch",
+      "kv_cache": "Growing per-layer tuple; optional uint8 K/V + compute-dtype per-row scales (default), dequant old then cat K/V (425\u2013436), and re-quantizes the whole K/V when returning cache (498\u2013505). Plain-cache case concatenates raw K/V. Kq is grown by cat (452\u2013456).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10; Mistral bulk=2, Qwen overrides 8",
+      "prefix_materialization": "K+V from cat. Quantized old path also materializes two Kold+Vold pairs for astype/subtract and a third pair for scale multiplication in :239\u2013244, plus per-prefix quantization intermediates and outputs at :224\u2013236,:501\u2013502 (two float full spans from division/add, uint8 B*KVH*S*(D+VD), two B*KVH*S compute-dtype scale vectors, plus reduction temporaries). KQ cat or rebuild. Expanded consumers write H-head K/V/Kq independently, per branch below.",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model. Mistral and Qwen2.5 deferred, and the default change is routed by the concrete Qwen3 model loader, never by shared GQA mode globally."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 485,
+      "entry": "apa_quant_attention",
+      "role": "decode L=1 and prefill L>1 alternate apa mode",
+      "kv_cache": "Growing per-layer tuple; optional uint8 K/V + compute-dtype per-row scales (default), dequant old then cat K/V (425\u2013436), and re-quantizes the whole K/V when returning cache (498\u2013505). Plain-cache case concatenates raw K/V. Kq is grown by cat (452\u2013456).",
+      "numeric_policy": "refine_percentile p=.10; Mistral bulk=2, Qwen overrides 8",
+      "prefix_materialization": "K+V from cat. Quantized old path also materializes two Kold+Vold pairs for astype/subtract and a third pair for scale multiplication in :239\u2013244, plus per-prefix quantization intermediates and outputs at :224\u2013236,:501\u2013502 (two float full spans from division/add, uint8 B*KVH*S*(D+VD), two B*KVH*S compute-dtype scale vectors, plus reduction temporaries). KQ cat or rebuild. Expanded consumers write H-head K/V/Kq independently, per branch below. K/V repeat to H and full reconstruction at H heads.",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model. Mistral and Qwen2.5 deferred, and the default change is routed by the concrete Qwen3 model loader, never by shared GQA mode globally."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/deepseek_v2_lite_tc.py",
+      "line": 474,
+      "entry": "apa_selective_attention",
+      "role": "decode L=1 and prefill L>1 fused long/fast-disabled branch",
+      "kv_cache": "DeepSeekMLACache preallocates/grows latent and shared rope for B1 decode (:383\u2013395; :203\u2013266), with legacy tuple concatenation otherwise. APA expands full latent each step reconstructing K/V (:449\u2013463), including optional latent INT4 dequant.",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10, bulk=4, scale=192**-.5",
+      "prefix_materialization": "B*S*(bLatent*512 + bRope*64) compact latent/RoPE slice or cat outputs in raw case (quantized latent materialized via dequant), with growth copying old latent/RoPE at :215\u2013248; expanded projection/transpose and split each write B*H*S*(128+128)*b; PE repeat writes B*H*S*64*b, composite K B*H*S*192*b, plus KQ/FP32 stages.",
+      "migration": "Defer. D192/VD128 and expanded group 1, preserve latent or absorbed and arena modes; moving to expanded capacity and a different selector needs an owner decision."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention.py",
+      "line": 71,
+      "entry": "apa_selective_train",
+      "role": "training, including L=1 token training and L>1",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "GQA repeat: K+V+KQ using H when group>1; MLA to H dimension by construction. No historical K/V prefix is carried.",
+      "migration": "Preserve grad, detached Kq, backward, and refinement semantics."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention.py",
+      "line": 76,
+      "entry": "apa_selective_attention",
+      "role": "inference/eval no_grad, full window usually prefill",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "GQA repeat: K+V+KQ using H when group>1; MLA to H dimension by construction. No historical K/V prefix is carried.",
+      "migration": "Defer inference; preserve per-head table revisions, composed refine-all and training/autograd path. An incremental inference adapter and model-specific table/score decision are prerequisites."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/codebooks.py",
+      "line": 80,
+      "entry": "_C.apa_quantize_gather",
+      "role": "training and inference key preparation",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "Per-head APATables bits, codebook, boundaries and table generation.",
+      "prefix_materialization": "Per-head input slices/rotation/centroid selection and full-window reconstructed KQ at :68\u201387. No old cache prefix.",
+      "migration": "Preserve table and training semantics. Packed TQ4 changes codebook and revision policy, so any inference switch needs a fresh quality line and owner decision."
+    }
+  ],
+  "indirect": [
+    {
+      "repo": "GRM",
+      "file": "core/minicpm3_tc.py",
+      "line": 287,
+      "entry": "mistral7b:298 \u2192 apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 S<=4096, D96/VD64",
+      "kv_cache": "Growing latent c_n and shared positional k_pe tuples re-concatenated at :220\u2013222. Full exact K/V regenerated through kv_b, reshape/transpose, dimension slices, shared positional expand and composite K at :259\u2013270. Dense Kq reconstructed at :279.",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10, bulk=8",
+      "prefix_materialization": "B*S*(bC*256 + bPE*32) latent/rope cat. Rebuild writes B*H*S*(64+64)*b (projection and transpose each), B*H*S*(64+64)*b (K/V component slices), B*H*S*32*b (expanded PE), and K=B*H*S*96*b (composite K), plus KQ and FP32 quant work. Fused path additionally writes B*H*S*32*b padding and B*H*S*96*b padded V (:292\u2013296). Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Defer. D96/VD64, expanded group 1 and 8-bit bulk cannot directly use EB3. Capacity must cover expanded rows or a new latent-aware backend, with owner decision on scores, cache/memory and scope."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gpt_oss20b_tc.py",
+      "line": 760,
+      "entry": "gpt_oss20b:492 \u2192 apa_blend_softmax_sink",
+      "role": "decode L=1 and prefill L>1 sliding or fused unavailable",
+      "kv_cache": "Growing raw K/V tuple re-concatenated per call (:713\u2013715), plus full-span Kq reconstruction (:734\u2013741). Graft concatenations initially (:704\u2013711).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=8, sinks/window",
+      "prefix_materialization": "K+V cat; KQ and FP32 quant work. Sink blend expands K/Kq/V to H (if grouped, writes H-head K+KQ+V at :476\u2013478). Matmuls use trans_b, no explicit transpose copy.",
+      "migration": "Defer. D64 and 8-bit K policy, GQA and sink/window semantics require a scoped successor plus owner numerical decision. Sliding uses a lower bound that EB3 has no argument for."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 617,
+      "entry": "mistral7b:283 \u2192 apa_blend_softmax",
+      "role": "cached global decode",
+      "kv_cache": "KVRing capacity buffers raw or quantized K/V (:231\u2013246,:248\u2013294); append in place then obtain compact prefix (:561\u2013581). Global mode grows buffers and copies old state only at capacity (:301\u2013350).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=4, scale=1",
+      "prefix_materialization": "Raw path K+V from slice. KV4 unpacks full visible K/V to same-size K+V. INT8 V path materializes B*KVH*C*VD*bV cast before slice, then V slice/subtract/multiply and VS compute-dtype slice; capacity-growth copies prior raw or packed buffers once per growth (:257\u2013294,:317\u2013339). KQ slice and MQA K/Kq transposes.",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 721,
+      "entry": "mistral7b:283 \u2192 apa_blend_softmax",
+      "role": "global prefill/chunk path; uncached L=1 possible",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=4, scale=1",
+      "prefix_materialization": "K+V from cache cat if used. ordered() may slice/dequant, with wrapped two-piece slices + another K+V cat (:390\u2013409). Dense Kq prefill chunks (>4096) copy total K across slices plus KQ concatenate and FP32 stages (:695\u2013704). MQA K/Kq transpose.",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 471,
+      "entry": "mistral7b:298 or :283 for MQA \u2192 apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 fast and S<=4096",
+      "kv_cache": "Growing per-layer tuple; optional uint8 K/V + compute-dtype per-row scales (default), dequant old then cat K/V (425\u2013436), and re-quantizes the whole K/V when returning cache (498\u2013505). Plain-cache case concatenates raw K/V. Kq is grown by cat (452\u2013456).",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10; bulk=2 or Qwen 8",
+      "prefix_materialization": "K+V from cat. Quantized old path also materializes two Kold+Vold pairs for astype/subtract and a third pair for scale multiplication in :239\u2013244, plus per-prefix quantization intermediates and outputs at :224\u2013236,:501\u2013502 (two float full spans from division/add, uint8 B*KVH*S*(D+VD), two B*KVH*S compute-dtype scale vectors, plus reduction temporaries). KQ cat or rebuild. Expanded consumers write H-head K/V/Kq independently, per branch below. Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model. Mistral and Qwen2.5 deferred, and the default change is routed by the concrete Qwen3 model loader, never by shared GQA mode globally."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/deepseek_v2_lite_tc.py",
+      "line": 469,
+      "entry": "mistral7b:298 \u2192 apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 fast at short S",
+      "kv_cache": "DeepSeekMLACache preallocates/grows latent and shared rope for B1 decode (:383\u2013395; :203\u2013266), with legacy tuple concatenation otherwise. APA expands full latent each step reconstructing K/V (:449\u2013463), including optional latent INT4 dequant.",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.10, bulk=4",
+      "prefix_materialization": "B*S*(bLatent*512 + bRope*64) compact latent/RoPE slice or cat outputs in raw case (quantized latent materialized via dequant), with growth copying old latent/RoPE at :215\u2013248; expanded projection/transpose and split each write B*H*S*(128+128)*b; PE repeat writes B*H*S*64*b, composite K B*H*S*192*b, plus KQ/FP32 stages. Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Defer. D192/VD128 and expanded group 1, preserve latent or absorbed and arena modes; moving to expanded capacity and a different selector needs an owner decision."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/qwen35_tc.py",
+      "line": 392,
+      "entry": "mistral7b:298 \u2192 apa_blend_softmax",
+      "role": "decode L=1 and prefill L>1 full-attention blocks only",
+      "kv_cache": "Raw growing K/V tuple concatenated at :377\u2013380. Reconstruct full Kq (:387). Linear-attention blocks have separate recurrent state.",
+      "numeric_policy": "zthr = normal_ppf(1 - clamp(refine_percentile,0,1)); p=.15, bulk=4, scale=D**-.5",
+      "prefix_materialization": "K+V cat and KQ rebuild, plus GQA repeats and K/Kq transpose. Compact score helper materializes exact K and Kq transposes; count one K and KQ with actual head counts. General path writes expanded K/V/Kq where rep>1 (Mistral :216\u2013221,:288\u2013291 and caller's K repeat); MQA path folds heads (Mistral :266\u2013287).",
+      "migration": "Defer Qwen3.5-9B D256; prototype and gate full attention only with separate scope, keep recurrent blocks and output gate."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention.py",
+      "line": 162,
+      "entry": "attention.py:71 or :76 through local apa_selective",
+      "role": "training or no_grad inference depending on grad flag",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "In-forward K/V and Kq only; no persistent prefix.",
+      "migration": "Defer inference; preserve per-head table revisions, composed refine-all and training/autograd path. An incremental inference adapter and model-specific table/score decision are prerequisites."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention_mla.py",
+      "line": 131,
+      "entry": "attention.py:71 or :76 through local apa_selective",
+      "role": "training or no_grad inference depending on grad flag",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "In-forward K/V and Kq only; no persistent prefix.",
+      "migration": "Defer inference; preserve per-head table revisions, composed refine-all and training/autograd path. An incremental inference adapter and model-specific table/score decision are prerequisites."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention.py",
+      "line": 156,
+      "entry": "local apa_selective, kq=None; composed refine-all",
+      "role": "full-window inference or training",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "In-forward tensors only.",
+      "migration": "Preserve refine-all fallback.",
+      "reaches_direct_entry": false
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention_mla.py",
+      "line": 127,
+      "entry": "local apa_selective, kq=None; composed refine-all",
+      "role": "full-window inference or training",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "In-forward tensors only.",
+      "migration": "Preserve refine-all fallback.",
+      "reaches_direct_entry": false
+    }
+  ],
+  "key_preparation": [
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 607,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "incremental ring quantizer lambda",
+      "kv_cache": "KVRing capacity buffers raw or quantized K/V (:231\u2013246,:248\u2013294); append in place then obtain compact prefix (:561\u2013581). Global mode grows buffers and copies old state only at capacity (:301\u2013350).",
+      "numeric_policy": "4-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 699,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "chunked full-prefix prep",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "4-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gemma4_tc.py",
+      "line": 704,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "unchunked full-prefix prep",
+      "kv_cache": "Compact K/V projections; prepend cached tensors or ordered ring if used (:647\u2013655), full-span quantize in dense modes (:685\u2013704).",
+      "numeric_policy": "4-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. Gemma globals D512 MQA, scale 1.0, threshold and ring/quant options are incompatible with first-slice D128 GQA; changing INT4/GEMM/dense scoring or stored KV precision is an owner decision. Preserve global-only and existing prefill/sliding boundaries."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/deepseek_v2_lite_tc.py",
+      "line": 463,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "whole composite K in both phases",
+      "kv_cache": "DeepSeekMLACache preallocates/grows latent and shared rope for B1 decode (:383\u2013395; :203\u2013266), with legacy tuple concatenation otherwise. APA expands full latent each step reconstructing K/V (:449\u2013463), including optional latent INT4 dequant.",
+      "numeric_policy": "4-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. D192/VD128 and expanded group 1, preserve latent or absorbed and arena modes; moving to expanded capacity and a different selector needs an owner decision."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/qwen35_tc.py",
+      "line": 387,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "whole K in both phases",
+      "kv_cache": "raw concatenated K/V",
+      "numeric_policy": "4-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer D256"
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 453,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "new K rows in selective mode",
+      "kv_cache": "Growing per-layer tuple; optional uint8 K/V + compute-dtype per-row scales (default), dequant old then cat K/V (425\u2013436), and re-quantizes the whole K/V when returning cache (498\u2013505). Plain-cache case concatenates raw K/V. Kq is grown by cat (452\u2013456).",
+      "numeric_policy": "2-bit or Qwen 8-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model. Mistral and Qwen2.5 deferred, and the default change is routed by the concrete Qwen3 model loader, never by shared GQA mode globally."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/mistral7b_tc.py",
+      "line": 456,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "whole-prefix K when Kq cold or caching off",
+      "kv_cache": "Growing per-layer tuple; optional uint8 K/V + compute-dtype per-row scales (default), dequant old then cat K/V (425\u2013436), and re-quantizes the whole K/V when returning cache (498\u2013505). Plain-cache case concatenates raw K/V. Kq is grown by cat (452\u2013456).",
+      "numeric_policy": "2-bit or Qwen 8-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model. Mistral and Qwen2.5 deferred, and the default change is routed by the concrete Qwen3 model loader, never by shared GQA mode globally."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/minicpm3_tc.py",
+      "line": 279,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "full composite K in both phases",
+      "kv_cache": "Growing latent c_n and shared positional k_pe tuples re-concatenated at :220\u2013222. Full exact K/V regenerated through kv_b, reshape/transpose, dimension slices, shared positional expand and composite K at :259\u2013270. Dense Kq reconstructed at :279.",
+      "numeric_policy": "8-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. D96/VD64, expanded group 1 and 8-bit bulk cannot directly use EB3. Capacity must cover expanded rows or a new latent-aware backend, with owner decision on scores, cache/memory and scope."
+    },
+    {
+      "repo": "GRM",
+      "file": "core/gpt_oss20b_tc.py",
+      "line": 741,
+      "entry": "quant._quantize_keys \u2192 _C.apa_quantize_gather",
+      "role": "whole K in both phases",
+      "kv_cache": "Growing raw K/V tuple re-concatenated per call (:713\u2013715), plus full-span Kq reconstruction (:734\u2013741). Graft concatenations initially (:704\u2013711).",
+      "numeric_policy": "8-bit dense bulk tables",
+      "prefix_materialization": "Dense reconstructed KQ and FP32 K-shaped intermediate chain (tensor_cuda/quant.py:111\u2013130).",
+      "migration": "Defer. D64 and 8-bit K policy, GQA and sink/window semantics require a scoped successor plus owner numerical decision. Sliding uses a lower bound that EB3 has no argument for."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention.py",
+      "line": 161,
+      "entry": "APATables.quantize \u2192 codebooks.py:80",
+      "role": "training/inference preparation",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "Dense KQ, not persistent.",
+      "migration": "Preserve existing tables and training path."
+    },
+    {
+      "repo": "GRAPA",
+      "file": "grapa/attention_mla.py",
+      "line": 130,
+      "entry": "APATables.quantize \u2192 codebooks.py:80",
+      "role": "training/inference preparation",
+      "kv_cache": "Per-forward projections and reconstructed Kq, no persistent per-step state in checked GQA and MLA forwards (grapa/attention.py:139\u2013166 and attention_mla.py:87\u2013132). GQA may repeat K/V/Kq to query heads; MLA expands latent and shared PE within forward.",
+      "numeric_policy": "refine_percentile input (default 1.0); zthr for <1.0, checkpoint model bits and per-head APATables.",
+      "prefix_materialization": "Dense KQ, not persistent.",
+      "migration": "Preserve existing tables and training path."
+    }
+  ],
+  "inherited_model_users": [
+    {
+      "file": "core/qwen3_1p7b_tc.py",
+      "line": 104,
+      "loader_default": 445,
+      "bulk_override": 481,
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model."
+    },
+    {
+      "file": "core/qwen3_tc.py",
+      "line": 58,
+      "bulk_override": 136,
+      "migration": "Only GRM Qwen3-1.7B and Qwen3-4B proposed in first slice. Owner decision to make BF16 TQ4 running-max SP EB3 the default decode for supported layers, replacing the current standard path on usual loads or the selected legacy score/quantization rule on any owner-approved APA migration. Preserve explicit legacy attention modes and existing prefill. Consumer lead adds per-layer capacity owner and a cache handoff, including graft semantics or explicit unsupported dispatch. Separate quality and engagement gates for each model."
+    },
+    {
+      "file": "core/qwen_tc.py",
+      "line": 50,
+      "bulk_override": 108,
+      "migration": "Qwen2.5 deferred. Its inherited attention uses per-model 8-bit bulk policy."
+    }
+  ],
+  "voice": "Scoped symbol and importer scans found no APA call; TensorCUDA in kokoro_tc/tail_vjp.py is not an APA dispatch. No migration proposed.",
+  "scribe": "No APA call on scoped symbol/helper scan. No migration proposed.",
+  "copy_convention": "K/V/KQ as ROUTE_MAP.json. b is operand bytes, C physical capacity, old excludes the incoming row. Arithmetic materialization listed where distinct from copying."
+}
