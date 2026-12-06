@@ -141,3 +141,46 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 ## 2026-12-02 — ENG7-M1 (orders/ENG7_MERGE_CHECK_M1.md), commit: 1c74b4443 (check; no engine change)
 - No engine change. ENG7 merged onto production main ed346be0 (TV1): production's suite per test ID equal to main on
   CPU and GPU apart from ENG7's new test file; ENG7's test file reads no untracked file from a clean checkout.
+
+## 2026-12-01 — APA-DS1PORT-I1 rounds 3 and 5 (orders/APA_DS1PORT_I1_IMPLEMENT.md, A1 to A4), commits: 197d67aab, 8ff052fac
+- Opt-in capacity-backed (pitched) TQ4 decode: apa_eb3_pitched and apa_eb4_pitched read K, V, VI and VS in place from
+  capacity buffers with independent row strides and a visible prefix S, removing main's per-step K/V prefix copy (AB-1:
+  31.7 of 39.7 ms per token at 32K on Qwen3-1.7B). Native packed_prepare_pitched, packed_append_pitched,
+  eb3_run_pitched and eb4_run_pitched; compact and pitched share the EB3, EB4 and SPQ1 prepare kernels, which take
+  runtime row strides.
+- Validation order (C1, C3): Build B's refusals first with B's type and message, then the pitch checks, then
+  valid_rows; a refusal before the device makes no CUDA call. The visible prefix advances only after a successful
+  enqueue (C2). Device and stream rules are main's compact path's (C4). TQ4 prepare changes only the K load address;
+  PF2's NaN norm and score handling are unchanged (C5).
+- Binding (C7): the first pitched decode after a compact prefill copies the prefill rows into the capacity buffer once
+  and binds the backing buffer's source, revision and generation; each engine append advances S and the revision.
+- Separate strict entries (C8): valid_rows is required on the pitched entries only; legacy signatures, defaults and
+  outcomes are unchanged; stock packed_run and EB2b do not accept pitched operands. Pitched decode is not the default.
+- ApaSpq1Workspace.append_pitched (A4): validates and enqueues the new K rows (and optional V rows) on the operand
+  device, then prepares and packs K before publishing the prefix and revision.
+
+## 2026-12-01 — APA-DS1PORT-I1 A5 and A6 (orders/APA_DS1PORT_I1_A5_GPU_HARNESS.md, APA_DS1PORT_I1_A6_REVIEW_FINDINGS.md), commit: 4e3147e51
+- Non-packed builds expose apa_eb3_pitched and apa_eb4_pitched as R9 stubs, outside __all__ (APA-DS1PORT-REV1 F06).
+- The DS1-era no-rows (caller-writes) overload of packed_append_pitched is removed; the rows operand is required and
+  the overload's refusals keep their messages through the rows binding (REV1 F07).
+- Intended compiled-resource changes (runtime row strides): EB3 bulk swap, EB3 select-PV, EB4 mixed select and the three
+  SPQ1 prepare dtypes. Compact EB3/EB4 time per call, Build B against P, stays within upper95 1.05 (A6.1, A14; r14 and
+  r15 on the merged engine).
+- Intended API at merge (APA-DS1PORT-REV2 F01): packed_append_pitched keeps a tq keyword (default true; tq=False is
+  refused) and valid_rows=-1 as default (refused unless it equals S); both refuse before any CUDA call.
+
+## 2026-12-05 — DS1PORT-T1 (orders/DS1PORT_T1_TESTS.md, rounds 2 and 3), commits: b9e67e514, 7b0c33870 (tests; no engine change)
+- The R9 non-packed loader test also requires apa_eb3_pitched and apa_eb4_pitched to raise the exact R9 message and stay
+  out of __all__ (REV2 F02).
+- New test_apa_ds1_pitched.py: pitched against compact EB3/EB4, bitwise, both carries, on REV2 w1's two geometries and
+  one distinct-capacity full-chunk case; the pitched append against the compact workspace; A6.3's three refusals leave
+  bytes and revision unchanged. It sets TC_APA_SP=1 per test through an autouse monkeypatch fixture, as
+  test_apa_sp3.py and test_apa_pf2_nonfinite.py do (round 3; the engine refuses EB3/EB4 without it).
+- On the GPU it passes on the installed module and kills DS1's stride and capacity mutants MD1 to MD5 (dc8c5b805).
+
+## 2026-12-05 — DS1PORT-M1 and APA-DS1PORT-I1 A15 (orders/DS1PORT_MERGE_CHECK_M1_R2.md, APA_DS1PORT_I1_A15_MERGED_ENGINE_R15.md), commits: 3676dba58, caec9bf2a (check; no engine change)
+- No engine change. DS1 merged onto production main 2ae7d04ff: production's suite per test ID equal to main on CPU
+  (6,348 IDs) and GPU (1,525 IDs, 31 lines) apart from DS1's new test file. 15 of DS1's 62 EB3, EB4 and packed
+  kernels differ in SASS only by the swapped placement of the equal-size mxs and dens shared arrays; r15 re-timed the
+  merged engine against production's installed engine and every bar holds (P/B upper95 at most 1.044; SP/flash upper95
+  at most 1.212).

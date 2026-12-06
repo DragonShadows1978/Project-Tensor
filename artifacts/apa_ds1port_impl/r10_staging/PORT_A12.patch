@@ -1,0 +1,215 @@
+--- a/scripts/apa_ds1port_a9_content.py
++++ b/scripts/apa_ds1port_a9_content.py
+@@ -4,6 +4,7 @@
+ import json
+ from pathlib import Path
+ import sys
++from zipfile import BadZipFile, ZipFile
+ 
+ 
+ def read(path):
+@@ -18,6 +19,12 @@
+ 
+ 
+ def extract(path, step):
++    if path.suffix == ".npz":
++        # NumPy NPZ (van der Walt et al., 2011), hashed by array member as in A9.5.
++        with ZipFile(path) as archive:
++            names = archive.namelist()
++            assert names and len(names) == len(set(names)) and all(name.endswith(".npy") for name in names)
++            return {name: hashlib.sha256(archive.read(name)).hexdigest() for name in names}
+     data = read(path)
+     if step == "copy":
+         return copy_content(data)
+@@ -32,6 +39,13 @@
+ 
+ 
+ def expected(line, step, before):
++    if step == "append-rows":
++        status = read(before / "exit.json")
++        assert status["exit"] == 0
++        return [Path(f"{build}-{name}") for build, _ in status["arms"] for name in ("append.json", "rows.npz")]
++    if step == "copy-memory":
++        assert read(before / "memory.json")["outcome"] == "cudaMallocAsync failed: out of memory"
++        return []
+     if step.startswith("logit-"):
+         kind = "logits_speed" if step == "logit-cell" else "logits"
+         model, size = line["key"].split("/")
+@@ -70,12 +84,16 @@
+     parser.add_argument("--manifest", type=Path, default=Path("artifacts/apa_ds1port_impl/STAGED_MANIFEST.json"))
+     parser.add_argument("--r7", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
+     parser.add_argument("--candidate", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
+-    parser.add_argument("--candidate-suffix", choices=("r7", "r8", "r9"))
++    parser.add_argument("--candidate-suffix", choices=("r7", "r8", "r9", "r10"))
+     args = parser.parse_args()
+     manifest = read(args.manifest)
+-    suffix = args.candidate_suffix or ("r9" if "a11" in manifest else "r8")
+-    labels = (manifest["a11"]["content_lines"] if "a11" in manifest and suffix != "r8"
+-              else manifest["a9"]["f_content_lines"])
++    if "a12" in manifest and args.candidate_suffix in (None, "r7", "r10"):
++        suffix = args.candidate_suffix or "r10"
++        labels = manifest["a12"]["content_lines"]
++    else:
++        suffix = args.candidate_suffix or ("r9" if "a11" in manifest else "r8")
++        labels = (manifest["a11"]["content_lines"] if "a11" in manifest and suffix != "r8"
++                  else manifest["a9"]["f_content_lines"])
+     assert labels and manifest["a9"]["alternative"] == "C"
+     rows = []
+     empty = []
+@@ -91,7 +109,7 @@
+                 a = digest(extract(before / name, line["step"]))
+                 b = digest(extract(after / name, line["step"]))
+                 rows.append(dict(line=label, receipt=str(name), r7=a, candidate=b, equal=a == b))
+-        except (OSError, ValueError, KeyError, TypeError, AssertionError) as error:
++        except (OSError, ValueError, KeyError, TypeError, AssertionError, BadZipFile) as error:
+             rows.append(dict(line=label, equal=False, error=f"{type(error).__name__}: {error}"))
+     summary = dict(comparisons=len(rows), lines_without_completed_arms=empty, receipts=rows)
+     print(json.dumps(summary, indent=1))
+--- a/scripts/apa_ds1port_harness/append_rows.py
++++ b/scripts/apa_ds1port_harness/append_rows.py
+@@ -1,29 +1,55 @@
+ """Compare engine-owned suffix appends with a separate Build B compact replay."""
+ from contextlib import contextmanager
++from weakref import WeakKeyDictionary
++
+ from port_runtime import OUT, arm, boot, build_record, put, space
+ 
+ 
++class _AppendCalls(list):
++    def __init__(self):
++        super().__init__()
++        self.prefill = []
++
++
+ @contextmanager
+ def observe(tc):
+-    # DS1 A5 copy census (2026); observe committed row operands outside speed blocks.
+-    calls=[]
+-    if arm()=='B':
++    # DS1 A5 copy census (2026); weak workspace keys from PEP 205 (Fulton, 2001).
++    calls = _AppendCalls()
++    if arm() == 'B':
+         yield calls
+         return
+-    original=tc.ApaSpq1Workspace.append_pitched
++    prefill_ends = WeakKeyDictionary()
++    original = tc.ApaSpq1Workspace.append_pitched
++
+     def traced(workspace, k, **kw):
+-        start=workspace.valid_rows
+-        result=original(workspace,k,**kw)
+-        rows,values=kw['rows'],kw['v_rows']
+-        assert rows.shape==values.shape and rows.shape[2]==1
+-        assert workspace.valid_rows==start+1 and rows.dtype==values.dtype=='bfloat16'
+-        calls.append((start,2*rows.shape[0]*rows.shape[1]*rows.shape[2]*rows.shape[3]))
++        start = workspace.valid_rows
++        rows, values = kw['rows'], kw['v_rows']
++        assert rows.shape == values.shape, 'append rows and values must have matching shapes'
++        assert rows.dtype == values.dtype == 'bfloat16', 'append rows and values must be bfloat16'
++        count = rows.shape[2]
++        assert count > 0, 'observed append must contain rows'
++        if count > 1:
++            previous_end = prefill_ends.get(workspace, 0)
++            assert previous_end is not None, 'prefill append follows decode'
++            assert start == previous_end, f'prefill append starts at {start}, expected {previous_end}'
++
++        result = original(workspace, k, **kw)
++        size = 2 * rows.shape[0] * rows.shape[1] * count * rows.shape[3]
++        if count == 1:
++            assert workspace.valid_rows == start + 1, 'decode append must advance valid_rows by one'
++            prefill_ends[workspace] = None
++            calls.append((start, size))
++        else:
++            assert workspace.valid_rows == start + count, 'prefill append must advance valid_rows by its row count'
++            prefill_ends[workspace] = workspace.valid_rows
++            calls.prefill.append((start, count, size))
+         return result
+-    tc.ApaSpq1Workspace.append_pitched=traced
++
++    tc.ApaSpq1Workspace.append_pitched = traced
+     try:
+         yield calls
+     finally:
+-        tc.ApaSpq1Workspace.append_pitched=original
++        tc.ApaSpq1Workspace.append_pitched = original
+ 
+ 
+ def run():
+--- a/scripts/apa_ds1port_seal.py
++++ b/scripts/apa_ds1port_seal.py
+@@ -309,6 +309,55 @@
+     check_seal()
+ 
+ 
++def reseal_r10(previous_path):
++    from apa_ds1port_step import check_seal
++
++    assert sha(previous_path) == 'ff68cfdbf3996f3c6c4c227269664034bfa18bfb16c6a1ec5c15416aa3d6609b'
++    m = read(previous_path)
++    changed = {
++        'scripts/apa_ds1port_harness/append_rows.py',
++        'scripts/apa_ds1port_a9_content.py',
++        'scripts/apa_ds1port_seal.py',
++        'scripts/apa_ds1port_step.py',
++    }
++    for name in changed:
++        observed = sha(ROOT / name)
++        assert observed != m['scripts'][name], name
++        m['scripts'][name] = observed
++
++    lines = m['lines']
++    timed = [row['line'] for row in read(ROOT / 'lead/r9_overlap/RERUN_TIMED.json')['rerun']]
++    assert len(timed) == len(set(timed)) and all(lines[label]['step'] == 'speed' for label in timed)
++    journal = (ROOT / 'lead/r9_queue/RUNNER_R9.jsonl').read_text().splitlines()
++    attempts = {row['line']: row for row in map(json.loads, (s for s in journal if s.startswith('{')))
++                if 'line' in row and 'rc' in row}
++    incomplete = {label for label, line in lines.items()
++                  if line['out'].endswith('-r9') and (not attempts.get(label, {}).get('ran')
++                  or attempts[label]['rc'] != line['expected_live'])}
++    # DS1PORT A11.7 (2026), with A12.5's rerun dependencies and lead overlap receipt.
++    logit_steps = {'logit-cell', 'logit-window'}
++    append_steps = logit_steps | {'append-rows', 'copy', 'copy-memory', 'speed'}
++    first = [label for label, line in lines.items() if not line['mutant'] and line['step'] in logit_steps]
++    mutants = [label for label, line in lines.items() if line['mutant']]
++    remaining = [label for label, line in lines.items() if label not in first and not line['mutant']
++                 and (line['step'] in append_steps or label in incomplete or label in timed)]
++    rerun = first + remaining + mutants
++    assert len(rerun) == len(set(rerun)) and not set(rerun).intersection(m['a11']['first'])
++    for label in rerun:
++        line = lines[label]
++        assert not line.get('not_runnable') and line['argv'][-1] == line['out']
++        assert line['out'].endswith(('-r7', '-r8', '-r9'))
++        line['out'] = line['argv'][-1] = line['out'][:-1] + '10'
++    assert all(lines[label]['step'] in append_steps for label in first + remaining)
++    m['a12'] = dict(first=first, remaining=remaining, mutants=mutants, timed=timed,
++                    content_lines=first + remaining,
++                    md6_logit_rule='exit 1, or exit 2 with a CUDA error traceback through append_pitched')
++    path = ART / 'STAGED_MANIFEST.json'
++    save(path, m)
++    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
++    check_seal()
++
++
+ if __name__=='__main__':
+     assert os.environ['CUDA_VISIBLE_DEVICES']==''
+     if sys.argv[1:] == ['--check-seal']:
+@@ -323,5 +372,7 @@
+         reseal(Path(sys.argv[2]), Path(sys.argv[3]))
+     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r9':
+         reseal_r9(Path(sys.argv[2]))
++    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r10':
++        reseal_r10(Path(sys.argv[2]))
+     else:
+-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST')
++        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST')
+--- a/scripts/apa_ds1port_step.py
++++ b/scripts/apa_ds1port_step.py
+@@ -136,7 +136,7 @@
+     a=p.parse_args()
+     if a.worker:return worker(a.step,a.key,a.role)
+     manifest=check_seal()
+-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9')
++    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10')
+     job=manifest['lines'][line]
+     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
+         raise ValueError('arguments differ from sealed line')

@@ -1,0 +1,49 @@
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index 2973d3dd9..514cb5232 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -511,8 +563,31 @@ std::string cuda_storage_device_mismatch(const NDArray& a, const char* who) {
+            "while that device was current); refused rather than act on the wrong device";
+   return std::string();
+ }
+ 
++// ENG6 S1/S2. Prior art: the CUDA runtime's error model (each call returns its status and records a failure in the
++// thread's last-error slot; cudaGetLastError returns and resets it, except a sticky error, which persists) and
++// PyTorch's C10_CUDA_CHECK_WARN (check, consume, never throw in a destructor), as in this file's P1T drain path.
++// Taken: check the free's own status and consume it. Ours: the counter and the last error name.
++// ENG6-F1 F05. Prior art: packing several fields into one atomic word updated by compare-and-swap (IBM System/370
++// compare-and-swap, 1970s; tagged/versioned words) -- unverified, lead to check. Ours: count and error code in one word.
++namespace {
++std::atomic<unsigned long long> g_storage_free_state{0};
++void note_storage_free_failure(cudaError_t e) noexcept {
++  unsigned long long cur = g_storage_free_state.load();
++  while (!g_storage_free_state.compare_exchange_weak(
++      cur, (((cur >> 16) + 1ULL) << 16) | (static_cast<unsigned long long>(e) & 0xFFFFULL))) {
++  }
++  (void)cudaGetLastError();
++}
++}  // namespace
++
++void storage_free_stats(unsigned long long* failures, const char** last_error) noexcept {
++  const unsigned long long s = g_storage_free_state.load();
++  *failures = s >> 16;
++  *last_error = *failures ? cudaGetErrorName(static_cast<cudaError_t>(s & 0xFFFFULL)) : nullptr;
++}
++
+ Storage::~Storage() {
+   if (external_release) {
+     // Imported (DLPack) memory belongs to its producer: never cudaFree it and
+     // never hand it to the pool. ORDER MATTERS:
+@@ -541,10 +616,10 @@ Storage::~Storage() {
+     return;
+   }
+   if (!ptr) return;
+   if (device.is_cuda()) {
+-    if (pooled) cudaFreeAsync(ptr, 0);
+-    else cudaFree(ptr);
++    const cudaError_t e = pooled ? cudaFreeAsync(ptr, 0) : cudaFree(ptr);
++    if (e != cudaSuccess) note_storage_free_failure(e);
+   } else {
+     std::free(ptr);
+   }
+ }

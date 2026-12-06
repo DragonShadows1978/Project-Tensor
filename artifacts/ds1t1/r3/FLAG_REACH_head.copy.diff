@@ -1,0 +1,36 @@
+10,11d9
+< if not torch.cuda.is_available():
+<     pytest.skip("CUDA device required", allow_module_level=True)
+100a99,130
+> 
+> 
+> def flag_reach_operands():
+>     z = np.zeros
+>     q = tc.tensor(z((1, 2, 1, 128), np.float32), dtype="bfloat16", device="cpu")
+>     k = tc.tensor(z((1, 1, 4, 128), np.float32), dtype="bfloat16", device="cpu")
+>     packed = (tc.tensor(z((1, 1, 4, 64), np.uint8), dtype="uint8", device="cpu"),
+>               tc.tensor(z((1, 1, 4), np.float32), device="cpu"),
+>               tc.tensor(z((1, 128, 128), np.float32), device="cpu"),
+>               tc.tensor(z((16,), np.float32), device="cpu"))
+>     vi = tc.tensor(z((1, 1, 4, 128), np.uint8), dtype="uint8", device="cpu")
+>     vs = tc.tensor(z((1, 1, 4), np.float32), device="cpu")
+>     return q, k, packed, vi, vs
+> 
+> 
+> def test_flag_reach_entries():
+>     import json, os
+>     q, k, packed, vi, vs = flag_reach_operands()
+>     pitch = dict(S=4, valid_rows=4)
+>     calls = {
+>         "apa_eb3": lambda: tc.apa_eb3(q, k, k, packed, 0.125, 8.1),
+>         "apa_eb3_pitched": lambda: tc.apa_eb3_pitched(q, k, k, packed, 0.125, 8.1, **pitch),
+>         "apa_eb4": lambda: tc.apa_eb4(q, k, k, vi, vs, packed, 0.125, 8.1, 0.05),
+>         "apa_eb4_pitched": lambda: tc.apa_eb4_pitched(q, k, k, vi, vs, packed, 0.125, 8.1, 0.05, **pitch),
+>     }
+>     seen = {"TC_APA_SP": os.environ.get("TC_APA_SP")}
+>     for name, call in calls.items():
+>         with pytest.raises(RuntimeError) as error:
+>             call()
+>         seen[name] = str(error.value)
+>     with open(os.environ["FLAG_REACH_OUT"], "x") as stream:
+>         json.dump(seen, stream, indent=2)

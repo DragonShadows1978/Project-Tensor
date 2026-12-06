@@ -1,0 +1,289 @@
+--- a/scripts/apa_ds1port_harness/compact_timing.py
++++ b/scripts/apa_ds1port_harness/compact_timing.py
+@@ -1,12 +1,11 @@
+ """Time only the compact EB3 and EB4 calls."""
+ import hashlib
++import os
+ import time
+ 
+ CELLS = {'q17': (2048, 8192, 32768), 'q4': (2048, 8192)}
+ MODELS = {'q17': 'Qwen3-1.7B', 'q4': 'Qwen3-4B'}
+ ENTRIES = ('eb3', 'eb4')
+-# Project-Tensor DS1PORT speed harness (2026), eight warmups and 64 timed calls.
+-WARMUP, REPEATS = 8, 64
+ 
+ 
+ def operands(tc, np, geom, length, tensor_device):
+@@ -17,10 +16,35 @@
+     return tensors, hashlib.sha256(b''.join(a.tobytes() for a in inputs)).hexdigest()
+ 
+ 
+-def run(key):
++def measure(call, synchronize, repeats, warmup_min_ms, sub_loops):
++    # Project-Tensor DS1PORT A6.1 (2026), synchronized wall time with A14's warmup and sub-loops.
++    batch = repeats // sub_loops
++    warmup_calls = 0
++    warmup_ms = 0.0
++    start = time.perf_counter()
++    while warmup_ms < warmup_min_ms:
++        for _ in range(batch):
++            call()
++        synchronize()
++        warmup_calls += batch
++        warmup_ms = (time.perf_counter() - start) * 1000
++
++    synchronize()
++    sub_ms = []
++    for _ in range(sub_loops):
++        start = time.perf_counter()
++        for _ in range(batch):
++            call()
++        synchronize()
++        sub_ms.append((time.perf_counter() - start) * 1000)
++    return dict(steps=repeats, warmup=warmup_calls, warmup_calls=warmup_calls, warmup_ms=warmup_ms,
++                sub_ms=sub_ms, ms_per_call=sum(sub_ms)/repeats)
++
++
++def run(key, role, registration):
+     from port_runtime import OUT, arm, boot, build_record, put
+ 
+-    entry, model, length, block = key.split('/')
++    entry, model, length, block, *_ = key.split('/')
+     length = int(length)
+     assert entry in ENTRIES and length in CELLS[model] and 1 <= int(block) <= 12
+     tc, torch, np, _, common, _ = boot()
+@@ -35,14 +59,12 @@
+         fraction = common.T.TK8_CAPTURED[MODELS[model]][min(common.T.TK8_CAPTURED[MODELS[model]])]
+         args = (*args[:3], vi, vs, *args[3:], fraction)
+     kernel = getattr(tc, f'apa_{entry}')
+-    for _ in range(WARMUP):
++    def call():
+         kernel(*args, carry='row')
+-    torch.cuda.synchronize()
+-    start = time.perf_counter()
+-    for _ in range(REPEATS):
+-        kernel(*args, carry='row')
+-    torch.cuda.synchronize()
+-    ms = (time.perf_counter() - start)*1000/REPEATS
+-    put(OUT/f'{arm()}-compact-block.json', dict(entry=entry, model=model, length=length, block=int(block),
+-        geometry=geom, input_sha256=digest, steps=REPEATS, warmup=WARMUP, ms_per_call=ms, device=device,
+-        module=build_record()['module_sha256']))
++
++    repeats = registration['repeats'][f'{entry}/{model}/{length}']
++    timing = measure(call, torch.cuda.synchronize, repeats, registration['warmup_min_ms'], registration['sub_loops'])
++    name = '-'.join(filter(None, (arm(), role, 'compact-block.json')))
++    put(OUT/name, dict(entry=entry, model=model, length=length, block=int(block), geometry=geom,
++        input_sha256=digest, device=device, module=build_record()['module_sha256'], role=role, pid=os.getpid(),
++        **timing))
+--- a/scripts/apa_ds1port_score.py
++++ b/scripts/apa_ds1port_score.py
+@@ -45,7 +45,7 @@
+             ratios=ratios.tolist(),upper95=upper.tolist(),point_at_most_1p10=(ratios<=1.10).tolist())
+     return cells
+ 
+-def compact_score(gpu):
++def compact_score(gpu, *, null=False):
+     sys.path.insert(0,str(Path(__file__).resolve().parent))
+     from apa_ds1port_step import check_seal
+ 
+@@ -53,6 +53,12 @@
+     registration=manifest['compact_timing']
+     assert registration['blocks']==12 and manifest['seed']==20261130 and manifest['bootstrap_draws']==50000
+     assert registration['upper95_max']==1.05
++    assert registration['null_upper95_max']==1.05 and registration['warmup_min_ms']==1000
++    prefix='compact-null' if null else 'compact-timing'
++    roles=('A1','A2') if null else ('B','P')
++    arm_orders=registration['null_arm_orders' if null else 'arm_orders']
++    def arm(role):
++        return ('B',role) if null else (role,'')
+     builds=json.loads((gpu.parent/'G0_SOURCES.json').read_text())['builds']
+     results={}
+     for entry in registration['entries']:
+@@ -60,8 +66,9 @@
+             for length in lengths:
+                 cell=f'{entry}/{model}/{length}'
+                 blocks=[];missing=[];population=set()
++                repeats=registration['repeats'][cell]
+                 for idx in range(12):
+-                    label=f'compact-timing-{entry}-{model}-{length}-{idx+1:02d}'
++                    label=f'{prefix}-{entry}-{model}-{length}-{idx+1:02d}'
+                     line=manifest['lines'][label]
+                     folder=gpu/Path(line['out']).name
+                     if not (folder/'exit.json').is_file():
+@@ -72,35 +79,62 @@
+                         missing.append(label)
+                         continue
+                     assert dispatch['line']==label
+-                    assert dispatch['arms']==[[a,''] for a in registration['arm_orders'][idx%2]]
+-                    pair=[]
+-                    for arm in ('B','P'):
+-                        record=json.loads((folder/f'{arm}-compact-block.json').read_text())
++                    assert dispatch['arms']==[list(arm(role)) for role in arm_orders[idx%2]]
++                    pair=[];pids=[]
++                    for role in roles:
++                        build, worker_role=arm(role)
++                        name='-'.join(filter(None, (build,worker_role,'compact-block.json')))
++                        record=json.loads((folder/name).read_text())
+                         assert (record['entry'],record['model'],record['length'],record['block'])==(entry,model,length,idx+1)
+-                        assert record['module']==builds[arm]['module'] and '4070 SUPER' in record['device']
+-                        assert (record['steps'],record['warmup'])==(64,8)
++                        assert record['module']==builds[build]['module'] and '4070 SUPER' in record['device']
++                        assert record['steps']==repeats, f"{label}/{role}: steps {record['steps']} != {repeats}"
++                        assert record['warmup_ms']>=registration['warmup_min_ms'], (
++                            f"{label}/{role}: warmup_ms {record['warmup_ms']} < {registration['warmup_min_ms']}")
++                        assert record['role']==worker_role, f"{label}/{role}: unexpected role {record['role']!r}"
++                        if null:
++                            pids.append(record['pid'])
+                         population.add((record['input_sha256'],record['device'],tuple(record['geometry'].items())))
+                         pair.append(record['ms_per_call'])
++                    if null:
++                        assert pids[0]!=pids[1], f"{label}: A1 and A2 share pid {pids[0]}"
+                     blocks.append(pair)
+                 if missing:
+                     results[cell]=dict(status='unscored',missing_or_failed=missing)
+                     continue
+                 assert len(population)==1, (cell,population)
+-                means,ratios,upper=paired(np.asarray(blocks))
+-                results[cell]=dict(status='pass' if upper[0]<=registration['upper95_max'] else 'fail',
+-                                   mean_ms=dict(zip(('B','P'),means.tolist())),
+-                                   ratio_P_B=float(ratios[0]),upper95=float(upper[0]),blocks=blocks)
++                data=np.asarray(blocks)
++                means,ratios,upper=paired(data)
++                result=dict(mean_ms=dict(zip(roles,means.tolist())),blocks=blocks,
++                            median_block_ratio=float(np.median(data[:,1]/data[:,0])),
++                            second_slower_blocks=int(np.count_nonzero(data[:,1]>data[:,0])))
++                if null:
++                    # Schuirmann (1987), equivalence via both one-sided bounds. A14 uses reciprocal ratios and A6.1's bootstrap.
++                    _,_,reverse_upper=paired(data[:,::-1])
++                    bar=registration['null_upper95_max']
++                    result.update(status='pass' if upper[0]<=bar and reverse_upper[0]<=bar else 'fail',
++                                  ratio_A2_A1=float(ratios[0]),upper95_A2_A1=float(upper[0]),
++                                  upper95_A1_A2=float(reverse_upper[0]))
++                else:
++                    result.update(status='pass' if upper[0]<=registration['upper95_max'] else 'fail',
++                                  ratio_P_B=float(ratios[0]),upper95=float(upper[0]))
++                results[cell]=result
+     return results
+ 
+ if __name__=='__main__':
+     cli=argparse.ArgumentParser()
+     cli.add_argument('gpu',type=Path)
+     cli.add_argument('out',type=Path)
+-    cli.add_argument('--compact',action='store_true')
++    mode=cli.add_mutually_exclusive_group()
++    mode.add_argument('--compact',action='store_true')
++    mode.add_argument('--compact-null',action='store_true')
+     cli.add_argument('--round6',action='store_true')
+     args=cli.parse_args()
+     args.out.mkdir(parents=True,exist_ok=False)
+-    result=compact_score(args.gpu) if args.compact else score(args.gpu,suffix='-r6' if args.round6 else '')
+-    name='compact-timing.json' if args.compact else 'speed.json'
++    if args.compact or args.compact_null:
++        result=compact_score(args.gpu,null=args.compact_null)
++        name='compact-null.json' if args.compact_null else 'compact-timing.json'
++    else:
++        result=score(args.gpu,suffix='-r6' if args.round6 else '')
++        name='speed.json'
+     (args.out/name).write_text(json.dumps(result,indent=2)+'\n')
+     sys.exit(0 if all(cell['status']=='pass' for cell in result.values()) else 1)
+--- a/scripts/apa_ds1port_seal.py
++++ b/scripts/apa_ds1port_seal.py
+@@ -396,6 +396,54 @@
+     check_seal()
+ 
+ 
++def reseal_r12(previous_path):
++    from apa_ds1port_step import check_seal
++    # Project-Tensor DS1PORT A12.5 and A13.5 (2026), with A14's compact timing and null lines.
++
++    assert sha(previous_path) == '8e107cf5fae96ca8c2632452bd01837fa5cd262cff10d2ea9b43412fcfab1fd4'
++    m = read(previous_path)
++    changed = {'scripts/apa_ds1port_harness/compact_timing.py', 'scripts/apa_ds1port_score.py',
++               'scripts/apa_ds1port_step.py', 'scripts/apa_ds1port_seal.py'}
++    assert changed <= m['scripts'].keys()
++    for field, base in (('scripts', ROOT), ('cpu_receipts', ART), ('inputs', ROOT)):
++        for name, digest in m[field].items():
++            observed = sha(base / name)
++            if field == 'scripts' and name in changed:
++                assert observed != digest, name
++                m[field][name] = observed
++            else:
++                assert observed == digest, name
++
++    registration = m['compact_timing']
++    per_geometry = {'q17': {2048: 8192, 8192: 8192, 32768: 1024}, 'q4': {2048: 2048, 8192: 2048}}
++    repeats = {f'{entry}/{model}/{length}': per_geometry[model][length]
++               for entry in registration['entries'] for model, lengths in registration['cells'].items()
++               for length in lengths}
++    registration.update(repeats=repeats, warmup_min_ms=1000, sub_loops=8,
++                        null_arm_orders=[['A1', 'A2'], ['A2', 'A1']], null_upper95_max=1.05)
++    lines = m['lines']
++    timing = {label: line for label, line in lines.items() if line['step'] == 'compact-timing'}
++    assert timing.keys() == {f"compact-timing-{cell.replace('/', '-')}-{block:02d}"
++                             for cell in repeats for block in range(1, 13)}
++    for label, line in timing.items():
++        argv = line['argv']
++        assert argv[-1] == line['out'] and line['out'].endswith(f'/{label}-r7')
++        line['out'] = argv[-1] = line['out'].removesuffix('-r7') + '-r12'
++        null_label = label.replace('compact-timing-', 'compact-null-', 1)
++        null_key = line['key'] + '/aa'
++        null_out = str(Path(line['out']).with_name(null_label + '-r12'))
++        null_argv = argv.copy()
++        null_argv[argv.index('--label') + 1] = 'ds1port-' + null_label
++        null_argv[argv.index('--key') + 1] = null_key
++        null_argv[-1] = null_out
++        assert null_label not in lines
++        lines[null_label] = dict(line, key=null_key, out=null_out, argv=null_argv)
++    path = ART / 'STAGED_MANIFEST.json'
++    save(path, m)
++    (ART / 'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
++    check_seal()
++
++
+ if __name__=='__main__':
+     assert os.environ['CUDA_VISIBLE_DEVICES']==''
+     if sys.argv[1:] == ['--check-seal']:
+@@ -414,5 +462,7 @@
+         reseal_r10(Path(sys.argv[2]))
+     elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r11':
+         reseal_r11(Path(sys.argv[2]))
++    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r12':
++        reseal_r12(Path(sys.argv[2]))
+     else:
+-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST')
++        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST | --reseal-r10 R9_MANIFEST | --reseal-r11 R10_MANIFEST | --reseal-r12 R11_MANIFEST')
+--- a/scripts/apa_ds1port_step.py
++++ b/scripts/apa_ds1port_step.py
+@@ -105,7 +105,7 @@
+         recovery.run()
+     elif step=='compact-timing':
+         from compact_timing import run
+-        run(key)
++        run(key,role,read(ART/'STAGED_MANIFEST.json')['compact_timing'])
+     elif step in ('identity','distinct'):
+         import GPU
+         if step=='identity':
+@@ -150,7 +150,7 @@
+     a=p.parse_args()
+     if a.worker:return worker(a.step,a.key,a.role)
+     manifest=check_seal()
+-    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11')
++    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9').removesuffix('-r10').removesuffix('-r11').removesuffix('-r12')
+     job=manifest['lines'][line]
+     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
+         raise ValueError('arguments differ from sealed line')
+@@ -173,8 +173,12 @@
+     elif a.step=='sptk8-memory':runs=[(a.key.split('/')[-1],'SP-tk8')]
+     elif a.step=='copy-memory':runs=[('B','SP-tk8')]
+     elif a.step=='compact-timing':
+-        builds=('B','P') if int(a.key.split('/')[-1])%2 else ('P','B')
+-        runs=[(build,'') for build in builds]
++        block=int(a.key.split('/')[3])
++        registration=manifest['compact_timing']
++        if a.key.endswith('/aa'):
++            runs=[('B',role) for role in registration['null_arm_orders'][(block-1)%2]]
++        else:
++            runs=[(build,'') for build in registration['arm_orders'][(block-1)%2]]
+     elif a.step=='tickets':runs=[('B_hooks',''),('P_hooks','')]
+     elif a.step in ('prefix','recovery','device-restore'):runs=[('P','')]
+     else:runs=[('B',''),(a.mutant or 'P','')]

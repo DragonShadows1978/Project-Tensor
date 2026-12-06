@@ -1,0 +1,277 @@
+--- a/scripts/apa_ds1port_a9_content.py
++++ b/scripts/apa_ds1port_a9_content.py
+@@ -1,4 +1,4 @@
+-"""Check the r8C content receipts against completed r7 arms."""
++"""Check candidate content receipts against completed r7 arms."""
+ import argparse
+ import hashlib
+ import json
+@@ -70,17 +70,19 @@
+     parser.add_argument("--manifest", type=Path, default=Path("artifacts/apa_ds1port_impl/STAGED_MANIFEST.json"))
+     parser.add_argument("--r7", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
+     parser.add_argument("--candidate", type=Path, default=Path("artifacts/apa_ds1port_impl/gpu"))
+-    parser.add_argument("--candidate-suffix", default="r8", choices=("r7", "r8"))
++    parser.add_argument("--candidate-suffix", choices=("r7", "r8", "r9"))
+     args = parser.parse_args()
+     manifest = read(args.manifest)
+-    labels = manifest["a9"]["f_content_lines"]
++    suffix = args.candidate_suffix or ("r9" if "a11" in manifest else "r8")
++    labels = (manifest["a11"]["content_lines"] if "a11" in manifest and suffix != "r8"
++              else manifest["a9"]["f_content_lines"])
+     assert labels and manifest["a9"]["alternative"] == "C"
+     rows = []
+     empty = []
+     for label in labels:
+         line = manifest["lines"][label]
+         before = args.r7 / f"{label}-r7"
+-        after = args.candidate / f"{label}-{args.candidate_suffix}"
++        after = args.candidate / f"{label}-{suffix}"
+         try:
+             paths = expected(line, line["step"], before)
+             if not paths:
+--- a/scripts/apa_ds1port_harness/apa_ab1_arms.py
++++ b/scripts/apa_ds1port_harness/apa_ab1_arms.py
+@@ -297,23 +297,33 @@
+         c = self.c; L = q.shape[2]; n = p0 + L
+         ea = c.mark() if L == 1 else None
+         compact = os.environ['DS1PORT_ARM'] == 'B'
+-        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')
+-        if not pitched_decode:
++        use_pitched = not compact and (self.tk8 or c.sp_entry != 'variantB')
++        if not use_pitched:
+             self.Kv[:, :, p0:n].copy_(k)
+             self.Vv[:, :, p0:n].copy_(v)
+-        if L > 1 and not getattr(c, 'a9_memory_probe', False):
+-            # PyTorch CUDA caching allocator (Paszke et al., 2019), empty_cache.
+-            torch.cuda.empty_cache()
+-        value_rows = c.to_tc('v', v) if pitched_decode else None
+-        if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped
+-            vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))
++        quantize_v = self.tk8 and not (c.mutant == 7 and L == 1)
++        value_rows = None
++        if use_pitched or quantize_v:
++            if L > 1:
++                value_rows = bf16_tc(v.shape)
++                tview(value_rows).copy_(v)
++            else:
++                value_rows = c.to_tc('v', v)
++        if quantize_v:
++            vi, vsc = tc.apa_eb2b_quantize(value_rows)
+             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))
+         eb = c.mark() if ea is not None else None
+         nk = n - 1 if (c.mutant == 2 and p0 > 0) else n
+         if L > 1:
++            if use_pitched:
++                # Project-Tensor DS1PORT A3.3 (2026): reuse the pitched decode append for each prefill chunk.
++                key_rows = bf16_tc(k.shape)
++                tview(key_rows).copy_(k)
++                self.w.append_pitched(self.Kt, rows=key_rows, v=self.Vt, v_rows=value_rows,
++                                      S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)
+-            self.w.append(kp)
+-            self.prefill_source=kp
++            if not use_pitched:
++                self.w.append(kp)
+             kq = c.recon(self.w, nk)
+             kpt, vpt = tview(kp), tview(vp)
+             o = k1_attention(q.contiguous(), kpt, kq, vpt, c.delta, causal=True)
+@@ -330,14 +340,13 @@
+         # lead to check S4 search terms.
+         kp, vp = self.Kt, self.Vt
+         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)
+-        if not pitched_decode:
++        if not use_pitched:
+             # The two-pass/variant-B predecessor remains compact-only (D6).
+             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)
+             self.w.append(kp)
+         else:
+             # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.
+             self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)
+-            self.prefill_source=None
+         if self.tk8:
+             vi = alias(self.VIt.slice(2,0,nk), (1,c.KVH,nk,c.D), torch.uint8) if compact else alias(self.VIt,(1,c.KVH,c.cap,c.D),torch.uint8)
+             vsp=self.VSt.slice(2,0,nk) if compact else self.VSt
+--- a/scripts/apa_ds1port_harness/apa_ab1_jobs.py
++++ b/scripts/apa_ds1port_harness/apa_ab1_jobs.py
+@@ -55,7 +55,6 @@
+ 
+     def observe_prefill(runner, br, *args, **kwargs):
+         assert br.c.arm == 'SP-tk8'
+-        br.c.a9_memory_probe = True
+         targets = {id(getattr(layer, name)): (layer.li, name)
+                    for layer in br.layers if isinstance(layer, A.SPLayer)
+                    for name in ('Kt', 'Vt')}
+--- a/scripts/apa_ds1port_seal.py
++++ b/scripts/apa_ds1port_seal.py
+@@ -261,6 +261,54 @@
+     print(sum(row.get('passed', False) for row in rows.values()),'dry runs exit 78;',len(m['suite']),'suite shards;',m['total_ids'],'IDs')
+ 
+ 
++def reseal_r9(previous_path):
++    from apa_ds1port_step import P1F1_TEST, check_seal
++    assert sha(previous_path)=='307fa3122be7b524767b65bc8fc70a285c00908830ab9a50111b0d4770fb7b1c'
++    m=read(previous_path)
++    changed={
++        'scripts/apa_ds1port_seal.py',
++        'scripts/apa_ds1port_step.py',
++        'scripts/apa_ds1port_harness/apa_ab1_arms.py',
++        'scripts/apa_ds1port_harness/apa_ab1_jobs.py',
++        'scripts/apa_ds1port_a9_content.py',
++    }
++    assert changed <= m['scripts'].keys()
++    for name, digest in m['scripts'].items():
++        observed=sha(ROOT/name)
++        if name in changed:
++            m['scripts'][name]=observed
++        else:
++            assert digest==observed, name
++    m['scripts'][P1F1_TEST]=sha(ROOT/P1F1_TEST)
++    assert m['scripts'][P1F1_TEST]=='0f1695c8abbad9c0509db89076df09f87c8583ce4349a9a25cc8e5daafc0469c'
++    first=m['a9']['first']
++    forward_steps={'copy', 'speed', 'copy-memory', 'logit-cell', 'logit-window', 'sptk8-memory'}
++    forward=[label for label, line in m['lines'].items() if line['step'] in forward_steps]
++    assert set(forward)==set(m['a9']['f_content_lines']) | set(first) | {
++        label for label, line in m['lines'].items()
++        if label in forward and (line['mutant'] or line['step']=='copy-memory')
++    }
++    next_lines=[label for label in forward if m['lines'][label]['step'] in {'copy', 'speed'}
++                and m['lines'][label]['key'].split('/')[:2]==['q17', '32768']]
++    suite=[label for label, line in m['lines'].items()
++           if line['step']=='suite' and m['suite'][line['key']]['file']==P1F1_TEST]
++    mutants=[label for label,line in m['lines'].items() if line['mutant']]
++    remaining=[label for label in dict.fromkeys(forward+suite)
++               if label not in first+next_lines+mutants]
++    rerun=first+next_lines+remaining+mutants
++    assert len(rerun)==len(set(rerun))
++    for label in rerun:
++        line=m['lines'][label]
++        assert line['argv'][-1]==line['out'] and line['out'].endswith(('-r7','-r8'))
++        line['out']=line['argv'][-1]=line['out'][:-1]+'9'
++    m['a11']=dict(first=first,next=next_lines,remaining=remaining,mutants=mutants,
++                  residual_rise_max_bytes=300_000_000,content_lines=m['a9']['f_content_lines'])
++    path=ART/'STAGED_MANIFEST.json'
++    save(path,m)
++    (ART/'STAGED_MANIFEST.sha256').write_text(f'{sha(path)}  {path.name}\n')
++    check_seal()
++
++
+ if __name__=='__main__':
+     assert os.environ['CUDA_VISIBLE_DEVICES']==''
+     if sys.argv[1:] == ['--check-seal']:
+@@ -273,5 +321,7 @@
+         verify()
+     elif len(sys.argv) == 4 and sys.argv[1] == '--reseal-r7':
+         reseal(Path(sys.argv[2]), Path(sys.argv[3]))
++    elif len(sys.argv) == 3 and sys.argv[1] == '--reseal-r9':
++        reseal_r9(Path(sys.argv[2]))
+     else:
+-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH')
++        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH | --reseal-r9 R8C_MANIFEST')
+--- a/scripts/apa_ds1port_step.py
++++ b/scripts/apa_ds1port_step.py
+@@ -13,6 +13,8 @@
+ ART=ROOT/'artifacts/apa_ds1port_impl'
+ H=ROOT/'scripts/apa_ds1port_harness'
+ ROLES=('FLASH','SP','SP-tk8')
++P1F1_TEST='tensor_cuda/tests/test_apa_p1f1_cpu.py'
++P1F1_NON_PACKED='APA_P1F1_NON_PACKED_MODULE'
+ 
+ def read(path):
+     return json.loads(path.read_text())
+@@ -134,7 +136,7 @@
+     a=p.parse_args()
+     if a.worker:return worker(a.step,a.key,a.role)
+     manifest=check_seal()
+-    line=a.out.name.removesuffix('-r7').removesuffix('-r8')
++    line=a.out.name.removesuffix('-r7').removesuffix('-r8').removesuffix('-r9')
+     job=manifest['lines'][line]
+     if (a.step,a.key,a.mutant)!=(job['step'],job['key'],job['mutant']) or a.out.resolve()!=ROOT/job['out']:
+         raise ValueError('arguments differ from sealed line')
+@@ -186,13 +188,32 @@
+             targets=([manifest['suite'][a.key]['file']] if a.step=='suite' else
+                      ['tensor_cuda/tests/test_apa_p1_early_counter.py'] if a.step=='tickets' else
+                      ['tensor_cuda/tests/test_eng5s_status_checks.py'])
+-            cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
++            if targets==[P1F1_TEST]:
++                env.pop(P1F1_NON_PACKED,None)
++                if build=='P':
++                    env[P1F1_NON_PACKED]=str(ROOT/read(ART/'BUILD_P_nonpacked.json')['module'])
++                cmd=['bwrap','--bind','/','/','--dev-bind','/dev','/dev',
++                     '--ro-bind',str(ROOT/P1F1_TEST),str(tree/P1F1_TEST),'--',*cmd]
++            else:
++                cmd=commands(read(ART/'TEST_READS_A5.json'),build,targets)+cmd
+         with (out/f'{build}-{role or a.step}.log').open('x') as log:
+             code=subprocess.run(cmd,cwd=tree,env=env,stdout=log,stderr=subprocess.STDOUT).returncode
+         if code:break
+     if a.step=='suite' and code==0:
+         from apa_ds1port_compare import compare_suite
+-        pair=compare_suite(read(out/'B-suite.json'),read(out/'P-suite.json'))
++        b,p=(read(out/f'{build}-suite.json') for build in ('B','P'))
++        pair=compare_suite(b,p)
++        if manifest['suite'][a.key]['file']==P1F1_TEST:
++            node=P1F1_TEST+'::test_r9_non_packed_module_raises_clear_error_before_allocating'
++            if node in manifest['suite'][a.key]['ids']:
++                b_call,p_call=(data['phases'][node]['call'] for data in (b,p))
++                expected={f'{node}/call/outcome',f'{node}/call/reason'}
++                if (b_call==dict(outcome='skipped',reason='Skipped: TensorCUDA build product absent: non-packed module')
++                        and p_call==dict(outcome='passed')):
++                    pair['expected_differences']=sorted(expected.intersection(pair['differences']))
++                    pair['differences']=[field for field in pair['differences'] if field not in expected]
++                else:
++                    pair['differences'].append(f'{node}/A11.5 arm outcomes')
+         write(out/'pair.json',pair)
+         if pair['differences']:code=2
+     if a.mutant and (code!=1 or not (out/'mutation-mismatch.json').exists()):code=2
+--- a/tensor_cuda/tests/test_apa_p1f1_cpu.py
++++ b/tensor_cuda/tests/test_apa_p1f1_cpu.py
+@@ -5,8 +5,9 @@
+ to APA_SPO2_D1_END binding) is executed from source in a namespace whose _C,
+ zeros, quant tables and native _spo2 entries are recording fakes; apa_packed.py
+ is loaded from source. R9's loader runs against real binaries in child
+-processes: a module built without TC_APA_PACKED (production's) and a packed
+-build (Build F, path from APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
++processes: a module built without TC_APA_PACKED (path from
++APA_P1F1_NON_PACKED_MODULE) and a packed build (Build F, path from
++APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
+ APA_P1F1_SRC points the loader at a mutant copy of the package (S5).
+ 
+ Prior art: test doubles / recording fakes (Meszaros, xUnit Test Patterns, 2007);
+@@ -27,8 +28,7 @@
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ SRC = Path(os.environ.get("APA_P1F1_SRC", ROOT / "tensor_cuda/tensor_cuda"))
+-NON_PACKED_MODULE = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/tensor_cuda/"
+-                         "_tensor_cuda.cpython-312-x86_64-linux-gnu.so")
++NON_PACKED_MODULE = os.environ.get("APA_P1F1_NON_PACKED_MODULE")
+ PACKED_MODULE = os.environ.get("APA_P1F1_PACKED_MODULE")
+ _COUNTER = itertools.count()
+ 
+@@ -281,12 +281,17 @@
+ def zeros(*a, **k):
+     calls.append("zeros")
+     raise AssertionError("allocated")
++# Prior art: CPython extension initialization (PEP 489, 2015), applied to the base engine.
++spec = importlib.util.spec_from_file_location("_tensor_cuda", so)
++engine = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(engine)
++assert callable(engine.empty) and hasattr(engine, "Tensor")
+ if mode == "simulate_failure":
+     real = importlib.util.module_from_spec
+     def failing(spec):
+         raise ImportError("simulated failure of the second initializer")
+     importlib.util.module_from_spec = failing
+-ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": types.SimpleNamespace(__file__=so),
++ns = {"__name__": "tcf1_loader", "__package__": "tcf1_loader", "_C": engine,
+       "zeros": zeros, "__all__": [], "apa_packed": None}
+ result = {}
+ try:
+@@ -324,7 +329,8 @@
+ 
+ 
+ def test_r9_non_packed_module_raises_clear_error_before_allocating():
+-    assert NON_PACKED_MODULE.exists()
++    if not NON_PACKED_MODULE or not Path(NON_PACKED_MODULE).is_file():
++        pytest.skip("TensorCUDA build product absent: non-packed module")
+     r = run_loader(NON_PACKED_MODULE)
+     assert r["import"] == "ok" and r["spo2_is_none"], r
+     for name, err in r["errors"].items():

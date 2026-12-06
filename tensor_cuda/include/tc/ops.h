@@ -314,8 +314,10 @@ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spo2_run(const NDArray&,const ND
 namespace tc {
 std::pair<NDArray,NDArray> apa_spq1_int4_stats(const NDArray&,const NDArray&,const NDArray&,int,float,float);
 std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray&,const NDArray&,int);
+std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray&,const NDArray&,int,int64_t,int64_t,int64_t);
 NDArray apa_spq1_rotate(const NDArray&,const NDArray&,int,bool);
 void apa_spq1_pack(const NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,const NDArray&,int,bool);
+void apa_spq1_pack_pitched(NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,bool,int64_t,int64_t,int64_t,const NDArray*,const NDArray&,NDArray*,const NDArray*);
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&);
 // APA_SPQ4_BEGIN decl
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq4_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,bool,const NDArray*,bool,const std::string&,const std::string&,const std::string&);
@@ -332,6 +334,7 @@ std::vector<NDArray> apa_eb2b_run(const NDArray&,const NDArray&,const NDArray&,c
 // Prior art: Flash-Decoding 2023 split-K/merge; NVIDIA threadFenceReduction
 // last-block pattern; TurboQuant 2025 rotated query (details in eb3.cuh).
 std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int);
+std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
 std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
 // APA_EB3_END decl
 #endif
@@ -340,6 +343,7 @@ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
 // Prior art: ThriftAttention 2026 / Calver tk8 block promotion (via E2a/EB2b); KIVI 2024 per-token V;
 // Flash-Decoding 2023; NVIDIA threadFenceReduction last-block pattern (details in eb4.cuh).
 std::vector<NDArray> apa_eb4_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,float,const NDArray*,const std::string&,bool,const NDArray*,bool,bool);
+std::vector<NDArray> apa_eb4_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,float,const NDArray*,const std::string&,bool,const NDArray*,bool,bool,int64_t,int64_t,int64_t,int64_t,int64_t,int64_t);
 std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb4_resources();
 // APA_EB4_END decl
 #endif

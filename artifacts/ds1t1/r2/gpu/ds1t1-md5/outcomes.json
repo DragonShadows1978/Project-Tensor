@@ -1,0 +1,150 @@
+{
+  "exit": 1,
+  "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1merge",
+  "build_products": {
+    "PROTOCOL-2 Hugging Face inputs": true,
+    "MiniCPM3-4B Hugging Face snapshot": true,
+    "pybind11 headers": false,
+    "non-packed module": false
+  },
+  "collection_finished": true,
+  "collected": [
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]"
+  ],
+  "collection_outcomes": [],
+  "phases": [
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "call",
+      "outcome": "failed",
+      "detail": "B = 1, H = 4, KV = 2, S = 65, capacities = (70, 70, 70, 70, 70)\n\n    @pytest.mark.parametrize(\n        \"B,H,KV,S,capacities\",\n        [\n            pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id=\"w1-s65\"),\n            pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id=\"w1-s600\"),\n            pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id=\"distinct-full-chunk\"),\n        ],\n    )\n    def test_pitched_matches_compact(B, H, KV, S, capacities):\n        D = 128\n        k_cap, v_cap, vi_cap, vs_cap, codes_cap = capacities\n        rng = np.random.default_rng(20261205)\n        q = cuda(rng.standard_normal((B, H, 1, D)))\n        k = rng.standard_normal((B, KV, S, D)).astype(np.float32)\n        v = rng.standard_normal((B, KV, v_cap, D)).astype(np.float32)\n        v[:, :, S:] = 3e4\n    \n        kc, vc = cuda(k), cuda(v[:, :, :S])\n        k_backing = np.full((B, KV, k_cap, D), 3e4, dtype=np.float32)\n        k_backing[:, :, :S] = -k\n        kp, vp = cuda(k_backing), cuda(v)\n        seed, rows = cuda(k[:, :, :1]), cuda(k[:, :, 1:])\n        compact = tc.ApaSpq1Workspace(kc, S, fmt=\"tq4\")\n        pitched = tc.ApaSpq1Workspace(seed, codes_cap, fmt=\"tq4\")\n        k_tail = kp.numpy()[:, :, S:].tobytes()\n        pitched.append_pitched(kp, rows=rows, S=S, valid_rows=S, k_row_stride=k_cap * D)\n    \n>       assert pitched.codes.numpy()[:, :, :S].tobytes() == compact.codes.numpy().tobytes(), \"append codes differ\"\nE       AssertionError: append codes differ\nE       assert b'buT\\xd6\\xae...xaaf0\\xd8\\x87' == b'buT\\xd6\\xae...xc9\\x96L\\x87X'\nE         \nE         At index 8256 diff: b'\\x8c' != b'M'\nE         Use -v to get more diff\n\ntensor_cuda/tests/test_apa_ds1_pitched.py:60: AssertionError",
+      "reason": "AssertionError: append codes differ\nassert b'buT\\xd6\\xae...xaaf0\\xd8\\x87' == b'buT\\xd6\\xae...xc9\\x96L\\x87X'\n  \n  At index 8256 diff: b'\\x8c' != b'M'\n  Use -v to get more diff"
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "call",
+      "outcome": "failed",
+      "detail": "B = 2, H = 8, KV = 2, S = 600, capacities = (640, 640, 640, 640, 640)\n\n    @pytest.mark.parametrize(\n        \"B,H,KV,S,capacities\",\n        [\n            pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id=\"w1-s65\"),\n            pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id=\"w1-s600\"),\n            pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id=\"distinct-full-chunk\"),\n        ],\n    )\n    def test_pitched_matches_compact(B, H, KV, S, capacities):\n        D = 128\n        k_cap, v_cap, vi_cap, vs_cap, codes_cap = capacities\n        rng = np.random.default_rng(20261205)\n        q = cuda(rng.standard_normal((B, H, 1, D)))\n        k = rng.standard_normal((B, KV, S, D)).astype(np.float32)\n        v = rng.standard_normal((B, KV, v_cap, D)).astype(np.float32)\n        v[:, :, S:] = 3e4\n    \n        kc, vc = cuda(k), cuda(v[:, :, :S])\n        k_backing = np.full((B, KV, k_cap, D), 3e4, dtype=np.float32)\n        k_backing[:, :, :S] = -k\n        kp, vp = cuda(k_backing), cuda(v)\n        seed, rows = cuda(k[:, :, :1]), cuda(k[:, :, 1:])\n        compact = tc.ApaSpq1Workspace(kc, S, fmt=\"tq4\")\n        pitched = tc.ApaSpq1Workspace(seed, codes_cap, fmt=\"tq4\")\n        k_tail = kp.numpy()[:, :, S:].tobytes()\n        pitched.append_pitched(kp, rows=rows, S=S, valid_rows=S, k_row_stride=k_cap * D)\n    \n>       assert pitched.codes.numpy()[:, :, :S].tobytes() == compact.codes.numpy().tobytes(), \"append codes differ\"\nE       AssertionError: append codes differ\nE       assert b'xgK)D\\x83\\x...4\\x8d\\x84\\xfb' == b'xgK)D\\x83\\x...JIDG\\x86X\\x82'\nE         \nE         At index 76736 diff: b'\\x86' != b'h'\nE         Use -v to get more diff\n\ntensor_cuda/tests/test_apa_ds1_pitched.py:60: AssertionError",
+      "reason": "AssertionError: append codes differ\nassert b'xgK)D\\x83\\x...4\\x8d\\x84\\xfb' == b'xgK)D\\x83\\x...JIDG\\x86X\\x82'\n  \n  At index 76736 diff: b'\\x86' != b'h'\n  Use -v to get more diff"
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "call",
+      "outcome": "failed",
+      "detail": "B = 2, H = 4, KV = 1, S = 256, capacities = (768, 576, 448, 512, 640)\n\n    @pytest.mark.parametrize(\n        \"B,H,KV,S,capacities\",\n        [\n            pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id=\"w1-s65\"),\n            pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id=\"w1-s600\"),\n            pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id=\"distinct-full-chunk\"),\n        ],\n    )\n    def test_pitched_matches_compact(B, H, KV, S, capacities):\n        D = 128\n        k_cap, v_cap, vi_cap, vs_cap, codes_cap = capacities\n        rng = np.random.default_rng(20261205)\n        q = cuda(rng.standard_normal((B, H, 1, D)))\n        k = rng.standard_normal((B, KV, S, D)).astype(np.float32)\n        v = rng.standard_normal((B, KV, v_cap, D)).astype(np.float32)\n        v[:, :, S:] = 3e4\n    \n        kc, vc = cuda(k), cuda(v[:, :, :S])\n        k_backing = np.full((B, KV, k_cap, D), 3e4, dtype=np.float32)\n        k_backing[:, :, :S] = -k\n        kp, vp = cuda(k_backing), cuda(v)\n        seed, rows = cuda(k[:, :, :1]), cuda(k[:, :, 1:])\n        compact = tc.ApaSpq1Workspace(kc, S, fmt=\"tq4\")\n        pitched = tc.ApaSpq1Workspace(seed, codes_cap, fmt=\"tq4\")\n        k_tail = kp.numpy()[:, :, S:].tobytes()\n        pitched.append_pitched(kp, rows=rows, S=S, valid_rows=S, k_row_stride=k_cap * D)\n    \n>       assert pitched.codes.numpy()[:, :, :S].tobytes() == compact.codes.numpy().tobytes(), \"append codes differ\"\nE       AssertionError: append codes differ\nE       assert b'\\xca7\\xc7\\x...\\x8e}\\xd9\\x95' == b'\\xca7\\xc7\\x...m\\x8c\\xa4\\x81'\nE         \nE         At index 32704 diff: b'%' != b'\\x84'\nE         Use -v to get more diff\n\ntensor_cuda/tests/test_apa_ds1_pitched.py:60: AssertionError",
+      "reason": "AssertionError: append codes differ\nassert b'\\xca7\\xc7\\x...\\x8e}\\xd9\\x95' == b'\\xca7\\xc7\\x...m\\x8c\\xa4\\x81'\n  \n  At index 32704 diff: b'%' != b'\\x84'\n  Use -v to get more diff"
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    }
+  ],
+  "read_attempts": [],
+  "engine": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD5/export/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+}

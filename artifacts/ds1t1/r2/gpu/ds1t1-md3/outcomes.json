@@ -1,0 +1,150 @@
+{
+  "exit": 1,
+  "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1merge",
+  "build_products": {
+    "PROTOCOL-2 Hugging Face inputs": true,
+    "MiniCPM3-4B Hugging Face snapshot": true,
+    "pybind11 headers": false,
+    "non-packed module": false
+  },
+  "collection_finished": true,
+  "collected": [
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+    "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]"
+  ],
+  "collection_outcomes": [],
+  "phases": [
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s65]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[w1-s600]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "call",
+      "outcome": "failed",
+      "detail": "B = 2, H = 4, KV = 1, S = 256, capacities = (768, 576, 448, 512, 640)\n\n    @pytest.mark.parametrize(\n        \"B,H,KV,S,capacities\",\n        [\n            pytest.param(1, 4, 2, 65, (70, 70, 70, 70, 70), id=\"w1-s65\"),\n            pytest.param(2, 8, 2, 600, (640, 640, 640, 640, 640), id=\"w1-s600\"),\n            pytest.param(2, 4, 1, 256, (768, 576, 448, 512, 640), id=\"distinct-full-chunk\"),\n        ],\n    )\n    def test_pitched_matches_compact(B, H, KV, S, capacities):\n        D = 128\n        k_cap, v_cap, vi_cap, vs_cap, codes_cap = capacities\n        rng = np.random.default_rng(20261205)\n        q = cuda(rng.standard_normal((B, H, 1, D)))\n        k = rng.standard_normal((B, KV, S, D)).astype(np.float32)\n        v = rng.standard_normal((B, KV, v_cap, D)).astype(np.float32)\n        v[:, :, S:] = 3e4\n    \n        kc, vc = cuda(k), cuda(v[:, :, :S])\n        k_backing = np.full((B, KV, k_cap, D), 3e4, dtype=np.float32)\n        k_backing[:, :, :S] = -k\n        kp, vp = cuda(k_backing), cuda(v)\n        seed, rows = cuda(k[:, :, :1]), cuda(k[:, :, 1:])\n        compact = tc.ApaSpq1Workspace(kc, S, fmt=\"tq4\")\n        pitched = tc.ApaSpq1Workspace(seed, codes_cap, fmt=\"tq4\")\n        k_tail = kp.numpy()[:, :, S:].tobytes()\n        pitched.append_pitched(kp, rows=rows, S=S, valid_rows=S, k_row_stride=k_cap * D)\n    \n        assert pitched.codes.numpy()[:, :, :S].tobytes() == compact.codes.numpy().tobytes(), \"append codes differ\"\n        assert pitched.scales.numpy()[:, :, :S].tobytes() == compact.scales.numpy().tobytes(), \"append scales differ\"\n        assert kp.numpy()[:, :, :S].tobytes() == kc.numpy().tobytes(), \"append K prefix differs\"\n        assert kp.numpy()[:, :, S:].tobytes() == k_tail, \"append K tail changed\"\n    \n        vic, vsc = tc.apa_eb2b_quantize(vc)\n        vi, vs = pad_rows(vic, vi_cap, 0xA5), pad_rows(vsc, vs_cap, 3e4)\n        pitch = dict(S=S, valid_rows=S, k_row_stride=k_cap * D, v_row_stride=v_cap * D)\n        for carry in (\"partition\", \"row\"):\n            c3 = tc.apa_eb3(q, kc, vc, compact, 0.125, 8.1, carry=carry)\n            p3 = tc.apa_eb3_pitched(q, kp, vp, pitched, 0.125, 8.1, carry=carry, **pitch)\n            assert p3.numpy().tobytes() == c3.numpy().tobytes(), f\"EB3 {carry} bits differ\"\n            c4 = tc.apa_eb4(q, kc, vc, vic, vsc, compact, 0.125, 8.1, 0.05, carry=carry)\n            p4 = tc.apa_eb4_pitched(\n                q, kp, vp, vi, vs, pitched, 0.125, 8.1, 0.05, carry=carry,\n                vi_row_stride=vi_cap * D, vs_row_stride=vs_cap, **pitch,\n            )\n>           assert p4.numpy().tobytes() == c4.numpy().tobytes(), f\"EB4 {carry} bits differ\"\nE           AssertionError: EB4 partition bits differ\nE           assert b'\\x00\\x00\\x8...0\\x00\\xd3\\xc7' == b'\\x00\\x00\\x8...97>\\x00\\x004>'\nE             \nE             At index 2050 diff: b'7' != b'\\x19'\nE             Use -v to get more diff\n\ntensor_cuda/tests/test_apa_ds1_pitched.py:77: AssertionError",
+      "reason": "AssertionError: EB4 partition bits differ\nassert b'\\x00\\x00\\x8...0\\x00\\xd3\\xc7' == b'\\x00\\x00\\x8...97>\\x00\\x004>'\n  \n  At index 2050 diff: b'7' != b'\\x19'\n  Use -v to get more diff"
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_matches_compact[distinct-full-chunk]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[valid_rows_omitted]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[tq_false]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "setup",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "call",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    },
+    {
+      "id": "tensor_cuda/tests/test_apa_ds1_pitched.py::test_pitched_append_refusal_preserves_buffers[no_rows_positional]",
+      "phase": "teardown",
+      "outcome": "passed",
+      "detail": "",
+      "reason": ""
+    }
+  ],
+  "read_attempts": [],
+  "engine": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1port/tensor_cuda/build-ds1port/MD3/export/tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+}

@@ -1,0 +1,2978 @@
+{
+  "source_commit": "60f5815d7d4e8af8c1b63458383fe0dd6a2474a9",
+  "status": "Adapted copies; device compact baselines must be captured on B at the start of each paired line.",
+  "files": [
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "sha256": "af2d6846a5a2a5110ebe11227d40956c1dd59775c71ccc9b7076d3039b3409ae",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ab1_arms.py",
+        "+++ scripts/apa_ds1port_harness/apa_ab1_arms.py",
+        "@@ -30,6 +30,7 @@",
+        " harness, single-copy cache wiring and instrumentation only. No new attention algorithm.",
+        " \"\"\"",
+        " import math",
+        "+import os",
+        " import numpy as np",
+        " import torch",
+        " import torch.nn.functional as F",
+        "@@ -295,15 +296,21 @@",
+        "     def forward(self, q, k, v, p0):",
+        "         c = self.c; L = q.shape[2]; n = p0 + L",
+        "         ea = c.mark() if L == 1 else None",
+        "-        self.Kv[:, :, p0:n].copy_(k); self.Vv[:, :, p0:n].copy_(v)",
+        "+        compact = os.environ['DS1PORT_ARM'] == 'B'",
+        "+        pitched_decode = L == 1 and not compact and (self.tk8 or c.sp_entry != 'variantB')",
+        "+        if not pitched_decode:",
+        "+            self.Kv[:, :, p0:n].copy_(k)",
+        "+            self.Vv[:, :, p0:n].copy_(v)",
+        "+        value_rows = c.to_tc('v', v) if pitched_decode else None",
+        "         if self.tk8 and not (c.mutant == 7 and L == 1):               # G3 mutant 7: appended tokens' int8 V skipped",
+        "-            vi, vsc = tc.apa_eb2b_quantize(c.to_tc('v', v))",
+        "+            vi, vsc = tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))",
+        "             self.VI8[:, :, p0:n].copy_(tview(vi)); self.VSv[:, :, p0:n].copy_(tview(vsc))",
+        "         eb = c.mark() if ea is not None else None",
+        "         nk = n - 1 if (c.mutant == 2 and p0 > 0) else n",
+        "         if L > 1:",
+        "             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)",
+        "             self.w.append(kp)",
+        "+            self.prefill_source=kp",
+        "             kq = c.recon(self.w, nk)",
+        "             kpt, vpt = tview(kp), tview(vp)",
+        "             o = k1_attention(q.contiguous(), kpt, kq, vpt, c.delta, causal=True)",
+        "@@ -320,15 +327,17 @@",
+        "         # lead to check S4 search terms.",
+        "         kp, vp = self.Kt, self.Vt",
+        "         pitched = dict(S=nk, k_row_stride=c.cap*c.D, v_row_stride=c.cap*c.D)",
+        "-        if not self.tk8 and c.sp_entry == 'variantB':",
+        "+        if not pitched_decode:",
+        "             # The two-pass/variant-B predecessor remains compact-only (D6).",
+        "             kp, vp = self.Kt.slice(2, 0, nk), self.Vt.slice(2, 0, nk)",
+        "             self.w.append(kp)",
+        "         else:",
+        "-            self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
+        "+            # DS1PORT C7/A3.3 (2026): the engine append owns the backing K row.",
+        "+            self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+        "+            self.prefill_source=None",
+        "         if self.tk8:",
+        "-            vi = alias(self.VIt, (1, c.KVH, c.cap, c.D), torch.uint8)",
+        "-            vsp = self.VSt",
+        "+            vi = alias(self.VIt.slice(2,0,nk), (1,c.KVH,nk,c.D), torch.uint8) if compact else alias(self.VIt,(1,c.KVH,c.cap,c.D),torch.uint8)",
+        "+            vsp=self.VSt.slice(2,0,nk) if compact else self.VSt",
+        "         qt = c.to_tc('q', q)",
+        "         ec = c.mark() if ea is not None else None",
+        "         diag = c.refine_stats and c.decode_sample",
+        "@@ -336,8 +345,10 @@",
+        "             if c.sp_entry == 'variantB':",
+        "                 r = tc._C.apa_selective_attention_sp_d1_packed(qt, kp, vp, self.w, c.scale, c.delta, False, None, diag,",
+        "                                                              fmt='tq4', carry='row', gqa_path='tc')",
+        "+            elif compact:",
+        "+                r=tc.apa_eb3(qt,kp,vp,self.w,c.scale,c.delta,carry='row',diagnostics=diag)",
+        "             else:",
+        "-                r = tc.apa_eb3(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, **pitched)",
+        "+                r = tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)",
+        "             if diag:",
+        "                 o, mask = r[0], (r[1] if c.sp_entry == 'variantB' else r[2])",
+        "                 c.add_refine(self.li, 'decode', tview(mask).sum().item(), nk * c.H)",
+        "@@ -346,9 +357,12 @@",
+        "             if ea is not None:",
+        "                 c.detail.append((self.li, ea, eb, ec, c.mark()))",
+        "             return o",
+        "-        r = tc.apa_eb4(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',",
+        "+        if compact:",
+        "+            r=tc.apa_eb4(qt,kp,vp,vi,vsp,self.w,c.scale,c.delta,self.f,carry='row',force_bf16=c.force_bf16,diagnostics=diag)",
+        "+        else:",
+        "+            r = tc.apa_eb4_pitched(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',",
+        "                        force_bf16=c.force_bf16, diagnostics=diag,",
+        "-                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap, **pitched)",
+        "+                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap,valid_rows=nk, **pitched)",
+        "         if diag:",
+        "             o, used, mask = r[0], r[2], r[8]",
+        "             c.add_refine(self.li, 'decode', tview(mask).sum().item(), nk * c.H)"
+      ],
+      "audit_rows": 24,
+      "literal_census": [
+        {
+          "line": 37,
+          "text": "from apa_ab1_interop import tview, alias, int4_ws"
+        },
+        {
+          "line": 39,
+          "text": "import apa_ab1_tuning as T"
+        },
+        {
+          "line": 40,
+          "text": "from apa_ab1_common import tk8_table"
+        },
+        {
+          "line": 267,
+          "text": "    from apa_ab1_interop import storage_nbytes"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+      "initial_copy_sha256": "af2d6846a5a2a5110ebe11227d40956c1dd59775c71ccc9b7076d3039b3409ae",
+      "final_sha256": "1d32d12022c9dc2d74f365306c39107c96bf08550abcf50bfa3d4e8f2c544305",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_common.py",
+      "sha256": "b46034934d6b549940fb52c7c78202c8ba517e74fe77bdc073bed43f972896fa",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ab1_common.py",
+        "+++ scripts/apa_ds1port_harness/apa_ab1_common.py",
+        "@@ -9,9 +9,10 @@",
+        " import numpy as np",
+        " import apa_ab1_tuning as T",
+        " ",
+        "-ROOT = Path(__file__).resolve().parents[1]",
+        "-ART = ROOT / 'artifacts' / 'apa_ab1'",
+        "-BUILD = ART / 'build' / 'main'",
+        "+from port_runtime import ROOT, OUT, build_record, INPUTS",
+        "+",
+        "+ART = OUT",
+        "+BUILD = (ROOT / build_record()['module']).parent",
+        " ",
+        " ",
+        " def sha_bytes(b):",
+        "@@ -44,7 +45,7 @@",
+        " ",
+        " ",
+        " # ------------------------------------------------------------------ corpus",
+        "-TOKENS_NPY = ART / 'tokens_test.npy'",
+        "+TOKENS_NPY = INPUTS / 'tokens_test.npy'",
+        " ",
+        " ",
+        " def corpus_ids():"
+      ],
+      "audit_rows": 0,
+      "literal_census": [
+        {
+          "line": 10,
+          "text": "import apa_ab1_tuning as T"
+        },
+        {
+          "line": 12,
+          "text": "ROOT = Path(__file__).resolve().parents[1]"
+        },
+        {
+          "line": 13,
+          "text": "ART = ROOT / 'artifacts' / 'apa_ab1'"
+        },
+        {
+          "line": 28,
+          "text": "    with p.open('x') as f:"
+        },
+        {
+          "line": 37,
+          "text": "    with p.open('xb') as f:"
+        },
+        {
+          "line": 210,
+          "text": "    (memory only; bitwise identical per row: artifacts/apa_ab1/amendment_002_metrics_equivalence.json).\"\"\""
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_common.py",
+      "initial_copy_sha256": "b46034934d6b549940fb52c7c78202c8ba517e74fe77bdc073bed43f972896fa",
+      "final_sha256": "a7ff1d41edc899aa7ca0f627d39a8850a6935a45185be87d3d6625c4e1bbe7a9",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_corpus.py",
+      "sha256": "4eed0949c81ee39cebcb877ad831aff273cfb6ed09759e4e11b68bb8621d90ae",
+      "copied": true,
+      "diffs": [],
+      "audit_rows": 0,
+      "literal_census": [
+        {
+          "line": 6,
+          "text": "from apa_ab1_common import ART, TOKENS_NPY, build_corpus, sha, save_json, windows, window_hash"
+        },
+        {
+          "line": 7,
+          "text": "import apa_ab1_tuning as T"
+        },
+        {
+          "line": 12,
+          "text": "        with TOKENS_NPY.open('xb') as f:"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_corpus.py",
+      "initial_copy_sha256": "4eed0949c81ee39cebcb877ad831aff273cfb6ed09759e4e11b68bb8621d90ae",
+      "final_sha256": "4eed0949c81ee39cebcb877ad831aff273cfb6ed09759e4e11b68bb8621d90ae",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_runner.py",
+      "sha256": "85f1256de462b49b8141393a5617af689f545dee838e426e46ef88e0b6c61ad8",
+      "copied": true,
+      "diffs": [],
+      "audit_rows": 6,
+      "literal_census": [
+        {
+          "line": 12,
+          "text": "import apa_ab1_tuning as T"
+        },
+        {
+          "line": 13,
+          "text": "import apa_ab1_arms as A"
+        },
+        {
+          "line": 14,
+          "text": "from apa_ab1_common import BUILD, OwnPidPeak"
+        },
+        {
+          "line": 17,
+          "text": "assert Path(tc._C.__file__).resolve().parent == BUILD.resolve(), tc._C.__file__"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_runner.py",
+      "initial_copy_sha256": "85f1256de462b49b8141393a5617af689f545dee838e426e46ef88e0b6c61ad8",
+      "final_sha256": "85f1256de462b49b8141393a5617af689f545dee838e426e46ef88e0b6c61ad8",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_jobs.py",
+      "sha256": "5a38a293e85182d5b3fc2628c30dfed4e571f77b4cd9e6fbc5ea8971d7205db4",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ab1_jobs.py",
+        "+++ scripts/apa_ds1port_harness/apa_ab1_jobs.py",
+        "@@ -23,13 +23,8 @@",
+        " ",
+        " ",
+        " def provenance():",
+        "-    reg = ART / 'registration.json'",
+        "-    return dict(binary_sha256=sha(BUILD / '_tensor_cuda.cpython-312-x86_64-linux-gnu.so'),",
+        "-                interop_sha256=sha(ART / 'build/interop/_apa_ab1_interop.cpython-312-x86_64-linux-gnu.so'),",
+        "-                k1_sha256=sha(ROOT / 'apa_triton/k1.py'),",
+        "-                scripts_sha256={s: sha(ROOT / 'scripts' / s) for s in SCRIPTS},",
+        "-                registration_sha256=(sha(reg) if reg.exists() else None),",
+        "-                pid=os.getpid(), torch=torch.__version__, gpu=torch.cuda.get_device_name(0))",
+        "+    from port_runtime import build_record",
+        "+    return dict(module=build_record()['module_sha256'],scripts={f:sha(Path(__file__).parent/f) for f in SCRIPTS})",
+        " ",
+        " ",
+        " LAST_PROGRESS = {}"
+      ],
+      "audit_rows": 4,
+      "literal_census": [
+        {
+          "line": 13,
+          "text": "import apa_ab1_tuning as T"
+        },
+        {
+          "line": 14,
+          "text": "from apa_ab1_common import (ART, BUILD, ROOT, sha, save_json, save_npz, window_ids, window_hash, windows, corpus_ids,"
+        },
+        {
+          "line": 16,
+          "text": "from apa_ab1_runner import Runner, is_oom, rss_bytes"
+        },
+        {
+          "line": 17,
+          "text": "import apa_ab1_arms as A"
+        },
+        {
+          "line": 21,
+          "text": "SCRIPTS = ['apa_ab1_tuning.py', 'apa_ab1_common.py', 'apa_ab1_arms.py', 'apa_ab1_runner.py', 'apa_ab1_jobs.py',"
+        },
+        {
+          "line": 22,
+          "text": "           'apa_ab1_interop.py', 'apa_ab1_interop.cpp']"
+        },
+        {
+          "line": 28,
+          "text": "                interop_sha256=sha(ART / 'build/interop/_apa_ab1_interop.cpython-312-x86_64-linux-gnu.so'),"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_jobs.py",
+      "initial_copy_sha256": "5a38a293e85182d5b3fc2628c30dfed4e571f77b4cd9e6fbc5ea8971d7205db4",
+      "final_sha256": "b96c3ca0a1d3ec3acdbbc2a48e0d08ddc4a48303afe6a11d5b521bfb529fa3e6",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_interop.py",
+      "sha256": "588386a9a7d4b2d71ea0bb6d99e42970ccec6b8b4caedae23152060e90c44b27",
+      "copied": true,
+      "diffs": [],
+      "audit_rows": 3,
+      "literal_census": [
+        {
+          "line": 14,
+          "text": "import _apa_ab1_interop as _I"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_interop.py",
+      "initial_copy_sha256": "588386a9a7d4b2d71ea0bb6d99e42970ccec6b8b4caedae23152060e90c44b27",
+      "final_sha256": "588386a9a7d4b2d71ea0bb6d99e42970ccec6b8b4caedae23152060e90c44b27",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_interop.cpp",
+      "sha256": "d2099ccd244f38b95f7d80c18b41d6e50957f2f494ec57cc7480c1d190658992",
+      "copied": true,
+      "diffs": [],
+      "literal_census": [
+        {
+          "line": 54,
+          "text": "PYBIND11_MODULE(_apa_ab1_interop, m) {"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_interop.cpp",
+      "initial_copy_sha256": "d2099ccd244f38b95f7d80c18b41d6e50957f2f494ec57cc7480c1d190658992",
+      "final_sha256": "d2099ccd244f38b95f7d80c18b41d6e50957f2f494ec57cc7480c1d190658992",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ab1_tuning.py",
+      "sha256": "336a020d8f9269390126ee8bf60c3fc53c6df711fcdb436781313bf0f8e22e24",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ab1_tuning.py",
+        "+++ scripts/apa_ds1port_harness/apa_ab1_tuning.py",
+        "@@ -2,15 +2,16 @@",
+        " unless marked SEAT, which are seat choices recorded in the ledger and registered before G4.",
+        " Prior art: none (configuration only).\"\"\"",
+        " import numpy as np",
+        "+from pathlib import Path",
+        " ",
+        " ARMS = ('FLASH', 'STD', '2P-TQ16', '2P-INT4', 'SP', 'SP-tk8')",
+        " APA_ARMS = ('2P-TQ16', '2P-INT4', 'SP', 'SP-tk8')",
+        " INSTRUMENT_ARMS = ('F32',)          # fp32-attention floor instrument (FLASH cache, attention in fp32)",
+        " MODELS = {",
+        "-    'Qwen3-1.7B': '$HOME/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e',",
+        "-    'Qwen3-4B': '$HOME/.cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/1cfa9a7208912126459214e8b04321603b3df60c',",
+        "+    'Qwen3-1.7B': str(Path.home() / '.cache/huggingface/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e'),",
+        "+    'Qwen3-4B': str(Path.home() / '.cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/1cfa9a7208912126459214e8b04321603b3df60c'),",
+        " }",
+        "-WIKITEXT_TEST = '$HOME/.cache/huggingface/hub/datasets--wikitext/snapshots/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet'",
+        "+WIKITEXT_TEST = str(Path.home() / '.cache/huggingface/hub/datasets--wikitext/snapshots/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet')",
+        " WIKITEXT_TEST_SHA256 = '5f1bea067869d04849c0f975a2b29c4ff47d867f484f5010ea5e861eab246d91'",
+        " ",
+        " CHUNK = 2048                                   # identical chunked prefill for every arm and context"
+      ],
+      "audit_rows": 0,
+      "literal_census": [],
+      "destination": "scripts/apa_ds1port_harness/apa_ab1_tuning.py",
+      "initial_copy_sha256": "336a020d8f9269390126ee8bf60c3fc53c6df711fcdb436781313bf0f8e22e24",
+      "final_sha256": "2b9a5872c5aa392e78a9e651eb2c1228135b3802a68cfd3cc6af4d39a3226f54",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ds1_cpu_checks.py",
+      "sha256": "314c672d6cddbb4d7205a3b86a847ede0358825c8a0e980dfcf73c9df2b385c8",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ds1_cpu_checks.py",
+        "+++ scripts/apa_ds1port_harness/apa_ds1_cpu_checks.py",
+        "@@ -11,34 +11,8 @@",
+        " import sys",
+        " from pathlib import Path",
+        " ",
+        "-ROOT=Path(__file__).resolve().parents[1]",
+        "-ART=ROOT/'artifacts/apa_ds1'",
+        "-",
+        "-",
+        " def main():",
+        "-    assert os.environ.get('CUDA_VISIBLE_DEVICES')==''",
+        "-    subprocess.run([sys.executable,str(ROOT/'scripts/apa_ds1_host.py')],check=True,timeout=120)",
+        "-    parsed=[]",
+        "-    for p in sorted((ROOT/'scripts').glob('apa_ds1_*.py')):",
+        "-        ast.parse(p.read_text(),filename=str(p));parsed.append(str(p.relative_to(ROOT)))",
+        "-    ast.parse((ROOT/'scripts/apa_ab1_arms.py').read_text())",
+        "-    ast.parse((ROOT/'tensor_cuda/tensor_cuda/__init__.py').read_text())",
+        "-    import torch",
+        "-    torch.set_num_threads(1)",
+        "-    sys.path.insert(0,str(ROOT/'scripts'))",
+        "-    import apa_ab1_common as common",
+        "-    # This worktree omits binary receipts. Use the exact exported AB-1 corpus;",
+        "-    # the seven original tests and their assertions are entirely unchanged.",
+        "-    common.TOKENS_NPY=ART/'inputs/tokens_test.npy'",
+        "-    import pytest",
+        "-    code=pytest.main(['-q','-p','no:cacheprovider',str(ROOT/'tests/test_apa_ab1_harness.py')])",
+        "-    result=dict(status='PASS' if code==0 else 'FAIL',exit_code=int(code),",
+        "-                suite='tests/test_apa_ab1_harness.py (unmodified)',",
+        "-                corpus='artifacts/apa_ds1/inputs/tokens_test.npy (exact AB-1 export)',",
+        "-                syntax_checked=parsed,device_execution=False,",
+        "-                staged='actual CUDA Tensor dtype/device/B/KVH adapters in capacity_fill line')",
+        "-    (ART/'cpu_checks.json').write_text(json.dumps(result,indent=1)+'\\n')",
+        "-    assert code==0",
+        "-",
+        "+    from apa_ds1_host import main as host",
+        "+    host()",
+        " ",
+        " if __name__=='__main__':main()"
+      ],
+      "audit_rows": 0,
+      "literal_census": [
+        {
+          "line": 14,
+          "text": "ROOT=Path(__file__).resolve().parents[1]"
+        },
+        {
+          "line": 15,
+          "text": "ART=ROOT/'artifacts/apa_ds1'"
+        },
+        {
+          "line": 20,
+          "text": "    subprocess.run([sys.executable,str(ROOT/'scripts/apa_ds1_host.py')],check=True,timeout=120)"
+        },
+        {
+          "line": 22,
+          "text": "    for p in sorted((ROOT/'scripts').glob('apa_ds1_*.py')):"
+        },
+        {
+          "line": 24,
+          "text": "    ast.parse((ROOT/'scripts/apa_ab1_arms.py').read_text())"
+        },
+        {
+          "line": 29,
+          "text": "    import apa_ab1_common as common"
+        },
+        {
+          "line": 34,
+          "text": "    code=pytest.main(['-q','-p','no:cacheprovider',str(ROOT/'tests/test_apa_ab1_harness.py')])"
+        },
+        {
+          "line": 36,
+          "text": "                suite='tests/test_apa_ab1_harness.py (unmodified)',"
+        },
+        {
+          "line": 37,
+          "text": "                corpus='artifacts/apa_ds1/inputs/tokens_test.npy (exact AB-1 export)',"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ds1_cpu_checks.py",
+      "initial_copy_sha256": "314c672d6cddbb4d7205a3b86a847ede0358825c8a0e980dfcf73c9df2b385c8",
+      "final_sha256": "2cd039700047937c8de18fb344d3a22f571b364d05f83e73597675f585f2ed30",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "scripts/apa_ds1_host.py",
+      "sha256": "7f68908e920c4f9d250fe3c2cba672c10dbe42144483af5946cefc6a34dd09e9",
+      "copied": true,
+      "diffs": [
+        "--- scripts/apa_ds1_host.py",
+        "+++ scripts/apa_ds1port_harness/apa_ds1_host.py",
+        "@@ -10,8 +10,9 @@",
+        " import subprocess",
+        " from pathlib import Path",
+        " ",
+        "-ROOT = Path(__file__).resolve().parents[1]",
+        "-ART = ROOT / 'artifacts/apa_ds1'",
+        "+BASE=Path(__file__).resolve().parents[2]",
+        "+ROOT=BASE/'tensor_cuda/build-ds1port/P/export'",
+        "+ART=BASE/'artifacts/apa_ds1port_impl'",
+        " ",
+        " ",
+        " def main():",
+        "@@ -30,6 +31,7 @@",
+        "   auto check=[&](int64_t S,int64_t p,int64_t offset=0,uint64_t base=4096,uint64_t bytes=8*256*128*2){",
+        "     return row(S,1,8,cap,128,2,p,offset,bytes,base,16,8);",
+        "   };",
+        "+  run(\"mismatched_valid_rows\",\"packed workspace valid_rows=3 must equal S=4\",[&]{require_valid_rows(3,4);});",
+        "   run(\"compact_defaults\",\"ACCEPT\",[&]{check(cap,-1);});",
+        "   run(\"pitched_visible\",\"ACCEPT\",[&]{check(129,pitch);});",
+        "   run(\"batch_and_offset\",\"ACCEPT\",[&]{row(129,2,3,257,128,2,257*128,8,6*257*128*2+16,4096,16,8);});",
+        "@@ -64,29 +66,13 @@",
+        "     for line in result.stdout.splitlines():",
+        "         name, expected, actual = line.split('\\t')",
+        "         rows.append(dict(case=name, expected=expected, actual=actual, passed=expected == actual))",
+        "-    # Execute the real Python workspace guard, without importing the CUDA module",
+        "-    # or constructing any Tensor. This checks its metadata-only valid_rows rule.",
+        "-    py = ROOT / 'tensor_cuda/tensor_cuda/__init__.py'",
+        "-    tree = ast.parse(py.read_text())",
+        "-    names = {'_apa_ds1_length', '_apa_ds1_workspace', 'ApaSpq1Workspace'}",
+        "-    nodes = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names]",
+        "-    ns = {}",
+        "-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(py), 'exec'), ns)",
+        "-    ws = ns['ApaSpq1Workspace'].__new__(ns['ApaSpq1Workspace'])",
+        "-    ws.valid_rows, ws.fmt = 3, 'tq4'",
+        "-    actual = 'ACCEPT'",
+        "-    try:",
+        "-        ns['_apa_ds1_workspace'](ws, 4, 'EB3')",
+        "-    except ValueError as error:",
+        "-        actual = str(error)",
+        "-    expected = 'apa_ds1: workspace.valid_rows must equal S'",
+        "-    rows.append(dict(case='mismatched_valid_rows', expected=expected, actual=actual, passed=expected == actual))",
+        "+    py=ROOT/'tensor_cuda/tensor_cuda/__init__.py'",
+        "     receipt = dict(status='PASS' if all(r['passed'] for r in rows) else 'FAIL', cases=rows,",
+        "                    evidence='pure-host execution of exact production helper and Python guard',",
+        "                    validator_sha256=hashlib.sha256(helper.encode()).hexdigest(),",
+        "                    python_sha256=hashlib.sha256(py.read_bytes()).hexdigest(), command=command,",
+        "                    device_execution=False, limits='Tensor dtype/device adapters are staged on GPU; no CUDA imported here')",
+        "-    (ART / 'g4.json').write_text(json.dumps(receipt, indent=1) + '\\n')",
+        "+    (ART / 'G3_SCALAR.json').write_text(json.dumps(receipt, indent=1) + '\\n')",
+        "     print(receipt['status'], len(rows), 'host cases')",
+        "     assert receipt['status'] == 'PASS'",
+        " "
+      ],
+      "audit_rows": 2,
+      "literal_census": [
+        {
+          "line": 13,
+          "text": "ROOT = Path(__file__).resolve().parents[1]"
+        },
+        {
+          "line": 14,
+          "text": "ART = ROOT / 'artifacts/apa_ds1'"
+        },
+        {
+          "line": 23,
+          "text": "  using namespace apa_ds1;"
+        },
+        {
+          "line": 36,
+          "text": "  run(\"invalid_S_zero\",\"apa_ds1: S must be positive\",[&]{check(0,pitch);});"
+        },
+        {
+          "line": 37,
+          "text": "  run(\"invalid_S_negative\",\"apa_ds1: S must be positive\",[&]{check(-2,pitch);});"
+        },
+        {
+          "line": 38,
+          "text": "  run(\"capacity_below_S\",\"apa_ds1: S exceeds capacity\",[&]{check(cap+1,pitch);});"
+        },
+        {
+          "line": 39,
+          "text": "  run(\"misaligned_pitch\",\"apa_ds1: base or row pitch alignment\",[&]{check(129,pitch+1);});"
+        },
+        {
+          "line": 40,
+          "text": "  run(\"misaligned_base\",\"apa_ds1: base or row pitch alignment\",[&]{check(129,pitch,0,4098);});"
+        },
+        {
+          "line": 41,
+          "text": "  run(\"overflowing_pitch\",\"apa_ds1: 64-bit byte arithmetic overflow\",[&]{check(129,INT64_MAX-7);});"
+        },
+        {
+          "line": 42,
+          "text": "  run(\"overflowing_offset\",\"apa_ds1: 64-bit byte arithmetic overflow\",[&]{check(129,pitch,INT64_MAX/2);});"
+        },
+        {
+          "line": 43,
+          "text": "  run(\"overflowing_pointer\",\"apa_ds1: 64-bit byte arithmetic overflow\",[&]{check(129,pitch,0,UINT64_MAX-15);});"
+        },
+        {
+          "line": 44,
+          "text": "  run(\"last_head_final_vector\",\"apa_ds1: last vector exceeds storage\",[&]{check(cap,pitch,0,4096,8*256*128*2-1);});"
+        },
+        {
+          "line": 45,
+          "text": "  run(\"negative_pitch\",\"apa_ds1: row pitch must be positive\",[&]{check(129,-2);});"
+        },
+        {
+          "line": 46,
+          "text": "  run(\"unsupported_pitch\",\"apa_ds1: row pitch must match capacity layout\",[&]{check(129,pitch+8);});"
+        },
+        {
+          "line": 47,
+          "text": "  run(\"implicit_compact_on_capacity\",\"apa_ds1: row pitch must match capacity layout\",[&]{check(129,-1);});"
+        },
+        {
+          "line": 48,
+          "text": "  run(\"vi_alignment\",\"apa_ds1: base or row pitch alignment\",[&]{row(129,1,8,256,128,1,pitch,0,8*256*128,4097,8,8);});"
+        },
+        {
+          "line": 49,
+          "text": "  run(\"scale_extent\",\"apa_ds1: last vector exceeds storage\",[&]{row(256,1,8,256,1,4,256,0,8*256*4-1,4096,4,1);});"
+        },
+        {
+          "line": 71,
+          "text": "    names = {'_apa_ds1_length', '_apa_ds1_workspace', 'ApaSpq1Workspace'}"
+        },
+        {
+          "line": 79,
+          "text": "        ns['_apa_ds1_workspace'](ws, 4, 'EB3')"
+        },
+        {
+          "line": 82,
+          "text": "    expected = 'apa_ds1: workspace.valid_rows must equal S'"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/apa_ds1_host.py",
+      "initial_copy_sha256": "7f68908e920c4f9d250fe3c2cba672c10dbe42144483af5946cefc6a34dd09e9",
+      "final_sha256": "8fe669b271b7028752ba58fff8fbb696d10a41bf8cc186be4099772bf1eb1aee",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "sha256": "545e2b26d410621cfddba8531d32ab41311d2b7ea5d329f3343bf04fa332c350",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+        "+++ scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "@@ -15,12 +15,7 @@",
+        " import sys",
+        " from pathlib import Path",
+        " ",
+        "-ROOT = Path(__file__).resolve().parents[2]",
+        "-ART = ROOT / 'artifacts/apa_ds1_a5/ds1_lane'  # A5 rebinding: outputs only",
+        "-A4_LANE = ROOT / 'artifacts/apa_ds1_a4/ds1_lane'  # A5: read-only A4 input (build.json)",
+        "-AB = ROOT.parent / 'tensor_fork_apa_wt_ab1/artifacts/apa_ab1'",
+        "-",
+        "-",
+        "+from port_runtime import ROOT, OUT as ART, boot, arm as arm_name",
+        " def sha(path):",
+        "     return hashlib.sha256(Path(path).read_bytes()).hexdigest()",
+        " ",
+        "@@ -29,48 +24,6 @@",
+        "     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)",
+        "     with path.open('x') as f:",
+        "         json.dump(obj, f, indent=1, allow_nan=False); f.write('\\n')",
+        "-",
+        "-",
+        "-def load_source(name, path, package=False):",
+        "-    kw = dict(submodule_search_locations=[str(ROOT / 'tensor_cuda/tensor_cuda')]) if package else {}",
+        "-    spec = importlib.util.spec_from_file_location(name, path, **kw)",
+        "-    module = importlib.util.module_from_spec(spec)",
+        "-    sys.modules[name] = module",
+        "-    spec.loader.exec_module(module)",
+        "-    return module",
+        "-",
+        "-",
+        "-def boot(baseline=False):",
+        "-    assert os.environ.get('APA_DS1_LEAD_GPU_RUN') == '1', 'lead-only GPU entry'",
+        "-    assert os.environ.get('CUDA_VISIBLE_DEVICES'), 'lead must expose its leased device'",
+        "-    build = AB / 'build/main' if baseline else ROOT / 'artifacts/apa_ds1_a3/build/main'",
+        "-    sys.path[:0] = [str(build), str(ROOT / 'artifacts/apa_ds1/build/interop'), str(ROOT / 'scripts'), str(ROOT)]",
+        "-    init = ROOT / 'artifacts/apa_ds1/source_before/tensor_cuda/tensor_cuda/__init__.py' if baseline else ROOT / 'tensor_cuda/tensor_cuda/__init__.py'",
+        "-    tc = load_source('tensor_cuda', init, package=True)",
+        "-    assert Path(tc._C.__file__).resolve().parent == build.resolve(), tc._C.__file__",
+        "-    expected = 'daa0b10c87222775a16b52a6811962b682319394c0f31675a924e68f5192933f' if baseline else json.loads((A4_LANE / 'build.json').read_text())['module_sha256']",
+        "-    assert sha(tc._C.__file__) == expected",
+        "-    import numpy as np",
+        "-    import torch",
+        "-    torch.set_num_threads(1)",
+        "-    torch.backends.cuda.matmul.allow_tf32 = False",
+        "-    torch.backends.cudnn.allow_tf32 = False",
+        "-    import apa_ab1_common as C",
+        "-    C.BUILD = build",
+        "-    C.TOKENS_NPY = ROOT / 'artifacts/apa_ds1/inputs/tokens_test.npy'",
+        "-    if baseline:",
+        "-        load_source('apa_ab1_arms', ROOT / 'artifacts/apa_ds1/source_before/scripts/apa_ab1_arms.py')",
+        "-    import apa_ab1_arms as A",
+        "-    import apa_ab1_jobs as J",
+        "-    J.OUT = ART / 'gpu'",
+        "-    def provenance():",
+        "-        return dict(module_sha256=sha(tc._C.__file__), baseline=baseline,",
+        "-                    original_quality_root='artifacts/apa_ab1/quality',",
+        "-                    original_layout_receipt='artifacts/apa_ab1/g2/result.json',",
+        "-                    runner_sha256=sha(ROOT / 'scripts/apa_ab1_runner.py'),",
+        "-                    arms_sha256=sha(A.__file__), tokens_sha256=sha(C.TOKENS_NPY))",
+        "-    J.provenance = provenance",
+        "-    return tc, torch, np, A, C, J",
+        " ",
+        " ",
+        " def bits(t, torch):",
+        "@@ -162,8 +115,9 @@",
+        "         for n in history:",
+        "             oldc = bits(tview(wp.codes)[:,:,:previous],torch).copy()",
+        "             oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()",
+        "-            wc.append(k.slice(2,0,n))",
+        "-            wp.append(k,S=n,k_row_stride=cap*128)",
+        "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
+        "+            if arm_name()=='B': wp=wc",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "             assert wc.valid_rows == wp.valid_rows == n",
+        "             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:",
+        "                 xb, yb = bits(x,torch), bits(y,torch)",
+        "@@ -173,17 +127,17 @@",
+        "             assert np.array_equal(oldc,bits(tview(wp.codes)[:,:,:previous],torch))",
+        "             assert np.array_equal(oldn,bits(tview(wp.scales)[:,:,:previous],torch))",
+        "             previous = n",
+        "-        compact_k, compact_v = k.slice(2,0,S), v.slice(2,0,S)",
+        "+        compact_v = v.slice(2,0,S)",
+        "         compact_vi, compact_vs = tc.apa_eb2b_quantize(compact_v)",
+        "-        pitched = dict(S=S,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "+        pitched = dict(S=S,valid_rows=S,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "         for arm in ('SP','SP-tk8'):",
+        "             if arm == 'SP':",
+        "-                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,diagnostics=True)",
+        "-                rp = tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,**pitched)",
+        "+                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)",
+        "+                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)",
+        "                 fields = ['out','rotated_q','mask','bulk','prefix']",
+        "             else:",
+        "-                rc = tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,diagnostics=True)",
+        "-                rp = tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,diagnostics=True,",
+        "+                rc = tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)",
+        "+                rp = rc if arm_name()=='B' else tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,",
+        "                                 vi_row_stride=cap*128,vs_row_stride=cap,**pitched)",
+        "                 fields = ['out','flags','used','scores','logz','cm','cz','blog','mask','bulk','prefix','rotated_q']",
+        "             for name, x, y in zip(fields,rc,rp):",
+        "@@ -283,9 +237,24 @@",
+        "     speed_steps=C.T.SPEED_WARMUP_STEPS+C.T.SPEED_TIMED_STEPS+C.T.SPEED_TIMED_STEPS//2",
+        "     S0,N=(args.S,speed_steps) if args.S is not None else (C.T.DECODE_S0,C.T.DECODE_STEPS)",
+        "     ids=C.corpus_ids()[:S0+N+1] if args.S is not None else C.window_ids(C.T.WIN8K,args.window)",
+        "-    with torch.inference_mode():",
+        "+    from append_rows import observe",
+        "+    from collections import Counter",
+        "+    with torch.inference_mode(), observe(tc) as appends:",
+        "         info, output=J.decode_pass(R,'SP',ids,S0=S0,N=N)",
+        "+    if not baseline:",
+        "+        counts=Counter(pos for pos,size in appends)",
+        "+        assert counts=={p:R.cfg.num_hidden_layers-1 for p in range(S0,S0+N)}",
+        "+        save(ART/(arm_name()+'-logit-appends.json'),dict(entry='append_pitched',positions=counts,",
+        "+             k_bytes=sum(size for pos,size in appends),v_bytes=sum(size for pos,size in appends)))",
+        "+    from port_runtime import space",
+        "+    space()",
+        "+    assert output.dtype==torch.bfloat16",
+        "     arr=bits(output,torch)",
+        "+    assert arr.dtype==np.uint16 and arr.shape[0]==N",
+        "+    manifest=dict(model=args.model,S0=S0,positions=list(range(S0,S0+N)),tokens=ids[S0:S0+N].tolist(),dtype=str(output.dtype),",
+        "+         shape=list(arr.shape),corpus_sha256=C.sha_bytes(np.asarray(ids,dtype=np.int64).tobytes()))",
+        "+    save(ART/(arm_name()+'-logit-input.json'),manifest)",
+        "+    if not baseline:assert json.loads((ART/'B-logit-input.json').read_text())==manifest",
+        "     assert np.any(arr) and np.any(arr!=arr.flat[0]), 'vacuous logits reference'",
+        "     directory=(ART/f'gpu/logits_speed/{args.model}/S{args.S}' if args.S is not None",
+        "                else ART/f'gpu/logits/{args.model}/w{args.window}')",
+        "@@ -311,14 +280,15 @@",
+        "              reference_sha256=hashlib.sha256(ref.tobytes()).hexdigest(),",
+        "              candidate_sha256=hashlib.sha256(arr.tobytes()).hexdigest(),",
+        "              reference='AB1_reference.npz',candidate_lossless='reference XOR DS1_xor_uint16.npz'))",
+        "+        if arm_name()=='MD6':return equal",
+        "         assert equal,'SP teacher-forced logits differ'",
+        " ",
+        " ",
+        " def logitpair(args):",
+        "-    assert os.environ.get('APA_DS1_LEAD_GPU_RUN') == '1'",
+        "+    assert os.environ.get('DS1PORT_OUT')",
+        "     for flags in (['--reference'], []):",
+        "         extra=['--S',str(args.S)] if args.S is not None else []",
+        "-        subprocess.run([sys.executable, str(Path(__file__).resolve()), 'logits',",
+        "+        subprocess.run([sys.executable, '-P', str(Path(__file__).resolve()), 'logits',",
+        "                         '--model', args.model, '--window', str(args.window), *extra, *flags],",
+        "                        timeout=170, check=True)",
+        " ",
+        "@@ -328,22 +298,23 @@",
+        "     from apa_ab1_interop import tview",
+        "     cap=2048+512",
+        "     k=A.bf16_tc((1,8,cap,128));tview(k).copy_(torch.randn(1,8,cap,128,device='cuda'))",
+        "-    w=tc.ApaSpq1Workspace(k.slice(2,0,1),cap,fmt='tq4')",
+        "+    prefill=k.slice(2,0,1)",
+        "+    w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')",
+        "     records=[]",
+        "     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):",
+        "-        w.append(k,S=n,k_row_stride=cap*128)",
+        "+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "         assert w.valid_rows==n",
+        "         records.append(n)",
+        "     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]",
+        "     calls=[]",
+        "-    oldprepare,oldappend=tc._spo2.packed_prepare,tc._spo2.packed_append",
+        "+    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched",
+        "     def prepare(*a,**kw):calls.append('prepare');return oldprepare(*a,**kw)",
+        "     def append(*a,**kw):calls.append('append');return oldappend(*a,**kw)",
+        "-    tc._spo2.packed_prepare,tc._spo2.packed_append=prepare,append",
+        "+    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append",
+        "     message=None",
+        "-    try:w.append(k,S=cap+1,k_row_stride=cap*128)",
+        "+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "     except ValueError as error:message=str(error)",
+        "-    finally:tc._spo2.packed_prepare,tc._spo2.packed_append=oldprepare,oldappend",
+        "+    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend",
+        "     assert message=='apa_ds1: S exceeds capacity'",
+        "     assert not calls and w.valid_rows==cap",
+        "     dumps=[]",
+        "@@ -361,16 +332,16 @@",
+        "         except Exception as error:",
+        "             assert contains in str(error),(name,str(error));violations.append(dict(case=name,message=str(error)));return",
+        "         raise AssertionError(name+' accepted')",
+        "-    kw=dict(S=cap,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "+    kw=dict(S=cap,valid_rows=cap,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "     # Both decode entries must also accept the final visible row exactly at",
+        "     # capacity. Native capacity+1 is refused, independently of Python guards.",
+        "-    tc.apa_eb3(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+        "-    tc.apa_eb4(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+        "-    refuse('raw_eb3_beyond_capacity',lambda:tc._spo2.eb3_run(q,k,v,w.packed,128**-.5,C.T.DELTA,",
+        "-           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128),'S exceeds capacity')",
+        "-    refuse('raw_eb4_beyond_capacity',lambda:tc._spo2.eb4_run(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,",
+        "-           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap),'S exceeds capacity')",
+        "-    refuse('wrong_dtype',lambda:tc.apa_eb3(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')",
+        "+    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+        "+    tc.apa_eb4_pitched(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+        "+    refuse('raw_eb3_beyond_capacity',lambda:tc._spo2.eb3_run_pitched(q,k,v,w.packed,128**-.5,C.T.DELTA,",
+        "+           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128),'S exceeds capacity')",
+        "+    refuse('raw_eb4_beyond_capacity',lambda:tc._spo2.eb4_run_pitched(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,",
+        "+           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap),'S exceeds capacity')",
+        "+    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')",
+        "     # A5 operand fix (orders/APA_DS1_A5_RUNNER_FIX.md): TensorCUDA has no",
+        "     # .to; build a host-resident bf16 [1,16,1,128] with the engine's own host",
+        "     # factory (tensor_cuda/__init__.py:51-59, device='cpu'; its bf16 branch at",
+        "@@ -380,13 +351,16 @@",
+        "     # Prior art: no prior art known to me (engine API use and a stream fence).",
+        "     host_f32=tc.zeros((1,16,1,128),device='cpu');host_q=host_f32.astype('bfloat16');tc.synchronize()",
+        "     assert (host_q.device,host_q.dtype,host_q.shape)==('cpu','bfloat16',(1,16,1,128)),(host_q.device,host_q.dtype,host_q.shape)",
+        "-    refuse('wrong_device',lambda:tc.apa_eb3(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')",
+        "-    refuse('wrong_B_KVH',lambda:tc.apa_eb3(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')",
+        "-    refuse('raw_prepare_beyond_capacity',lambda:oldprepare(k,w.rotation,cap,cap+1,cap*128),'S exceeds capacity')",
+        "-    refuse('raw_append_wrong_dtype',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,",
+        "-           w.boundaries,0,True,cap,cap*128),'pitched append requires TQ4 bf16 D128')",
+        "+    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')",
+        "+    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')",
+        "+    refuse('raw_prepare_beyond_capacity',lambda:oldprepare(k,w.rotation,cap,cap+1,cap*128,valid_rows=cap+1),'S exceeds capacity')",
+        "+    refuse('raw_append_double_invalid',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,",
+        "+           w.boundaries,0,True,cap,cap*128,valid_rows=cap),'packed TQ preparation shape')",
+        "+    rotated,norms=oldprepare(k,w.rotation,0,cap,cap*128,valid_rows=cap)",
+        "+    refuse('raw_append_wrong_dtype',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,",
+        "+           w.boundaries,0,True,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')",
+        "     refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.scales,",
+        "-           w.boundaries,0,False,cap,cap*128),'pitched append requires TQ4 bf16 D128')",
+        "+           w.boundaries,0,False,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')",
+        "     save(ART/'gpu/capacity/result.json',dict(status='PASS',capacity=cap,append_history=records,",
+        "          refused_message=message,launch_entries_during_refusal=calls,all_cache_bytes_unchanged=True,",
+        "          dumps=dumps,adapter_refusals=violations))"
+      ],
+      "audit_rows": 38,
+      "literal_census": [
+        {
+          "line": 18,
+          "text": "ROOT = Path(__file__).resolve().parents[2]"
+        },
+        {
+          "line": 19,
+          "text": "ART = ROOT / 'artifacts/apa_ds1_a5/ds1_lane'  # A5 rebinding: outputs only"
+        },
+        {
+          "line": 20,
+          "text": "A4_LANE = ROOT / 'artifacts/apa_ds1_a4/ds1_lane'  # A5: read-only A4 input (build.json)"
+        },
+        {
+          "line": 21,
+          "text": "AB = ROOT.parent / 'tensor_fork_apa_wt_ab1/artifacts/apa_ab1'"
+        },
+        {
+          "line": 30,
+          "text": "    with path.open('x') as f:"
+        },
+        {
+          "line": 46,
+          "text": "    build = AB / 'build/main' if baseline else ROOT / 'artifacts/apa_ds1_a3/build/main'"
+        },
+        {
+          "line": 47,
+          "text": "    sys.path[:0] = [str(build), str(ROOT / 'artifacts/apa_ds1/build/interop'), str(ROOT / 'scripts'), str(ROOT)]"
+        },
+        {
+          "line": 48,
+          "text": "    init = ROOT / 'artifacts/apa_ds1/source_before/tensor_cuda/tensor_cuda/__init__.py' if baseline else ROOT / 'tensor_cuda/tensor_cuda/__init__.py'"
+        },
+        {
+          "line": 50,
+          "text": "    assert Path(tc._C.__file__).resolve().parent == build.resolve(), tc._C.__file__"
+        },
+        {
+          "line": 52,
+          "text": "    assert sha(tc._C.__file__) == expected"
+        },
+        {
+          "line": 58,
+          "text": "    import apa_ab1_common as C"
+        },
+        {
+          "line": 60,
+          "text": "    C.TOKENS_NPY = ROOT / 'artifacts/apa_ds1/inputs/tokens_test.npy'"
+        },
+        {
+          "line": 62,
+          "text": "        load_source('apa_ab1_arms', ROOT / 'artifacts/apa_ds1/source_before/scripts/apa_ab1_arms.py')"
+        },
+        {
+          "line": 63,
+          "text": "    import apa_ab1_arms as A"
+        },
+        {
+          "line": 64,
+          "text": "    import apa_ab1_jobs as J"
+        },
+        {
+          "line": 67,
+          "text": "        return dict(module_sha256=sha(tc._C.__file__), baseline=baseline,"
+        },
+        {
+          "line": 68,
+          "text": "                    original_quality_root='artifacts/apa_ab1/quality',"
+        },
+        {
+          "line": 69,
+          "text": "                    original_layout_receipt='artifacts/apa_ab1/g2/result.json',"
+        },
+        {
+          "line": 70,
+          "text": "                    runner_sha256=sha(ROOT / 'scripts/apa_ab1_runner.py'),"
+        },
+        {
+          "line": 71,
+          "text": "                    arms_sha256=sha(A.__file__), tokens_sha256=sha(C.TOKENS_NPY))"
+        },
+        {
+          "line": 80,
+          "text": "        from apa_ab1_interop import tview"
+        },
+        {
+          "line": 123,
+          "text": "    with path.open('xb') as f:"
+        },
+        {
+          "line": 135,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 204,
+          "text": "        from apa_ab1_interop import info"
+        },
+        {
+          "line": 271,
+          "text": "    save(path.with_name(path.stem+'_copy_bytes.json'),dict(status='PASS' if copied==0 else 'FAIL',"
+        },
+        {
+          "line": 273,
+          "text": "         baseline_receipt=f'artifacts/apa_ab1/speed/{args.model}/{args.arm}_S{args.S}.json',"
+        },
+        {
+          "line": 294,
+          "text": "        with (directory/'AB1_reference.npz').open('xb') as f:np.savez_compressed(f,logits_uint16=arr)"
+        },
+        {
+          "line": 295,
+          "text": "        source_receipt=(f'artifacts/apa_ab1/speed/{args.model}/SP_S{args.S}.json' if args.S is not None"
+        },
+        {
+          "line": 296,
+          "text": "                        else f'artifacts/apa_ab1/quality/{args.model}/decode/SP/w{args.window}.json')"
+        },
+        {
+          "line": 297,
+          "text": "        save(directory/'reference.json',dict(status='REFERENCE',module_sha256=sha(tc._C.__file__),"
+        },
+        {
+          "line": 298,
+          "text": "             arms_sha256=sha(A.__file__),source_receipt=source_receipt,"
+        },
+        {
+          "line": 306,
+          "text": "        with (directory/'DS1_xor_uint16.npz').open('xb') as f:np.savez_compressed(f,xor_uint16=xor)"
+        },
+        {
+          "line": 321,
+          "text": "        subprocess.run([sys.executable, str(Path(__file__).resolve()), 'logits',"
+        },
+        {
+          "line": 328,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 347,
+          "text": "    assert message=='apa_ds1: S exceeds capacity'"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+      "initial_copy_sha256": "545e2b26d410621cfddba8531d32ab41311d2b7ea5d329f3343bf04fa332c350",
+      "final_sha256": "159f4438e00f77251c2da463ca3656898c1d11ef509c314437e3ac0f7b3af37a",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/BUILD.py",
+      "sha256": "b127e0fc60750b8bd4f81a958610cc2a223d7778602c35c1d92e90cf8d7ceb09",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a6/BUILD.py",
+        "+++ scripts/apa_ds1port_harness/BUILD.py",
+        "@@ -2,81 +2,12 @@",
+        " Prior art: DS1 nvcc incremental builds (Project-Tensor, 2026); GNU timeout;",
+        " RLIMIT_AS (POSIX). Taken: sm89/defines/optimization; ours: isolated seven arms.",
+        " \"\"\"",
+        "-import argparse, hashlib, importlib.util, json, os, resource, shutil, subprocess, sysconfig, time",
+        "-from pathlib import Path",
+        "-R=Path.cwd(); A=R/'artifacts/apa_ds1_a6'; CUDA=Path('/usr/local/cuda-12.6')",
+        "-def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()",
+        "-def save(p,o):",
+        "-    with p.open('x') as f: json.dump(o,f,indent=2); f.write('\\n')",
+        "-def child(): resource.setrlimit(resource.RLIMIT_AS,(1000*1024**2,1000*1024**2))",
+        "-def run(cmd,log):",
+        "-    with log.open('x') as f:",
+        "-        rc=subprocess.run(['nice','-n','10','timeout','1100s','/usr/bin/time','-v',*map(str,cmd)],",
+        "-                          stdout=f,stderr=subprocess.STDOUT,env=env,preexec_fn=child).returncode",
+        "-    print(log.name,rc,flush=True)",
+        "-    if rc: raise RuntimeError(str(log)+': exit '+str(rc))",
+        "-def prepare():",
+        "-    for arm in ('candidate','MD1','MD2','MD3','MD4','MD5'):",
+        "-        dest=A/(arm+'_src')",
+        "-        for part in ('src','include'):",
+        "-            shutil.copytree(R/'tensor_cuda'/part,dest/'tensor_cuda'/part)",
+        "-        (dest/'tensor_cuda/tensor_cuda').mkdir()",
+        "-        shutil.copy2(R/'tensor_cuda/tensor_cuda/__init__.py',dest/'tensor_cuda/tensor_cuda/__init__.py')",
+        "-        if arm=='candidate': continue",
+        "-        file='packed.cuh' if arm=='MD5' else 'eb4.cuh'",
+        "-        p=dest/'tensor_cuda/src/apa_spo'/file;s=p.read_text()",
+        "-        before,after={",
+        "-          'MD1':('OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride);','OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride);'),",
+        "+def mutation(arm):",
+        "+    table={",
+        "+          'MD1':('OUT,k_row_stride,v_row_stride,vi_row_stride,vs_row_stride','OUT,v_row_stride,k_row_stride,vi_row_stride,vs_row_stride'),",
+        "           'MD2':('vioff=(int64_t)bh*vi_row_stride+j*VD','vioff=(int64_t)bh*v_row_stride+j*VD'),",
+        "           'MD3':('tok=(int64_t)bh*vs_row_stride+j','tok=(int64_t)bh*(v_row_stride/VD)+j'),",
+        "           'MD4':('int capacity=(int)codes.shape[2];','int capacity=(int)k.shape[2];'),",
+        "           'MD5':('(int64_t)(row/N)*k_row_stride+(int64_t)j*D','(int64_t)(row/N)*(j==S-1?(int64_t)S*D:k_row_stride)+(int64_t)j*D'),",
+        "-        }[arm]",
+        "-        assert s.count(before)==1,(arm,before)",
+        "-        s=s.replace(before,after)",
+        "-        # One executable edit; annotation is documentation, not a second defect.",
+        "-        s='// A6 '+arm+' seeded address defect. Prior art: DeMillo, Lipton, Sayward (1978) mutation testing; unverified -- lead to check.\\n'+s",
+        "-        p.write_text(s)",
+        "-        save(A/(arm+'_EDIT.json'),dict(file=str(p.relative_to(R)),before=before,after=after,sha256=sha(p)))",
+        "-",
+        "-p=argparse.ArgumentParser();p.add_argument('arm');args=p.parse_args()",
+        "-assert os.environ.get('CUDA_VISIBLE_DEVICES')==''",
+        "-env=dict(os.environ,CUDA_VISIBLE_DEVICES='',PYTHONDONTWRITEBYTECODE='1',OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1',TMPDIR='/tmp/ds1_a6_build')",
+        "-env.pop('LD_LIBRARY_PATH',None);Path(env['TMPDIR']).mkdir(exist_ok=True)",
+        "-if args.arm=='prepare': prepare(); raise SystemExit(0)",
+        "-arm=args.arm; assert arm in ('base','candidate','MD1','MD2','MD3','MD4','MD5')",
+        "-assert shutil.disk_usage('/mnt/ForgeRealm').free>=60_000_000_000,'disk rail'",
+        "-src=A/(arm+'_src')/'tensor_cuda'; out=R/('tensor_cuda/build-ds1a6-'+arm);out.mkdir(exist_ok=True)",
+        "-save(out/('ATTEMPT_r2.json' if arm=='base' else 'ATTEMPT.json'),dict(arm=arm,started=time.time(),memory_limit_bytes=1000*1024**2,compile_jobs=1,",
+        "-     sources={str(f.relative_to(R)):sha(f) for d in (src/'src',src/'include') for f in d.rglob('*') if f.is_file()}))",
+        "-defs=['-DTC_APA_EB2B=1','-DTC_APA_EB3=1','-DTC_APA_EB4=1','-DAPA_EB2B_MUTANT=0','-DAPA_FXTC1_VARIANT_DEFAULT=2']",
+        "-includes=['-I'+str(src/'include'),'-I'+str(CUDA/'include')]",
+        "-try:",
+        "-    if arm!='base':",
+        "-        run([CUDA/'bin/nvcc','-std=c++17','-O3','-arch=sm_89','-Xcompiler=-fPIC',*defs,*includes,'-dc',src/'src/kernels.cu','-o',out/'kernels.o'],out/'01-kernels.log')",
+        "-    torchspec=importlib.util.find_spec('torch');torchinc=Path(torchspec.origin).parent/'include'",
+        "-    if arm.startswith('MD'):",
+        "-        shutil.copy2(R/'tensor_cuda/build-ds1a6-candidate/bindings.o',out/'bindings.o')",
+        "-    else:",
+        "-        run(['g++','-std=c++17','-O3','--param','ggc-min-expand=5','--param','ggc-min-heapsize=32768','-fPIC','-DPyInit__tensor_cuda=PyInit__tensor_cuda_base',*defs,*includes,'-I'+sysconfig.get_path('include'),'-I'+str(torchinc),'-c',src/'src/bindings.cpp','-o',out/'bindings.o'],out/('02-bindings-r2.log' if arm=='base' else '02-bindings.log'))",
+        "-    invariant=[]",
+        "-    for file in sorted((src/'src').iterdir()):",
+        "-        if file.suffix not in ('.cu','.cpp') or file.name in ('kernels.cu','bindings.cpp'):continue",
+        "-        target=R/'tensor_cuda/build-ds1a6-base'/(file.stem+'.o')",
+        "-        if arm=='base':",
+        "-            compiler=[CUDA/'bin/nvcc','-arch=sm_89','-Xcompiler=-fPIC','-dc'] if file.suffix=='.cu' else ['g++','-fPIC','-c']",
+        "-            run([*compiler,'-std=c++17','-O3',*includes,file,'-o',target],out/(file.stem+'.log'))",
+        "-        assert target.is_file();invariant.append(target)",
+        "-    aot=json.loads((A/'AOT_OBJECTS.json').read_text())",
+        "-    invariant.extend(R/p for p in aot)",
+        "-    objs=[out/'kernels.o',out/'bindings.o',*invariant]",
+        "-    run([CUDA/'bin/nvcc','-arch=sm_89','-Xcompiler=-fPIC','-dlink',*objs,'-o',out/'device_link.o'],out/'03-dlink.log')",
+        "-    module=out/('_tensor_cuda'+sysconfig.get_config_var('EXT_SUFFIX'))",
+        "-    run(['g++','-shared',*objs,out/'device_link.o','-L'+str(CUDA/'lib64'),'-Wl,-rpath,'+str(CUDA/'lib64'),'-lcuda','-lcudart','-lcublas','-lcublasLt','-o',module],out/'04-link.log')",
+        "-    run(['python3','-B','-c','import sys;sys.path.insert(0,sys.argv[1]);import _tensor_cuda',out],out/'05-import.log')",
+        "-    save(A/('BUILD_'+arm+'.json'),dict(status='PASS',module=str(module.relative_to(R)),sha256=sha(module),",
+        "-         invariant_objects={str(f.relative_to(R)):sha(f) for f in invariant},",
+        "-         build_tree_bytes=sum(f.stat().st_size for f in out.rglob('*') if f.is_file()),",
+        "-         free_bytes=shutil.disk_usage('/mnt/ForgeRealm').free,completed=time.time()))",
+        "-except Exception as e:",
+        "-    save(A/('BUILD_'+arm+'_FAIL.json'),dict(status='FAIL',error=str(e)));raise",
+        "+        }",
+        "+    return table[arm]"
+      ],
+      "audit_rows": 0,
+      "literal_census": [
+        {
+          "line": 7,
+          "text": "R=Path.cwd(); A=R/'artifacts/apa_ds1_a6'; CUDA=Path('/usr/local/cuda-12.6')"
+        },
+        {
+          "line": 10,
+          "text": "    with p.open('x') as f: json.dump(o,f,indent=2); f.write('\\n')"
+        },
+        {
+          "line": 13,
+          "text": "    with log.open('x') as f:"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/BUILD.py",
+      "initial_copy_sha256": "b127e0fc60750b8bd4f81a958610cc2a223d7778602c35c1d92e90cf8d7ceb09",
+      "final_sha256": "c5a4245c860348918e81af56ffcf5ea235941d32bfc5d08016d7534397db6bd7",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "sha256": "cb92b55c6853b6ac2372509c6a6250ec68877f1fcc42c4d7b034721aec57a7c5",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a6/GPU.py",
+        "+++ scripts/apa_ds1port_harness/GPU.py",
+        "@@ -6,31 +6,14 @@",
+        " \"\"\"",
+        " import argparse, hashlib, importlib.util, json, os, sys",
+        " from pathlib import Path",
+        "-R=Path(__file__).resolve().parents[2];A=R/'artifacts/apa_ds1_a6';ART=A/'replay'",
+        "-OLD=R/'artifacts/apa_ds1_a4/ds1_lane';QUEUE=[];FIELDS=[];PENDING=[]",
+        "+from port_runtime import ROOT as R, OUT as ART, boot, arm, arm as arm_name, put",
+        "+A=ART",
+        "+QUEUE=[];FIELDS=[];PENDING=[]",
+        " def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()",
+        " def save(path,obj):PENDING.append(dict(path=str(path),record=obj))",
+        " def load(name,path,package=False):",
+        "     sp=importlib.util.spec_from_file_location(name,path,submodule_search_locations=[str(R/'tensor_cuda/tensor_cuda')] if package else None)",
+        "     m=importlib.util.module_from_spec(sp);sys.modules[name]=m;sp.loader.exec_module(m);return m",
+        "-def boot(baseline=False):",
+        "-    assert not baseline",
+        "-    assert os.environ.get('APA_DS1_A6_LEAD_GPU_RUN')=='1' and os.environ.get('CUDA_VISIBLE_DEVICES'),'lead leased GPU only'",
+        "-    manifest=json.loads((A/'BUILDS.json').read_text());b=manifest[ARGS.module]",
+        "-    module=R/b['module'];assert sha(module)==b['sha256']",
+        "-    sys.path[:0]=[str(module.parent),str(R/'artifacts/apa_ds1/build/interop'),str(R/'scripts'),str(R)]",
+        "-    tc=load('tensor_cuda',R/'tensor_cuda/tensor_cuda/__init__.py',True)",
+        "-    assert Path(tc._C.__file__)==module",
+        "-    import numpy as np",
+        "-    import torch",
+        "-    torch.set_num_threads(1);torch.set_num_interop_threads(1)",
+        "-    torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False",
+        "-    import apa_ab1_common as C",
+        "-    C.BUILD=module.parent;C.TOKENS_NPY=R/'artifacts/apa_ds1/inputs/tokens_test.npy'",
+        "-    import apa_ab1_arms as Arms",
+        "-    import apa_ab1_jobs as J",
+        "-    J.OUT=A/'unused_no_model_captures'",
+        "-    return tc,torch,np,Arms,C,J",
+        " def bits(t,torch):",
+        "     from apa_ab1_interop import tview",
+        "     a=t.detach().contiguous().cpu() if isinstance(t,torch.Tensor) else tview(t).detach().contiguous().cpu()",
+        "@@ -46,39 +29,24 @@",
+        "         reference_nonzero=bool(np.any(x)),reference_nonconstant=bool(np.any(x!=x.flat[0])),",
+        "         candidate_nonzero=bool(np.any(y)),candidate_nonconstant=bool(np.any(y!=y.flat[0])),",
+        "         reference_sha256=hashlib.sha256(x.tobytes()).hexdigest(),candidate_sha256=hashlib.sha256(y.tobytes()).hexdigest()))",
+        "-    QUEUE.append((name,x.copy(),y.copy()));return True",
+        "+    from port_runtime import compare_reference",
+        "+    FIELDS[-1].update(compare_reference(name,x,y))",
+        "+    return True",
+        "+",
+        " def compare():",
+        "-    import numpy as np",
+        "     groups=[]",
+        "-    for width in sorted({x.dtype.itemsize for _,x,_ in QUEUE}):",
+        "-        entries=[(n,x,y) for n,x,y in QUEUE if x.dtype.itemsize==width]",
+        "-        x=np.concatenate([x.reshape(-1) for _,x,_ in entries]);y=np.concatenate([y.reshape(-1) for _,_,y in entries])",
+        "-        assert x.shape==y.shape and x.dtype==y.dtype and x.dtype.kind=='u'",
+        "-        assert np.any(x) and np.any(x!=x.flat[0]) and np.any(y) and np.any(y!=y.flat[0]),'vacuous comparison group'",
+        "-        equal=bool(np.array_equal(x,y))",
+        "-        mismatches=[dict(field=n,count=int(np.count_nonzero(x!=y))) for n,x,y in entries if np.any(x!=y)]",
+        "-        groups.append(dict(itemsize=width,equal=equal,fields=len(entries),elements=x.size,mismatches=mismatches))",
+        "-    assert groups,'no comparisons'",
+        "+    for dtype in sorted({row['dtype'] for row in FIELDS}):",
+        "+        rows=[row for row in FIELDS if row['dtype']==dtype]",
+        "+        assert any(row['reference_nonconstant'] for row in rows) and any(row['candidate_nonconstant'] for row in rows)",
+        "+        mismatches=[row for row in rows if not (row['B_compact'] and row['P_pair'])]",
+        "+        groups.append(dict(dtype=dtype,fields=len(rows),equal=not mismatches,mismatches=mismatches))",
+        "+    assert groups",
+        "     return all(g['equal'] for g in groups),groups",
+        " def dump_pair(path,reference,candidate,np,nonconstant=True):",
+        "     rel=Path(path).relative_to(ART)",
+        "-    with np.load(OLD/rel) as z:",
+        "-        oldref=z['reference'];oldcand=np.bitwise_xor(oldref,z['candidate_xor'])",
+        "-    queue(str(rel)+'/compact-v-pitched',reference,candidate)",
+        "-    queue(str(rel)+'/A4-compact',oldref,reference)",
+        "-    queue(str(rel)+'/A4-pitched',oldcand,candidate)",
+        "-    return dict(path=str(rel),historical_sha256=sha(OLD/rel))",
+        "-def logits():",
+        "-    tc,torch,np,Arms,C,J=boot();runner=J.Runner(ARGS.model)",
+        "-    n=C.T.SPEED_WARMUP_STEPS+C.T.SPEED_TIMED_STEPS+C.T.SPEED_TIMED_STEPS//2 if ARGS.S is not None else C.T.DECODE_STEPS",
+        "-    s=ARGS.S if ARGS.S is not None else C.T.DECODE_S0",
+        "-    ids=C.corpus_ids()[:s+n+1] if ARGS.S is not None else C.window_ids(C.T.WIN8K,ARGS.window)",
+        "-    with torch.inference_mode():_,output=J.decode_pass(runner,'SP',ids,S0=s,N=n)",
+        "-    arr=bits(output,torch)",
+        "-    d=OLD/(f'gpu/logits_speed/{ARGS.model}/S{ARGS.S}' if ARGS.S is not None else f'gpu/logits/{ARGS.model}/w{ARGS.window}')",
+        "-    with np.load(d/'AB1_reference.npz') as z:ref=z['logits_uint16']",
+        "-    with np.load(d/'DS1_xor_uint16.npz') as z:ref=np.bitwise_xor(ref,z['xor_uint16'])",
+        "-    queue(str(d.relative_to(R)),ref,arr)",
+        "+    queue(str(rel),reference,candidate)",
+        "+    return dict(path=str(rel))",
+        "+",
+        " def distinct():",
+        "     tc,torch,np,Arms,C,J=boot()",
+        "     from apa_ab1_interop import tview",
+        "@@ -100,42 +68,28 @@",
+        "             w.valid_rows=0;tview(w.codes).fill_(0xa5);tview(w.scales).fill_(float('nan'))",
+        "         history=sorted(set(n for n in (1,63,64,65,255,256,257,S-1,S) if 0<n<=S))",
+        "         for n in history:",
+        "-            wc.append(k.slice(2,0,n));wp.append(k,S=n,k_row_stride=ck*128)",
+        "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
+        "+            if arm_name()=='B': wp=wc",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)",
+        "             assert wc.valid_rows==wp.valid_rows==n",
+        "             for name in ('codes','scales'):",
+        "                 queue(tag+f'/append-{n}-'+name,bits(getattr(wc,name),torch),bits(getattr(wp,name),torch))",
+        "         fields3=['out','rotated_q','mask','bulk','prefix']",
+        "-        compact=tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,valid_rows=S)",
+        "-        pitched=tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,S=S,k_row_stride=ck*128,v_row_stride=cv*128)",
+        "+        compact=tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry=\"row\")",
+        "+        pitched=compact if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)",
+        "         for name,x,y in zip(fields3,compact,pitched):queue(tag+'/EB3/'+name,bits(x,torch),bits(y,torch))",
+        "         # Deterministic mixed bf16/int8 engagement, including int8 last block.",
+        "         # Prior art: EB4 injected-flag test entry (Project-Tensor 2026); taken.",
+        "         nb=(S+63)//64;inject=tc.zeros([B,KV,nb],dtype='uint8')",
+        "         tview(inject).copy_((torch.arange(nb,device='cuda')%2).to(torch.uint8).expand(B,KV,nb))",
+        "         kw=dict(inject=inject,diagnostics=True)",
+        "-        compact=tc.apa_eb4(q,kc,vc,vic,vsc,wc.packed,128**-.5,C.T.DELTA,.05,valid_rows=S,**kw)",
+        "-        pitched=tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,S=S,k_row_stride=ck*128,v_row_stride=cv*128,vi_row_stride=ci*128,vs_row_stride=cs,**kw)",
+        "+        compact=tc.apa_eb4(q,kc,vc,vic,vsc,wc.packed,128**-.5,C.T.DELTA,.05,carry=\"row\",**kw)",
+        "+        pitched=compact if arm_name()=='B' else tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128,vi_row_stride=ci*128,vs_row_stride=cs,**kw)",
+        "         names=['out','flags','used','scores','logz','cm','cz','blog','mask','bulk','prefix','rotated_q']",
+        "         for name,x,y in zip(names,compact,pitched):queue(tag+'/EB4/'+name,bits(x,torch),bits(y,torch))",
+        "         assert torch.any(tview(pitched[2])==0) and torch.any(tview(pitched[2])!=0)",
+        "         torch.cuda.synchronize()",
+        "-def main():",
+        "-    global ARGS",
+        "-    p=argparse.ArgumentParser();p.add_argument('kind',choices=['identity','logits','distinct']);p.add_argument('--module',default='candidate');p.add_argument('--job',required=True)",
+        "-    p.add_argument('--model');p.add_argument('--S',type=int);p.add_argument('--window',type=int,default=0);ARGS=p.parse_args()",
+        "-    assert os.environ.get('APA_DS1_A6_LEAD_GPU_RUN')=='1'",
+        "-    if ARGS.kind=='identity':",
+        "-        sys.modules['GPU']=sys.modules[__name__]",
+        "-        copy=load('a6_identity',A/'IDENTITY_COPY.py');copy.identity(ARGS)",
+        "-    elif ARGS.kind=='logits':logits()",
+        "-    else:distinct()",
+        "+def finish():",
+        "     equal,groups=compare()",
+        "-    receipt=dict(status='PASS' if equal else 'FAIL',job=ARGS.job,module=ARGS.module,",
+        "-        module_sha256=json.loads((A/'BUILDS.json').read_text())[ARGS.module]['sha256'],",
+        "-        evidence_class='GPU bitwise identity',groups=groups,fields=FIELDS,",
+        "-        old_identity_cases=len(PENDING[0]['record']['cases']) if PENDING else None,captures_written=0)",
+        "-    d=A/'gpu';d.mkdir(exist_ok=True)",
+        "-    with (d/(ARGS.job+'.json')).open('x') as f:json.dump(receipt,f,indent=1);f.write('\\n')",
+        "-    print(receipt['status'],ARGS.job,'groups',len(groups),flush=True)",
+        "-    return 0 if equal else 1",
+        "-if __name__=='__main__':sys.exit(main())",
+        "+    put(ART/(arm()+'-comparison.json'),dict(equal=equal,groups=groups,fields=FIELDS,records=PENDING))",
+        "+    return equal"
+      ],
+      "audit_rows": 17,
+      "literal_census": [
+        {
+          "line": 9,
+          "text": "R=Path(__file__).resolve().parents[2];A=R/'artifacts/apa_ds1_a6';ART=A/'replay'"
+        },
+        {
+          "line": 10,
+          "text": "OLD=R/'artifacts/apa_ds1_a4/ds1_lane';QUEUE=[];FIELDS=[];PENDING=[]"
+        },
+        {
+          "line": 21,
+          "text": "    sys.path[:0]=[str(module.parent),str(R/'artifacts/apa_ds1/build/interop'),str(R/'scripts'),str(R)]"
+        },
+        {
+          "line": 23,
+          "text": "    assert Path(tc._C.__file__)==module"
+        },
+        {
+          "line": 28,
+          "text": "    import apa_ab1_common as C"
+        },
+        {
+          "line": 29,
+          "text": "    C.BUILD=module.parent;C.TOKENS_NPY=R/'artifacts/apa_ds1/inputs/tokens_test.npy'"
+        },
+        {
+          "line": 30,
+          "text": "    import apa_ab1_arms as Arms"
+        },
+        {
+          "line": 31,
+          "text": "    import apa_ab1_jobs as J"
+        },
+        {
+          "line": 35,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 84,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 138,
+          "text": "    with (d/(ARGS.job+'.json')).open('x') as f:json.dump(receipt,f,indent=1);f.write('\\n')"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/GPU.py",
+      "initial_copy_sha256": "cb92b55c6853b6ac2372509c6a6250ec68877f1fcc42c4d7b034721aec57a7c5",
+      "final_sha256": "1548b1941dcef51824317fe053ab9d6c3f82023b136ee7573050e160934accd1",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "sha256": "dc29347b35051001281cb3fde749fbb545c41d9489c892a0ac3e39cf80503725",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+        "+++ scripts/apa_ds1port_harness/IDENTITY_COPY.py",
+        "@@ -1,3 +1,4 @@",
+        "+from port_runtime import arm as arm_name",
+        " \"\"\"A4 identity copy: same 10 cases/seeds/history/operations; receipt-only A7 outputs.",
+        " Prior art: DS1 A4 (Project-Tensor 2026); IEEE754 unsigned views (1985).",
+        " All __file__/ART/module selection and capture writes are rebound through GPU.py.",
+        "@@ -35,8 +36,9 @@",
+        "         for n in history:",
+        "             oldc = bits(tview(wp.codes)[:,:,:previous],torch).copy()",
+        "             oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()",
+        "-            wc.append(k.slice(2,0,n))",
+        "-            wp.append(k,S=n,k_row_stride=cap*128)",
+        "+            compact_k=k.slice(2,0,n);wc.append(compact_k)",
+        "+            if arm_name()=='B': wp=wc",
+        "+            else: wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "             assert wc.valid_rows == wp.valid_rows == n",
+        "             for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:",
+        "                 xb, yb = bits(x,torch), bits(y,torch)",
+        "@@ -46,17 +48,17 @@",
+        "             if previous: queue(tag+f'/unchanged-{n}-codes',oldc,bits(tview(wp.codes)[:,:,:previous],torch))",
+        "             if previous: queue(tag+f'/unchanged-{n}-norms',oldn,bits(tview(wp.scales)[:,:,:previous],torch))",
+        "             previous = n",
+        "-        compact_k, compact_v = k.slice(2,0,S), v.slice(2,0,S)",
+        "+        compact_v = v.slice(2,0,S)",
+        "         compact_vi, compact_vs = tc.apa_eb2b_quantize(compact_v)",
+        "-        pitched = dict(S=S,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "+        pitched = dict(S=S,valid_rows=S,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "         for arm in ('SP','SP-tk8'):",
+        "             if arm == 'SP':",
+        "-                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,diagnostics=True)",
+        "-                rp = tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,**pitched)",
+        "+                rc = tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)",
+        "+                rp = rc if arm_name()=='B' else tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)",
+        "                 fields = ['out','rotated_q','mask','bulk','prefix']",
+        "             else:",
+        "-                rc = tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,diagnostics=True)",
+        "-                rp = tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,diagnostics=True,",
+        "+                rc = tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)",
+        "+                rp = rc if arm_name()=='B' else tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,",
+        "                                 vi_row_stride=cap*128,vs_row_stride=cap,**pitched)",
+        "                 fields = ['out','flags','used','scores','logz','cm','cz','blog','mask','bulk','prefix','rotated_q']",
+        "             for name, x, y in zip(fields,rc,rp):"
+      ],
+      "audit_rows": 15,
+      "literal_census": [
+        {
+          "line": 3,
+          "text": "All __file__/ART/module selection and capture writes are rebound through GPU.py."
+        },
+        {
+          "line": 8,
+          "text": "    from apa_ab1_interop import tview"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/IDENTITY_COPY.py",
+      "initial_copy_sha256": "dc29347b35051001281cb3fde749fbb545c41d9489c892a0ac3e39cf80503725",
+      "final_sha256": "42aebbd4409c0a3f3aa85e801a0c66e11522c8e9f448e41b81fe65a0c5997c1d",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/COVERAGE.py",
+      "sha256": "45c073840cc05771bf5aebec4859ef0cc75e675b1bb6e92559835516c7db4aa6",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a7/COVERAGE.py",
+        "+++ scripts/apa_ds1port_harness/COVERAGE.py",
+        "@@ -5,20 +5,7 @@",
+        " \"\"\"",
+        " import argparse, hashlib, importlib.util, json, os, subprocess, sys",
+        " from pathlib import Path",
+        "-R=Path(__file__).resolve().parents[2];A=R/'artifacts/apa_ds1_a7'",
+        "-def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()",
+        "-def save(path,obj):",
+        "-    path.parent.mkdir(parents=True,exist_ok=True)",
+        "-    with path.open('x') as f:json.dump(obj,f,indent=2);f.write('\\n')",
+        "-def load_tc(arm):",
+        "-    old=arm=='a6';manifest=R/('artifacts/apa_ds1_a6/BUILDS.json' if old else 'artifacts/apa_ds1_a7/BUILDS.json')",
+        "-    b=json.loads(manifest.read_text())['candidate'];module=R/b['module'];assert sha(module)==b['sha256']",
+        "-    sys.path[:0]=[str(module.parent),str(R/'artifacts/apa_ds1/build/interop'),str(R/'scripts'),str(R)]",
+        "-    init=R/('artifacts/apa_ds1_a6/candidate_src/tensor_cuda/tensor_cuda/__init__.py' if old else 'tensor_cuda/tensor_cuda/__init__.py')",
+        "-    sp=importlib.util.spec_from_file_location('tensor_cuda',init,submodule_search_locations=[str(R/'tensor_cuda/tensor_cuda')])",
+        "-    tc=importlib.util.module_from_spec(sp);sys.modules['tensor_cuda']=tc;sp.loader.exec_module(tc)",
+        "-    assert Path(tc._C.__file__)==module",
+        "-    return tc,b",
+        "+from port_runtime import OUT as A, arm as build_arm, boot, put as save",
+        " def exercise(tc,p,kind,diagnostics=False,profile=False,old=False):",
+        "     \"\"\"Shared by the real GPU arm and the real native CPU path trace.\"\"\"",
+        "     q,k,v,vi,vs,w,wi=(p[x] for x in ('q','k','v','vi','vs','w','wi'))",
+        "@@ -27,9 +14,9 @@",
+        "     if kind=='dump_workspace':",
+        "         # A6's dump is a raw alias. The explicit raw metadata selects the",
+        "         # identical engine call that A7's workspace wrapper forwards.",
+        "-        return tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True,**({'valid_rows':w.valid_rows} if old else {}))",
+        "+        return tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True)",
+        "     if kind=='eb2b':",
+        "-        return tc.apa_eb2b(q,k,v,vi,vs,w,128**-.5,.5,diagnostics=diagnostics,profile=profile)",
+        "+        return tc.apa_eb2b(q,k,v,vi,vs,w,128**-.5,.5,delta=8.1,carry='row',diagnostics=diagnostics,profile=profile)",
+        "     if kind=='int4_append':",
+        "         wi.append(k)",
+        "         return wi.codes,wi.scales",
+        "@@ -38,12 +25,7 @@",
+        "         return w.codes,w.scales",
+        "     raise AssertionError(kind)",
+        " def arm(name):",
+        "-    assert os.environ.get('APA_DS1_A7_LEAD_GPU_RUN')=='1' and os.environ.get('CUDA_VISIBLE_DEVICES'),'lead leased device only'",
+        "-    import numpy as np",
+        "-    import torch",
+        "-    torch.set_num_threads(1);torch.set_num_interop_threads(1)",
+        "-    torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False",
+        "-    tc,b=load_tc(name)",
+        "+    tc,torch,np,_,_,_=boot()",
+        "     from GPU import bits",
+        "     from apa_ab1_interop import tview",
+        "     rng=np.random.default_rng(20261114)",
+        "@@ -61,7 +43,15 @@",
+        "             if tag.startswith('eb2b') and i==10:continue",
+        "             arrays[tag+'/'+str(i)]=bits(t,torch).copy()",
+        "     for kind in ('packed_workspace','dump_workspace'):",
+        "-        collect(kind,exercise(tc,p,kind,old=name=='a6'));paths.append(kind)",
+        "+        for old in ((True,False) if kind=='dump_workspace' else (False,)):",
+        "+            tag=kind+('/tuple' if old else '/workspace')",
+        "+            try:",
+        "+                result=exercise(tc,p,kind,old=old)",
+        "+            except TypeError as error:",
+        "+                if kind!='dump_workspace' or old:raise",
+        "+                save(A/(name+'-dump-refusal.json'),dict(type=type(error).__name__,message=str(error)))",
+        "+            else:collect(tag,result)",
+        "+            paths.append(tag)",
+        "     for dg in (False,True):",
+        "         for pr in (False,True):",
+        "             tag=f'eb2b_diag{int(dg)}_profile{int(pr)}'",
+        "@@ -70,28 +60,6 @@",
+        "     collect('noop_before',(p['w'].codes,p['w'].scales))",
+        "     collect('noop_after',exercise(tc,p,'noop_append'));assert p['w'].valid_rows==257;paths.append('noop_append')",
+        "     torch.cuda.synchronize()",
+        "-    out=A/'gpu/coverage';out.mkdir(parents=True,exist_ok=True)",
+        "+    out=A/'coverage';out.mkdir(parents=True,exist_ok=True)",
+        "     with (out/(name+'.npz')).open('xb') as f:np.savez_compressed(f,**arrays)",
+        "-    save(out/(name+'.json'),dict(status='CAPTURED',arm=name,module_sha256=b['sha256'],paths=paths,input_sha256=inputs,thread_count=torch.get_num_threads(),excluded='EB2b tuple[10] timing ticks; no logs compared',arrays={key:dict(dtype=str(x.dtype),shape=list(x.shape),nonzero=bool(np.any(x)),nonconstant=bool(np.any(x!=x.flat[0]))) for key,x in arrays.items()}))",
+        "-def compare():",
+        "-    import numpy as np",
+        "-    records=[json.loads((A/f'gpu/coverage/{name}.json').read_text()) for name in ('a6','a7')]",
+        "-    assert records[0]['input_sha256']==records[1]['input_sha256']",
+        "-    assert records[0]['paths']==records[1]['paths'] and all(x['thread_count']==1 for x in records)",
+        "-    from GPU import queue,compare as bitcompare,FIELDS",
+        "-    with np.load(A/'gpu/coverage/a6.npz') as ref,np.load(A/'gpu/coverage/a7.npz') as cand:",
+        "-        assert ref.files==cand.files",
+        "-        for key in ref.files:queue(key,ref[key],cand[key])",
+        "-        for side,z in [('a6',ref),('a7',cand)]:",
+        "-            for i in range(2):queue(side+'/noop-unchanged/'+str(i),z['noop_before/'+str(i)],z['noop_after/'+str(i)])",
+        "-    equal,groups=bitcompare()",
+        "-    save(A/'gpu/G3-coverage.json',dict(status='PASS' if equal else 'FAIL',job='G3-coverage',module='candidate',module_sha256=records[1]['module_sha256'],baseline_sha256=records[0]['module_sha256'],paths=records[1]['paths'],same_inputs=records[1]['input_sha256'],fields=FIELDS,groups=groups,evidence_class='GPU same-input A6/A7 replay, sequential CPython, one thread each',L55='B=2,H=4,KV=1,S=257,D=128 packed_workspace: metadata=257 and identical packed tuple forwarded to the unchanged apa_spq4_run; no address changed'))",
+        "-    assert equal,'coverage output differs from A6'",
+        "-def main():",
+        "-    p=argparse.ArgumentParser();p.add_argument('kind',choices=['run','arm']);p.add_argument('--arm',choices=['a6','a7']);args=p.parse_args()",
+        "-    if args.kind=='arm':arm(args.arm);return",
+        "-    assert os.environ.get('APA_DS1_A7_LEAD_GPU_RUN')=='1'",
+        "-    for name in ('a6','a7'):",
+        "-        subprocess.run(['timeout','450s','nice','-n','10',sys.executable,'-B',str(Path(__file__).resolve()),'arm','--arm',name],check=True)",
+        "-    compare();print('coverage PASS: A6/A7 same inputs, all eight paths',flush=True)",
+        "-if __name__=='__main__':main()",
+        "+    save(out/(name+'.json'),dict(status='CAPTURED',arm=name,module_sha256=__import__('port_runtime').build_record()['module_sha256'],paths=paths,input_sha256=inputs,thread_count=torch.get_num_threads(),excluded='EB2b tuple[10] timing ticks; no logs compared',arrays={key:dict(dtype=str(x.dtype),shape=list(x.shape),nonzero=bool(np.any(x)),nonconstant=bool(np.any(x!=x.flat[0]))) for key,x in arrays.items()}))"
+      ],
+      "audit_rows": 11,
+      "literal_census": [
+        {
+          "line": 8,
+          "text": "R=Path(__file__).resolve().parents[2];A=R/'artifacts/apa_ds1_a7'"
+        },
+        {
+          "line": 12,
+          "text": "    with path.open('x') as f:json.dump(obj,f,indent=2);f.write('\\n')"
+        },
+        {
+          "line": 14,
+          "text": "    old=arm=='a6';manifest=R/('artifacts/apa_ds1_a6/BUILDS.json' if old else 'artifacts/apa_ds1_a7/BUILDS.json')"
+        },
+        {
+          "line": 16,
+          "text": "    sys.path[:0]=[str(module.parent),str(R/'artifacts/apa_ds1/build/interop'),str(R/'scripts'),str(R)]"
+        },
+        {
+          "line": 17,
+          "text": "    init=R/('artifacts/apa_ds1_a6/candidate_src/tensor_cuda/tensor_cuda/__init__.py' if old else 'tensor_cuda/tensor_cuda/__init__.py')"
+        },
+        {
+          "line": 20,
+          "text": "    assert Path(tc._C.__file__)==module"
+        },
+        {
+          "line": 48,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 74,
+          "text": "    with (out/(name+'.npz')).open('xb') as f:np.savez_compressed(f,**arrays)"
+        },
+        {
+          "line": 95,
+          "text": "        subprocess.run(['timeout','450s','nice','-n','10',sys.executable,'-B',str(Path(__file__).resolve()),'arm','--arm',name],check=True)"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/COVERAGE.py",
+      "initial_copy_sha256": "45c073840cc05771bf5aebec4859ef0cc75e675b1bb6e92559835516c7db4aa6",
+      "final_sha256": "3886322aa5334378840346c4ca260e8c8e41188982c345e920ba3c8312011a5a",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "sha256": "a0d3d4a710989d8b350a7c67f8b3487e749eca432de3e64bd2bcc0aacd772512",
+      "copied": true,
+      "diffs": [
+        "--- artifacts/apa_ds1_a7/b/CAPACITY.py",
+        "+++ scripts/apa_ds1port_harness/CAPACITY.py",
+        "@@ -1,3 +1,4 @@",
+        "+from port_runtime import arm as arm_name",
+        " \"\"\"A7b capacity copy, extracted from A5 DS1_GPU_RUNNER except A7 F02 fixes.",
+        " Prior art: DS1 A5 capacity probes (Project-Tensor 2026), boundary testing",
+        " (Myers 1979, unverified -- lead to check); taken eight refusals and history.",
+        "@@ -15,22 +16,23 @@",
+        "     from apa_ab1_interop import tview",
+        "     cap=2048+512",
+        "     k=A.bf16_tc((1,8,cap,128));tview(k).copy_(torch.randn(1,8,cap,128,device='cuda'))",
+        "-    w=tc.ApaSpq1Workspace(k.slice(2,0,1),cap,fmt='tq4')",
+        "+    prefill=k.slice(2,0,1)",
+        "+    w=tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')",
+        "     records=[]",
+        "     for n in (2,63,64,65,255,256,257,2048,cap-1,cap):",
+        "-        w.append(k,S=n,k_row_stride=cap*128)",
+        "+        w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "         assert w.valid_rows==n",
+        "         records.append(n)",
+        "     before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]",
+        "     calls=[]",
+        "-    oldprepare,oldappend=tc._spo2.packed_prepare,tc._spo2.packed_append",
+        "+    oldprepare,oldappend=tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched",
+        "     def prepare(*a,**kw):calls.append('prepare');return oldprepare(*a,**kw)",
+        "     def append(*a,**kw):calls.append('append');return oldappend(*a,**kw)",
+        "-    tc._spo2.packed_prepare,tc._spo2.packed_append=prepare,append",
+        "+    tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=prepare,append",
+        "     message=None",
+        "-    try:w.append(k,S=cap+1,k_row_stride=cap*128)",
+        "+    try:w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "     except ValueError as error:message=str(error)",
+        "-    finally:tc._spo2.packed_prepare,tc._spo2.packed_append=oldprepare,oldappend",
+        "+    finally:tc._spo2.packed_prepare_pitched,tc._spo2.packed_append_pitched=oldprepare,oldappend",
+        "     assert 'apa_ds1: S exceeds capacity' in message",
+        "     assert not calls and w.valid_rows==cap",
+        "     dumps=[]",
+        "@@ -48,16 +50,16 @@",
+        "         except Exception as error:",
+        "             assert contains in str(error),(name,str(error));violations.append(dict(case=name,message=str(error)));return",
+        "         raise AssertionError(name+' accepted')",
+        "-    kw=dict(S=cap,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "+    kw=dict(S=cap,valid_rows=cap,k_row_stride=cap*128,v_row_stride=cap*128)",
+        "     # Both decode entries must also accept the final visible row exactly at",
+        "     # capacity. Native capacity+1 is refused, independently of Python guards.",
+        "-    tc.apa_eb3(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+        "-    tc.apa_eb4(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+        "-    refuse('raw_eb3_beyond_capacity',lambda:tc._spo2.eb3_run(q,k,v,w.packed,128**-.5,C.T.DELTA,",
+        "+    tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+        "+    tc.apa_eb4_pitched(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+        "+    refuse('raw_eb3_beyond_capacity',lambda:tc._spo2.eb3_run_pitched(q,k,v,w.packed,128**-.5,C.T.DELTA,",
+        "            valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128),'S exceeds capacity')",
+        "-    refuse('raw_eb4_beyond_capacity',lambda:tc._spo2.eb4_run(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,",
+        "+    refuse('raw_eb4_beyond_capacity',lambda:tc._spo2.eb4_run_pitched(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,",
+        "            valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap),'S exceeds capacity')",
+        "-    refuse('wrong_dtype',lambda:tc.apa_eb3(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')",
+        "+    refuse('wrong_dtype',lambda:tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw),'bfloat16')",
+        "     # A5 operand fix (orders/APA_DS1_A5_RUNNER_FIX.md): TensorCUDA has no",
+        "     # .to; build a host-resident bf16 [1,16,1,128] with the engine's own host",
+        "     # factory (tensor_cuda/__init__.py:51-59, device='cpu'; its bf16 branch at",
+        "@@ -67,10 +69,13 @@",
+        "     # Prior art: no prior art known to me (engine API use and a stream fence).",
+        "     host_f32=tc.zeros((1,16,1,128),device='cpu');host_q=host_f32.astype('bfloat16');tc.synchronize()",
+        "     assert (host_q.device,host_q.dtype,host_q.shape)==('cpu','bfloat16',(1,16,1,128)),(host_q.device,host_q.dtype,host_q.shape)",
+        "-    refuse('wrong_device',lambda:tc.apa_eb3(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')",
+        "-    refuse('wrong_B_KVH',lambda:tc.apa_eb3(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')",
+        "+    refuse('wrong_device',lambda:tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw),'one CUDA device')",
+        "+    refuse('wrong_B_KVH',lambda:tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw),'shape/GQA')",
+        "     refuse('raw_prepare_beyond_capacity',lambda:oldprepare(k,w.rotation,cap,cap+1,cap*128,valid_rows=cap+1),'S exceeds capacity')",
+        "-    refuse('raw_append_wrong_dtype',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,",
+        "+    refuse('raw_append_double_invalid',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,",
+        "+           w.boundaries,0,True,cap,cap*128,valid_rows=cap),'packed TQ preparation shape')",
+        "+    rotated,norms=oldprepare(k,w.rotation,0,cap,cap*128,valid_rows=cap)",
+        "+    refuse('raw_append_wrong_dtype',lambda:oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,",
+        "            w.boundaries,0,True,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')",
+        "     refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.scales,",
+        "            w.boundaries,0,False,cap,cap*128,valid_rows=cap),'pitched append requires TQ4 bf16 D128')"
+      ],
+      "audit_rows": 22,
+      "literal_census": [
+        {
+          "line": 15,
+          "text": "    from apa_ab1_interop import tview"
+        },
+        {
+          "line": 34,
+          "text": "    assert 'apa_ds1: S exceeds capacity' in message"
+        }
+      ],
+      "destination": "scripts/apa_ds1port_harness/CAPACITY.py",
+      "initial_copy_sha256": "a0d3d4a710989d8b350a7c67f8b3487e749eca432de3e64bd2bcc0aacd772512",
+      "final_sha256": "046959b8fa3ecb3348e844ae946699a1f07f86ea371fc8f370d35d9cb58b8552",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "apa_triton/k1.py",
+      "sha256": "d5a0cda7002218371dda02fb7ff8542d99da6a46fd1f5fe3e7a7369adcd2dd5e",
+      "copied": true,
+      "diffs": [],
+      "audit_rows": 0,
+      "literal_census": [],
+      "destination": "scripts/apa_ds1port_harness/apa_triton/k1.py",
+      "initial_copy_sha256": "d5a0cda7002218371dda02fb7ff8542d99da6a46fd1f5fe3e7a7369adcd2dd5e",
+      "final_sha256": "d5a0cda7002218371dda02fb7ff8542d99da6a46fd1f5fe3e7a7369adcd2dd5e",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    },
+    {
+      "source": "apa_triton/__init__.py",
+      "sha256": "050e125e7728e7c02af5b21e69dc49e76a5e54fb55a197270aac9fbfba47ca2e",
+      "copied": true,
+      "diffs": [],
+      "audit_rows": 0,
+      "literal_census": [],
+      "destination": "scripts/apa_ds1port_harness/apa_triton/__init__.py",
+      "initial_copy_sha256": "050e125e7728e7c02af5b21e69dc49e76a5e54fb55a197270aac9fbfba47ca2e",
+      "final_sha256": "050e125e7728e7c02af5b21e69dc49e76a5e54fb55a197270aac9fbfba47ca2e",
+      "reason": "W2 isolated paths and two-build replay. A2.2 Build B compact ABI and observed outcomes. A2.2 strict descriptor checks for pitched operands."
+    }
+  ],
+  "adaptations_applied": [
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 249,
+      "column": 18,
+      "branch": "",
+      "old": "self.Kt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 250,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 250,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 249,
+      "column": 43,
+      "branch": "",
+      "old": "self.Vt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 250,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 250,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 300,
+      "column": 23,
+      "branch": "",
+      "old": "tc.apa_eb2b_quantize(c.to_tc('v', v))",
+      "targets": [
+        {
+          "line": 306,
+          "call": "tc.apa_eb2b_quantize(value_rows if pitched_decode else c.to_tc('v', v))"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 305,
+      "column": 22,
+      "branch": "",
+      "old": "self.Kt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 311,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 311,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 305,
+      "column": 47,
+      "branch": "",
+      "old": "self.Vt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 311,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 311,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 325,
+      "column": 22,
+      "branch": "",
+      "old": "self.Kt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 332,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 332,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 325,
+      "column": 47,
+      "branch": "",
+      "old": "self.Vt.slice(2, 0, nk)",
+      "targets": [
+        {
+          "line": 332,
+          "call": "self.Kt.slice(2, 0, nk)"
+        },
+        {
+          "line": 332,
+          "call": "self.Vt.slice(2, 0, nk)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 328,
+      "column": 13,
+      "branch": "",
+      "old": "self.w.append(kp, S=nk, k_row_stride=c.cap*c.D)",
+      "targets": [
+        {
+          "line": 336,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 340,
+      "column": 21,
+      "branch": "",
+      "old": "tc.apa_eb3(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, **pitched)",
+      "targets": [
+        {
+          "line": 351,
+          "call": "tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ab1_arms.py",
+      "line": 349,
+      "column": 13,
+      "branch": "",
+      "old": "tc.apa_eb4(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap, **pitched)",
+      "targets": [
+        {
+          "line": 361,
+          "call": "tc.apa_eb4(qt,kp,vp,vi,vsp,self.w,c.scale,c.delta,self.f,carry='row',force_bf16=c.force_bf16,diagnostics=diag)"
+        },
+        {
+          "line": 363,
+          "call": "tc.apa_eb4_pitched(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',\n                       force_bf16=c.force_bf16, diagnostics=diag,\n                       vi_row_stride=c.cap*c.D, vs_row_stride=c.cap,valid_rows=nk, **pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ds1_host.py",
+      "line": 75,
+      "column": 10,
+      "branch": "",
+      "old": "ns['ApaSpq1Workspace'].__new__(ns['ApaSpq1Workspace'])",
+      "targets": [],
+      "replacement": "host mismatch now exercises exported apa_ds1::require_valid_rows(3,4) in the compiled host replay",
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "scripts/apa_ds1_host.py",
+      "line": 79,
+      "column": 9,
+      "branch": "",
+      "old": "ns['_apa_ds1_workspace'](ws, 4, 'EB3')",
+      "targets": [],
+      "replacement": "host mismatch now exercises exported apa_ds1::require_valid_rows(3,4) in the compiled host replay",
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 165,
+      "column": 13,
+      "branch": "",
+      "old": "wc.append(k.slice(2,0,n))",
+      "targets": [
+        {
+          "line": 118,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 120,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 165,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 118,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 120,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 166,
+      "column": 13,
+      "branch": "",
+      "old": "wp.append(k,S=n,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 118,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 120,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 176,
+      "column": 32,
+      "branch": "",
+      "old": "k.slice(2,0,S)",
+      "targets": [
+        {
+          "line": 130,
+          "call": "v.slice(2,0,S)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 181,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,diagnostics=True)",
+      "targets": [
+        {
+          "line": 135,
+          "call": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 136,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 182,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,**pitched)",
+      "targets": [
+        {
+          "line": 135,
+          "call": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 136,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 185,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,diagnostics=True)",
+      "targets": [
+        {
+          "line": 139,
+          "call": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 140,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 186,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)",
+      "targets": [
+        {
+          "line": 139,
+          "call": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 140,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 331,
+      "column": 7,
+      "branch": "",
+      "old": "tc.ApaSpq1Workspace(k.slice(2,0,1),cap,fmt='tq4')",
+      "targets": [
+        {
+          "line": 302,
+          "call": "tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 334,
+      "column": 9,
+      "branch": "",
+      "old": "w.append(k,S=n,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 305,
+          "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 344,
+      "column": 9,
+      "branch": "",
+      "old": "w.append(k,S=cap+1,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 315,
+          "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 367,
+      "column": 5,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 338,
+          "call": "tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 344,
+          "call": "tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 368,
+      "column": 5,
+      "branch": "",
+      "old": "tc.apa_eb4(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+      "targets": [
+        {
+          "line": 339,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 369,
+      "column": 45,
+      "branch": "",
+      "old": "tc._spo2.eb3_run(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 340,
+          "call": "tc._spo2.eb3_run_pitched(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 371,
+      "column": 45,
+      "branch": "",
+      "old": "tc._spo2.eb4_run(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)",
+      "targets": [
+        {
+          "line": 342,
+          "call": "tc._spo2.eb4_run_pitched(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 373,
+      "column": 33,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 338,
+          "call": "tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 344,
+          "call": "tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 383,
+      "column": 34,
+      "branch": "",
+      "old": "tc.apa_eb3(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 354,
+          "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 355,
+          "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 384,
+      "column": 33,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 354,
+          "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 355,
+          "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 385,
+      "column": 49,
+      "branch": "",
+      "old": "oldprepare(k,w.rotation,cap,cap+1,cap*128)",
+      "targets": [
+        {
+          "line": 356,
+          "call": "oldprepare(k,w.rotation,cap,cap+1,cap*128,valid_rows=cap+1)"
+        },
+        {
+          "line": 359,
+          "call": "oldprepare(k,w.rotation,0,cap,cap*128,valid_rows=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 386,
+      "column": 44,
+      "branch": "",
+      "old": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128)",
+      "targets": [
+        {
+          "line": 357,
+          "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
+        },
+        {
+          "line": 360,
+          "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a5/DS1_GPU_RUNNER.py",
+      "line": 388,
+      "column": 45,
+      "branch": "",
+      "old": "oldappend(k,w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,False,cap,cap*128)",
+      "targets": [
+        {
+          "line": 362,
+          "call": "oldappend(k,w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,False,cap,cap*128,valid_rows=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 93,
+      "column": 15,
+      "branch": "",
+      "old": "k.slice(2,0,S)",
+      "targets": [
+        {
+          "line": 61,
+          "call": "k.slice(2,0,S)"
+        },
+        {
+          "line": 61,
+          "call": "v.slice(2,0,S)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 93,
+      "column": 30,
+      "branch": "",
+      "old": "v.slice(2,0,S)",
+      "targets": [
+        {
+          "line": 61,
+          "call": "k.slice(2,0,S)"
+        },
+        {
+          "line": 61,
+          "call": "v.slice(2,0,S)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 95,
+      "column": 12,
+      "branch": "",
+      "old": "tc.zeros([B,KV,ci,128],dtype='uint8')",
+      "targets": [
+        {
+          "line": 63,
+          "call": "tc.zeros([B,KV,ci,128],dtype='uint8')"
+        },
+        {
+          "line": 63,
+          "call": "tc.zeros([B,KV,cs])"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 95,
+      "column": 53,
+      "branch": "",
+      "old": "tc.zeros([B,KV,cs])",
+      "targets": [
+        {
+          "line": 63,
+          "call": "tc.zeros([B,KV,ci,128],dtype='uint8')"
+        },
+        {
+          "line": 63,
+          "call": "tc.zeros([B,KV,cs])"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 103,
+      "column": 13,
+      "branch": "",
+      "old": "wc.append(k.slice(2,0,n))",
+      "targets": [
+        {
+          "line": 71,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 73,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 103,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 71,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 73,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 103,
+      "column": 39,
+      "branch": "",
+      "old": "wp.append(k,S=n,k_row_stride=ck*128)",
+      "targets": [
+        {
+          "line": 71,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 73,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 108,
+      "column": 17,
+      "branch": "",
+      "old": "tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,valid_rows=S)",
+      "targets": [
+        {
+          "line": 78,
+          "call": "tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry=\"row\")"
+        },
+        {
+          "line": 79,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 109,
+      "column": 17,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,S=S,k_row_stride=ck*128,v_row_stride=cv*128)",
+      "targets": [
+        {
+          "line": 78,
+          "call": "tc.apa_eb3(q,kc,vc,wc.packed,128**-.5,C.T.DELTA,diagnostics=True,carry=\"row\")"
+        },
+        {
+          "line": 79,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 116,
+      "column": 17,
+      "branch": "",
+      "old": "tc.apa_eb4(q,kc,vc,vic,vsc,wc.packed,128**-.5,C.T.DELTA,.05,valid_rows=S,**kw)",
+      "targets": [
+        {
+          "line": 86,
+          "call": "tc.apa_eb4(q,kc,vc,vic,vsc,wc.packed,128**-.5,C.T.DELTA,.05,carry=\"row\",**kw)"
+        },
+        {
+          "line": 87,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128,vi_row_stride=ci*128,vs_row_stride=cs,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a6/GPU.py",
+      "line": 117,
+      "column": 17,
+      "branch": "",
+      "old": "tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,S=S,k_row_stride=ck*128,v_row_stride=cv*128,vi_row_stride=ci*128,vs_row_stride=cs,**kw)",
+      "targets": [
+        {
+          "line": 86,
+          "call": "tc.apa_eb4(q,kc,vc,vic,vsc,wc.packed,128**-.5,C.T.DELTA,.05,carry=\"row\",**kw)"
+        },
+        {
+          "line": 87,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",S=S,valid_rows=S,k_row_stride=ck*128,v_row_stride=cv*128,vi_row_stride=ci*128,vs_row_stride=cs,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 38,
+      "column": 13,
+      "branch": "",
+      "old": "wc.append(k.slice(2,0,n))",
+      "targets": [
+        {
+          "line": 39,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 41,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 38,
+      "column": 23,
+      "branch": "",
+      "old": "k.slice(2,0,n)",
+      "targets": [
+        {
+          "line": 39,
+          "call": "k.slice(2,0,n)"
+        },
+        {
+          "line": 41,
+          "call": "k.slice(2,wp.valid_rows,n)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 39,
+      "column": 13,
+      "branch": "",
+      "old": "wp.append(k,S=n,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 39,
+          "call": "wc.append(compact_k)"
+        },
+        {
+          "line": 41,
+          "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 49,
+      "column": 32,
+      "branch": "",
+      "old": "k.slice(2,0,S)",
+      "targets": [
+        {
+          "line": 51,
+          "call": "v.slice(2,0,S)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 54,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,diagnostics=True)",
+      "targets": [
+        {
+          "line": 56,
+          "call": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 57,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 55,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,v,wp,128**-.5,C.T.DELTA,diagnostics=True,**pitched)",
+      "targets": [
+        {
+          "line": 56,
+          "call": "tc.apa_eb3(q,compact_k,compact_v,wc,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 57,
+          "call": "tc.apa_eb3_pitched(q,k,v,wp,128**-.5,C.T.DELTA,carry=\"row\",diagnostics=True,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 58,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,diagnostics=True)",
+      "targets": [
+        {
+          "line": 60,
+          "call": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 61,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/IDENTITY_COPY.py",
+      "line": 59,
+      "column": 22,
+      "branch": "",
+      "old": "tc.apa_eb4(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)",
+      "targets": [
+        {
+          "line": 60,
+          "call": "tc.apa_eb4(q,compact_k,compact_v,compact_vi,compact_vs,wc,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True)"
+        },
+        {
+          "line": 61,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,wp,128**-.5,C.T.DELTA,.05,carry=\"row\",diagnostics=True,\n                                vi_row_stride=cap*128,vs_row_stride=cap,**pitched)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/COVERAGE.py",
+      "line": 30,
+      "column": 16,
+      "branch": "old=True",
+      "old": "tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True,**({'valid_rows':w.valid_rows} if old else {}))",
+      "targets": [
+        {
+          "line": 17,
+          "call": "tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/COVERAGE.py",
+      "line": 30,
+      "column": 16,
+      "branch": "old=False",
+      "old": "tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True,**({'valid_rows':w.valid_rows} if old else {}))",
+      "targets": [
+        {
+          "line": 17,
+          "call": "tc._C.apa_spq1_dump(q,k,v,w.packed if old else w,128**-.5,8.1,fmt='tq4',carry='row',gqa_path='tc',dump=True)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/COVERAGE.py",
+      "line": 32,
+      "column": 16,
+      "branch": "",
+      "old": "tc.apa_eb2b(q,k,v,vi,vs,w,128**-.5,.5,diagnostics=diagnostics,profile=profile)",
+      "targets": [
+        {
+          "line": 19,
+          "call": "tc.apa_eb2b(q,k,v,vi,vs,w,128**-.5,.5,delta=8.1,carry='row',diagnostics=diagnostics,profile=profile)"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 18,
+      "column": 7,
+      "branch": "",
+      "old": "tc.ApaSpq1Workspace(k.slice(2,0,1),cap,fmt='tq4')",
+      "targets": [
+        {
+          "line": 20,
+          "call": "tc.ApaSpq1Workspace(prefill,cap,fmt='tq4')"
+        }
+      ],
+      "oracle": "Build B compact contract; baseline outcome captured before P in the paired line",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 21,
+      "column": 9,
+      "branch": "",
+      "old": "w.append(k,S=n,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 23,
+          "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 31,
+      "column": 9,
+      "branch": "",
+      "old": "w.append(k,S=cap+1,k_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 33,
+          "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 54,
+      "column": 5,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 56,
+          "call": "tc.apa_eb3_pitched(q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 55,
+      "column": 5,
+      "branch": "",
+      "old": "tc.apa_eb4(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)",
+      "targets": [
+        {
+          "line": 57,
+          "call": "tc.apa_eb4_pitched(q,k,v,vi,vs,w,128**-.5,C.T.DELTA,.05,vi_row_stride=cap*128,vs_row_stride=cap,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 56,
+      "column": 45,
+      "branch": "",
+      "old": "tc._spo2.eb3_run(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)",
+      "targets": [
+        {
+          "line": 58,
+          "call": "tc._spo2.eb3_run_pitched(q,k,v,w.packed,128**-.5,C.T.DELTA,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 58,
+      "column": 45,
+      "branch": "",
+      "old": "tc._spo2.eb4_run(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)",
+      "targets": [
+        {
+          "line": 60,
+          "call": "tc._spo2.eb4_run_pitched(q,k,v,vi,vs,w.packed,128**-.5,C.T.DELTA,.05,\n           valid_rows=cap+1,S=cap+1,k_row_stride=cap*128,v_row_stride=cap*128,vi_row_stride=cap*128,vs_row_stride=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 60,
+      "column": 33,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 62,
+          "call": "tc.apa_eb3_pitched(q,k,tc.zeros(v.shape),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 70,
+      "column": 34,
+      "branch": "",
+      "old": "tc.apa_eb3(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 72,
+          "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 73,
+          "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 71,
+      "column": 33,
+      "branch": "",
+      "old": "tc.apa_eb3(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)",
+      "targets": [
+        {
+          "line": 72,
+          "call": "tc.apa_eb3_pitched(host_q,k,v,w,128**-.5,C.T.DELTA,**kw)"
+        },
+        {
+          "line": 73,
+          "call": "tc.apa_eb3_pitched(q,k,A.bf16_tc((2,8,cap,128)),w,128**-.5,C.T.DELTA,**kw)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    },
+    {
+      "source": "artifacts/apa_ds1_a7/b/CAPACITY.py",
+      "line": 73,
+      "column": 44,
+      "branch": "",
+      "old": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)",
+      "targets": [
+        {
+          "line": 75,
+          "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,w.rotation,w.scales,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
+        },
+        {
+          "line": 78,
+          "call": "oldappend(tc.zeros(k.shape),w.codes,w.scales,rotated,norms,\n           w.boundaries,0,True,cap,cap*128,valid_rows=cap)"
+        }
+      ],
+      "oracle": "A2.2 pitched ruling",
+      "why": "Strict entry routing, explicit metadata, compact call shape or exact bound source per A1/A2. See file diff."
+    }
+  ],
+  "adaptation_diffs": [],
+  "expectations": [
+    {
+      "case": "each compact result, all compact controls including EB3/4 row carry and EB2b delta=8.1/row",
+      "old": "DS1 historical replay",
+      "new": "full-width result or exact exception captured from B before P, per line",
+      "oracle": "Build B, staged reference first",
+      "why": "A2.2, distinct compact ABI"
+    },
+    {
+      "case": "dump tuple",
+      "old": "metadata accepted",
+      "new": "omit valid_rows; observe B result",
+      "oracle": "Build B; COMPACT_B_HOST_1.json for host dispatch; device result staged",
+      "why": "raw packed_run signature"
+    },
+    {
+      "case": "dump workspace",
+      "old": "four result tensors",
+      "new": "Build B TypeError, full raw message retained, A3.2 address comparison",
+      "oracle": "COMPACT_B_HOST_1.json; device line also records B first",
+      "why": "pybind rejects workspace at dispatch"
+    },
+    {
+      "case": "prepare capacity=2560 start=2560 S=2561",
+      "old": "S exceeds capacity",
+      "new": "S exceeds capacity",
+      "oracle": "A2.2 descriptor before derived span",
+      "why": "requested S is above physical capacity"
+    },
+    {
+      "case": "double-invalid raw append",
+      "old": "pitched append requires TQ4 bf16 D128",
+      "new": "packed TQ preparation shape",
+      "oracle": "A2.2 operands first",
+      "why": "rotated has shape [8,128,128]"
+    },
+    {
+      "case": "dtype-only raw append",
+      "old": "rotation and scales as prepared operands",
+      "new": "oldprepare(k,rotation,0,2560,327680,valid_rows=2560); pitched append requires TQ4 bf16 D128",
+      "oracle": "A2.2 pitched dtype rule",
+      "why": "valid [1,8,2560,128] prepared rows isolate fp32 K"
+    }
+  ],
+  "amendment_3": [
+    {
+      "case": "SP and SP-tk8 model decode on P",
+      "old": "torch K backing slice copy then metadata-only append_pitched",
+      "new": "append_pitched(backing, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+      "why": "A3.3 gives the incoming post-RoPE BF16 K row to the engine. Prefill, variantB and Build B retain the compact flow.",
+      "oracle": "A3.3; same incoming model row, coordinates and compact reference",
+      "binding": [
+        {
+          "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+          "line": 336,
+          "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+          "entry": "self.w.append_pitched",
+          "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+          "keywords": [
+            "rows",
+            "v",
+            "v_rows",
+            "S",
+            "valid_rows",
+            "k_row_stride"
+          ],
+          "status": "bound"
+        }
+      ]
+    },
+    {
+      "case": "compact workspace dump refusal",
+      "old": "literal full message",
+      "new": "both refusal messages compared after 0x[0-9a-fA-F]+ maps to <address>; type and remaining text exact",
+      "oracle": "A3.2 and COMPACT_B_HOST_1/2.json",
+      "why": "per-process object repr addresses; see A3_MASK.json"
+    }
+  ],
+  "amendment_4": {
+    "oracle": "A4.1/A4.2; main compact calls, same bytes and target S",
+    "old": "suffix preloaded in capacity K; model V written by torch",
+    "new": "distinct K suffix, and V backing plus matching suffix in the model; unchanged compact B",
+    "calls": [
+      {
+        "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+        "line": 336,
+        "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), v=vp, v_rows=value_rows, S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+        "entry": "self.w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "v",
+          "v_rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 120,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 305,
+        "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/DS1_GPU_RUNNER.py",
+        "line": 315,
+        "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/GPU.py",
+        "line": 73,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=ck*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/IDENTITY_COPY.py",
+        "line": 41,
+        "call": "wp.append_pitched(k,rows=k.slice(2,wp.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "wp.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/CAPACITY.py",
+        "line": 23,
+        "call": "w.append_pitched(k,rows=k.slice(2,w.valid_rows,n),S=n,valid_rows=n,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      },
+      {
+        "source": "scripts/apa_ds1port_harness/CAPACITY.py",
+        "line": 33,
+        "call": "w.append_pitched(k,rows=prefill,S=cap+1,valid_rows=cap+1,k_row_stride=cap*128)",
+        "entry": "w.append_pitched",
+        "signature": "(k, *, rows, S, k_row_stride=None, valid_rows, v=None, v_rows=None)",
+        "keywords": [
+          "rows",
+          "S",
+          "valid_rows",
+          "k_row_stride"
+        ],
+        "status": "bound"
+      }
+    ]
+  }
+}

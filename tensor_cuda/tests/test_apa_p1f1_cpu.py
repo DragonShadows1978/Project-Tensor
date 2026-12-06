@@ -300,7 +300,8 @@ try:
     result["spo2_is_none"] = ns["_spo2"] is None
     result["entries"] = sorted(x for x in dir(ns["_spo2"]) if not x.startswith("__")) if ns["_spo2"] is not None else []
     errors = {}
-    for name in ("ApaSpq1Workspace", "apa_eb2b", "apa_eb3", "apa_eb4", "apa_eb2b_quantize"):
+    for name in ("ApaSpq1Workspace", "apa_eb2b", "apa_eb3", "apa_eb4", "apa_eb2b_quantize",
+                 "apa_eb3_pitched", "apa_eb4_pitched"):
         try:
             if name == "ApaSpq1Workspace":
                 ns[name](None, 1, fmt="tq4")
@@ -333,6 +334,12 @@ def test_r9_non_packed_module_raises_clear_error_before_allocating():
         pytest.skip("TensorCUDA build product absent: non-packed module")
     r = run_loader(NON_PACKED_MODULE)
     assert r["import"] == "ok" and r["spo2_is_none"], r
+    for name in ("apa_eb3_pitched", "apa_eb4_pitched"):
+        assert r["errors"][name] == (
+            f"RuntimeError: tensor_cuda: {name} is packed APA API; "
+            "this tensor_cuda module was built without TC_APA_PACKED"
+        )
+        assert name not in r["all"]
     for name, err in r["errors"].items():
         assert err.startswith("RuntimeError") and "built without TC_APA_PACKED" in err, (name, err)
     assert r["zeros_calls"] == 0, "nothing allocated"

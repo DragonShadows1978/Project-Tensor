@@ -1,0 +1,33 @@
+{
+  "verdict": "RED: harness call does not bind on retained export P",
+  "module": "e0d2000cba10ccdfde08b4e48449316d1dd2b9e0ebc142a71d0e224e8d4531b2",
+  "model_calls": [
+    {
+      "source": "scripts/apa_ds1port_harness/apa_ab1_arms.py",
+      "line": 335,
+      "call": "self.w.append_pitched(kp, rows=c.to_tc('k', k), S=nk, valid_rows=nk, k_row_stride=c.cap*c.D)",
+      "entry": "self.w.append_pitched",
+      "signature": "(k, *, S, k_row_stride=None, valid_rows)",
+      "keywords": [
+        "rows",
+        "S",
+        "valid_rows",
+        "k_row_stride"
+      ],
+      "status": "refused",
+      "error": "got an unexpected keyword argument 'rows'"
+    }
+  ],
+  "native_signature": "packed_append_pitched(k: tensor_cuda._tensor_cuda.Tensor, codes: tensor_cuda._tensor_cuda.Tensor, sc: tensor_cuda._tensor_cuda.Tensor, rot: tensor_cuda._tensor_cuda.Tensor, norms: tensor_cuda._tensor_cuda.Tensor, bnd: tensor_cuda._tensor_cuda.Tensor, start: int, tq: bool, S: int = -1, k_row_stride: int = -1, valid_rows: int = -1, prefill: object = None) -> None",
+  "model_site": "scripts/apa_ds1port_harness/apa_ab1_arms.py:335",
+  "compact": "SPLayer.forward retains backing slice copy and compact append on B and prefill.",
+  "operand": "P stages post-RoPE k through c.to_tc into a distinct engine row tensor.",
+  "raw_destination": "tensor_cuda/src/apa_spo/packed_launcher.cuh:209 copies prefill only at offset zero; :210-214 pack codes and scales and mark k modified.",
+  "witness": "recovery operates on preloaded backing K; model row insertion needs a separate product operand.",
+  "affected": {
+    "logit-cell": 5,
+    "logit-window": 20,
+    "copy": 5,
+    "speed": 60
+  }
+}

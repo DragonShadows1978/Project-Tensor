@@ -1,0 +1,118 @@
+--- a/scripts/apa_ds1port_seal.py
++++ b/scripts/apa_ds1port_seal.py
+@@ -5,6 +5,7 @@
+ import json
+ import os
+ from pathlib import Path
++import runpy
+ import shlex
+ import subprocess
+ import tempfile
+@@ -19,6 +20,8 @@
+ def read(path):return json.loads(path.read_text())
+ def save(path,obj):path.write_text(json.dumps(obj,indent=1)+'\n')
+ BUILT = ['B','P','B_hooks','P_hooks',*MUTATIONS,'P_nonpacked']
++LSTM_TEST = 'tc_signal/tests/test_lstm.py'
++LSTM_FIXTURE = f'{LSTM_TEST}::test_lstm_real_fixture['
+ 
+ def verify():
+     records={}
+@@ -83,10 +86,32 @@
+         auxiliary=aux,patch_file='PORT_A6.patch',patch=sha(ART/'PORT_A6.patch'),mutants={k:records[k]['mutation'] for k in MUTATIONS})
+     assert observed == read(ART/'G0_SOURCES.json'), 'G0 source map differs from r6'
+ 
+-def manifest():
++def refresh_lstm_ids(ids):
++    census = runpy.run_path(str(BUILDS/'B/export/tc_signal/tests/tcs_lstm_census.py'))
++    directory = census['FIXTURES_DIR']
++    manifest = str(Path(directory)/'manifest.json')
++    # Linux mount namespaces (2002), Bubblewrap (2016), and Project-Tensor P1T-M3 (2026).
++    raw = subprocess.check_output([
++        'bwrap', '--die-with-parent', '--ro-bind', '/usr', '/usr',
++        '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
++        '--ro-bind', directory, directory, '--', '/usr/bin/cat', manifest,
++    ], timeout=15)
++    if hashlib.sha256(raw).hexdigest() != census['FIXTURES_MANIFEST_SHA256']:
++        raise ValueError(f'fixture manifest digest mismatch at {manifest}')
++    fixtures = [LSTM_FIXTURE + case['id'].replace('T4/', 'real-') + ']'
++                for case in json.loads(raw)['cases'] if case.get('op_type') == 'LSTM']
++    assert len(fixtures) == len(set(fixtures)) == census['FIXTURES_T4_CASES']
++    positions = [i for i, node in enumerate(ids) if node.startswith(LSTM_FIXTURE)]
++    assert positions and positions == list(range(positions[0], positions[-1]+1))
++    return ids[:positions[0]] + fixtures + ids[positions[-1]+1:]
++
++
++GPU_ONLY_REFERENCE = 'artifacts/bwdf1/f3/g4/gpu_B/outcomes.json'
++
++
++def suite_catalogue(*, refresh_collection=True):
+     b=read(ART/'G8_NATIVE_B.json')
+-    historique=ROOT/'artifacts/bwdf1/f3/g4/gpu_B/outcomes.json'
+-    gpu=read(historique)['outcomes']
++    gpu=read(ROOT/GPU_ONLY_REFERENCE)['outcomes']
+     groups=defaultdict(list)
+     for node in b['ids']:groups[node.split('::')[0]].append(node)
+     for r in b['collection']:
+@@ -94,6 +119,13 @@
+         ids=[n for n in gpu if n.startswith(r['id']+'::')]
+         assert ids
+         groups[r['id']]=ids
++    if refresh_collection:
++        groups[LSTM_TEST] = refresh_lstm_ids(groups[LSTM_TEST])
++    return groups
++
++
++def manifest(*, refresh_collection=True):
++    groups = suite_catalogue(refresh_collection=refresh_collection)
+     shards={};lines={}
+     def add(step,key='',mutant=''):
+         label=mutant or '-'.join([step,*key.split('/')]).rstrip('-')
+@@ -126,7 +158,10 @@
+         if job['step'] in ('logit-cell','logit-window'):
+             add(job['step'],job['key'],'MD6')
+     previous=read(ART/'round5/STAGED_MANIFEST.json')
+-    assert set(lines)==set(previous['lines'])
++    assert previous['lines'].keys() <= lines.keys()
++    added = sorted(lines.keys() - previous['lines'].keys())
++    assert not added or (refresh_collection and all(
++        lines[label]['step']=='suite' and shards[lines[label]['key']]['file']==LSTM_TEST for label in added))
+     add('copy-memory','q17/32768')
+     for entry in ENTRIES:
+         for model,lengths in CELLS.items():
+@@ -147,12 +182,12 @@
+     scripts={str(p.relative_to(ROOT)):sha(p) for path in (ROOT/'scripts').glob('apa_ds1port*')
+              for p in (path.rglob('*') if path.is_dir() else [path]) if p.is_file() and p.suffix in ('.py','.cpp','.c')}
+     tok=ROOT.parent/'tensor_fork_apa_wt_apa2p/artifacts/apa_ds1/inputs/tokens_test.npy'
+-    base_ok=[label for label in previous['lines'] if not lines[label]['mutant'] and not lines[label].get('not_runnable')]
++    base_ok=[label for label in (*previous['lines'], *added) if not lines[label]['mutant'] and not lines[label].get('not_runnable')]
+     h1=read(ART/'HARNESS_HOST_CHECK_A5.json')
+     assert {r['step'] for r in h1['steps']}=={r['step'] for r in lines.values()}
+     assert all(r['passed'] for r in h1['steps']+h1['slices'])
+     assert len([r for r in h1['steps'] if r['step']=='compact-timing'])==10
+-    return dict(lines=lines,base_ok=base_ok,suite=shards,total_ids=sum(map(len,groups.values())),gpu_only_reference=str(historique.relative_to(ROOT)),
++    return dict(lines=lines,base_ok=base_ok,suite=shards,total_ids=sum(map(len,groups.values())),gpu_only_reference=GPU_ONLY_REFERENCE,
+         compact_timing=dict(cells={key:list(lengths) for key,lengths in CELLS.items()},
+                             entries=list(ENTRIES),blocks=12,upper95_max=1.05,
+                             arm_orders=[['B','P'],['P','B']],metric='ratio of arithmetic means of block ms per call'),
+@@ -175,7 +210,7 @@
+     assert previous_digest == 'cd3a13cf8303cc5a73383ce5bc2d8993ec5c7909b02c40237c45e320478fb565'
+     previous = read(previous_path)
+     verify()
+-    m = manifest()
++    m = manifest(refresh_collection=False)
+     assert m.keys() == previous.keys()
+     for field in m.keys() - {'lines', 'scripts'}:
+         assert m[field] == previous[field], f'{field} differs from r6'
+@@ -232,9 +267,11 @@
+         from apa_ds1port_step import check_seal
+         check_seal()
+         print('Manifest, dependencies, modules and exported sources match.')
++    elif sys.argv[1:] == ['--collection-catalogue']:
++        print(json.dumps(suite_catalogue(), indent=1))
+     elif sys.argv[1:] == ['--verify-only']:
+         verify()
+     elif len(sys.argv) == 4 and sys.argv[1] == '--reseal-r7':
+         reseal(Path(sys.argv[2]), Path(sys.argv[3]))
+     else:
+-        sys.exit('usage: apa_ds1port_seal.py --check-seal | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH')
++        sys.exit('usage: apa_ds1port_seal.py --check-seal | --collection-catalogue | --verify-only | --reseal-r7 R6_MANIFEST SCRATCH')

@@ -1,0 +1,29 @@
+{
+ "order": "APA-DS1PORT-REV2",
+ "status": "final",
+ "reviewed": {"diff_a": "ad69c50db..6bc3efc72 (engine paths)", "diff_b": "2ae7d04ff..49f53e558 against 7a21f68e4..6bc3efc72, main 7a21f68e4..2ae7d04ff"},
+ "blocking_count": 0,
+ "hardening_count": 2,
+ "findings": [
+  {
+   "id": "DS1PR2-F01",
+   "severity": "NIT",
+   "class": "hardening",
+   "where": ["tensor_cuda/src/bindings.cpp:3064-3071 (49f53e558; 6bc3efc72:3049-3056)", "tensor_cuda/src/apa_spo/packed_launcher.cuh:210", "tensor_cuda/src/apa_spo/packed_launcher.cuh:218"],
+   "ruling": "A6.3 (drop the no-rows overload; adapt the refusal probes to the rows overload) and A6's forbidden configuration (no product edit beyond A6.2 and A6.3)",
+   "argument": "Besides dropping the overload, Diff A adds two parameters to the surviving rows overload: keyword tq (default true; was hard-coded true at ad69c50db bindings.cpp:3050-3057) and a default valid_rows=-1 (was required). Every tq=False call is refused at packed_launcher.cuh:210 and every omitted valid_rows is refused at :218 (require_valid_rows(-1,S)), both before any CUDA call. They exist so the adapted refusal probes (scripts/apa_ds1port_host.py:102 'missing' and :129/:136 'raw_append_wrong_format' (tq=False)) keep their messages. No wrong result, no out-of-bounds access, no ignored status, no refusal of an input production serves (production main 2ae7d04ff has no packed_append_pitched). The visible change: a call that omits valid_rows now raises RuntimeError 'packed workspace valid_rows=-1 must equal S=N' instead of pybind TypeError, and the public signature carries a parameter whose only non-default value is always refused.",
+   "witness": "artifacts/ds1portrev2/probes/p1r2_packed.out: packed_append_pitched_doc = single signature '..., *, rows, S, k_row_stride, valid_rows: int = -1, prefill=None, v=None, v_rows=None, tq: bool = True'; staged GPU line ds1portrev2-w1 checks both refusals with real CUDA operands.",
+   "suggested_fix": "Lead's choice: either list tq and the valid_rows default as intended changes in INTENDED_CHANGES and the CHANGELOG entry, or remove tq from the binding (pass true) and keep the format refusal probe on the dtype route that already reaches the same message (host.py:128 'raw_append_wrong_dtype'). Prior art: none known to me (plain API narrowing)."
+  },
+  {
+   "id": "DS1PR2-F02",
+   "severity": "MINOR",
+   "class": "hardening",
+   "where": ["tensor_cuda/tests/test_apa_p1f1_cpu.py:303 (49f53e558)", "tensor_cuda/tests, tc_signal/tests, tests (49f53e558): no file names any DS1 entry"],
+   "ruling": "Order question 4 (census; a missing test is hardening); A6.2 ('a CPU test on a non-packed import path or its existing equivalent')",
+   "argument": "No production test in 49f53e558 calls apa_eb3_pitched, apa_eb4_pitched, eb3_run_pitched, eb4_run_pitched, packed_prepare_pitched, packed_append_pitched, ApaSpq1Workspace.append_pitched, _p1_test_run_pitched or the two new stubs. The A6.2 stub check and the A6.3 refusal probes live in scripts/ (apa_ds1port_stubs.py, apa_ds1port_host.py), outside pytest collection, and production's R9 stub loop (test_apa_p1f1_cpu.py:303) lists apa_eb3/apa_eb4 but not the pitched stubs. DS1PORT-M1's GPU lines are production test shards, so DS1's pitched GPU path has not run on the merged build at all.",
+   "witness": "artifacts/ds1portrev2/probes/p2_static.out ('git grep rc=1 (1 = no match)'; R9 loop line 303)",
+   "suggested_fix": "Add 'apa_eb3_pitched' and 'apa_eb4_pitched' to the R9 loop at test_apa_p1f1_cpu.py:303; port the CPU refusal probes (host.py:53 row_refusals, :92 a6_refusals) and a GPU compact-vs-pitched identity test (as in staged w1) into tensor_cuda/tests. Prior art: none known to me beyond ordinary regression testing."
+  }
+ ]
+}
