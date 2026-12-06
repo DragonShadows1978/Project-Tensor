@@ -1,6 +1,7 @@
 """Freeze the G0 manifest and exact argv without running a gate."""
 import ast
 import itertools
+from math import ceil
 import os
 from pathlib import Path
 import runpy
@@ -149,8 +150,40 @@ def tests(cpu_catalogues, text_readers):
                 expected_parity="exact IDs, collection and phases under the DS1 comparator"))
 
 
+def reseal_rails():
+    manifest = read(ART / "STAGED_MANIFEST.json")
+    estimates = read(ART / "a1/ESTIMATES.json")["lines"]
+    assert manifest["lines"].keys() == estimates.keys()
+    for label, row in manifest["lines"].items():
+        argv = row["argv"]
+        timeout_arg = argv.index("--") + 2
+        registered = int(argv[timeout_arg].removesuffix("s"))
+        assert argv[timeout_arg - 1] == "timeout" and registered == row["limit_s"]
+        # Project-Tensor L79 / Forge GPU Window GW3 (2026) supplies the admission rails.
+        # A1 supplies the formula. No prior art known to me for its exact constants.
+        limit = max(registered, ceil(2 * estimates[label]["est"]) + 60)
+        row["limit_s"] = limit
+        argv[timeout_arg] = f"{limit}s"
+        argv[argv.index("--min") + 1] = str(limit)
+        argv[argv.index("--max") + 1] = str(limit + 40)
+
+    script = Path(__file__).resolve()
+    manifest["scripts"][str(script.relative_to(ROOT))] = sha(script)
+    manifest["head"] = git("rev-parse", "HEAD").decode().strip()
+    output = Path(os.environ["TMPDIR"]) / "STAGED_MANIFEST.json"
+    put(output, manifest)
+    digest = sha(output)
+    with output.with_suffix(".sha256").open("x") as f:
+        f.write(f"{digest}  {output.name}\n")
+    print(f"re-sealed {len(manifest['lines'])} staged lines {digest}")
+
+
 def main():
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
+    if sys.argv[1:] == ["r2-a1"]:
+        rails()
+        reseal_rails()
+        return
     rails(memory=True)
     if sys.argv[1:] == ["build-plan"]:
         build_plan()
