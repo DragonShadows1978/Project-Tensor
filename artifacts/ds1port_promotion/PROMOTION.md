@@ -122,4 +122,7 @@ same step:
 - run the regression tests on the CPU lane;
 - run a GPU smoke of `test_apa_ds1_pitched.py` in a short lease.
 
-**Approval.** Pending: the decision request goes to the owner via Ember, and his reply is recorded here verbatim.
+**Approval.** Asked 2026-12-05 23:35 EST via Ember (`20261205-233540_Project-Tensor_ds1-merge-decision.md`):
+A = merge and install now, with import checks for Voice, GRAPA and GRM right after, then start the default-switch round;
+B = keep DS1 in the fork until the default-switch round is done and merge both together. Reply 2026-12-06 13:09:25 EST
+(Discord 1579198092928880722, via Ember, author verified), verbatim: "A— merge it".
