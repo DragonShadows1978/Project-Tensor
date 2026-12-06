@@ -1,5 +1,4 @@
 """Build registered exports in the foreground with the r15 compiler pins."""
-from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +8,7 @@ import sys
 import sysconfig
 import tarfile
 
-from apa_ds1def_common import ARMS, ART, BASE, BUILD, CUDA, DS1, HARNESS, PYBIND, ROOT, TMP, host_env, put, rails, read, sha
+from apa_ds1def_common import ART, BUILD, CUDA, HARNESS, NEW_BUILDS, PYBIND, ROOT, TMP, host_env, put, rails, read, sha
 
 
 def run(cmd, log, cwd=ROOT, limit=1800):
@@ -82,24 +81,22 @@ def compile_instrument(log):
 
 
 def build(arm, registration, log):
-    aux = arm in ("B_hooks", "P_hooks", "B_nopacked")
     rails(memory=True)
     dest = BUILD / arm
     dest.mkdir()
     tree = dest / "export"
-    p = arm not in ("B", "B_hooks", "B_nopacked")
-    commit = registration["head"] if p else BASE
-    tracked = unpack(commit, tree, log, ("tensor_cuda",) if arm == "B_nopacked" else ())
+    commit = registration["head"]
+    tracked = unpack(commit, tree, log)
     patch = ART / "PRODUCT.patch"
     assert sha(patch) == registration["patch_sha256"]
-    if p:
-        run(["patch", "--batch", "--forward", "--no-backup-if-mismatch", "-p1", "-i", patch], log, cwd=tree)
-        for filename in registration["product_files"]:
-            tracked[filename] = sha(tree / filename)
+    run(["patch", "--batch", "--forward", "--no-backup-if-mismatch", "-p1", "-i", patch], log, cwd=tree)
+    for filename, expected in registration["product_sha256"].items():
+        tracked[filename] = sha(tree / filename)
+        assert tracked[filename] == expected, filename
     mutant = mutate(arm, tree) if arm.startswith("MD") else None
     if mutant:
         tracked[mutant["file"]] = mutant["source_sha256"]
-    cmake(tree, "tensor_cuda", dest / "cmake", log, packed=arm!="B_nopacked", hooks=arm.endswith("_hooks"))
+    cmake(tree, "tensor_cuda", dest / "cmake", log, hooks=arm.endswith("_hooks"))
     pattern = "_tensor_cuda" + sysconfig.get_config_var("EXT_SUFFIX")
     module = tree / "tensor_cuda/tensor_cuda" / pattern
     assert module.is_file()
@@ -109,7 +106,7 @@ def build(arm, registration, log):
          f"-I{tree / 'tensor_cuda/include'}", HARNESS / "apa_ab1_interop.cpp",
          "-o", interop, f"-Wl,-rpath,{module.parent}", module], log)
     signal = None
-    if arm in ("B", "P"):
+    if arm == "P":
         cmake(tree, "tc_signal", dest / "signal-build", log)
         signal = tree / "tc_signal/tc_signal" / pattern.replace("_tensor_cuda", "_tc_signal")
         assert signal.is_file()
@@ -121,23 +118,28 @@ def build(arm, registration, log):
              "-o", fixture / pattern.replace("_tensor_cuda", "_ds1def_host"),
              f"-Wl,-rpath,{module.parent}", module], log)
     assert all((tree / path).is_symlink() or sha(tree / path) == digest for path, digest in tracked.items())
-    put(ART / f"BUILD_{arm}.json", dict(arm=arm, commit=commit, patch_sha256=registration["patch_sha256"] if p else None,
+    put(ART / f"BUILD_{arm}.json", dict(arm=arm, commit=commit, patch_sha256=registration["patch_sha256"],
          registration_patch_sha256=registration["patch_sha256"],
          source_archive_sha256=sha(dest / "source.tar"), source_sha256=tracked, mutation=mutant,
          module=str(module.relative_to(ROOT)), module_sha256=sha(module),
          signal=str(signal.relative_to(ROOT)) if signal else None, signal_sha256=sha(signal) if signal else None,
-         host_sha256=sha(fixture / pattern.replace("_tensor_cuda", "_ds1def_host")) if arm in ("B", "P") else None,
+         host_sha256=sha(fixture / pattern.replace("_tensor_cuda", "_ds1def_host")) if arm == "P" else None,
          interop=str(interop.relative_to(ROOT)), interop_sha256=sha(interop),
-         packed=arm!="B_nopacked", hooks=arm.endswith("_hooks"), cuda="12.6", arch=89))
+         packed=True, hooks=arm.endswith("_hooks"), cuda="12.6", arch=89))
     print(arm, sha(module), flush=True)
 
 
 def main():
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "" or not Path(os.environ["TMPDIR"]).is_relative_to(TMP):
         raise RuntimeError("CPU-only environment required")
-    registration = read(ART / "STAGED_MANIFEST.json")
-    args = sys.argv[1:] or (*ARMS, "B_hooks", "P_hooks", "B_nopacked")
-    assert all(arm in (*ARMS, "B_hooks", "P_hooks", "B_nopacked") for arm in args)
+    plan = ART / "BUILD_PLAN.json"
+    expected, name = (ART / "BUILD_PLAN.sha256").read_text().split()
+    assert name == plan.name and sha(plan) == expected
+    registration = read(plan)
+    for filename, digest in registration["build_scripts"].items():
+        assert sha(ROOT / filename) == digest, filename
+    args = sys.argv[1:] or NEW_BUILDS
+    assert all(arm in NEW_BUILDS for arm in args)
     BUILD.mkdir(exist_ok=True)
     sys.path.insert(0, str(HARNESS))
     with (ART / ("BUILD_" + "_".join(args) + "_r2.log")).open("x") as log:

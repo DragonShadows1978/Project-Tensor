@@ -1,7 +1,5 @@
 """Freeze the G0 manifest and exact argv without running a gate."""
 import ast
-import difflib
-import hashlib
 import itertools
 import os
 from pathlib import Path
@@ -10,7 +8,8 @@ import shlex
 import subprocess
 import sys
 
-from apa_ds1def_common import ARMS, ART, BASE, CELLS, DS1, HARNESS, PROD, ROLES, ROOT, WINDOWS, put, rails, read, sha
+from apa_ds1def_common import (ARMS, ART, BASE, CELLS, DS1, HARNESS, NEW_BUILDS, PROD, REUSED,
+                              R1_ART, ROLES, ROOT, WINDOWS, build_root, put, rails, read, sha)
 
 
 R15_ARTEFACT = DS1 / "artifacts/apa_ds1port_impl"
@@ -91,20 +90,49 @@ def copy_artifact():
                                     model_shapes=model_shapes, tokens=TOKEN_SHA, n_tokens=ids[0].size))
 
 
-def patch_product():
-    patch = git("diff", "--no-ext-diff", "--binary", "HEAD", "--", *PROD).decode()
-    path = PROD[0]
-    assert not git("ls-files", "--", path).strip()
-    patch += f"diff --git a/{path} b/{path}\nnew file mode 100644\n"
-    patch += "".join(difflib.unified_diff([], (ROOT / path).read_text().splitlines(keepends=True),
-                                         "/dev/null", f"b/{path}"))
-    target = ART / "PRODUCT.patch"
-    with target.open("x") as f:
-        f.write(patch)
+def patch_product(rev, name):
+    assert set(git("ls-files", "--", *PROD).decode().splitlines()) == set(PROD)
+    target = ART / name
+    with target.open("xb") as f:
+        f.write(git("diff", "--no-ext-diff", "--binary", rev, "--", *PROD))
     return sha(target)
 
 
-def tests(cpu_ids):
+def build_plan():
+    plan = ART / "BUILD_PLAN.json"
+    patch = patch_product("HEAD", "PRODUCT.patch")
+    cumulative = patch_product(BASE, "PRODUCT_FROM_B.patch")
+    assert not git("diff", "--name-only", "HEAD", "--", "tensor_cuda/tests", "tc_signal/tests")
+    build_inputs = ["scripts/apa_ds1def_build.py", "scripts/apa_ds1def_common.py"]
+    build_inputs += [f"scripts/apa_ds1def_harness/{name}" for name in
+                     ("BUILD.py", "cuda_trace.cpp", "apa_ab1_interop.cpp", "host_operands.cpp")]
+    put(plan, dict(head=git("rev-parse", "HEAD").decode().strip(), base=BASE,
+                   patch_sha256=patch, cumulative_patch_sha256=cumulative,
+                   product_sha256={path: sha(ROOT / path) for path in PROD},
+                   build_scripts={path: sha(ROOT / path) for path in build_inputs},
+                   new_builds=NEW_BUILDS, reused=REUSED))
+    with (ART / "BUILD_PLAN.sha256").open("x") as f:
+        f.write(f"{sha(plan)}  {plan.name}\n")
+    prior = read(R1_ART / "G0_SOURCES.json")
+    checks = {}
+    for arm in REUSED:
+        source = R1_ART / prior["source_maps"][arm]
+        record = read(source)
+        assert record["commit"] == BASE
+        files = {record[k]: record[f"{k}_sha256"] for k in ("module", "interop", "signal") if record[k]}
+        if record["host_sha256"]:
+            host, = (build_root(arm) / "host").glob("_ds1def_host*.so")
+            files[str(host.relative_to(ROOT))] = record["host_sha256"]
+        checks[arm] = {"round1_map": str(source.relative_to(ROOT)), "map_sha256": sha(source), "modules": {}}
+        for filename, expected in files.items():
+            actual = sha(ROOT / filename)
+            assert actual == expected, (arm, filename, expected, actual)
+            checks[arm]["modules"][filename] = dict(expected_sha256=expected, actual_sha256=actual)
+        put(ART / f"BUILD_{arm}.json", record)
+    put(ART / "G0_BASELINE_SHA256.json", checks)
+
+
+def tests(cpu_catalogues, text_readers):
     tree = ast.parse((ROOT / HOST_TEST).read_text())
     ids = ast.literal_eval(next(n.value for n in tree.body if isinstance(n, ast.Assign)
                                 and getattr(n.targets[0], "id", "") == "FLAG_IDS"))
@@ -116,7 +144,7 @@ def tests(cpu_ids):
                for case in ("owner", "append-unseeded", "decode-unseeded", "duplicate-seed",
                             "type", "rank", "query-length", "row-count", "dtype", "device")],
     }
-    return dict(host=host, G7=dict(ids=cpu_ids, root_collection=True,
+    return dict(host=host, source_readers=text_readers, G7=dict(cpu_catalogues=cpu_catalogues, root_collection=True,
                 suites=["tensor_cuda/tests", "tc_signal/tests"], scope_additions=[HOST_TEST],
                 expected_parity="exact IDs, collection and phases under the DS1 comparator"))
 
@@ -124,18 +152,23 @@ def tests(cpu_ids):
 def main():
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
     rails(memory=True)
+    if sys.argv[1:] == ["build-plan"]:
+        build_plan()
+        return
     if not (ART / "FIXTURES.json").exists():
         copy_artifact()
     ds1 = read(R15_ARTEFACT / "STAGED_MANIFEST.json")
-    cpu_record = read(R15_ARTEFACT / "G8_NATIVE_B.json")
-    cpu_ids = cpu_record.get("ids", [])
-    assert cpu_ids, list(cpu_record)
+    cpu_catalogues = {name: lane["ids"] for name, lane in read(ART / "G0_CPU_CATALOGUE.json").items()}
+    g6 = read(ART / "R9_FINAL.json")["selected_g6"]
+    routes = read(ART / "G1_ROUTES.json")
+    copy_coverage = read(ART / "G4_COPY_COVERAGE.json")
+    readers = read(ART / "SOURCE_READERS.json")
     lines = {}
 
     def add(step, key, runs, *, label=None, rail=(90, 85), controls=(), exits=None):
         label = label or (step + "-" + key.replace("/", "-"))
         assert label not in lines
-        output = "artifacts/apa_ds1def_impl/gpu/" + label
+        output = str((ART / "gpu" / label).relative_to(ROOT))
         minimum, limit = rail
         argv = ["forge-gpu-run", "--min", str(minimum), "--max", "540", "--label", "ds1def-" + label,
                 "--", "timeout", f"{limit}s", "python3", "-B", "-P", "scripts/apa_ds1def_step.py",
@@ -175,19 +208,23 @@ def main():
             add("quality", f"{model}/{w:02d}",
                 [("B", "SP"), ("P", "SESSION"), ("P", "FLASH"), ("P", "F32"), ("P", "metrics")],
                 rail=(480, 500), controls=(f"pitch-{model}-{w:02d}",))
-    for cell in ds1["compact_timing"]["repeats"]:
-        for i in range(36):
-            add("cost", f"{cell}/{i+1:02d}", ds1["compact_timing"]["tri_arm_orders"][i % 6],
-                rail=(480, 500))
+    if g6 == "timing":
+        for cell in ds1["compact_timing"]["repeats"]:
+            for i in range(36):
+                add("cost", f"{cell}/{i+1:02d}", ds1["compact_timing"]["tri_arm_orders"][i % 6],
+                    rail=(480, 500))
     for key in ds1["suite"]:
         for build in ("B", "P"):
             add("suite", f"{build}/{key}", [(build, "pytest")], rail=(450, 470))
 
-    patch_sha = patch_product()
+    patch_sha = read(ART / "BUILD_PLAN.json")["patch_sha256"]
     files = [*HARNESS.rglob("*"), *(ROOT / "scripts").glob("apa_ds1def_*.py"), ROOT / HOST_TEST]
+    pins = ("BUILD_PLAN.json", "G0_BASELINE_SHA256.json", "G0_CPU_CATALOGUE.json", "G1_ROUTES.json",
+            "G4_COPY_COVERAGE.json", "R9_FINAL.json", "SOURCE_READERS.json", "FIXTURES.json")
     manifest = dict(head=git("rev-parse", "HEAD").decode().strip(), base=BASE, builds=ARMS,
                     auxiliaries=("B_hooks", "P_hooks", "B_nopacked"), product_files=PROD,
                     patch_sha256=patch_sha, tokens_sha256=TOKEN_SHA,
+                    receipt_pins={name: sha(ART / name) for name in pins},
                     scripts={str(p.relative_to(ROOT)): sha(p) for p in sorted(files)
                              if p.is_file() and p.suffix in (".py", ".c", ".cpp")},
                     cuda_visible_devices_cpu="", seed=20261130, bootstrap_draws=50000,
@@ -196,12 +233,13 @@ def main():
                     quality=dict(max_kl_floor_ratio=1.5, window_indices=WINDOWS, per_window=256),
                     speed=dict(roles=ROLES, upper95_strictly_under=2.0, match_1p10_report=True,
                                cells=CELLS, known_nonfit=("q4", 32768), block_orders=list(itertools.permutations(ROLES))*2),
-                    compact_timing=ds1["compact_timing"], sass_normalizations=[
+                    selected_g6=g6, compact_timing=ds1["compact_timing"], sass_normalizations=[
                         "fatbin container headers and build identifiers outside functions",
                         "internal-linkage namespace hash keyed to build path",
                         "absolute function addresses outside relative instruction offsets",
                     ],
-                    tests=tests(cpu_ids), suite=ds1["suite"], contracts=contracts, lines=lines)
+                    tests=tests(cpu_catalogues, readers), suite=ds1["suite"], contracts=contracts,
+                    identity_routes=routes, copy_coverage=copy_coverage, lines=lines)
     output = ART / "STAGED_MANIFEST.json"
     put(output, manifest)
     with (ART / "STAGED_MANIFEST.sha256").open("x") as f:

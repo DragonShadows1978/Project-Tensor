@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-ART=ROOT/'artifacts/apa_ds1def_impl'
+ART=ROOT/'artifacts/apa_ds1def_impl/r2'
 OUT=Path(os.environ['DS1PORT_OUT']).resolve()
 INPUTS=ART/'inputs'
 

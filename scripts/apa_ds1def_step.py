@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apa_ds1def_common import ART, BUILD, HARNESS, ROOT, TMP, put, rails, read, sha
 
 
@@ -29,6 +30,8 @@ def check_seal():
         assert sha(ROOT / path) == digest, path
     assert sha(ART / "PRODUCT.patch") == manifest["patch_sha256"]
     assert sha(ART / "inputs/tokens_test.npy") == manifest["tokens_sha256"]
+    for name, digest in manifest["receipt_pins"].items():
+        assert sha(ART / name) == digest, name
     return dict(manifest, scripts=scripts)
 
 
@@ -108,17 +111,8 @@ def worker(args):
             return 0 if rc in (0, 1) and plugins[0].ids == shard["ids"] else 2
         return int(rc)
     if step == "identity":
-        import replay
-        if key == "01":
-            replay.compact()
-        else:
-            import GPU
-            if key == "02":
-                from IDENTITY_COPY import identity
-                identity(None)
-            else:
-                GPU.distinct()
-            assert GPU.finish()
+        from legacy_identity import capture
+        capture(key)
         return 0
     if step in ("pitch", "mutant") and role in ("reference", "compact", "session"):
         from session_gpu import prefix_fixture
@@ -195,7 +189,7 @@ def child(args, build, role, row, out):
     assert sha(module) == record["module_sha256"]
     interop = ROOT / record["interop"]
     assert sha(interop) == record["interop_sha256"]
-    scratch = Path(tempfile.mkdtemp(prefix="ds1def_impl_live_", dir="/tmp"))
+    scratch = Path(tempfile.mkdtemp(prefix="ds1def_impl_r2_live_", dir="/tmp"))
     trace = read(ART / "INSTRUMENT_BUILD.json")
     trace_so = ROOT / trace["module"]
     assert sha(trace_so) == trace["sha256"]
@@ -245,6 +239,11 @@ def judge(args, manifest, row, out, codes):
         return 0
     if any(codes):
         return 2
+    if step == "identity":
+        verdict = compare_fields(out / "B-identity.npz", out / "P-identity.npz")
+        put(out / "identity-comparison.json", verdict)
+        if verdict["mismatches"]:
+            return 2
     if step in ("pitch", "quality") and "/" in key:
         base, *comparisons = logit_paths(out, manifest, row)
         paths = [path for path in comparisons if path.name.endswith(("SESSION-logits.npz", "SP-logits.npz"))]
@@ -279,7 +278,7 @@ def main():
     for label in row["controls"]:
         assert read(ROOT / manifest["lines"][label]["out"] / "exit.json")["exit"] == 0
     if args.step == "cost":
-        assert read(ART / "R9_CENSUS.json")["selected_g6"] == "timing"
+        assert manifest["selected_g6"] == "timing"
     timed = args.step in ("speed", "cost")
     if timed:
         quiet_prep = read(ART / "quiet" / f"{out.name}.json")

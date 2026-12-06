@@ -12,8 +12,12 @@ import shutil
 import subprocess
 import sys
 
-from apa_ds1def_common import ARMS, ART, BUILD, CUDA, DS1, HARNESS, PROD, R15, ROOT, TMP, host_env, put, rails, read, sha
+from apa_ds1def_common import ART, CUDA, DS1, HARNESS, PROD, R15, ROOT, TMP, build_root, host_env, put, rails, read, sha
 from apa_ds1def_compare import compare_suite
+
+
+SUITE_LANES = {"g7-suites": ["tensor_cuda/tests", "tc_signal/tests"], "g7-root": ["--collect-only"]}
+SESSION_TEST = "tensor_cuda/tests/test_apa_ds1def_host.py"
 
 
 def env_for(arm, temp, *, trace=False):
@@ -24,7 +28,7 @@ def env_for(arm, temp, *, trace=False):
     assert sha(ROOT / build["signal"]) == build["signal_sha256"]
     env = host_env()
     env.update(PYTHONPATH=os.pathsep.join(map(str, [tree / "tensor_cuda", tree / "tc_signal",
-                                                    BUILD / arm / "host", tree, HARNESS,
+                                                    build_root(arm) / "host", tree, HARNESS,
                                                     HARNESS.parent])),
                TMPDIR=str(temp), DS1DEF_MODULE=str(native), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
                APA_P1F1_NON_PACKED_MODULE=str(ROOT / read(ART / "BUILD_B_nopacked.json")["module"]))
@@ -63,15 +67,16 @@ def pytest_command(arm, group, arguments):
 def host_checks():
     from apa_ds1def_step import check_seal
     reg = check_seal()
-    source = ROOT / reg["tests"]["G7"]["scope_additions"][0]
+    source = ROOT / SESSION_TEST
+    target = TMP / "host-tests" / source.name
+    target.parent.mkdir()
+    shutil.copyfile(source, target)
+    assert sha(target) == reg["scripts"][SESSION_TEST]
     outcomes = {}
     for arm in ("B", "P"):
-        target = BUILD / arm / "host" / "r1" / source.name
-        target.parent.mkdir(exist_ok=True)
-        shutil.copyfile(source, target)
-        assert sha(target) == reg["scripts"][str(source.relative_to(ROOT))]
-        rc, data = pytest_command(arm, "g1-refusals-r1", [str(target), "-k", "test_existing_flag_off"])
-        assert rc == 0 and len(data["ids"]) == len(reg["tests"]["host"]["G1"]), data
+        rc, data = pytest_command(arm, "g1-refusals", [str(target), "-k", "test_existing_flag_off"])
+        assert rc == 0 and [n.split("::", 1)[1] for n in data["ids"]] == [
+            n.split("::", 1)[1] for n in reg["tests"]["host"]["G1"]], data
         outcomes[arm] = data
     b, p = outcomes["B"], outcomes["P"]
     for record in (b, p):
@@ -80,27 +85,51 @@ def host_checks():
     verdict = compare_suite(b, p)
     put(ART / "G1_CPU_COMPARE.json", verdict)
     assert not verdict["differences"]
-    target = BUILD / "P" / "host" / "r1" / source.name
     rc, data = pytest_command("P", "g3-refusals", [str(target), "-k", "not test_existing_flag_off"])
-    assert rc == 0 and len(data["ids"]) == len(reg["tests"]["host"]["G3"]), data
+    assert rc == 0 and [n.split("::", 1)[1] for n in data["ids"]] == [
+        n.split("::", 1)[1] for n in reg["tests"]["host"]["G3"]], data
     put(ART / "G3_CPU_SUMMARY.json", dict(ids=data["ids"], phases=data["phases"], exit=rc,
                                          zero_intercepted_cuda_calls=True))
 
 
+def suite_args(args):
+    return [f"--ignore={SESSION_TEST}", *args]
+
+
+def catalogue():
+    lanes = {}
+    for name, args in SUITE_LANES.items():
+        arms = {}
+        for arm in ("B", "P"):
+            argv = list(dict.fromkeys(["--collect-only", *suite_args(args)]))
+            rc, result = pytest_command(arm, f"catalogue-{name}", argv)
+            assert rc in (0, 2) and result["ids"] and not result["phases"], (name, arm, rc)
+            arms[arm] = result
+        b, p = arms["B"], arms["P"]
+        comparison = compare_suite(b, p)
+        lanes[name] = dict(argv=argv, arms=arms, comparison=comparison, ids=b["ids"])
+    put(ART / "G0_CPU_CATALOGUE.json", lanes)
+    assert all(not lane["comparison"]["differences"] for lane in lanes.values()), {
+        name: lane["comparison"] for name, lane in lanes.items()}
+
+
 def suite():
-    for name, args in (("g7-suites", ["tensor_cuda/tests", "tc_signal/tests"]),
-                       ("g7-root", ["--collect-only"])):
+    from apa_ds1def_step import check_seal
+    catalogues = check_seal()["tests"]["G7"]["cpu_catalogues"]
+    for name, args in SUITE_LANES.items():
         data = {}
         for arm in ("B", "P"):
-            rc, result = pytest_command(arm, name, args)
+            rc, result = pytest_command(arm, name, suite_args(args))
             assert rc in (0, 1, 2) and result["ids"], (name, arm, rc)
             data[arm] = result
         verdict = compare_suite(data["B"], data["P"])
+        verdict["catalogue_matches"] = {arm: record["ids"] == catalogues[name]
+                                        for arm, record in data.items()}
         verdict["exit_codes"] = [data[a]["exit"] for a in ("B", "P")]
         verdict["phase_counts"] = {a: dict(Counter(t["outcome"] for x in record["phases"].values()
                                                    for t in x.values())) for a, record in data.items()}
         put(ART / (name + "-comparison.json"), verdict)
-        assert not verdict["differences"], verdict
+        assert not verdict["differences"] and all(verdict["catalogue_matches"].values()), verdict
 
 
 def dry():
@@ -128,7 +157,17 @@ def dry():
 
 # DS1 M4 (2026), per-function SASS text and a pinned normalizer. PTXAS relative
 # instruction offsets and opcode/control words are compared as printed.
-HASH = re.compile(r"(_GLOBAL__N__)[0-9a-fA-F]{8}_[0-9a-fA-F]{8}_")
+PATH_HASH = re.compile(r"(?<=__)[0-9a-fA-F]{8}(?=_[0-9]+_[A-Za-z0-9_]+_cu_[0-9a-fA-F]{8})")
+TU_ID = re.compile(r"(_(?:11_gemm_apa_cu_[0-9a-f]{8}_(?:333|335|339)"
+                   r"|15_paint_raster_cu_[0-9a-f]{8}_(?:198|200|202)))")
+
+
+def sass_symbol(line, rewritten):
+    line, n = PATH_HASH.subn("<path>", line)
+    rewritten["path_hash"] += n
+    line, n = TU_ID.subn(lambda m: m[0].rsplit("_", 2)[0] + "_<tu>", line)
+    rewritten["tu_id"] += n
+    return line
 
 
 def sass_functions(path, rewritten):
@@ -150,20 +189,17 @@ def sass_functions(path, rewritten):
                 sm, name, lines = line.strip().split()[-1], None, []
             elif "Function :" in line:
                 finish()
-                name, n = HASH.subn(r"\g<1><path-hashes>_", line.split("Function :", 1)[1].strip())
-                rewritten["internal_linkage_names"] += n
+                name = sass_symbol(line.split("Function :", 1)[1].strip(), rewritten)
                 lines = []
             elif name is not None:
                 clean = line.strip()
                 if clean.startswith("/*") or clean.startswith(".headerflags"):
-                    clean, n = HASH.subn(r"\g<1><path-hashes>_", clean)
-                    rewritten["internal_linkage_references"] += n
-                    lines.append(clean)
+                    lines.append(sass_symbol(clean, rewritten))
         finish()
     return functions
 
 
-def census():
+def census(reconcile=False):
     summary = {}
     for arm in ("B", "P"):
         record = read(ART / f"BUILD_{arm}.json")
@@ -171,17 +207,20 @@ def census():
         assert sha(module) == record["module_sha256"]
         path = ART / f"R9_{arm}.sass"
         cmd = ["timeout", "600s", str(CUDA / "bin/cuobjdump"), "-sass", str(module)]
-        with path.open("x") as f:
-            subprocess.run(cmd, env=host_env(), stdout=f, check=True)
+        if not reconcile:
+            with path.open("x") as f:
+                subprocess.run(cmd, env=host_env(), stdout=f, check=True)
         rewrite = Counter()
         funcs = sass_functions(path, rewrite)
         assert funcs, arm
         summary[arm] = dict(command=cmd, exit=0, module=record["module_sha256"],
                             dump_sha256=sha(path), functions=funcs, rewrites=dict(rewrite))
+        if reconcile:
+            assert summary[arm]["dump_sha256"] == read(ART / "R9_CENSUS.json")["builds"][arm]["dump_sha256"]
     before, patched = (summary[arm]["functions"] for arm in ("B", "P"))
     removed, added = sorted(before.keys() - patched.keys()), sorted(patched.keys() - before.keys())
     changed = sorted(k for k in before.keys() & patched.keys() if before[k] != patched[k])
-    patch = (ART / "PRODUCT.patch").read_text().splitlines()
+    patch = (ART / "PRODUCT_FROM_B.patch").read_text().splitlines()
     hunks = {}
     for line in patch:
         if line.startswith("+++ b/"):
@@ -192,8 +231,10 @@ def census():
     result = dict(builds=summary, added=added, removed=removed, changed=changed,
                   equal=len(before.keys() & patched.keys())-len(changed), host_hunks=hunks,
                   selected_g6="timing" if (added or removed or changed) else "census",
-                  host_note="Legacy bindings are byte-identical. Shared launcher bodies instantiate the legacy checks and allocator under compile-time specialization.")
-    put(ART / "R9_CENSUS.json", result)
+                  normalization=dict(path_hash=PATH_HASH.pattern, tu_id=TU_ID.pattern,
+                                     retained="all relative instruction offsets and opcode and control words"),
+                  host_note="Legacy bindings retain their original bodies. EB3 shares its launcher with the session, with session-only runtime branches. Pitched SPQ1 uses a session-only specialization for asynchronous scratch and the native session device check.")
+    put(ART / ("R9_FINAL.json" if reconcile else "R9_CENSUS.json"), result)
     print(f"R9 {result['equal']} functions equal, {len(changed)} changed, {len(added)} added, {len(removed)} removed")
 
 
@@ -272,7 +313,8 @@ def gpu_receipts(action):
 def main():
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
     action = sys.argv[1]
-    runners = dict(dry=dry, host=host_checks, suite=suite, census=census, scorer=scorer)
+    runners = dict(dry=dry, host=host_checks, suite=suite, catalogue=catalogue, census=census,
+                   reconcile=lambda: census(reconcile=True), scorer=scorer)
     if action in runners:
         runners[action]()
     else:

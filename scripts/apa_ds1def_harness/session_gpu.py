@@ -233,7 +233,6 @@ def model_logits(step, key, role):
 
 def speed_or_copy(step, key, role):
     tc, torch, np, A, C, J, runner, start = model_setup(key)
-    from DS1_GPU_RUNNER import CopyCensus
     from compact_timing import diagnostics
 
     warmup, steps, attn = 8, 64, 32
@@ -279,9 +278,9 @@ def speed_or_copy(step, key, role):
             put(OUT / f"{role}-block.json", record)
             return 0
 
-        audit = CopyCensus(tc, A).install()
         tr = trace_api()
         from apa_ab1_interop import info
+        from prefix_copies import PrefixCopies
         layout = []
         old_decode = getattr(tc._spo2, "_session_decode", None)
         launches = []
@@ -311,33 +310,27 @@ def speed_or_copy(step, key, role):
                         base, size = tensor.untyped_storage().data_ptr(), tensor.untyped_storage().nbytes()
                         dtype = str(tensor.dtype)
                     spec = dict(name=name, base=base, bytes=size, shape=list(tensor.shape), dtype=dtype)
-                    audit.caches[base] = (f"{i}/{name}", tensor.shape, size)
                     cache.append(spec)
                 layout.append(dict(layer=i, route=type(layer).__name__, caches=cache,
                                    seed_bytes=getattr(layer, "seed_bytes", 0)))
             assert len(layout) == runner.cfg.num_hidden_layers
+            audit = PrefixCopies(torch, layout)
             records = []
             for position_id in range(start + warmup, start + warmup + steps):
-                audit.rows.clear()
+                audit.begin(position_id)
                 launches.clear()
-                audit.active = True
                 tr.ds1def_trace_start(0)
                 try:
-                    with audit.torch_mode():
+                    with audit.tensor_slices(tc, info), audit.torch_mode():
                         forward(position_id)
                 finally:
                     tr.ds1def_trace_stop()
-                    audit.active = False
                 copies = copy_events(tr)
                 torch.cuda.synchronize()
+                audit.native(copies)
                 old_bytes = {str(row["layer"]): 0 for row in layout}
                 for row in audit.rows:
                     old_bytes[row["cache"].split("/")[0]] += row["bytes"]
-                for event in copies:
-                    for row in layout:
-                        for buf in row["caches"]:
-                            if buf["base"] <= event["src"] < buf["base"] + buf["bytes"]:
-                                old_bytes[str(row["layer"])] += event["width"] * event["height"]
                 n_writes = []
                 if role == "SESSION":
                     assert len(launches) == len(layout) - 1
@@ -357,7 +350,6 @@ def speed_or_copy(step, key, role):
         finally:
             if role == "SESSION":
                 tc._spo2._session_decode = old_decode
-            audit.restore()
     prefix = sum(sum(row["prefix_bytes"].values()) for row in records)
     owned_ptrs_match = all(
         launch_row["pointers"] == [buf["base"] for buf in layer["caches"]]
@@ -366,7 +358,9 @@ def speed_or_copy(step, key, role):
     if role == "SESSION":
         ok = prefix == 0 and owned_ptrs_match and all(row["seed_bytes"] > 0 for row in layout[1:])
     else:
-        ok = prefix > 0 and all(r["prefix_bytes"]["0"] == 0 for r in records)
+        ok = len(layout) > 1 and all(r["prefix_bytes"]["0"] == 0 and
+                                     all(r["prefix_bytes"][str(i)] > 0 for i in range(1, len(layout)))
+                                     for r in records)
     put(OUT / f"{role}-copy.json", dict(records=records, layout=layout, prefix_bytes=prefix,
                                        owned_ptrs_match=owned_ptrs_match, pass_copy=ok,
                                        module=build_record()["module_sha256"]))

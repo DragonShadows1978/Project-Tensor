@@ -7,12 +7,14 @@ import shutil
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT / "artifacts/apa_ds1def_impl"
-BUILD = ROOT / "tensor_cuda/build-ds1def"
+R1_ART = ROOT / "artifacts/apa_ds1def_impl"
+ART = R1_ART / "r2"
+R1_BUILD = ROOT / "tensor_cuda/build-ds1def"
+BUILD = R1_BUILD / "r2"
 HARNESS = ROOT / "scripts/apa_ds1def_harness"
 DS1 = ROOT.parent / "tensor_fork_apa_wt_ds1port"
 R15 = DS1 / "lead/r15_queue"
-TMP = Path("/tmp/ds1def_impl_scratch")
+TMP = Path("/tmp/ds1def_impl_r2_scratch")
 CUDA = Path("/usr/local/cuda-12.6")
 PYBIND = Path("/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src")
 BASE = "6010c96ec745b22b053490e8310542dfd9a6c174"
@@ -23,6 +25,8 @@ PROD = (
     "tensor_cuda/src/apa_spo/packed_launcher.cuh",
 )
 ARMS = ("B", "P", "MD1", "MD4", "MD5", "MD7")
+REUSED = ("B", "B_hooks", "B_nopacked")
+NEW_BUILDS = ("P", "P_hooks", "MD1", "MD4", "MD5", "MD7")
 MODELS = {"q17": "Qwen3-1.7B", "q4": "Qwen3-4B"}
 CELLS = [(model, s) for model, lengths in (("q17", (2048, 8192, 32768)),
                                           ("q4", (2048, 8192))) for s in lengths]
@@ -43,6 +47,10 @@ def put(path, data):
     with Path(path).open("x") as f:
         json.dump(data, f, indent=1, allow_nan=False)
         f.write("\n")
+
+
+def build_root(arm):
+    return (R1_BUILD if arm in REUSED else BUILD) / arm
 
 
 def rails(*, memory=False):

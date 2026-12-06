@@ -11,9 +11,9 @@ def compact_outcomes(outcomes):
 
 
 def canonical(text):
-    text=re.sub(r'/build-ds1def/(?:B|P)(?:_hooks)?/export/', '/build-ds1def/{arm}/export/',text)
-    text=re.sub(r'/tmp/ds1def_impl_scratch/g7-(?:suites|root)-[BP]/','/tmp/{pytest}/',text)
-    text=re.sub(r'/tmp/ds1def_impl_live-[^/]+/pytest/', '/tmp/{pytest}/',text)
+    text=re.sub(r'/build-ds1def/(?:r2/)?(?:B|P)(?:_hooks)?/export/', '/build-ds1def/{arm}/export/',text)
+    text=re.sub(r'/tmp/ds1def_impl_r2_scratch/(?:catalogue-)?g7-(?:suites|root)-[BP]/','/tmp/{pytest}/',text)
+    text=re.sub(r'/tmp/ds1def_impl_(?:r2_)?live[_-][^/]+/pytest/', '/tmp/{pytest}/',text)
     return re.sub(r'(<function [\w.]+ at )0x[0-9a-f]+>',r'\1{address}>',text)
 
 def compare_suite(b,p):
