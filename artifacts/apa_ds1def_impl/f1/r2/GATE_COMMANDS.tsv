@@ -1,0 +1,16 @@
+action	command	exit	receipt
+F1.11 capacity registration	timeout 60s python3 -B -P scripts/apa_ds1def_register.py capacity-plan	1	CAPACITY.log
+F1.11 capacity registration replay	timeout 60s python3 -B -P scripts/apa_ds1def_register.py capacity-plan	0	CAPACITY_REPLAY.log
+F1.2 mutation registration	timeout 60s python3 -B -P scripts/apa_ds1def_mutants.py register	0	MUTANT_REGISTER.log
+G0 build registration and B digest recheck	timeout 140s python3 -B -P scripts/apa_ds1def_register.py build-plan	0	BUILD_PLAN.log
+G0 six in-place r3 builds	timeout 3599s python3 -B -P scripts/apa_ds1def_build.py P P_hooks MD1 MD4 MD5 MD7	0	BUILD_DRIVER.log
+R9 SASS census	timeout 1200s python3 -B -P scripts/apa_ds1def_cpu.py census	0	R9.log
+G0 current CPU catalogue	timeout 600s python3 -B -P scripts/apa_ds1def_cpu.py catalogue	0	CATALOGUE.log
+G0 synthetic and r15 scorer replay	timeout 120s python3 -B -P scripts/apa_ds1def_cpu.py scorer	0	SCORER.log
+G0 seal registration	timeout 180s python3 -B -P scripts/apa_ds1def_register.py seal	0	SEAL.log
+G0 seal validation	timeout 90s python3 -B -P -c from\ apa_ds1def_step\ import\ check_seal\;\ manifest\ =\ check_seal\(\)\;\ assert\ len\(manifest\[\"lines\"\]\)\ ==\ 673\;\ print\(len\(manifest\[\"lines\"\]\)\,\ \"staged\ lines\ accepted\"\)	0	G0_SEAL_CHECK.log
+G0 all 673 window dry runs	timeout 400s python3 -B -P scripts/apa_ds1def_cpu.py dry	0	DRY_DRIVER.log
+G1 and G3 CPU refusals	timeout 500s python3 -B -P scripts/apa_ds1def_cpu.py host	0	HOST.log
+G1 and G3 CPU operand preparations	timeout 240s env DS1PORT_OUT=/tmp/ds1def_f1_r2_scratch DS1PORT_ARM=P PYTHONHASHSEED=0 LD_PRELOAD=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/tensor_cuda/build-ds1def/r3/instrument/cuda_trace.so PYTHONPATH=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/tensor_cuda/build-ds1def/r3/P/export/tensor_cuda:/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/tensor_cuda/build-ds1def/r3/P/export:/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/tensor_cuda/build-ds1def/r3/P:/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/scripts:/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/scripts/apa_ds1def_harness bash -c cd\ \"\$1\"\ \&\&\ exec\ python3\ -B\ -P\ \"\$2\" prep /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/tensor_cuda/build-ds1def/r3/P/export /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def/artifacts/apa_ds1def_impl/f1/r2/CPU_OPERAND_PREP.py	0	CPU_OPERAND_PREP.log
+F1.2 and R1.2 mutation gate	timeout 400s python3 -B -P scripts/apa_ds1def_mutants.py score	0	MUTATION.log
+G7 CPU suite and root collection	timeout 1799s python3 -B -P scripts/apa_ds1def_cpu.py suite	0	G7.log

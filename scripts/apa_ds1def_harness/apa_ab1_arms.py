@@ -402,7 +402,7 @@ class SessionLayer(SPLayer):
     def seed(self, k, v):
         c = self.c
         assert self.session is None and c.D == 128 and c.delta == T.DELTA
-        self.session = tc.ApaDecodeSession(c.cap, batch=1, heads=c.H, kv_heads=c.KVH)
+        self.session = tc.ApaDecodeSession(c.cap, batch=1, heads=c.H, kv_heads=c.KVH, scale=c.scale)
         self.session.seed_prefill(k, v)
         self.seed_bytes = 2 * self.session.visible_rows * c.KVH * c.D * 2
         self.Kt = self.Vt = self.Kv = self.Vv = self.w = None

@@ -64,18 +64,64 @@ void apa_session_require_device(int expected){
  if(current!=expected)throw std::invalid_argument("ApaDecodeSession: current CUDA device differs from session device");
 }
 
-// NVIDIA CUDA 11.2 (2020) stream-ordered allocator, reused for session scratch.
-static NDArray apa_session_empty(Shape shape,DType dtype,Device device){
+// CUDA 11.2 (2020) stream-ordered allocation and PyTorch CUDAGuard (Paszke et al., 2019).
+// Taken: legacy-stream free and scoped device selection. Ours: session Storage ownership.
+static void apa_session_release(Storage* ptr) noexcept{
+ std::unique_ptr<Storage> storage(ptr);
+ if(!storage->ptr || !storage->pooled)return;
+ const int device=storage->device.index;
+ int previous=-1;
+ auto status=cudaGetDevice(&previous);
+ if(status==cudaSuccess && previous!=device)status=cudaSetDevice(device);
+ if(status!=cudaSuccess){
+   storage->ptr=nullptr;
+   note_storage_free_failure(status);
+   return;
+ }
+ storage.reset();
+ if(previous!=device){
+   status=cudaSetDevice(previous);
+   if(status!=cudaSuccess){
+     note_core_unraisable("restoring the caller's CUDA device after a session Storage free",previous,status);
+     cudaGetLastError();
+   }
+ }
+}
+
+static NDArray apa_session_empty(Shape shape,DType dtype,Device device,bool scratch=true){
  NDArray a;
  a.shape=std::move(shape);
  a.dtype=dtype;
  a.device=device;
- auto storage=std::make_shared<Storage>(0,device);
- storage->nbytes=ndarray_checked_nbytes(a.shape,dtype);
- storage->pooled=true;
- check_cuda_status(cudaMallocAsync(&storage->ptr,storage->nbytes,0),"ApaDecodeSession","cudaMallocAsync");
- a.storage=std::move(storage);
+ const auto bytes=ndarray_checked_nbytes(a.shape,dtype);
+ a.storage=std::shared_ptr<Storage>(new Storage(scratch?0:bytes,device),apa_session_release);
+ if(scratch && bytes){
+   a.storage->nbytes=bytes;
+   a.storage->pooled=true;
+   // Project-Tensor Storage / ENG5-F1 (2026): same checked drain, trim and single retry for session scratch.
+   auto status=cudaMallocAsync(&a.storage->ptr,bytes,0);
+   if(status==cudaErrorMemoryAllocation){
+     cudaGetLastError();
+     check_cuda_status(cudaStreamSynchronize(0),"ApaDecodeSession (cudaMallocAsync OOM retry)","cudaStreamSynchronize (drain)");
+     empty_cache();
+     status=cudaMallocAsync(&a.storage->ptr,bytes,0);
+   }
+   check_cuda_status(status,"ApaDecodeSession","cudaMallocAsync");
+ }
  return a;
+}
+
+NDArray apa_session_allocate(Shape shape,DType dtype,int index){
+ apa_session_require_device(index);
+ return apa_session_empty(std::move(shape),dtype,Device{DeviceType::CUDA,index},false);
+}
+
+NDArray apa_session_upload_table(const NDArray& source,int index){
+ auto table=apa_session_allocate(source.shape,source.dtype,index);
+ if(table.storage->nbytes)
+   check_cuda_status(cudaMemcpy(table.data_ptr(),source.data_ptr(),table.storage->nbytes,cudaMemcpyHostToDevice),
+                     "ApaDecodeSession","cudaMemcpy");
+ return table;
 }
 #endif
 // APA_SPQ1_BEGIN packed_launcher

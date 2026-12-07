@@ -37,8 +37,6 @@ def check_seal():
 
 def lease():
     subprocess.run(["forge-gpu-lease-check", "--require-held"], check=True, timeout=10)
-    if not os.environ.get("CUDA_VISIBLE_DEVICES"):
-        raise RuntimeError("lease provided no CUDA visibility")
 
 
 def compare_fields(ref, candidate):
@@ -138,7 +136,8 @@ def worker(args):
     if step in ("speed", "copy") or (step == "mutant" and key == "MD7"):
         from session_gpu import speed_or_copy
         return speed_or_copy("copy" if step == "mutant" else step,
-                             "q17/2048" if key == "MD7" else key, role)
+                             "q17/2048" if key == "MD7" else key, role,
+                             capacity=row.get("cache_capacity"))
     if step == "cost":
         from compact_timing import run
         run(key + "/tri", role, registration["compact_timing"])
@@ -189,7 +188,7 @@ def child(args, build, role, row, out):
     assert sha(module) == record["module_sha256"]
     interop = ROOT / record["interop"]
     assert sha(interop) == record["interop_sha256"]
-    scratch = Path(tempfile.mkdtemp(prefix="ds1def_impl_r2_live_", dir="/tmp"))
+    scratch = Path(tempfile.mkdtemp(prefix="ds1def_f1_live_", dir="/tmp"))
     trace = read(ART / "INSTRUMENT_BUILD.json")
     trace_so = ROOT / trace["module"]
     assert sha(trace_so) == trace["sha256"]

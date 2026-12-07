@@ -3,13 +3,15 @@ import functools
 import math
 import numbers
 import re
+import struct
 import threading
 
-from . import Tensor, _spo2, empty
+from . import Tensor, _spo2
 from .quant import _tables
 
 
 _MAX_INT = (1 << 31) - 1
+_SCALE_F32 = bytes.fromhex("3db504f3")
 
 
 def _device_index(device):
@@ -39,7 +41,7 @@ class ApaDecodeSession:
     # FlashAttention KV cache (Dao, 2023), PagedAttention (Kwon et al., 2023),
     # Transformers StaticCache (year unverified), DS1 pitches (2026).
     # Taken: static append-in-place storage; ours: exact K/V and TQ4 ownership.
-    def __init__(self, capacity, *, batch, heads, kv_heads, device="cuda",
+    def __init__(self, capacity, *, batch, heads, kv_heads, scale, device="cuda",
                  v_capacity=None, packed_capacity=None):
         if v_capacity is None:
             v_capacity = capacity
@@ -60,6 +62,12 @@ class ApaDecodeSession:
                 or batch * kv_heads * visible_capacity > _MAX_INT):
             raise ValueError("ApaDecodeSession: capacity or geometry exceeds native range")
         index = _device_index(device)
+        try:
+            scale_bits = struct.pack("!f", scale)
+        except (TypeError, ValueError, OverflowError, struct.error):
+            scale_bits = None
+        if scale_bits != _SCALE_F32:
+            raise ValueError("ApaDecodeSession: scale must be float32(1/sqrt(128))")
         if _spo2 is None or not hasattr(_spo2, "_session_decode"):
             raise RuntimeError("ApaDecodeSession: requires a packed EB3 build")
         _spo2._session_require_device(index)
@@ -68,15 +76,16 @@ class ApaDecodeSession:
         self._geometry = batch, heads, kv_heads
         self._device = f"cuda:{index}"
         self._capacity = visible_capacity
-        self._kv = (empty(batch, kv_heads, capacity, 128, dtype="bfloat16", device=self._device),
-                    empty(batch, kv_heads, v_capacity, 128, dtype="bfloat16", device=self._device))
-        self._workspace = (empty(batch, kv_heads, packed_capacity, 64, dtype="uint8", device=self._device),
-                           empty(batch, kv_heads, packed_capacity, dtype="float32", device=self._device))
+        allocate = _spo2._session_allocate
+        self._kv = (allocate((batch, kv_heads, capacity, 128), "bfloat16", index),
+                    allocate((batch, kv_heads, v_capacity, 128), "bfloat16", index))
+        self._workspace = (allocate((batch, kv_heads, packed_capacity, 64), "uint8", index),
+                           allocate((batch, kv_heads, packed_capacity), "float32", index))
         self._tables = _device_tables(kv_heads, index)
         self._publish(0, 0)
 
     @property
-    def capacity(self):
+    def visible_capacity(self):
         return self._capacity
 
     @property
@@ -90,18 +99,15 @@ class ApaDecodeSession:
     # Taken: source/revision binding; ours: publish K/V and packed state together.
     def _publish(self, visible, generation):
         bindings = _revisions((*self._kv, *self._workspace, *self._tables))
-        self._state = (visible, generation, (generation, bindings))
+        self._state = (visible, generation, bindings)
 
     def _check_owner(self):
         if threading.current_thread() is not self._producer:
             raise RuntimeError("ApaDecodeSession: requires the creating producer thread")
 
     def _check_binding(self):
-        _, generation, binding = self._state
-        if generation != binding[0]:
-            raise ValueError("ApaDecodeSession: stale append generation")
+        _, _, revisions = self._state
         tensors = (*self._kv, *self._workspace, *self._tables)
-        revisions = binding[1]
         if len(tensors) != len(revisions) or any(
                 tensor is not source or tensor.revision != revision
                 for tensor, (source, revision) in zip(tensors, revisions)):
@@ -132,7 +138,7 @@ class ApaDecodeSession:
         if not seed and not start:
             raise ValueError("ApaDecodeSession: seed_prefill must succeed first")
         rows = self._check_operands((k, v), self._geometry[2])
-        if rows > self.capacity - start:
+        if rows > self.visible_capacity - start:
             raise ValueError("ApaDecodeSession: append exceeds capacity")
         self._check_binding()
         for src in (k, v):

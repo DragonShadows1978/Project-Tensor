@@ -337,6 +337,8 @@ std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,co
 std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
 std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
 void apa_session_require_device(int);
+NDArray apa_session_allocate(Shape,DType,int);
+NDArray apa_session_upload_table(const NDArray&,int);
 void apa_session_append(NDArray&,NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,const NDArray&,const NDArray&);
 std::vector<NDArray> apa_session_decode(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,
   const NDArray&,const NDArray&,int64_t,bool);

@@ -1,4 +1,4 @@
-"""Build registered exports in the foreground with the r15 compiler pins."""
+"""Rebuild F1's registered exports in place with the r15 compiler pins."""
 import hashlib
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import sys
 import sysconfig
 import tarfile
 
-from apa_ds1def_common import ART, BUILD, CUDA, HARNESS, NEW_BUILDS, PYBIND, ROOT, TMP, host_env, put, rails, read, sha
+from apa_ds1def_common import ART, BUILD, F1_RUN1, HARNESS, NEW_BUILDS, PYBIND, ROOT, TMP, host_env, put, rails, read, sha
 
 
 def run(cmd, log, cwd=ROOT, limit=1800):
@@ -19,113 +19,65 @@ def run(cmd, log, cwd=ROOT, limit=1800):
     result.check_returncode()
 
 
-def unpack(commit, target, log, paths=()):
-    target.mkdir()
-    archive = target.parent / "source.tar"
-    run(["git", "--no-optional-locks", "archive", "--format=tar", "-o", archive, commit, *paths], log)
-    run(["tar", "-xf", archive, "-C", target], log)
+def verify_sources(tree, tracked):
+    for filename, digest in tracked.items():
+        path = tree / filename
+        actual = hashlib.sha256(os.readlink(path).encode()).hexdigest() if path.is_symlink() else sha(path)
+        assert actual == digest, filename
+
+
+def rebind_export(tree, previous, registration, log):
+    tracked = dict(previous["source_sha256"])
+    verify_sources(tree, tracked)
+    archive = tree.parent / "source.tar"
+    assert sha(archive) == previous["source_archive_sha256"]
+    run(["git", "--no-optional-locks", "archive", "--format=tar", "-o", archive, registration["head"]], log)
+    ruling = registration["ruling"]
     with tarfile.open(archive) as bundle:
-        return {m.name: hashlib.sha256(m.linkname.encode()).hexdigest() if m.issym() else sha(target / m.name)
-                for m in bundle if m.isfile() or m.issym()}
-
-
-def mutate(arm, tree):
-    from BUILD import mutation
-    paths = {"MD1": "tensor_cuda/src/apa_spo/eb3.cuh", "MD4": "tensor_cuda/src/apa_spo/eb3.cuh",
-             "MD5": "tensor_cuda/src/apa_spo/packed.cuh",
-             "MD7": "tensor_cuda/tensor_cuda/apa_decode_session.py"}
-    filename = paths[arm]
-    if arm == "MD1":
-        old = "OUT,ON?TLS:nullptr,k_row_stride,v_row_stride"
-        new = "OUT,ON?TLS:nullptr,v_row_stride,k_row_stride"
-    elif arm == "MD7":
-        old = "return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,"
-        new = ("k, v = (tensor.slice(2, 0, self.visible_rows) for tensor in self._kv)\n"
-               "        return _spo2._session_decode(q, k, v, *self._workspace, rotation, codebook,")
-    else:
-        old, new = mutation(arm)
-    path = tree / filename
-    text = path.read_text()
-    assert text.count(old) == 1, (arm, old)
-    path.write_text(text.replace(old, new))
-    return dict(file=filename, before=old, after=new, source_sha256=sha(path))
-
-
-def cmake(tree, source, out, log, *, packed=True, hooks=False):
-    flags = "-DTC_APA_P1_TEST_HOOKS=1" if hooks else ""
-    args = [f"-DCMAKE_CUDA_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}"]
-    if source == "tensor_cuda":
-        args.append(f"-DTC_APA_PACKED={str(packed).upper()}")
-    elif source == "tc_signal":
-        args.extend(["-DCMAKE_CUDA_FLAGS=", "-DCMAKE_CXX_FLAGS="])
-    run(["cmake", "-S", tree / source, "-B", out, "-G", "Unix Makefiles",
-         "-DCMAKE_CUDA_ARCHITECTURES=89", "-DCMAKE_BUILD_TYPE=Release",
-         f"-DCMAKE_CUDA_COMPILER={CUDA / 'bin/nvcc'}", f"-DCUDAToolkit_ROOT={CUDA}",
-         f"-DPython_EXECUTABLE={sys.executable}",
-         f"-DFETCHCONTENT_SOURCE_DIR_PYBIND11={PYBIND}", *args], log)
-    mem = rails(memory=True)
-    print(f"MemAvailable_kib={mem}", file=log, flush=True)
-    run(["cmake", "--build", out, "-j", "4"], log, limit=3599)
-
-
-def compile_instrument(log):
-    dst = BUILD / "instrument-r2"
-    dst.mkdir()
-    target = dst / "cuda_trace.so"
-    run(["c++", "-std=c++17", "-shared", "-fPIC", "-O2", f"-I{CUDA / 'include'}",
-         HARNESS / "cuda_trace.cpp", "-o", target, f"-L{CUDA / 'lib64'}",
-         "-Wl,--no-as-needed", "-lcudart", "-Wl,--as-needed", "-ldl",
-         f"-Wl,-rpath,{CUDA / 'lib64'}"], log)
-    put(ART / "INSTRUMENT_BUILD.json", dict(module=str(target.relative_to(ROOT)), sha256=sha(target),
-                                           source_sha256=sha(HARNESS / "cuda_trace.cpp")))
+        assert {m.name for m in bundle if m.isfile() or m.issym()} == tracked.keys() | {ruling}
+    run(["tar", "-xf", archive, "-C", tree, ruling], log)
+    tracked[ruling] = registration["ruling_sha256"]
+    patch = ART / "ALLOCATOR.patch"
+    assert sha(patch) == registration["resume_sha256"]
+    command = ["patch", "--batch", "--forward", "--no-backup-if-mismatch", "-p1", "-i", patch]
+    run([*command, "--dry-run"], log, cwd=tree)
+    run(command, log, cwd=tree)
+    for filename in registration["resume_files"]:
+        tracked[filename] = registration["product_sha256"][filename]
+    return tracked
 
 
 def build(arm, registration, log):
-    rails(memory=True)
     dest = BUILD / arm
-    dest.mkdir()
     tree = dest / "export"
-    commit = registration["head"]
-    tracked = unpack(commit, tree, log)
-    patch = ART / "PRODUCT.patch"
-    assert sha(patch) == registration["patch_sha256"]
-    run(["patch", "--batch", "--forward", "--no-backup-if-mismatch", "-p1", "-i", patch], log, cwd=tree)
-    for filename, expected in registration["product_sha256"].items():
-        tracked[filename] = sha(tree / filename)
-        assert tracked[filename] == expected, filename
-    mutant = mutate(arm, tree) if arm.startswith("MD") else None
-    if mutant:
-        tracked[mutant["file"]] = mutant["source_sha256"]
-    cmake(tree, "tensor_cuda", dest / "cmake", log, hooks=arm.endswith("_hooks"))
-    pattern = "_tensor_cuda" + sysconfig.get_config_var("EXT_SUFFIX")
-    module = tree / "tensor_cuda/tensor_cuda" / pattern
-    assert module.is_file()
-    interop = dest / ("_apa_ab1_interop" + sysconfig.get_config_var("EXT_SUFFIX"))
+    name = f"BUILD_{arm}.json"
+    before = F1_RUN1 / name
+    assert sha(before) == registration["prior_build_maps"][name]
+    previous = read(before)
+    assert previous["commit"] == registration["prior_head"]
+    for key in ("module", "interop", "signal"):
+        if previous[key]:
+            assert sha(ROOT / previous[key]) == previous[f"{key}_sha256"], (arm, key)
+    seed = previous["fixture_seed"]
+    assert sha(ROOT / seed["census"]) == seed["census_sha256"]
+    for row in seed["copies"]:
+        assert sha(ROOT / row["path"]) == row["sha256"], row["path"]
+    tracked = rebind_export(tree, previous, registration, log)
+    mem = rails(memory=True)
+    print(f"MemAvailable_kib={mem}", file=log, flush=True)
+    run(["cmake", "--build", dest / "cmake", "-j", "4"], log, limit=3599)
+
+    module = ROOT / previous["module"]
+    interop = ROOT / previous["interop"]
     run(["c++", "-std=c++17", "-shared", "-fPIC", "-O2",
          f"-I{sysconfig.get_path('include')}", f"-I{PYBIND / 'include'}",
          f"-I{tree / 'tensor_cuda/include'}", HARNESS / "apa_ab1_interop.cpp",
          "-o", interop, f"-Wl,-rpath,{module.parent}", module], log)
-    signal = None
-    if arm == "P":
-        cmake(tree, "tc_signal", dest / "signal-build", log)
-        signal = tree / "tc_signal/tc_signal" / pattern.replace("_tensor_cuda", "_tc_signal")
-        assert signal.is_file()
-        fixture = dest / "host"
-        fixture.mkdir()
-        run(["c++", "-std=c++17", "-shared", "-fPIC", "-O2",
-             f"-I{sysconfig.get_path('include')}", f"-I{PYBIND / 'include'}",
-             f"-I{tree / 'tensor_cuda/include'}", HARNESS / "host_operands.cpp",
-             "-o", fixture / pattern.replace("_tensor_cuda", "_ds1def_host"),
-             f"-Wl,-rpath,{module.parent}", module], log)
-    assert all((tree / path).is_symlink() or sha(tree / path) == digest for path, digest in tracked.items())
-    put(ART / f"BUILD_{arm}.json", dict(arm=arm, commit=commit, patch_sha256=registration["patch_sha256"],
-         registration_patch_sha256=registration["patch_sha256"],
-         source_archive_sha256=sha(dest / "source.tar"), source_sha256=tracked, mutation=mutant,
-         module=str(module.relative_to(ROOT)), module_sha256=sha(module),
-         signal=str(signal.relative_to(ROOT)) if signal else None, signal_sha256=sha(signal) if signal else None,
-         host_sha256=sha(fixture / pattern.replace("_tensor_cuda", "_ds1def_host")) if arm == "P" else None,
-         interop=str(interop.relative_to(ROOT)), interop_sha256=sha(interop),
-         packed=True, hooks=arm.endswith("_hooks"), cuda="12.6", arch=89))
+    verify_sources(tree, tracked)
+    put(ART / name, dict(previous, commit=registration["head"], patch_sha256=registration["patch_sha256"],
+         registration_patch_sha256=registration["patch_sha256"], resume_patch_sha256=registration["resume_sha256"],
+         prior_build_map_sha256=sha(before), source_archive_sha256=sha(dest / "source.tar"), source_sha256=tracked,
+         module_sha256=sha(module), interop_sha256=sha(interop)))
     print(arm, sha(module), flush=True)
 
 
@@ -136,17 +88,24 @@ def main():
     expected, name = (ART / "BUILD_PLAN.sha256").read_text().split()
     assert name == plan.name and sha(plan) == expected
     registration = read(plan)
+    assert sha(ART / "PRODUCT.patch") == registration["patch_sha256"]
     for filename, digest in registration["build_scripts"].items():
         assert sha(ROOT / filename) == digest, filename
     args = sys.argv[1:] or NEW_BUILDS
     assert all(arm in NEW_BUILDS for arm in args)
-    BUILD.mkdir(exist_ok=True)
-    sys.path.insert(0, str(HARNESS))
-    with (ART / ("BUILD_" + "_".join(args) + "_r2.log")).open("x") as log:
+    with (ART / ("BUILD_" + "_".join(args) + "_r3.log")).open("x") as log:
         if not (ART / "INSTRUMENT_BUILD.json").exists():
-            compile_instrument(log)
+            path = F1_RUN1 / "INSTRUMENT_BUILD.json"
+            record = read(path)
+            assert sha(ROOT / record["module"]) == record["sha256"]
+            assert sha(HARNESS / "cuda_trace.cpp") == record["source_sha256"]
+            with (ART / path.name).open("xb") as output:
+                output.write(path.read_bytes())
         for arm in args:
+            rails(memory=True)
             build(arm, registration, log)
+    if all((ART / f"BUILD_{arm}.json").is_file() for arm in NEW_BUILDS):
+        put(ART / "FIXTURE_SEED.json", [read(ART / f"BUILD_{arm}.json")["fixture_seed"] for arm in NEW_BUILDS])
 
 
 if __name__ == "__main__":

@@ -1036,13 +1036,20 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
 #endif
   // L2-capacity budget for cross-kernel prefetch (tuning: L2_FRACTION).
   const int64_t budget=(int64_t)(eb3::l2_bytes()*eb3::tune::L2_FRACTION);
-  const int64_t code_bytes=(int64_t)codes.numel(),norm_bytes=(int64_t)sc.numel()*4,v_bytes=(int64_t)B*KVH*S*VD*2;
+  // EB3 (2026), after Mowry, Lam and Gupta (1992). Ours: visible working-set size for sessions.
+  const int64_t code_bytes=session?B*KVH*S*codes.shape[3]:(int64_t)codes.numel();
+  const int64_t norm_bytes=session?B*KVH*S*4:(int64_t)sc.numel()*4;
+  const int64_t v_bytes=B*KVH*S*VD*2;
   const bool do_rpf=VA.rpf>=1 && code_bytes+norm_bytes<=budget;
   const bool do_rpfv=VA.rpf>=2 && code_bytes+norm_bytes+v_bytes<=budget;
   const bool do_xpf=VA.xpf && code_bytes+norm_bytes+v_bytes<=budget;
   // 1. rotation
   eb3::Prefetch pf;
-  if(do_rpf){pf.a=CODES;pf.abytes=code_bytes;pf.b=SC;pf.bbytes=norm_bytes;}
+  if(do_rpf){
+    const int64_t contiguous_heads=session && S<capacity?1:B*KVH;
+    pf.a=CODES;pf.abytes=session?contiguous_heads*S*codes.shape[3]:code_bytes;
+    pf.b=SC;pf.bbytes=session?contiguous_heads*S*4:norm_bytes;
+  }
   if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;pf.c_row_bytes=pitched?v_row_stride*2:0;pf.c_visible_bytes=S*VD*2;}
   if(VA.rot==1){
     eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf);

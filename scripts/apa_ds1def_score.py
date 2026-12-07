@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import numpy as np
 
+from apa_ds1def_common import CELLS, speed_cell
+
 def paired(data):
     # Efron and Tibshirani (1993), paired nonparametric bootstrap. The seal fixes the block unit, seed and quantile.
     n=len(data)
@@ -18,12 +20,13 @@ def paired(data):
     return means,ratios,upper
 
 
-def score(gpu, suffix='', roles=('FLASH', 'SESSION', 'SP')):
+def score(gpu, suffix='', roles=('FLASH', 'SESSION', 'SP'), *, consumer_cells=(), check_capacity=False):
     cells={}
-    for model,length in [('q17',2048),('q17',8192),('q17',32768),('q4',2048),('q4',8192)]:
+    for model,length,capacity in [(*cell,None) for cell in CELLS] + list(consumer_cells):
+        key=speed_cell(model,length,capacity)
         blocks=[];missing=[]
         for idx in range(12):
-            d=gpu/f'speed-{model}-{length}-{idx+1:02d}{suffix}'
+            d=gpu/f"speed-{key.replace('/', '-')}-{idx+1:02d}{suffix}"
             if not (d/'exit.json').exists() or json.loads((d/'exit.json').read_text())['exit']!=0:
                 missing.append(d.name)
                 continue
@@ -32,9 +35,10 @@ def score(gpu, suffix='', roles=('FLASH', 'SESSION', 'SP')):
             assert [r for _,r in actual]==list(expected)
             records=[json.loads((d/(role+'-block.json')).read_text()) for role in roles]
             assert all(r['steps']==64 and r['warmup']==8 and len(r['attention_ms'])==32 for r in records)
+            if check_capacity or capacity is not None:
+                assert {r['cache_capacity'] for r in records}=={capacity or length+104}
             assert len({(r['token_sha256'],r['device']) for r in records})==1
             blocks.append(records)
-        key=f'{model}/{length}'
         if missing:
             cells[key]=dict(status='unscored',missing=missing)
             continue

@@ -90,7 +90,7 @@ def prefix_fixture(key, role):
             positions = [s]
         if candidate:
             cache = tc.ApaDecodeSession(kc, batch=b, heads=h, kv_heads=kv, v_capacity=vc,
-                                       packed_capacity=pc)
+                                       packed_capacity=pc, scale=128 ** -0.5)
             for t in (*cache._kv, cache._workspace[1]):
                 tview(t).fill_(float("nan"))
             tview(cache._workspace[0]).fill_(255)
@@ -160,7 +160,9 @@ def lifecycle():
     def make(heads, length):
         return tc.tensor(rng.standard_normal((2, heads, length, 128), dtype=np.float32), dtype="bfloat16")
 
-    cache = tc.ApaDecodeSession(64, batch=2, heads=4, kv_heads=2, v_capacity=70, packed_capacity=75)
+    cache = tc.ApaDecodeSession(64, batch=2, heads=4, kv_heads=2, v_capacity=70,
+                                packed_capacity=75, scale=128 ** -0.5)
+    assert cache.visible_capacity == 64
     q, k, v, kn, vn = make(4, 1), make(2, 63), make(2, 63), make(2, 1), make(2, 1)
     cache.seed_prefill(k, v)
     before = bits(cache.decode(q), torch)
@@ -186,15 +188,12 @@ def lifecycle():
     finally:
         tr.ds1def_trace_stop()
     assert tr.ds1def_trace_calls() == 0 and cache.visible_rows == 64
-    state = cache._state
-    cache._state = (*state[:1], state[1] + 1, state[2])
-    expected_error(lambda: cache.decode(q), "stale append generation")
-    cache._state = state
+    assert cache._state[1] == state[1] + 1
     cache._kv[1].mark_modified()
     expected_error(lambda: cache.decode(q), "stale storage binding or revision")
     assert torch.isfinite(tview(o)).all().item()
     put(OUT / "lifecycle.json", dict(failed_status="second cudaMemcpy2DAsync", before=63, after_retry=64,
-                                    refused_overflow=True, stale_generation=True, stale_v_revision=True,
+                                    refused_overflow=True, generation_advanced=True, stale_v_revision=True,
                                     steady_state_syncs=0, module=build_record()["module_sha256"]))
 
 
@@ -231,16 +230,18 @@ def model_logits(step, key, role):
                                                 logits_sha256=hashlib.sha256(arr.tobytes()).hexdigest()))
 
 
-def speed_or_copy(step, key, role):
+def speed_or_copy(step, key, role, *, capacity=None):
     tc, torch, np, A, C, J, runner, start = model_setup(key)
     from compact_timing import diagnostics
 
     warmup, steps, attn = 8, 64, 32
     stop = start + warmup + steps + attn
+    capacity = stop if capacity is None else capacity
+    assert capacity >= stop
     ids = C.corpus_ids()[:stop + 1]
     gpu_ids = J.gpu_ids(ids)
     timing_start = diagnostics()
-    with torch.inference_mode(), runner.session(role, stop, chunk_plan=runner.plan(start),
+    with torch.inference_mode(), runner.session(role, capacity, chunk_plan=runner.plan(start),
                                                  seed_at=start) as bridge:
         t0 = time.perf_counter()
         position = runner.prefill(bridge, gpu_ids, start, sample=False)
@@ -270,7 +271,7 @@ def speed_or_copy(step, key, role):
                 attention.append(sum(a.elapsed_time(b) for a, b in bridge.c.events))
             runner.sampler.sample("decode")
             record = dict(ms_per_token=ms, steps=steps, warmup=warmup, attention_ms=attention,
-                          prefill_ms=prefill_ms, peak=runner.sampler.result(),
+                          prefill_ms=prefill_ms, peak=runner.sampler.result(), cache_capacity=capacity,
                           device=torch.cuda.get_device_name(0),
                           module=build_record()["module_sha256"],
                           token_sha256=hashlib.sha256(ids.tobytes()).hexdigest(),

@@ -8,8 +8,8 @@ import shutil
 import subprocess
 import sys
 
-ROOT=Path(__file__).resolve().parents[2]
-ART=ROOT/'artifacts/apa_ds1def_impl/r2'
+from apa_ds1def_common import ART, ROOT
+
 OUT=Path(os.environ['DS1PORT_OUT']).resolve()
 INPUTS=ART/'inputs'
 
