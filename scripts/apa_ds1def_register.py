@@ -178,8 +178,69 @@ def reseal_rails():
     print(f"re-sealed {len(manifest['lines'])} staged lines {digest}")
 
 
+def reseal_suite():
+    from apa_ds1def_cpu import env_for
+
+    scratch = Path(os.environ["TMPDIR"])
+    manifest = read(scratch / "STAGED_MANIFEST_A1.json")
+    suite = read(R15_ARTEFACT / "STAGED_MANIFEST.json")["suite"]
+    assert manifest["suite"] == suite
+    keys = ("046-01", "054-01", "057-01", "058-01", "059-01", "059-02", "061-01", "062-01",
+            "062-02", "063-01", "063-02", "064-01", "066-01", "067-01", "069-01", "070-01")
+    files = dict.fromkeys(suite[key]["file"] for key in keys)
+    collected = {}
+    for arm in ("B", "P"):
+        arm_scratch = scratch / f"catalogue-{arm}"
+        arm_scratch.mkdir()
+        env, export = env_for(arm, arm_scratch)
+        env["XDG_CACHE_HOME"] = str(arm_scratch / "cache")
+        for file in files:
+            rails()
+            target = arm_scratch / Path(file).with_suffix(".json").name
+            argv = [sys.executable, "-B", "-P", str(ROOT / "scripts/apa_ds1def_pytest.py"), str(target),
+                    "--collect-only", "-c", "pyproject.toml", "--basetemp", str(target.with_suffix("")), file]
+            subprocess.run(argv, cwd=export, env=env, check=True, timeout=300)
+            result = read(target)
+            assert result["exit"] == 0 and not result["collection"] and not result["phases"], (arm, file)
+            if arm == "B":
+                tree = ast.parse((export / file).read_text())
+                functions = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                collected[file] = result["ids"], functions
+            else:
+                assert result["ids"] == collected[file][0], f"A2 B/P collection differs: {file}"
+
+    # DS1 r15 Shard (2026) supplies the full-file and ordered slice IDs. A2 supplies the CPU membership filter.
+    # No prior art known to me for the A2-specific selection rule.
+    for key in keys:
+        shard = suite[key]
+        ids, functions = collected[shard["file"]]
+        current = set(ids)
+        assert len(current) == len(ids) and current <= set(shard["full_file_ids"]), key
+        for nodeid in set(shard["full_file_ids"]) - current:
+            function, parameter, _ = nodeid.split("::", 1)[1].partition("[")
+            assert function not in functions or parameter, f"A2 missing unparametrized function: {nodeid}"
+        for field in ("full_file_ids", "ids"):
+            shard[field] = [nodeid for nodeid in shard[field] if nodeid in current]
+        assert shard["ids"], f"A2 STOP: empty suite shard {key}"
+
+    manifest["suite"] = suite
+    script = Path(__file__).resolve()
+    manifest["scripts"][str(script.relative_to(ROOT))] = sha(script)
+    manifest["head"] = git("rev-parse", "HEAD").decode().strip()
+    output = scratch / "STAGED_MANIFEST.json"
+    put(output, manifest)
+    digest = sha(output)
+    with output.with_suffix(".sha256").open("x") as f:
+        f.write(f"{digest}  {output.name}\n")
+    print(f"re-sealed {len(manifest['lines'])} staged lines {digest}")
+
+
 def main():
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
+    if sys.argv[1:] == ["r2-a2"]:
+        rails()
+        reseal_suite()
+        return
     if sys.argv[1:] == ["r2-a1"]:
         rails()
         reseal_rails()
