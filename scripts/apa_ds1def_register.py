@@ -17,6 +17,7 @@ from apa_ds1def_common import (ART, BASE, F1_RUN1, HARNESS, MODELS, NEW_BUILDS, 
 HOST_TEST = "tensor_cuda/tests/test_apa_ds1def_host.py"
 R2_SEAL = "15845d06f9f481fbb32e205af9d0415d8a5c46707448bb3d0d8d47b348c70988"
 F1_RUN1_SEAL = "f86ff3db1e2053c5adde8fc71423d6316592a2b317398ed5117d9d6bcaa01aad"
+F1_R2_SEAL = "f6878c654fcdebd83edb5da62bf73f80129b7ef686df9c58a6014c2df54dbc19"
 RULING = "orders/APA_DS1DEF_F1_RULING1.md"
 RESUME_FILES = ("tensor_cuda/src/apa_spo/packed_launcher.cuh", HOST_TEST)
 CONSUMER_REQUESTS = [("q17", 2048, 32768), ("q17", 8192, 32768),
@@ -331,6 +332,30 @@ def seal():
     print(f"sealed {len(manifest['lines'])} staged lines {sha(output)}")
 
 
+def seal_a3(source, output_dir):
+    assert sha(source) == F1_R2_SEAL
+    manifest = read(source)
+    labels = ["speed-q17-8192-c32768-12"]
+    labels.extend(f"speed-q4-{length}-c16384-{block:02d}"
+                  for length in (2048, 8192) for block in range(1, 13))
+    # APA-DS1DEF-I1 R2 A1 / Forge GPU Window GW3 (2026): four-rail layout. A3 pins the rows and limit.
+    limit = 1100
+    for label in labels:
+        row = manifest["lines"][label]
+        argv = row["argv"]
+        row["limit_s"] = limit
+        argv[argv.index("--") + 2] = f"{limit}s"
+        argv[argv.index("--min") + 1] = str(limit)
+        argv[argv.index("--max") + 1] = str(limit + 40)
+    manifest["head"] = revision("rev-parse", "HEAD").decode().strip()
+    register = Path(__file__).resolve()
+    manifest["scripts"][str(register.relative_to(ROOT))] = sha(register)
+    output = output_dir / "STAGED_MANIFEST.json"
+    put(output, manifest)
+    record_sha(output)
+    print(f"sealed {len(manifest['lines'])} staged lines {sha(output)}")
+
+
 if __name__ == "__main__":
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
     rails()
@@ -340,6 +365,8 @@ if __name__ == "__main__":
         build_plan()
     elif command == ["capacity-plan"]:
         capacity_plan()
+    elif len(command) == 3 and command[0] == "seal-a3":
+        seal_a3(Path(command[1]), Path(command[2]))
     else:
         assert command == ["seal"]
         seal()
