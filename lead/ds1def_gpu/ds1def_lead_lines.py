@@ -1,4 +1,4 @@
-"""Lead runner for APA-DS1DEF-I1 round 2's sealed GPU lines: every line in manifest order inside Tensor blocks; a timed line first runs the step script's quiet gate; a line that does not run under the lease (75/76/124 with no lease row) is retried in a fresh path; the run stops at the first line whose exit differs from its sealed expected exit; then the CPU scorers for speed, quality and the GPU suite."""
+"""Lead runner for APA-DS1DEF's sealed GPU lines (F1 seal under f1/r2): every line in manifest order inside Tensor blocks; a timed line first runs the step script's quiet gate; a line that does not run under the lease (75/76/124 with no lease row) is retried in a fresh path; the run stops at the first line whose exit differs from its sealed expected exit; then the CPU scorers for speed, quality and the GPU suite."""
 import hashlib
 import json
 import os
@@ -11,11 +11,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tensor_blocks
 
 WT = "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def"
-MAN = os.path.join(WT, "artifacts/apa_ds1def_impl/r2/STAGED_MANIFEST.json")
+MAN = os.path.join(WT, "artifacts/apa_ds1def_impl/f1/r2/STAGED_MANIFEST.json")
 SEAL = sys.argv[1]
 FORGE_LOG = "/tmp/forge-gpu-run.log"
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGS = os.path.join(HERE, "lines")
+LOGS = os.path.join(HERE, "lines_f1")
 MAX_TRIES = 14
 PAUSE = 120
 FLOOR = 25 * 1000 ** 3
@@ -106,10 +106,10 @@ def cpu_score(action):
 
 
 def main():
-    assert hashlib.sha256(open(MAN, "rb").read()).hexdigest() == SEAL, "manifest is not the round 2 seal"
+    assert hashlib.sha256(open(MAN, "rb").read()).hexdigest() == SEAL, "manifest is not the registered seal"
     os.makedirs(LOGS, exist_ok=True)
     lines = json.load(open(MAN))["lines"]
-    assert len(lines) == 625
+    assert len(lines) == 673
     emit(seal=SEAL, lines=len(lines), at=now())
     res = {}
     for k, entry in lines.items():
@@ -124,7 +124,7 @@ def main():
                  expected=entry.get("expected_live", 0), at=now())
             print("SUMMARY_DS1DEF " + json.dumps(dict(stopped_at=k, ran=len(res), at=now())), flush=True)
             return 1
-    scores = {a: cpu_score(a) for a in ("speed", "quality", "suite")}
+    scores = {a: cpu_score(a) for a in ("speed", "quality", "gpu-suite")}
     print("SUMMARY_DS1DEF " + json.dumps(dict(ran=len(res), all_expected=True, scores=scores, at=now())), flush=True)
     return 0
 

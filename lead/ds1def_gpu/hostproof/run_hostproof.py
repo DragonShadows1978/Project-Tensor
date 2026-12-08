@@ -8,7 +8,7 @@ import sys
 import time
 
 WT = "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_ds1def"
-ART = WT + "/artifacts/apa_ds1def_impl/r2"
+ART = WT + "/artifacts/apa_ds1def_impl/f1/r2"
 HP = os.path.dirname(os.path.abspath(__file__))
 ROWS = ["pitch-distinct", "pitch-nonfinite", "pitch-md1", "pitch-md4", "pitch-md5", "contract-01", "contract-02",
         "contract-03", "pitch-q17-2048", "pitch-q17-00", "copy-q17-2048", "speed-q17-2048-01", "copy-md7",
