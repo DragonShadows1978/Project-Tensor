@@ -1,0 +1,316 @@
+............FF..............................................F........... [ 43%]
+...............F....................F...........F....................... [ 86%]
+.......................                                                  [100%]
+=================================== FAILURES ===================================
+____________ test_compiled_d512_mqa_flag_device_scalar_guards[7-19] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x76ea12df3740>, L = 7
+S = 19
+
+    @pytest.mark.parametrize('L,S',[(7,19),(1,4097)])
+    def test_compiled_d512_mqa_flag_device_scalar_guards(monkeypatch,L,S):
+        import tensor_cuda as tc
+    
+>       q=tc.tensor(np.zeros((0,16,L,512),np.float32),device='cpu');k=tc.tensor(np.zeros((0,1,S,512),np.float32),device='cpu')
+          ^^^^^^^^^
+E       AttributeError: module 'tensor_cuda' has no attribute 'tensor'
+
+tensor_cuda/tests/test_apa_sp4g.py:79: AttributeError
+___________ test_compiled_d512_mqa_flag_device_scalar_guards[1-4097] ___________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x76ea12d765d0>, L = 1
+S = 4097
+
+    @pytest.mark.parametrize('L,S',[(7,19),(1,4097)])
+    def test_compiled_d512_mqa_flag_device_scalar_guards(monkeypatch,L,S):
+        import tensor_cuda as tc
+    
+>       q=tc.tensor(np.zeros((0,16,L,512),np.float32),device='cpu');k=tc.tensor(np.zeros((0,1,S,512),np.float32),device='cpu')
+          ^^^^^^^^^
+E       AttributeError: module 'tensor_cuda' has no attribute 'tensor'
+
+tensor_cuda/tests/test_apa_sp4g.py:79: AttributeError
+__________ test_a3_registration_preservation_and_real_prefix_geometry __________
+
+    def test_a3_registration_preservation_and_real_prefix_geometry():
+>       before = common.preserved()
+                 ^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_apa_sp4g_a3.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        before = read(A / 'a3_before.json')
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A3_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A / 'a3_before.json') != reg['before_sha256']:
+            raise Red('A3_BEFORE_CHANGED')
+        if sha(R / reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A3_ORDER_CHANGED')
+        for section in ('source_sha256', 'receipt_sha256'):
+            for p, h in before[section].items():
+                if sha(R / p) != h:
+>                   raise Red('A3_HISTORICAL_CHANGED: ' + p)
+E                   apa_sp4g_common.Red: A3_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a3_common.py:19: Red
+____________ test_a4_registration_preservation_and_transitive_gate _____________
+
+    def test_a4_registration_preservation_and_transitive_gate():
+>       before=common.preserved();assert len(before['receipt_sha256'])>=75
+               ^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_apa_sp4g_a4.py:89: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION)!=REGISTRATION_SHA:raise Red('A4_REGISTRATION_CHANGED')
+        reg=read(REGISTRATION);before=read(A/'a4_before.json')
+        if sha(A/'a4_before.json')!=reg['before_sha256']:raise Red('A4_BEFORE_CHANGED')
+        if sha(R/reg['order']['path'])!=reg['order']['sha256']:raise Red('A4_ORDER_CHANGED')
+        for section in ('source_sha256','receipt_sha256'):
+            for p,h in before[section].items():
+>               if sha(R/p)!=h:raise Red('A4_HISTORICAL_CHANGED: '+p)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               apa_sp4g_common.Red: A4_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a4_common.py:15: Red
+____________ test_a5_propagation_ungated_and_registration_preserved ____________
+
+    def test_a5_propagation_ungated_and_registration_preserved():
+>       before=common.preserved()
+               ^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_apa_sp4g_a5.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A5_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A/'a5_before.json') != reg['before_sha256']:
+            raise Red('A5_BEFORE_CHANGED')
+        if sha(R/reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A5_ORDER_CHANGED')
+        before = read(A/'a5_before.json')
+        for section in ('source_sha256','receipt_sha256'):
+            for p,h in before[section].items():
+                if sha(R/p) != h:
+>                   raise Red('A5_HISTORICAL_CHANGED: '+p)
+E                   apa_sp4g_common.Red: A5_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a5_common.py:24: Red
+______ test_a6_registration_preserved_and_literal_bound_failures_reported ______
+
+    def test_a6_registration_preserved_and_literal_bound_failures_reported():
+>       before = common.preserved()
+                 ^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_apa_sp4g_a6.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A6_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A/'a6_before.json') != reg['before_sha256']:
+            raise Red('A6_BEFORE_CHANGED')
+        if sha(R/reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A6_ORDER_CHANGED')
+        before = read(A/'a6_before.json')
+        for section in ('source_sha256', 'receipt_sha256', 'amendment_sha256'):
+            for p, h in before[section].items():
+                if sha(R/p) != h:
+>                   raise Red('A6_HISTORICAL_CHANGED: '+p)
+E                   apa_sp4g_common.Red: A6_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a6_common.py:22: Red
+==================================== PASSES ====================================
+____________________ test_a7_nonfits_use_no_model_or_lease _____________________
+----------------------------- Captured stdout call -----------------------------
+{
+  "cell": "ceiling_long_A_24576",
+  "status": "PASS",
+  "outcome": "NON_FIT_AFTER_OOM",
+  "wall_s": 0.0002618739381432533,
+  "peak_status": "NOT_RUN"
+}
+___________________ test_a7_late_telemetry_fit_becomes_rail ____________________
+----------------------------- Captured stdout call -----------------------------
+{
+  "cell": "ceiling_long_A_16384",
+  "status": "RED",
+  "outcome": "RAIL",
+  "wall_s": 0.00035994965583086014,
+  "peak_status": "RED_PEAK_UNAVAILABLE"
+}
+=========================== short test summary info ============================
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_protocol_offline_int64_stream_and_windows
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exact_target_boundaries_and_no_final_target_outside_input[2048-1024]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exact_target_boundaries_and_no_final_target_outside_input[8192-512]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exact_target_boundaries_and_no_final_target_outside_input[16384-512]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exact_target_boundaries_and_no_final_target_outside_input[32768-512]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_nll_matches_independent_logaddexp_fp64_oracle
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_nll_targets_change_answer
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_invalid_logit_population_rejected[x0-y0]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_invalid_logit_population_rejected[x1-y1]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_invalid_logit_population_rejected[x2-y2]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_d512_mqa_prefill_contract_and_dense_pin
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_d512_mqa_splitk_contract_and_dense_pin
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_clean_decode_no_attention_class_wrapper_or_nonscalar_host_copy
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_native_diag_generated_d512_mqa_and_actual_bulk_store
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_tail_all_key_normalization_and_max_ratio_distinct
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_population_percentiles_do_not_average_band_percentiles
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_eq_uses_both_lengths_and_upward_margin
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_match_selects_first_eligible_and_carries
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_bisection_direction_and_global_delta
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_match_outside_tolerance_does_not_carry
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_registry_all_cells_ordered_and_required_grid_complete
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_create_only_receipt_preserves_first_bytes
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_receipt_stale_source_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_receipt_forged_dependency_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_receipt_red_not_reused
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_payload_rewrite_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_runner_rails_lease_and_no_foreign_signal_commands
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_long_decode_planned_rail_is_unknown_fit
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_perplexity_feeds_exact_context_then_every_required_target[2048-1024]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_perplexity_feeds_exact_context_then_every_required_target[8192-512]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_sp_binding_dispatch_preserves_all_four_tensor_objects
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exactness_gate_rejects_model_ppl_miss
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_exactness_gate_accepts_registered_tolerance
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_worker_ctypes_symbols_resolve_at_import_without_cuda_calls
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_misspelled_pool_symbol_reds_during_import
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_pool_counters_use_registered_high_water_abi
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_whole_layer_replays_every_tile_and_uses_population_percentiles
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_whole_layer_rejects_incomplete_population_or_nonbitwise_replay[0-True]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_whole_layer_rejects_incomplete_population_or_nonbitwise_replay[16-False]
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_fallback_requires_current_rail_and_preserves_red
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_a1_namespace_preserves_original_model_red
+PASSED tensor_cuda/tests/test_apa_sp4g.py::test_explicit_completed_fallback_satisfies_dependency_without_rewriting_red
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_cell_dag_diagnostics_order_and_actual_ppl_margins
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_long_rows_rejected_before_model_or_preflight[16384]
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_long_rows_rejected_before_model_or_preflight[24576]
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_long_rows_rejected_before_model_or_preflight[32768]
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_lossless_bf16_payload_keeps_sign_bits_and_subnormals
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_standard_same_tensors_bottom_right_mqa_and_scale
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_replay_requires_output_and_selection_bitwise
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_record_restores_original_call_S_L_mask_and_lossless_tensors
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_capture_finishes_only_full_actual_ppl_population
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_capture_uses_original_output_and_saves_its_mask
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_precision_dispatch_reuses_exact_k_and_returns_registered_arm
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_compare_nonfinite_rejected_and_relative_is_descriptive
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_same_state_attention_replays_identical_arguments_and_restores
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_new_fingerprint_unknown_transition_and_red_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_runner_preserves_bounds_and_uses_isolated_driver
+PASSED tensor_cuda/tests/test_apa_sp4g_a2.py::test_a2_whole_layer_replays_original_calls_before_tiles_and_checks_ppl_counts
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_frobenius_uses_reference_norm_and_both_bounds
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_metrics_reject_empty_nonfinite_and_shape[a0-b0]
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_metrics_reject_empty_nonfinite_and_shape[a1-b1]
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_metrics_reject_empty_nonfinite_and_shape[a2-b2]
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_metrics_reject_empty_nonfinite_and_shape[a3-b3]
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_bitwise_includes_signed_zero_and_no_tolerance
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_bf16_ties_even_and_negative_values
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_dense_analytic_zero_scores_mask_sink_and_shared_heads
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_dense_nontrivial_scale_and_group_mapping_independent_scalar_reference
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_offsets_absolute_bottom_right_and_invalid_offset
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_sweep_exercises_kernel_none_zero_causal_and_absolute_prefixes
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_classifier_nominal_agreement_cannot_be_called_argument_rescue
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_classifier_requires_standard_dense_directly_tolerance_not_transitive
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_classifier_requires_one_change_both_calls_and_dense_confirmation
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_native_trace_captures_exact_ops_and_restores_on_error
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_refine_all_requires_full_eligible_mask
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_actual_fork_runs_A_then_APA_same_state_and_records_merge
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_fingerprint_dependency_and_payload_rejections
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_unregistered_C_fix_AP_and_long_cells_rejected_before_model
+PASSED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_runner_bounds_and_no_historical_source_changes
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_fp32_native_dispatch_dtype_pin_and_returned_arm
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_dtype_pin_rejects_silent_failed_cast_before_sp
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_dtype_pin_rejects_native_bf16_output
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_all_call_pins_require_full_population_all_layers
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_coverage_rejects_gaps_and_empty
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_gate_inclusive_tolerance_finite_and_dtype
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_receipt_fingerprint_dependency_payload_and_red_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_unregistered_long_cells_rejected_without_execution
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_propagation_aggregates_squared_norms_and_pairs_schedule
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_residual_instrumentation_captures_full_block_and_norm_restores
+PASSED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_precision_install_routes_all_global_calls_and_restores
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_capture_shapes_include_actual_L64_cached_blocks
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_dispatch_L64_is_prefill_even_with_cache
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_dense_L64_cached_bottom_right_analytic_and_last_key
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_worker_RED_is_not_completion
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_completed_stale_receipt_rejected[fingerprint]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_completed_stale_receipt_rejected[dependencies]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_completed_stale_receipt_rejected[a4_registration_sha256]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_completed_stale_receipt_rejected[cell]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[native_call_count-143]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[same_schedule-False]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[targets-1023]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[ppl-nan]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[dtype_pin_complete-False]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_partial_completion_rejected[arm-A32]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_mislabeled_RED_or_bad_dtype_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_rerun_requires_all_three_and_strict_disagreement
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_classification_does_not_blame_SP_when_standard_also_bad
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_runs_scoring_driver_reaches_target_layer_and_block[diag_a5_call_l05_b00]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_runs_scoring_driver_reaches_target_layer_and_block[diag_a5_call_l05_b15]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_runs_scoring_driver_reaches_target_layer_and_block[diag_a5_call_l47_b15]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_install_selects_registered_layer_and_restores[diag_a5_call_l05_b00]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_install_selects_registered_layer_and_restores[diag_a5_call_l05_b15]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_install_selects_registered_layer_and_restores[diag_a5_call_l47_b15]
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_native_pin_and_mask_disagreement_are_receipted
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_cooperative_deadline_restores_method_without_signals
+PASSED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_full_cached_fork_capture_saves_metadata_and_merge
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_floor_inclusive_and_direction
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_floor_nonfinite_rejected[nan]
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_floor_nonfinite_rejected[inf]
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_floor_nonfinite_rejected[-1.0]
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_floor_nonfinite_rejected[0.0]
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_flat_and_intermediate_stop
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_profile_requires_full_population_and_finite
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_dag_unblocks_all_C_E_from_old_gate_but_requires_propagation
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_preflight_flat_blocks_every_C_E_kind_before_execution
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_fingerprint_red_payload_and_precision_pins_rejected
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_completed_flat_is_reportable_but_cannot_unblock
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_residual_sums_not_chunk_average_and_coverage
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_A32_capture_uses_standard_precision_and_restores
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_calibration_match_uses_real_B_fraction_and_tolerance
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_clean_decode_never_installs_guard
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_report_every_pair_has_floor_and_P2_sign
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_margin_namespace_and_bitwise_replay_rejection
+PASSED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_create_only_publish_and_no_signals_or_trace
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_deadline_inclusive_worker_and_outer
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_cuda_oom_is_specific[error0]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_cuda_oom_is_specific[error1]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_cuda_oom_is_specific[error2]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_cuda_oom_is_specific[error3]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error0]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error1]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error2]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error3]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error4]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_other_errors_not_oom_or_rail[error5]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_cache_formula_and_actual_tuple_shape
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_only_same_arm_oom_stops_later_rungs
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_receipt_rejects_stale_or_forged_evidence
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_rail_completes_without_becoming_fit_or_retry
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_nonfits_use_no_model_or_lease
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_preflight_advances_rail_and_requires_lease
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_nvml_peak_unavailable_never_promotes_samples
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_nvml_rejects_competing_pid
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_frozen_delta_and_production_measurement
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_partial_failure_preserves_wall_cache_and_peak[error0-RAIL]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_partial_failure_preserves_wall_cache_and_peak[error1-OOM]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_partial_failure_preserves_wall_cache_and_peak[error2-ERROR]
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_entire_prefix_uses_june_prefill
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_guard_restores_classes_after_rail
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_foreground_shell_safety_and_rail_isolation
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_late_telemetry_fit_becomes_rail
+PASSED tensor_cuda/tests/test_apa_sp4g_a7.py::test_a7_exact_peak_must_be_accounting_and_at_least_sampled
+FAILED tensor_cuda/tests/test_apa_sp4g.py::test_compiled_d512_mqa_flag_device_scalar_guards[7-19]
+FAILED tensor_cuda/tests/test_apa_sp4g.py::test_compiled_d512_mqa_flag_device_scalar_guards[1-4097]
+FAILED tensor_cuda/tests/test_apa_sp4g_a3.py::test_a3_registration_preservation_and_real_prefix_geometry
+FAILED tensor_cuda/tests/test_apa_sp4g_a4.py::test_a4_registration_preservation_and_transitive_gate
+FAILED tensor_cuda/tests/test_apa_sp4g_a5.py::test_a5_propagation_ungated_and_registration_preserved
+FAILED tensor_cuda/tests/test_apa_sp4g_a6.py::test_a6_registration_preserved_and_literal_bound_failures_reported
+6 failed, 161 passed in 38.38s
