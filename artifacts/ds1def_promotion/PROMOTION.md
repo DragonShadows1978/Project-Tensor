@@ -111,4 +111,7 @@ fixture copy, the stale DS1-catalogue suite IDs, and the capacity rails.
    - `ApaDecodeSession` is new, so no consumer path changes.
 4. Push the merge after screening.
 
-**Approval:** pending the owner's verbatim reply via Ember.
+**Approval.** Asked 2026-12-07 20:10 EST via Ember (`20261207-201018_Project-Tensor_ds1def-merge-install.md`):
+A = merge and install now, with import checks for GRM, GRAPA and Voice, the current engine kept for rollback;
+B = hold it in the fork and merge it with the memory line later. Reply 2026-12-08 06:01:50 EST (Discord
+1579815266131382364, via Ember, author verified), verbatim: "A- merge".
