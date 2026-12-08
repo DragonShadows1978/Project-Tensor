@@ -1927,3 +1927,7 @@ if _spo2 is None:
     apa_eb4_pitched = _packed_stub("apa_eb4_pitched")
     apa_eb4_resources = _packed_stub("apa_eb4_resources")
 # APA_SPO2_D1_END binding
+
+from .apa_decode_session import ApaDecodeSession
+
+__all__ += ["ApaDecodeSession"]

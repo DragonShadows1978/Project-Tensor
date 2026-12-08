@@ -1,0 +1,56 @@
+--- a/tensor_cuda/src/apa_spo/packed_launcher.cuh
++++ b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+@@ -98,7 +98,15 @@
+  if(scratch && bytes){
+    a.storage->nbytes=bytes;
+    a.storage->pooled=true;
+-   check_cuda_status(cudaMallocAsync(&a.storage->ptr,bytes,0),"ApaDecodeSession","cudaMallocAsync");
++   // Project-Tensor Storage / ENG5-F1 (2026): same checked drain, trim and single retry for session scratch.
++   auto status=cudaMallocAsync(&a.storage->ptr,bytes,0);
++   if(status==cudaErrorMemoryAllocation){
++     cudaGetLastError();
++     check_cuda_status(cudaStreamSynchronize(0),"ApaDecodeSession (cudaMallocAsync OOM retry)","cudaStreamSynchronize (drain)");
++     empty_cache();
++     status=cudaMallocAsync(&a.storage->ptr,bytes,0);
++   }
++   check_cuda_status(status,"ApaDecodeSession","cudaMallocAsync");
+  }
+  return a;
+ }
+--- a/tensor_cuda/tests/test_apa_ds1def_host.py
++++ b/tensor_cuda/tests/test_apa_ds1def_host.py
+@@ -5,6 +5,7 @@
+ import os
+ from pathlib import Path
+ import pickle
++import re
+ import subprocess
+ import sys
+ import threading
+@@ -50,6 +51,26 @@
+         call()
+     assert str(exc.value) == message, str(exc.value)
+     assert count() - before == calls, (message, count() - before)
++
++
++# Project-Tensor P1-F2 (2026): native source-order checks applied to session allocation.
++def test_session_allocator_oom_retry():
++    source = Path(__file__).resolve().parents[1] / "src/apa_spo/packed_launcher.cuh"
++    match = re.search(r"^static NDArray apa_session_empty\([^\n]*\)\s*\{(.*?)^\}",
++                      source.read_text(), re.MULTILINE | re.DOTALL)
++    assert match, "session allocator definition"
++    allocator = match.group(1)
++    branch = re.search(r"if\s*\(\s*status\s*==\s*cudaErrorMemoryAllocation\s*\)\s*\{([^{}]*)\}", allocator)
++    assert branch, "allocation-failure branch"
++    assert [line.strip() for line in branch[1].splitlines() if line.strip()] == [
++        "cudaGetLastError();",
++        'check_cuda_status(cudaStreamSynchronize(0),"ApaDecodeSession (cudaMallocAsync OOM retry)",'
++        '"cudaStreamSynchronize (drain)");',
++        "empty_cache();",
++        "status=cudaMallocAsync(&a.storage->ptr,bytes,0);",
++    ], "ordered OOM recovery steps"
++    assert len(re.findall(r"\bcudaMallocAsync\s*\(", allocator)) == 2, "one allocation and one retry"
++    assert 'check_cuda_status(status,"ApaDecodeSession","cudaMallocAsync");' in allocator[branch.end():]
+ 
+ 
+ SCALE = 128 ** -0.5

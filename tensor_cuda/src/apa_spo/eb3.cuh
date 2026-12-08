@@ -919,21 +919,23 @@ constexpr int NVARIANTS=(int)(sizeof(VARIANTS)/sizeof(VARIANTS[0]));
 // footprint}; entries past `out` are defined only with diag/timeline.
 std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
   const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
-  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
+  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows,bool session=false){
   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
   apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
-  const char* flag=std::getenv("TC_APA_SP");
-  if(!flag || std::strcmp(flag,"1")!=0)throw std::runtime_error("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)");
-  if(const char* ve=std::getenv("APA_FXTC1_VARIANT"))
-    if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
+  if(!session){
+    const char* flag=std::getenv("TC_APA_SP");
+    if(!flag || std::strcmp(flag,"1")!=0)throw std::runtime_error("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)");
+    if(const char* ve=std::getenv("APA_FXTC1_VARIANT"))
+      if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
+  }
   if(!std::isfinite(scale) || scale<=0.f || !std::isfinite(delta) || delta<0.f)throw std::runtime_error("apa_sp: scale must be finite positive; delta finite nonnegative");
   if(q.ndim()!=4 || k.ndim()!=4 || v.ndim()!=4)throw std::runtime_error("apa_eb3: q/k/v must be rank four");
   if(q.dtype!=DType::BFloat16 || k.dtype!=DType::BFloat16 || v.dtype!=DType::BFloat16)throw std::runtime_error("apa_eb3: bfloat16 q/k/v required");
   for(const NDArray* a:{&q,&k,&v,&codes,&sc,&rot,&cb})if(!a->device.is_cuda() || a->device.index!=q.device.index)throw std::runtime_error("apa_eb3: inputs must share one CUDA device");
   apa_spo_require_extents("apa_eb3",{&q,&k,&v});   // R11: empty extents raise as the dense entry
 #if !TC_APA_P1_TEST_HOOKS
-  (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
+  if(!session)(void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
 #endif
   const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
   if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
@@ -986,6 +988,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
   if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
+  if(session)apa_session_require_device(q.device.index);
   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
   if(pk%spq4::C)throw std::runtime_error("apa_eb3: partition must align to chunk");
@@ -1001,7 +1004,8 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   constexpr int64_t kArenaAlignment = 16;
   std::vector<int64_t> sizes={4*(int64_t)rows*D,RS,4*RS,diag?4*RS:0,4*RC,4*RC,4*RC,4*RC*VD,TLN,TLN};
   int64_t total=0;for(auto n:sizes){if(n==0)continue;total=(total+kArenaAlignment-1)&~(kArenaAlignment-1);total+=n;} // A3: zero-byte slots; aligned bump allocation (ISO C++17, 2017).
-  NDArray arena({total},DType::Uint8,q.device),out({B,H,1,VD},q.dtype,q.device);
+  NDArray arena(session?apa_session_empty({total},DType::Uint8,q.device):NDArray({total},DType::Uint8,q.device));
+  NDArray out(session?apa_session_empty({B,H,1,VD},q.dtype,q.device):NDArray({B,H,1,VD},q.dtype,q.device));
   if(poison){
     if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)
       throw std::runtime_error("apa_eb3: poison memset");
@@ -1027,18 +1031,25 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   const uint8_t* CODES=(const uint8_t*)codes.data_ptr();const float* SC=(const float*)sc.data_ptr();const float* CB=(const float*)cb.data_ptr();
 #if TC_APA_P1_TEST_HOOKS
   NDArray test_state;
-  auto test_hook=eb3::early_counter_setup(test_state,q.device,(int)(B*KVH),nc,
+  auto test_hook=session?eb3::EarlyCounterHook{}:eb3::early_counter_setup(test_state,q.device,(int)(B*KVH),nc,
     variant==0 && VA.sel==1 && VA.fuse,PM,PL,PA,rows,(int)VD);
 #endif
   // L2-capacity budget for cross-kernel prefetch (tuning: L2_FRACTION).
   const int64_t budget=(int64_t)(eb3::l2_bytes()*eb3::tune::L2_FRACTION);
-  const int64_t code_bytes=(int64_t)codes.numel(),norm_bytes=(int64_t)sc.numel()*4,v_bytes=(int64_t)B*KVH*S*VD*2;
+  // EB3 (2026), after Mowry, Lam and Gupta (1992). Ours: visible working-set size for sessions.
+  const int64_t code_bytes=session?B*KVH*S*codes.shape[3]:(int64_t)codes.numel();
+  const int64_t norm_bytes=session?B*KVH*S*4:(int64_t)sc.numel()*4;
+  const int64_t v_bytes=B*KVH*S*VD*2;
   const bool do_rpf=VA.rpf>=1 && code_bytes+norm_bytes<=budget;
   const bool do_rpfv=VA.rpf>=2 && code_bytes+norm_bytes+v_bytes<=budget;
   const bool do_xpf=VA.xpf && code_bytes+norm_bytes+v_bytes<=budget;
   // 1. rotation
   eb3::Prefetch pf;
-  if(do_rpf){pf.a=CODES;pf.abytes=code_bytes;pf.b=SC;pf.bbytes=norm_bytes;}
+  if(do_rpf){
+    const int64_t contiguous_heads=session && S<capacity?1:B*KVH;
+    pf.a=CODES;pf.abytes=session?contiguous_heads*S*codes.shape[3]:code_bytes;
+    pf.b=SC;pf.bbytes=session?contiguous_heads*S*4:norm_bytes;
+  }
   if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;pf.c_row_bytes=pitched?v_row_stride*2:0;pf.c_visible_bytes=S*VD*2;}
   if(VA.rot==1){
     eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf);
@@ -1157,6 +1168,18 @@ std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const
   return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,true,visible,k_row_stride,v_row_stride,valid_rows);
 }
 
+
+// DS1 (2026) pitches and per-device tickets, AB-1 (2026) EB3 row profile.
+std::vector<NDArray> apa_session_decode(const NDArray& q,const NDArray& k,const NDArray& v,
+ const NDArray& codes,const NDArray& scales,const NDArray& rotation,const NDArray& codebook,
+ int64_t visible,bool diagnostics){
+ if(visible<=0 || k.ndim()!=4 || v.ndim()!=4 || k.shape[2]>std::numeric_limits<int>::max() ||
+    v.shape[2]>std::numeric_limits<int>::max())
+   throw std::invalid_argument("ApaDecodeSession: invalid decode span");
+ constexpr float scale=0.08838834764831845f;
+ return apa_eb3_run(q,k,v,codes,scales,rotation,codebook,scale,8.1f,nullptr,"row",
+   diagnostics,false,false,0,true,visible,k.shape[2]*128,v.shape[2]*128,visible,true);
+}
 
 // Static resource census (cudaFuncGetAttributes + occupancy API) for the
 // baseline kernels and the EB3 kernels, G=2 and G=4. Prior art: CUDA

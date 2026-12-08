@@ -1,0 +1,289 @@
+{
+  "baseline": "6010c96ec745b22b053490e8310542dfd9a6c174",
+  "evidence_class": "source trace and installed signatures; no attention execution",
+  "notation": {
+    "B": "batch",
+    "H": "query heads",
+    "KVH": "KV heads; use H if materialized after repeat",
+    "S": "logical visible keys including incoming rows",
+    "N": "incoming rows this step, normally one",
+    "D": "key head dimension",
+    "VD": "value head dimension",
+    "bK,bV,bQ": "bytes per element in K,V,Kq",
+    "K": "B*KVH*S*D*bK",
+    "V": "B*KVH*S*VD*bV",
+    "KV": "K+V",
+    "KQ": "B*KVH*S*D*bQ",
+    "VI": "B*KVH*S*VD",
+    "VS": "4*B*KVH*S"
+  },
+  "accounting": {
+    "units": "Destination payload bytes per materialization. A physical bandwidth total includes reads as well. Existing prefix in a cat of S rows is S-N; table formulas describe destination span S.",
+    "copy_primitives": [
+      "Tensor.slice \u2192 ops.cpp:287 \u2192 kernels.cu:6043\u20136073 copies allocated region, even if full extent.",
+      "tc.cat \u2192 ops.cpp:1322 \u2192 kernels.cu:1901\u20131933 copies every term.",
+      "Tensor.transpose \u2192 ops.cpp:1277 and kernels.cu:1657 permutes/copies unless optimized by the caller.",
+      "DS1 pitched append \u2192 packed_launcher.cuh:225\u2013245 checked cudaMemcpy2DAsync per new K/V row, and one prefill K copy if transitioning from a bound compact source."
+    ],
+    "auxiliaries": [
+      "quantize_sp2_keys is a preparation API, not attention. FP32 packed eligibility and table pinning in apa_packed.py:120\u2013158,232\u2013283,398\u2013449. Compact TQ4 prepare stages rotated FP32 K (4*B*KVH*N*D), FP32 norms (4*B*KVH*N) and writes packed codes/norms B*KVH*N*(D/2+4), compact and pitched share arithmetic (packed_launcher.cuh:97\u2013139,144\u2013245).",
+      "apa_eb2b_quantize produces VI/VS. apa_gemm_selective_quantize_k produces INT8 K and scales. GRAPA's _C.apa_quantize_gather performs centroid lookup, not an attention op. Training fwd/backward and debug/telemetry helpers are outside inference dispatch.",
+      "Raw workspace prepare/packing, caller-owned buffers and compact append are distinct from attention dispatch. Public packed L!=1 enters PF2, whose positive extents guard refuses L=0. Raw prep/diagnostics have separate shape/refusal policies."
+    ],
+    "consumer_edge_detail": "CONSUMERS.json records consumer-owned prefix materialization, including GQA repetition, concatenation and rebuilding; there is no engine-wide universal copy."
+  },
+  "routes": [
+    {
+      "entry": "apa_selective_attention_sp \u2014 dense / raw dense direct delta",
+      "python": "tensor_cuda/tensor_cuda/apa_sp2.py:109\u2013148; bindings.cpp:2438\u20132474",
+      "decode": "apa_selective_attention_sp_epsilon derives delta, then apa_selective_attention_sp \u2192 SP1.1 split-K running-max/select/PV/merge (tensor_cuda/src/apa_sp2.cuh:16\u201327, kernels.cu:9624\u20139662, apa_sp1_1.cuh:149\u2013186). Raw _C.apa_selective_attention_sp takes delta directly.",
+      "prefill": "Same native entry \u2192 apa_selective_sp_kernel, whole-row carry with bottom-right causal visibility (tensor_cuda/src/kernels.cu:9663\u20139688).",
+      "decode_kv_source": "Caller-supplied compact exact K and V; bulk from compact dense reconstructed Kq.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. A separate dense Kq slice costs KQ. Whole-prefix reconstruction in quant.py:111\u2013130 writes KQ plus FP32 staging when performed."
+    },
+    {
+      "entry": "apa_selective_attention_sp \u2014 PackedSpKeys / packed_attention",
+      "python": "tensor_cuda/tensor_cuda/apa_sp2.py:109\u2013148; tensor_cuda/tensor_cuda/apa_packed.py:489\u2013552",
+      "decode": "_spo2.packed_run(fmt=tq4, carry=partition, gqa_path=r2), binding at tensor_cuda/src/bindings.cpp:3073 \u2192 apa_spq4_run \u2192 apa_spq1_run \u2192 ordered packed r2 rotation/bulk/select/PV/merge (tensor_cuda/src/apa_spo/spq4.cuh:461\u2013473, packed_launcher.cuh:247\u2013258, launcher.cuh:263\u2013321). G in {4,8} uses grouped shared packed bulk; otherwise per-head packed bulk. Ordered select follows the SPO4/SPO2 shape heuristic (launcher.cuh:258\u2013312).",
+      "prefill": "_spo2.packed_prefill / apa_p1pf2_packed_prefill \u2192 spq_pf::prefill, whole-row carry, native compact exact K/V (tensor_cuda/src/bindings.cpp:3091\u20133101, tensor_cuda/src/apa_spo/packed_prefill.cuh:194\u2013276).",
+      "decode_kv_source": "Caller-supplied compact original K (refine) and V (PV); PackedSpKeys owns TQ4 codes/norms, retains a source binding and receives exact K separately. Public policy only admits FP32 D64/D128 and the pinned margin scale.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K."
+    },
+    {
+      "entry": "_C.apa_selective_attention_sp_d1 / _spo2.run",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1660\u20131663; tensor_cuda/src/bindings.cpp:3050\u20133062",
+      "decode": "apa_spo2_run \u2192 apa_spq1_core: compact dense SPO2 bulk/select/merge or eligible ordered SPO4/SPO5 (build and experimental knob rules constrain available variants), with raw carry/dots (tensor_cuda/src/apa_spo/packed_launcher.cuh:63\u201365, launcher.cuh:205\u2013324). For ordered dots, SPO4 when G>1 or CAP64 with S>2048, SPO2 otherwise. Explicit dots=tensor on 16-bit takes SPO5, FP32 refuses it. Raw baseline diagnostics use the baseline dump kernel (launcher.cuh:187\u2013188,254,285\u2013321).",
+      "prefill": "L=1 required in tensor_cuda/src/apa_spo/launcher.cuh:184; raw packed_run never selects PF2.",
+      "decode_kv_source": "Caller-supplied compact K/Kq/V. No packed store.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. A separate dense Kq slice costs KQ. Whole-prefix reconstruction in quant.py:111\u2013130 writes KQ plus FP32 staging when performed."
+    },
+    {
+      "entry": "_C.apa_selective_attention_sp_d1_packed / _spo2.packed_run \u2014 r2",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1840\u20131844; tensor_cuda/src/bindings.cpp:3073",
+      "decode": "apa_spq4_run(gqa_path=r2) \u2192 apa_spq1_run; SPQ1 ordered r2 as public packed decode, explicit TQ4 or INT4/carry (tensor_cuda/src/apa_spo/spq4.cuh:461\u2013465, packed_launcher.cuh:247\u2013258). G in {4,8} uses grouped shared packed bulk; otherwise per-head packed bulk. Ordered select follows the SPO4/SPO2 shape heuristic (launcher.cuh:258\u2013312).",
+      "prefill": "L=1 required in tensor_cuda/src/apa_spo/launcher.cuh:184; raw packed_run never selects PF2.",
+      "decode_kv_source": "Caller-supplied compact K and V; bulk reads capacity-backed nibble codes plus fp32 scales.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K."
+    },
+    {
+      "entry": "_C.apa_selective_attention_sp_d1_packed / _spo2.packed_run \u2014 tc",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1840\u20131844; tensor_cuda/src/bindings.cpp:3073",
+      "decode": "apa_spq4_run(gqa_path=tc): INT4 \u2192 apa_spq4_tc bulk_mma / select_pv / merge. TQ4 \u2192 apa_spq6_tq4_tc rotate / bulk_mma_tq / shared select_pv / merge (tensor_cuda/src/apa_spo/spq4.cuh:366\u2013434,461\u2013473, spq6.cuh:193\u2013293). MHA (H==KVH) explicitly falls back to r2 even with gqa_path=tc (spq4.cuh:467\u2013468).",
+      "prefill": "Native tc paths require L=1 (tensor_cuda/src/apa_spo/spq4.cuh:379, spq6.cuh:206).",
+      "decode_kv_source": "Caller-supplied compact BF16 K/V and independent capacity-backed nibble codes/scales.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K."
+    },
+    {
+      "entry": "_spo2.packed_prefill \u2014 direct native",
+      "python": "tensor_cuda/src/bindings.cpp:3091\u20133101",
+      "decode": "The raw native launcher has no L>1 check: for valid L=1 inputs it runs spq_pf::prefill (row carry), distinct from public r2 decode.",
+      "prefill": "apa_p1pf2_packed_prefill \u2192 spq_pf::prefill (tensor_cuda/src/apa_spo/packed_prefill.cuh:194\u2013276).",
+      "decode_kv_source": "Caller-supplied compact FP32/BF16 exact K and V plus TQ4 codes/norms.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K."
+    },
+    {
+      "entry": "apa_eb2b",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1858\u20131863; tensor_cuda/src/bindings.cpp:3114\u20133119",
+      "decode": "eb2b_run \u2192 SPQ6 bulk_mma_tq, EB2b statistics/choose, SPQ4 mixed select/PV, SPO2 merge (tensor_cuda/src/apa_spo/eb2b.cuh:146\u2013228).",
+      "prefill": "Decode-only refusal (tensor_cuda/src/apa_spo/eb2b.cuh:157\u2013158).",
+      "decode_kv_source": "Compact BF16 K/V + compact VI/VS (uint8 int8 bits and FP32 per-token scales) from caller; TQ4 codes/norms can have capacity.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. Compact VI/VS adds VI+VS if sliced. Quantizing whole V writes VI+VS; quantizing only new values writes VI+VS with N replacing S (eb2b.cuh:123\u2013134). No EB2b pitched entry."
+    },
+    {
+      "entry": "apa_eb3",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1872; tensor_cuda/src/bindings.cpp:3126",
+      "decode": "apa_eb3_run \u2192 rotate_q / bulk_swap / select_pv with fused or separate merge; registered variant 0, with native alternate variants (tensor_cuda/src/apa_spo/eb3.cuh:920,1044\u20131138,1149\u20131157).",
+      "prefill": "L=1 required (tensor_cuda/src/apa_spo/eb3.cuh:939).",
+      "decode_kv_source": "Caller-supplied compact BF16 exact K and V; TQ4 codes/norms have independent capacity.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K."
+    },
+    {
+      "entry": "apa_eb3_pitched",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1878; tensor_cuda/src/bindings.cpp:3134",
+      "decode": "apa_eb3_run_pitched \u2192 rotate_q / bulk_swap / select_pv with fused or separate merge; registered variant 0, with native alternate variants (tensor_cuda/src/apa_spo/eb3.cuh:920,1044\u20131138,1149\u20131157).",
+      "prefill": "L=1 required (tensor_cuda/src/apa_spo/eb3.cuh:939).",
+      "decode_kv_source": "Full BF16 K and V capacity buffers, separate visible S and independent pitches; TQ4 codes/norms have independent capacity.",
+      "prefix_materialization": "Zero old-prefix bytes per steady decode step. At handoff copy the original prefill's exact K and V into their backing allocations once; native append's prefill operand copies K, and V for that old prefix is the owner's responsibility. Each subsequent append copies only incoming N rows (KV with N in place of S)."
+    },
+    {
+      "entry": "apa_eb4",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1895; tensor_cuda/src/bindings.cpp:3149",
+      "decode": "apa_eb4_run \u2192 rotate_q / bulk_stats / select_mixed with tk8 and fused merge (tensor_cuda/src/apa_spo/eb4.cuh:685,802\u2013864).",
+      "prefill": "L=1 required (tensor_cuda/src/apa_spo/eb4.cuh:705).",
+      "decode_kv_source": "Caller-supplied compact BF16 exact K and V; compact supplemental VI/VS; TQ4 codes/norms have independent capacity.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. The codes/norms stay capacity-backed. Compact incremental append packs only new rows but requires the caller's compact exact K. Compact VI/VS adds VI+VS when supplied by slices."
+    },
+    {
+      "entry": "apa_eb4_pitched",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1901; tensor_cuda/src/bindings.cpp:3158",
+      "decode": "apa_eb4_run_pitched \u2192 rotate_q / bulk_stats / select_mixed with tk8 and fused merge (tensor_cuda/src/apa_spo/eb4.cuh:685,802\u2013864).",
+      "prefill": "L=1 required (tensor_cuda/src/apa_spo/eb4.cuh:705).",
+      "decode_kv_source": "Full BF16 K and V capacity buffers, separate visible S and independent pitches; VI and VS in their own capacity buffers; TQ4 codes/norms have independent capacity.",
+      "prefix_materialization": "Zero old-prefix bytes per steady decode step. At handoff copy the original prefill's exact K and V into their backing allocations once; native append's prefill operand copies K, and V for that old prefix is the owner's responsibility. Each subsequent append copies only incoming N rows (KV with N in place of S). New VI/VS writes cost VI+VS with N replacing S; production append only accepts K/V. Reserve/init old VI/VS in prefill."
+    },
+    {
+      "entry": "apa_selective_attention",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1208\u20131212; tensor_cuda/src/bindings.cpp:2488\u20132495",
+      "decode": "tc::apa_selective_attention; eligible split-K stats/split/merge (tensor_cuda/src/kernels.cu:2878\u20132903,3016\u20133058,3101\u20133115), else apa_selective_kernel (3128). Auto split-K at B*H < 2*TC_APA_SM_COUNT and S >= 2*TC_APA_SPLITK_PART_KEYS; explicit split-K override selects it for decode (kernels.cu:2878\u20132903).",
+      "prefill": "Same native entry; apa_selective_kernel (tensor_cuda/src/kernels.cu:3101\u20133145), auto split-K is decode-only.",
+      "decode_kv_source": "Caller supplies exact K/V and reconstructed Kq, compact tensors; consumers concatenate, slice or rebuild as in W3.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. A separate dense Kq slice costs KQ. Whole-prefix reconstruction in quant.py:111\u2013130 writes KQ plus FP32 staging when performed."
+    },
+    {
+      "entry": "apa_selective_attention_sink",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1332\u20131339; tensor_cuda/src/bindings.cpp:2586\u20132597",
+      "decode": "tc::apa_selective_attention_sink; the same legacy split-K stats/split/merge with sink, or apa_selective_sink_kernel (tensor_cuda/src/kernels.cu:3381\u20133458). Auto split-K at B*H < 2*TC_APA_SM_COUNT and S >= 2*TC_APA_SPLITK_PART_KEYS; explicit split-K override selects it for decode (kernels.cu:2878\u20132903).",
+      "prefill": "Same native entry \u2192 apa_selective_sink_kernel with sink in normalizer (tensor_cuda/src/kernels.cu:3415\u20133458).",
+      "decode_kv_source": "Caller owns compact K/Kq/V and per-head sinks.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. A separate dense Kq slice costs KQ. Whole-prefix reconstruction in quant.py:111\u2013130 writes KQ plus FP32 staging when performed."
+    },
+    {
+      "entry": "apa_selective_attention_int4 \u2014 stateless / workspace",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1225\u20131244; tensor_cuda/src/bindings.cpp:2496\u20132517",
+      "decode": "tc::apa_selective_attention_int4[_workspace] \u2192 impl \u2192 INT4 pack or suffix-pack, then eligible apa_selective_int4_splitk_dispatch or apa_selective_int4_kernel (tensor_cuda/src/kernels.cu:8135\u20138292,7341\u20137430,8297\u20138341). Auto split-K at B*H < 2*TC_APA_SM_COUNT and S >= 2*TC_APA_SPLITK_PART_KEYS; explicit split-K override selects it for decode (kernels.cu:2878\u20132903).",
+      "prefill": "Same native launcher \u2192 per-query apa_selective_int4_kernel; the workspace can also supply codes (tensor_cuda/src/kernels.cu:8218\u20138292).",
+      "decode_kv_source": "Caller owns compact exact K and V. Workspace holds packed K codes/scales only.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. Stateless pack writes B*KVH*S*(ceil(D/2)+4) bytes of codes/scales, and reads full K. Warm incremental workspace writes for N new rows only, except rebuild. Exact K/V pitches remain compact."
+    },
+    {
+      "entry": "apa_gemm_selective_attention \u2014 stateless / cached",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1269\u20131300; tensor_cuda/src/bindings.cpp:2534\u20132557",
+      "decode": "tc::apa_gemm_selective_attention: int8 K/Q and cuBLASLt bulk \u2192 abs-score stats/compaction or dense-exact fallback \u2192 FP32 softmax/BF16 PV (tensor_cuda/src/gemm_apa.cu:532\u2013557,622\u2013744).",
+      "prefill": "Same native entry, query chunks and explicit causal Lq/row0/window; sparse and dense refinement/PV (tensor_cuda/src/gemm_apa.cu:622\u2013744).",
+      "decode_kv_source": "Caller owns compact BF16 K/V. K codes/scales are generated for the full span or passed as a coupled cached pair.",
+      "prefix_materialization": "Zero inside the attention entry. If sourced from full capacity through Tensor.slice, one compact K/V pair costs KV. See CONSUMERS.json for actual callers. Uncached int8 codes/scales write B*KVH*S*(D+4) (gemm_apa.cu:632\u2013640); cached variant skips that write. Q/out chunks and score scratch are separate. Causal exceptional-V repair can build a full-size sanitized V per distinct visibility group, see gemm_apa.cu:732 and tensor_cuda/src/matmul.cu:274\u2013340,355\u2013365; this is a conditional V sanitization, not an unconditional prefix slice. Scan reads the full V span, transfers 4*S bytes of flags to host per causal PV call, and every masked visibility group writes V bytes of filtered payload (matmul.cu:285\u2013327)."
+    },
+    {
+      "entry": "apa_blend_softmax",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1342; tensor_cuda/src/bindings.cpp:2640",
+      "decode": "tc::apa_blend_softmax, zthr blend+softmax on caller's bulk/rank, bounded or unbounded by Lq (tensor_cuda/src/kernels.cu:4452\u20134488).",
+      "prefill": "Same kernel family for many query rows, with caller-supplied Lq/row0/window when bounded.",
+      "decode_kv_source": "Entry consumes scores (and sinks for sink form), no K/V operands. GRM builds scores and PV around it.",
+      "prefix_materialization": "Zero within blend. GRM's producers copy, repeat, transpose, quantize, or rebuild K/V as in CONSUMERS.json. Two score arrays use 2*B*H*L*S*bScore bytes, separate from K/V prefix."
+    },
+    {
+      "entry": "apa_blend_softmax_sink",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1362; tensor_cuda/src/bindings.cpp:2648",
+      "decode": "tc::apa_blend_softmax_sink, zthr blend+softmax on caller's bulk/rank, bounded or unbounded by Lq (tensor_cuda/src/kernels.cu:4610\u20134643).",
+      "prefill": "Same kernel family for many query rows, with caller-supplied Lq/row0/window when bounded.",
+      "decode_kv_source": "Entry consumes scores (and sinks for sink form), no K/V operands. GRM builds scores and PV around it.",
+      "prefix_materialization": "Zero within blend. GRM's producers copy, repeat, transpose, quantize, or rebuild K/V as in CONSUMERS.json. Two score arrays use 2*B*H*L*S*bScore bytes, separate from K/V prefix."
+    },
+    {
+      "entry": "apa_quant_attention",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:1554; tensor_cuda/tensor_cuda/quant.py:274\u2013331",
+      "decode": "Composed: full K quant reconstruction via native apa_quantize_gather; cuBLAS matmuls bulk/rank; definition selector/where or exact refine-all; guarded softmax and PV (tensor_cuda/tensor_cuda/quant.py:111\u2013130,236\u2013331; tensor_cuda/src/bindings.cpp:2353; tensor_cuda/src/kernels.cu:2137).",
+      "prefill": "Same composed route plus bottom-right causal masking/guarded PV when requested (tensor_cuda/tensor_cuda/quant.py:282\u2013308,329\u2013331; functional.py:148\u2013175).",
+      "decode_kv_source": "Caller supplies compact query/key/value; Mistral family expands GQA to query heads before this path.",
+      "prefix_materialization": "Full-prefix K reconstruction KQ (use actual expanded heads) and FP32 K-shaped quantization work buffers. Matmuls use trans_b flag, no explicit K transpose copy here. Causal exceptional V groups can materialize sanitized full V. Caller-specific repeat/cat/dequant is in W3."
+    },
+    {
+      "entry": "apa_int4_sdpa_noncausal",
+      "python": "tensor_cuda/tensor_cuda/__init__.py:363\u2013376; tensor_cuda/src/bindings.cpp:2335; tensor_cuda/src/ops.cpp:454\u2013459",
+      "decode": "tc::apa_int4_sdpa_noncausal \u2192 compact INT4 pack plus FP16 QTile (D<=64 when enabled), or the per-row streaming reference for FP32, larger D or disabled QTile (tensor_cuda/src/kernels.cu:8405\u20138547). refine_all skips packing and uses exact output computation.",
+      "prefill": "Same noncausal family for multiple/rectangular Q rows; refine_all modifies policy at same entry.",
+      "decode_kv_source": "Caller owns compact FP16 or FP32 exact K and V, with equal H (MHA shape). No persistent packed workspace.",
+      "prefix_materialization": "No unconditional exact-K/V copy inside this entry. Selective mode writes B*H*S*(D/2+4) packed K/scale bytes and reads source K. refine_all skips pack writes."
+    }
+  ],
+  "ds1": {
+    "receipt": "Production artifacts/ds1port_promotion/PROMOTION.md:61\u201379; r15 lead commits caec9bf2, 1b2662da; installed CPU signature probe 4766cc2e.",
+    "speed_cells": [
+      "q17/2048",
+      "q17/8192",
+      "q17/32768",
+      "q4/2048",
+      "q4/8192"
+    ],
+    "actual_driver": "scripts/apa_ds1port_step.py:15,171 (FLASH/B, SP/P, SP-tk8/P); harness port_runtime.py and DS1_GPU_RUNNER.py / apa_ab1_runner.py / apa_ab1_jobs.py set up pinned HF BF16 forward and backend, from DS1 lane.",
+    "sp": "apa_ab1_arms.py:296\u2013369: P append_pitched + apa_eb3_pitched variant 0, carry=row, direct delta=8.1. B/AB-1 counterpart uses K/V slices + compact append + apa_eb3; variantB is a separate compact native gqa_path=tc path, not the timed P SP role.",
+    "sp_tk8": "apa_ab1_arms.py:304\u2013314,350\u2013377: P quantizes newly generated V with apa_eb2b_quantize into VI/VS, append_pitched + apa_eb4_pitched, direct delta=8.1, carry=row, per-layer fraction. B/AB-1 uses compact equivalents, VI/VS sliced. apa_ab1_interop.py:35\u201362 exposes Torch storage views and the VI uint8 alias.",
+    "prefill_and_flash": "apa_ab1_arms.py:317\u2013335 uses compact K/V slices, reconstructed dense TQ4 Kq and apa_triton/k1.py k1_attention (also on P). Torch FLASH reads strided torch views, first layer stays exact, not an EB call. No public epsilon governor or PF2 in timed model arms.",
+    "copy_cost": "B compact EB3: KV = 4*B*KVH*S*D for BF16 D=VD. B compact EB4: KV+VI+VS = B*KVH*S*(5*D+4). At q17 S32768 KVH8 D128 B1: 134217728 / 168820736 bytes per engaged layer/step. P: zero old-prefix bytes with fresh-row writes and prefill work still present.",
+    "speed_results": "Five r15 cells, SP point range 1.083\u20131.124, upper95 1.099\u20131.153; SP-tk8 1.177\u20131.199, upper95 1.196\u20131.212. These are whole-model end-to-end ratios, not the public SP route. The ranges are across the five cells.",
+    "per_cell_speed": {
+      "q17/2048": {
+        "SP": {
+          "ms_per_token": 26.171858467326576,
+          "ratio": 1.1080731289043941,
+          "upper95": 1.116859183796514,
+          "point_at_most_1p10": false
+        },
+        "SP-tk8": {
+          "ms_per_token": 28.314500398361513,
+          "ratio": 1.1987890385753728,
+          "upper95": 1.212000344752992,
+          "point_at_most_1p10": false
+        }
+      },
+      "q17/8192": {
+        "SP": {
+          "ms_per_token": 27.230692989784682,
+          "ratio": 1.0850051252055712,
+          "upper95": 1.1117367786044992,
+          "point_at_most_1p10": true
+        },
+        "SP-tk8": {
+          "ms_per_token": 29.647940034919884,
+          "ratio": 1.1813201706523986,
+          "upper95": 1.2100369457353957,
+          "point_at_most_1p10": false
+        }
+      },
+      "q17/32768": {
+        "SP": {
+          "ms_per_token": 27.377263448822003,
+          "ratio": 1.123698922544742,
+          "upper95": 1.15303501622091,
+          "point_at_most_1p10": false
+        },
+        "SP-tk8": {
+          "ms_per_token": 29.02556421274009,
+          "ratio": 1.1913533758799648,
+          "upper95": 1.2022531472562195,
+          "point_at_most_1p10": false
+        }
+      },
+      "q4/2048": {
+        "SP": {
+          "ms_per_token": 34.72932415267375,
+          "ratio": 1.0828232416711199,
+          "upper95": 1.0987328360429014,
+          "point_at_most_1p10": true
+        },
+        "SP-tk8": {
+          "ms_per_token": 37.74622932420849,
+          "ratio": 1.1768871233434073,
+          "upper95": 1.1959407225559515,
+          "point_at_most_1p10": false
+        }
+      },
+      "q4/8192": {
+        "SP": {
+          "ms_per_token": 35.65844608116701,
+          "ratio": 1.1009469138562693,
+          "upper95": 1.1117179781038073,
+          "point_at_most_1p10": false
+        },
+        "SP-tk8": {
+          "ms_per_token": 38.83111792674754,
+          "ratio": 1.1989024800949044,
+          "upper95": 1.2118555506325188,
+          "point_at_most_1p10": false
+        }
+      }
+    },
+    "speed_receipt": "Production lead/r15_queue/SPEED_R15.json"
+  },
+  "lead_recheck": {
+    "production_main": "6010c96e verified in production and source-equal TensorCUDA in dispatch worktree",
+    "packed_attention_definition": "apa_packed.py:489 (order cited :488)",
+    "tc_apa_sp_runtime_guards": 12,
+    "direct_consumer_call_counts": {
+      "GRM": 14,
+      "GRAPA": 3,
+      "Voice": 0,
+      "GRM Scribe": 0
+    }
+  }
+}

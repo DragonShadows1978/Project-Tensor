@@ -1,0 +1,16 @@
+action	command	exit	receipt
+F1.11	python3 -B -P scripts/apa_ds1def_register.py capacity-plan	0	VRAM_CHECK.json
+F1.2 registration	python3 -B -P scripts/apa_ds1def_mutants.py register	0	MUTANT_REGISTRATION.json
+G0 build plan	python3 -B -P scripts/apa_ds1def_register.py build-plan	0	BUILD_PLAN.json
+G0 P build	python3 -B -P scripts/apa_ds1def_build.py P	0	BUILD_P_r3.log
+G0 remaining builds	python3 -B -P scripts/apa_ds1def_build.py P_hooks MD1 MD4 MD5 MD7	0	BUILD_P_hooks_MD1_MD4_MD5_MD7_r3.log
+R9	python3 -B -P scripts/apa_ds1def_cpu.py census	0	R9_FINAL.json
+G0 catalogue	python3 -B -P scripts/apa_ds1def_cpu.py catalogue	0	G0_CPU_CATALOGUE.json
+G0 synthetic and r15	python3 -B -P scripts/apa_ds1def_cpu.py scorer	0	G0_SCORER_SYNTH.json
+G0 seal	python3 -B -P scripts/apa_ds1def_register.py seal	0	STAGED_MANIFEST.json
+G0 check_seal	python3 -B -P -c 'from apa_ds1def_step import check_seal; print(len(check_seal()["lines"]))'	0	G0_SEAL_CHECK.log
+G0 dry	python3 -B -P scripts/apa_ds1def_cpu.py dry	0	G0_DRY_RUN.json
+G1 and G3	python3 -B -P scripts/apa_ds1def_cpu.py host	0	G1_CPU_COMPARE.json; G3_CPU_SUMMARY.json
+G1/G3 operand preparation	python3 -B -P artifacts/apa_ds1def_impl/f1/CPU_OPERAND_PREP.py from exported P	0	CPU_OPERAND_PREP.json
+F1.2 baseline and mutation scoring	python3 -B -P scripts/apa_ds1def_mutants.py score	0	MUTANTS.json
+G7 CPU lane	python3 -B -P scripts/apa_ds1def_cpu.py suite	0	g7-suites-comparison.json; g7-root-comparison.json

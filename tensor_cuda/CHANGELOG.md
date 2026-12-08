@@ -184,3 +184,47 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
   kernels differ in SASS only by the swapped placement of the equal-size mxs and dens shared arrays; r15 re-timed the
   merged engine against production's installed engine and every bar holds (P/B upper95 at most 1.044; SP/flash upper95
   at most 1.212).
+
+## 2026-12-06 — APA-DS1DEF-I1 (orders/APA_DS1DEF_I1_SESSION.md; round 2 orders/APA_DS1DEF_I1_R2_LEGACY_SOURCE.md), commit: f5a31c2b3
+- New `ApaDecodeSession` (`tensor_cuda.apa_decode_session`): an engine-owned K/V capacity for APA decode. `decode`
+  reads K and V in place (pitched EB3), so no prefix is copied per token. It runs without `TC_APA_SP` for one admitted
+  profile (BF16; D = VD = 128; GQA with H/KVH from 2 to 8, divisible; L = 1; EB3 variant 0, row carry, delta 8.1) and
+  changes no consumer default (owner, 2026-12-06, option A: "A is fine").
+- `seed_prefill`, `append` and `decode` refuse before any CUDA call, except one `cudaGetDevice` before the
+  current-device refusal (R2.6). Every message starts with "ApaDecodeSession: ".
+- `apa_eb3_run` keeps its source shape and legacy behaviour (R2.1). A trailing runtime selector, set only by the
+  session's native call, skips the environment checks for the session. All 839 existing sm89 functions keep
+  identical SASS.
+- The private natives `_spo2._session_*` back the class. They fix the profile and bound every buffer natively (REV1
+  MINOR-1, ruled not a defect: private by convention).
+
+## 2026-12-07 — APA-DS1DEF-F1 (orders/APA_DS1DEF_F1_FIXES.md; ruling orders/APA_DS1DEF_F1_RULING1.md; amendment A3), commit: a3b0a3ac0
+- REV1 fixes:
+  - `tests/test_apa_ds1def_host.py` runs in a plain production run with ENG3's counter (MAJOR-1);
+  - it kills the registered single-line mutants and pins the two legacy environment refusals the selector skips
+    (MINOR-2), with a positive counter control (MINOR-3).
+- Session storage frees on the device that allocated it (Q-b).
+- Session scratch, on `cudaErrorMemoryAllocation`, clears the error, drains with a checked status, calls
+  `empty_cache()` and retries once, the same sequence as `Storage::Storage` (Q-a, ruling 1). `kernels.cu` and `core.h`
+  are untouched.
+- The session's L2 prefetch budget counts visible rows, not packed capacity (Q-c). Legacy callers' budget is
+  unchanged.
+- The constructor requires `scale` and accepts only float32(1/sqrt(128)) (Q-d), so a consumer with another scale is
+  refused rather than silently wrong.
+- `visible_capacity` names min(K, V, packed) rows (NIT-2), and the unreachable generation comparison is removed
+  (NIT-1).
+- Measured on the GPU (T17, 673 lines):
+  - SESSION/FLASH 1.063 to 1.127 per decode token, upper95 at most 1.166, including consumer capacity (Qwen3-1.7B at
+    32768 rows, Qwen3-4B at 16384);
+  - quality KL 1.014 and 1.017 of the FP32-vs-flash floor;
+  - the GPU suite matches B and P.
+
+## 2026-12-07 — APA-DS1DEF-F2 (orders/APA_DS1DEF_F2_NITS.md), commit: f9b2b5ae7
+- REV2 NIT fixes:
+  - witnesses for head divisibility, for acceptance of an 8-byte-aligned query, and for the scale refusal preceding
+    the packed-build refusal;
+  - three comments removed.
+- The rebuilt module equals F1's except for nvcc's build-keyed module tags (lead check `F2_MODULE_EQUIV.json`), so
+  F1's GPU evidence covers it.
+- Open, not blocking: the session's rotation prefetch covers head 0's visible rows when S < capacity (REV2 Q-1). It
+  affects speed only, and is a registered follow-up A/B.

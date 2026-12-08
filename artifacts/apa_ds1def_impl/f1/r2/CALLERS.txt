@@ -1,0 +1,160 @@
+tensor_cuda/include/tc/ops.h:336:std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int);
+tensor_cuda/include/tc/ops.h:337:std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
+tensor_cuda/include/tc/ops.h:339:void apa_session_require_device(int);
+tensor_cuda/include/tc/ops.h:340:NDArray apa_session_allocate(Shape,DType,int);
+tensor_cuda/include/tc/ops.h:341:NDArray apa_session_upload_table(const NDArray&,int);
+tensor_cuda/include/tc/ops.h:342:void apa_session_append(NDArray&,NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,const NDArray&,const NDArray&);
+tensor_cuda/include/tc/ops.h:343:std::vector<NDArray> apa_session_decode(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,
+tensor_cuda/tensor_cuda/apa_decode_session.py:28:    return tuple(_spo2._session_upload_table(t, index) for t in _tables(128, 4, kv_heads, True, "cpu"))
+tensor_cuda/tensor_cuda/apa_decode_session.py:71:        if _spo2 is None or not hasattr(_spo2, "_session_decode"):
+tensor_cuda/tensor_cuda/apa_decode_session.py:73:        _spo2._session_require_device(index)
+tensor_cuda/tensor_cuda/apa_decode_session.py:79:        allocate = _spo2._session_allocate
+tensor_cuda/tensor_cuda/apa_decode_session.py:152:        _spo2._session_append(*self._kv, *self._workspace, rotation, boundaries, start, k, v)
+tensor_cuda/tensor_cuda/apa_decode_session.py:172:        return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,
+tensor_cuda/src/apa_spo/eb3_tuning.cuh:38:// the runtime `variant` argument of apa_eb3_run; 0 is the registered path,
+tensor_cuda/src/bindings.cpp:3023:      else result=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant);
+tensor_cuda/src/bindings.cpp:3039:      else result=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),scale,delta,nullptr,"row",variant==0,true,false,variant,S,kr,vr,rows);
+tensor_cuda/src/bindings.cpp:3130:   auto r=tc::apa_eb3_run(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant);
+tensor_cuda/src/bindings.cpp:3138:   auto r=tc::apa_eb3_run_pitched(q.data(),k.data(),v.data(),codes.data(),sc.data(),rot.data(),cb.data(),(float)scale,(float)delta,sn,carry,diag,poison,timeline,variant,visible,k_row_stride,v_row_stride,valid_rows);
+tensor_cuda/src/bindings.cpp:3143: m.def("_session_require_device",&tc::apa_session_require_device);
+tensor_cuda/src/bindings.cpp:3144: m.def("_session_allocate",[](Shape shape,const std::string& dtype,int index){
+tensor_cuda/src/bindings.cpp:3145:   return Tensor::make(tc::apa_session_allocate(std::move(shape),dtype_from_string(dtype),index),false);
+tensor_cuda/src/bindings.cpp:3147: m.def("_session_upload_table",[](const Tensor& source,int index){
+tensor_cuda/src/bindings.cpp:3150:   return Tensor::make(tc::apa_session_upload_table(source.data(),index),false);
+tensor_cuda/src/bindings.cpp:3152: m.def("_session_append",[](Tensor& k,Tensor& v,Tensor& codes,Tensor& scales,const Tensor& rotation,
+tensor_cuda/src/bindings.cpp:3154:   tc::apa_session_append(k.data(),v.data(),codes.data(),scales.data(),rotation.data(),boundaries.data(),
+tensor_cuda/src/bindings.cpp:3157: m.def("_session_decode",[](const Tensor& q,const Tensor& k,const Tensor& v,const Tensor& codes,const Tensor& scales,
+tensor_cuda/src/bindings.cpp:3159:   auto r=tc::apa_session_decode(q.data(),k.data(),v.data(),codes.data(),scales.data(),rotation.data(),codebook.data(),
+tensor_cuda/src/apa_spo/eb4.cuh:681:// Validation and arena as apa_eb3_run (EB3 2026), plus EB2b's int8 V operands and the tk8 scratch. Returns
+tensor_cuda/src/apa_spo/packed_launcher.cuh:61:void apa_session_require_device(int expected){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:69:static void apa_session_release(Storage* ptr) noexcept{
+tensor_cuda/src/apa_spo/packed_launcher.cuh:91:static NDArray apa_session_empty(Shape shape,DType dtype,Device device,bool scratch=true){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:97: a.storage=std::shared_ptr<Storage>(new Storage(scratch?0:bytes,device),apa_session_release);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:114:NDArray apa_session_allocate(Shape shape,DType dtype,int index){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:115: apa_session_require_device(index);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:116: return apa_session_empty(std::move(shape),dtype,Device{DeviceType::CUDA,index},false);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:119:NDArray apa_session_upload_table(const NDArray& source,int index){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:120: auto table=apa_session_allocate(source.shape,source.dtype,index);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:206:   if constexpr(Session)return apa_session_empty(std::move(shape),DType::Float32,k.device);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:308:   apa_session_require_device(k.device.index);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:340:void apa_session_append(NDArray& k,NDArray& v,NDArray& codes,NDArray& sc,const NDArray& rotation,
+tensor_cuda/src/apa_spo/spq4.cuh:446:// APA-EB3 opt-in latency path (separate entry apa_eb3_run). Prior art and
+tensor_cuda/src/apa_spo/eb3.cuh:920:std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+tensor_cuda/src/apa_spo/eb3.cuh:991:  if(session)apa_session_require_device(q.device.index);
+tensor_cuda/src/apa_spo/eb3.cuh:1007:  NDArray arena(session?apa_session_empty({total},DType::Uint8,q.device):NDArray({total},DType::Uint8,q.device));
+tensor_cuda/src/apa_spo/eb3.cuh:1008:  NDArray out(session?apa_session_empty({B,H,1,VD},q.dtype,q.device):NDArray({B,H,1,VD},q.dtype,q.device));
+tensor_cuda/src/apa_spo/eb3.cuh:1160:std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+tensor_cuda/src/apa_spo/eb3.cuh:1163:  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,false,-1,-1,-1,-1);
+tensor_cuda/src/apa_spo/eb3.cuh:1165:std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+tensor_cuda/src/apa_spo/eb3.cuh:1168:  return apa_eb3_run(q,k,v,codes,sc,rot,cb,scale,delta,sinks,carry_mode,diag,poison,timeline,variant,true,visible,k_row_stride,v_row_stride,valid_rows);
+tensor_cuda/src/apa_spo/eb3.cuh:1173:std::vector<NDArray> apa_session_decode(const NDArray& q,const NDArray& k,const NDArray& v,
+tensor_cuda/src/apa_spo/eb3.cuh:1180: return apa_eb3_run(q,k,v,codes,scales,rotation,codebook,scale,8.1f,nullptr,"row",
+tensor_cuda/tests/test_apa_p1_early_counter.py:25:    text3 = (ROOT / 'tensor_cuda/src/apa_spo/eb3.cuh').read_text()
+tensor_cuda/tests/test_apa_ds1def_host.py:58:    source = Path(__file__).resolve().parents[1] / "src/apa_spo/packed_launcher.cuh"
+tensor_cuda/tests/test_apa_p1f2_cpu.py:428:    eb3 = (spo / "eb3.cuh").read_text()
+tensor_cuda/tests/test_apa_p1f2_cpu.py:431:    pl = (spo / "packed_launcher.cuh").read_text()
+tensor_cuda/tests/test_apa_p1f3_cpu.py:137:    ("packed_launcher.cuh", "std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(", "apa_spq1 packed r2 (packed_run)"),
+tensor_cuda/tests/test_apa_p1f3_cpu.py:142:    ("eb3.cuh", "std::vector<NDArray> apa_eb3_run(", "apa_eb3"),
+tensor_cuda/tests/test_apa_p1f3_cpu.py:276:    pl = (ENGINE / "tensor_cuda/src/apa_spo/packed_launcher.cuh").read_text()
+tensor_cuda/tests/test_apa_p1_tickets.py:40:    eb3 = (ROOT / 'tensor_cuda/src/apa_spo/eb3.cuh').read_text()
+tensor_cuda/tests/test_apa_p1f1_cpu.py:10:APA_P1F1_PACKED_MODULE). R12 preprocesses eb3.cuh.
+tensor_cuda/tests/test_apa_p1f1_cpu.py:364:    cmd += [str(ROOT / "tensor_cuda/src/apa_spo/eb3.cuh"), "-o", str(tmp_path / "eb3.i")]
+scripts/apa_ds1def_harness/CAPACITY.py:26:    before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
+scripts/apa_ds1def_harness/CAPACITY.py:39:    for name,x,y in zip(('K','codes','norms'),before,(k,w.codes,w.scales)):
+scripts/apa_ds1def_harness/CAPACITY.py:79:    refuse('raw_append_double_invalid',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.scales,
+scripts/apa_ds1def_harness/CAPACITY.py:81:    refuse('raw_append_wrong_dtype',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.boundaries,
+scripts/apa_ds1def_harness/CAPACITY.py:83:    refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.boundaries,
+scripts/apa_ds1def_step.py:140:                             capacity=row.get("cache_capacity"))
+scripts/apa_ds1def_step.py:214:                                timeout=row["limit_s"])
+scripts/apa_ds1def_score.py:9:from apa_ds1def_common import CELLS, speed_cell
+scripts/apa_ds1def_score.py:26:        key=speed_cell(model,length,capacity)
+scripts/apa_ds1def_score.py:39:                assert {r['cache_capacity'] for r in records}=={capacity or length+104}
+scripts/apa_ds1def_harness/replay.py:51:                for key,t in [('codes',w.codes),('scales',w.scales)]:
+scripts/apa_ds1def_harness/replay.py:178:        for a,b in [(wc.scales,wp.scales),(wc.codes,wp.codes)]:
+scripts/apa_ds1def_harness/replay.py:181:        bits=int(GPU.bits(wp.scales,torch)[0,0,64])
+scripts/apa_ds1def_harness/replay.py:183:        else:assert np.isfinite(GPU.bits(wp.scales,torch).view(np.float32)[0,0,64])
+scripts/apa_ds1def_harness/replay.py:195:      'append':lambda extra:native.packed_append_pitched(k,wp.codes,wp.scales,wp.rotation,wp.boundaries,64,rows=append_rows,**meta,**extra),
+scripts/apa_ds1def_harness/replay.py:200:            before=[GPU.bits(t,torch).copy() for t in (k,wp.codes,wp.scales)]
+scripts/apa_ds1def_harness/replay.py:204:            assert wp.valid_rows==65 and all(np.array_equal(x,GPU.bits(t,torch)) for x,t in zip(before,(k,wp.codes,wp.scales)))
+scripts/apa_ds1def_harness/replay.py:208:            if r is None:return [GPU.bits(t,torch) for t in (wp.codes,wp.scales)]
+scripts/apa_ds1def_harness/replay.py:236:            copies.append([GPU.bits(t,torch).copy() for t in (cap_k,cap_v,workspace.codes,workspace.scales)])
+scripts/apa_ds1def_register.py:15:                              R2_ART, ROOT, build_root, put, rails, read, sha, speed_cell)
+scripts/apa_ds1def_register.py:136:        roles = scores[speed_cell(model, length)]["peak"]
+scripts/apa_ds1def_register.py:196:            if 0 < started <= finish and end - started <= row["limit_s"] + 15:
+scripts/apa_ds1def_register.py:244:            key = f"{speed_cell(model, length, capacity)}/{block:02d}"
+scripts/apa_ds1def_register.py:256:        limit = max(row["limit_s"], 2 * estimates[label]["est"] + 60)
+scripts/apa_ds1def_register.py:257:        estimates[label].update(registered=row["limit_s"], limit_s=limit)
+scripts/apa_ds1def_register.py:258:        row["limit_s"] = limit
+scripts/apa_ds1def_register.py:266:            row["cache_capacity"] = int(design[1:]) if design.startswith("c") else int(length) + 104
+scripts/apa_ds1def_register.py:268:    changed = Counter(rows[key]["step"] for key in prior["lines"] if estimates[key]["registered"] != rows[key]["limit_s"])
+scripts/apa_ds1def_register.py:269:    totals = dict(sum_est=sum(x["est"] for x in estimates.values()), sum_limit=sum(x["limit_s"] for x in estimates.values()),
+scripts/apa_ds1def_register.py:270:                  maximum=max(estimates, key=lambda key: estimates[key]["limit_s"]), changed_existing_by_step=changed)
+scripts/apa_ds1def_register.py:291:    manifest["suite"] = checked_suite(prior, catalogues)
+scripts/apa_ds1def_register.py:300:    manifest["speed"]["consumer_cells"] = cells
+scripts/apa_ds1def_mutants.py:21:    ("M1", "or batch * kv_heads * visible_capacity > _MAX_INT):", "or False):", "test_constructor[range-grid]"),
+scripts/apa_ds1def_mutants.py:23:    ("M3", "                or visible_capacity > _MAX_INT - 2047\n", "", "test_constructor[range-visible]"),
+scripts/apa_ds1def_mutants.py:24:    ("M4", "visible_capacity = min(", "visible_capacity = max(", "test_constructor[capacity]"),
+scripts/apa_ds1def_mutants.py:25:    ("M5", "if rows > self.visible_capacity - start:", "if False:", "test_session[over-capacity]"),
+scripts/apa_ds1def_harness/recovery.py:44:        return [bits(t,torch)[:,:,:w.valid_rows].copy() for t in (k,w.codes,w.scales)]
+scripts/apa_ds1def_harness/recovery.py:85:    for a,b in zip((w.codes,w.scales),(wc.codes,wc.scales)):
+scripts/apa_ds1def_common.py:40:def speed_cell(model, length, capacity=None):
+scripts/apa_ds1def_harness/GPU.py:68:            w.valid_rows=0;tview(w.codes).fill_(0xa5);tview(w.scales).fill_(float('nan'))
+scripts/apa_ds1def_harness/legacy_identity.py:56:            save(f"{tag}/pack/norms", w.scales, varied=True)
+scripts/apa_ds1def_harness/legacy_identity.py:66:                    save(f"{tag}/pack/norms", w.scales, varied=True)
+scripts/apa_ds1def_harness/legacy_identity.py:98:                    for name, tensor in (("k", k), ("v", v), ("codes", w.codes), ("norms", w.scales)):
+scripts/apa_ds1def_harness/apa_ab1_jobs.py:532:                                   encoder=(None if br.c.enc is None else dict(codes=int(np.prod(br.c.enc.codes.shape)), norms=4 * int(np.prod(br.c.enc.scales.shape)))))
+scripts/apa_ds1def_cpu.py:15:from apa_ds1def_common import ART, CUDA, DS1, HARNESS, PROD, R15, ROOT, TMP, host_env, put, rails, read, sha, speed_cell
+scripts/apa_ds1def_cpu.py:161:            valid_budget = len(fields) == 1 and fields[0]["budget"] >= fields[0]["min"] == row["limit_s"]
+scripts/apa_ds1def_cpu.py:260:        name = speed_cell(model, s, capacity).replace("/", "-")
+scripts/apa_ds1def_cpu.py:268:                    cache_capacity=capacity or s+104))
+scripts/apa_ds1def_cpu.py:288:        for model in sorted({m for m, _ in manifest["speed"]["cells"]}):
+scripts/apa_ds1def_cpu.py:301:        result = score(out, consumer_cells=manifest["speed"]["consumer_cells"], check_capacity=True)
+scripts/apa_ds1def_cpu.py:308:                                        for r in manifest["speed"]["roles"]}
+scripts/apa_ds1def_cpu.py:310:                                   for r in manifest["speed"]["roles"]}
+scripts/apa_ds1def_cpu.py:315:        for key in manifest["suite"]:
+scripts/apa_ds1def_harness/session_gpu.py:92:            cache = tc.ApaDecodeSession(kc, batch=b, heads=h, kv_heads=kv, v_capacity=vc,
+scripts/apa_ds1def_harness/session_gpu.py:113:                k, v, codes, norm = kp, vp, w.codes, w.scales
+scripts/apa_ds1def_harness/session_gpu.py:129:                    dense = torch.nn.functional.scaled_dot_product_attention(
+scripts/apa_ds1def_harness/session_gpu.py:163:    cache = tc.ApaDecodeSession(64, batch=2, heads=4, kv_heads=2, v_capacity=70,
+scripts/apa_ds1def_harness/session_gpu.py:165:    assert cache.visible_capacity == 64
+scripts/apa_ds1def_harness/session_gpu.py:274:                          prefill_ms=prefill_ms, peak=runner.sampler.result(), cache_capacity=capacity,
+scripts/apa_ds1def_harness/session_gpu.py:304:                    tensors, names = (layer.Kt, layer.Vt, layer.w.codes, layer.w.scales), ("K", "V", "codes", "norms")
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:33:            tview(w.scales).fill_(float('nan'))
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:38:            oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:43:            for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:
+scripts/apa_ds1def_harness/IDENTITY_COPY.py:49:            if previous: queue(tag+f'/unchanged-{n}-norms',oldn,bits(tview(wp.scales)[:,:,:previous],torch))
+scripts/apa_ds1def_harness/COVERAGE.py:22:        return wi.codes,wi.scales
+scripts/apa_ds1def_harness/COVERAGE.py:25:        return w.codes,w.scales
+scripts/apa_ds1def_harness/COVERAGE.py:60:    collect('noop_before',(p['w'].codes,p['w'].scales))
+scripts/apa_ds1def_harness/append_rows.py:75:        before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
+scripts/apa_ds1def_harness/append_rows.py:85:        assert all(np.array_equal(old,bits(t,torch)) for old,t in zip(before,(k,w.codes,w.scales)))
+scripts/apa_ds1def_harness/append_rows.py:103:        for name, value in zip(('K','V','codes','scales'), [*visible,bits(w.codes,torch),bits(w.scales,torch)]):
+scripts/apa_ds1def_harness/apa_ab1_arms.py:74:        self.scale = self.D ** -0.5                   # == Qwen3Attention.scaling
+scripts/apa_ds1def_harness/apa_ab1_arms.py:125:        codes = tview(w.codes); norms = tview(w.scales); R = tview(w.rotation); cb = tview(w.codebook)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:175:                return F.scaled_dot_product_attention(q, Kv, Vv, attn_mask=None, dropout_p=0.0, scale=c.scale, is_causal=False, enable_gqa=True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:177:                return F.scaled_dot_product_attention(q, Kv, Vv, attn_mask=None, dropout_p=0.0, scale=c.scale, is_causal=True, enable_gqa=True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:178:            return FLASH_OP(q, Kv, Vv, 0.0, is_causal=True, return_debug_mask=False, scale=c.scale)[0]
+scripts/apa_ds1def_harness/apa_ab1_arms.py:181:                return F.scaled_dot_product_attention(q, Kv, Vv, attn_mask=None, dropout_p=0.0, scale=c.scale, is_causal=False, enable_gqa=True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:183:                return F.scaled_dot_product_attention(q, Kv, Vv, attn_mask=None, dropout_p=0.0, scale=c.scale, is_causal=True, enable_gqa=True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:184:            return F.scaled_dot_product_attention(q, Kv, Vv, attn_mask=lower_right(L, nk), dropout_p=0.0, scale=c.scale, enable_gqa=True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:191:            out[:, :, r0:r1] = F.scaled_dot_product_attention(qf[:, :, r0:r1], Kf, Vf, attn_mask=m, dropout_p=0.0, scale=c.scale)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:205:        bulk = torch.matmul(qr, kr.transpose(-1, -2)) * np.float32(c.scale)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:259:            o = tc.apa_selective_attention(qt, kp, kqp, vp, c.scale, c.zthr, True)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:261:            o = tc.apa_selective_attention_int4(qt, kp, vp, c.scale, c.zthr, True, workspace=self.ws)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:295:             'tq4_codes': stor(self.w.codes), 'tq4_norms': stor(self.w.scales)}
+scripts/apa_ds1def_harness/apa_ab1_arms.py:364:                r = tc._C.apa_selective_attention_sp_d1_packed(qt, kp, vp, self.w, c.scale, c.delta, False, None, diag,
+scripts/apa_ds1def_harness/apa_ab1_arms.py:367:                r=tc.apa_eb3(qt,kp,vp,self.w,c.scale,c.delta,carry='row',diagnostics=diag)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:369:                r = tc.apa_eb3_pitched(qt, kp, vp, self.w, c.scale, c.delta, carry='row', diagnostics=diag, valid_rows=nk, **pitched)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:379:            r=tc.apa_eb4(qt,kp,vp,vi,vsp,self.w,c.scale,c.delta,self.f,carry='row',force_bf16=c.force_bf16,diagnostics=diag)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:381:            r = tc.apa_eb4_pitched(qt, kp, vp, vi, vsp, self.w, c.scale, c.delta, self.f, carry='row',
+scripts/apa_ds1def_harness/apa_ab1_arms.py:405:        self.session = tc.ApaDecodeSession(c.cap, batch=1, heads=c.H, kv_heads=c.KVH, scale=c.scale)
+scripts/apa_ds1def_harness/apa_ab1_arms.py:471:        assert q.shape[0] == 1 and k.shape[2] == L and scaling == c.scale, (q.shape, k.shape, scaling)
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:112:            tview(w.scales).fill_(float('nan'))
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:117:            oldn = bits(tview(wp.scales)[:,:,:previous],torch).copy()
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:122:            for name, x, y in [('codes',wc.codes,wp.codes),('norms',wc.scales,wp.scales)]:
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:128:            assert np.array_equal(oldn,bits(tview(wp.scales)[:,:,:previous],torch))
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:318:    before=[bits(t,torch).copy() for t in (k,w.codes,w.scales)]
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:331:    for name,x,y in zip(('K','codes','norms'),before,(k,w.codes,w.scales)):
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:371:    refuse('raw_append_double_invalid',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.scales,
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:373:    refuse('raw_append_wrong_dtype',lambda:oldappend(fp_k,w.codes,w.scales,w.rotation,w.boundaries,
+scripts/apa_ds1def_harness/DS1_GPU_RUNNER.py:375:    refuse('raw_append_wrong_format',lambda:oldappend(k,w.codes,w.scales,w.rotation,w.boundaries,

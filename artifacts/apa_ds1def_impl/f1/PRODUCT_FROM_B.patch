@@ -1,0 +1,911 @@
+diff --git a/tensor_cuda/include/tc/ops.h b/tensor_cuda/include/tc/ops.h
+index 5d3651121..72c47cc31 100644
+--- a/tensor_cuda/include/tc/ops.h
++++ b/tensor_cuda/include/tc/ops.h
+@@ -336,6 +336,12 @@ std::vector<NDArray> apa_eb2b_run(const NDArray&,const NDArray&,const NDArray&,c
+ std::vector<NDArray> apa_eb3_run(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int);
+ std::vector<NDArray> apa_eb3_run_pitched(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,float,float,const NDArray*,const std::string&,bool,bool,bool,int,int64_t,int64_t,int64_t,int64_t);
+ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources();
++void apa_session_require_device(int);
++NDArray apa_session_allocate(Shape,DType,int);
++NDArray apa_session_upload_table(const NDArray&,int);
++void apa_session_append(NDArray&,NDArray&,NDArray&,NDArray&,const NDArray&,const NDArray&,int,const NDArray&,const NDArray&);
++std::vector<NDArray> apa_session_decode(const NDArray&,const NDArray&,const NDArray&,const NDArray&,const NDArray&,
++  const NDArray&,const NDArray&,int64_t,bool);
+ // APA_EB3_END decl
+ #endif
+ #ifdef TC_APA_EB4
+diff --git a/tensor_cuda/src/apa_spo/eb3.cuh b/tensor_cuda/src/apa_spo/eb3.cuh
+index 48e803b40..c137c12c9 100644
+--- a/tensor_cuda/src/apa_spo/eb3.cuh
++++ b/tensor_cuda/src/apa_spo/eb3.cuh
+@@ -919,21 +919,23 @@ constexpr int NVARIANTS=(int)(sizeof(VARIANTS)/sizeof(VARIANTS[0]));
+ // footprint}; entries past `out` are defined only with diag/timeline.
+ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,
+   const NDArray& rot,const NDArray& cb,float scale,float delta,const NDArray* sinks,const std::string& carry_mode,
+-  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows){
++  bool diag,bool poison,bool timeline,int variant,bool pitched,int64_t visible,int64_t k_row_stride,int64_t v_row_stride,int64_t valid_rows,bool session=false){
+   // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
+   apa_spo_require_attention_extents("apa_eb3",{{"q",&q},{"k",&k},{"v",&v}});
+   if(carry_mode!="partition" && carry_mode!="row")throw std::runtime_error("carry must be partition or row");
+-  const char* flag=std::getenv("TC_APA_SP");
+-  if(!flag || std::strcmp(flag,"1")!=0)throw std::runtime_error("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)");
+-  if(const char* ve=std::getenv("APA_FXTC1_VARIANT"))
+-    if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
++  if(!session){
++    const char* flag=std::getenv("TC_APA_SP");
++    if(!flag || std::strcmp(flag,"1")!=0)throw std::runtime_error("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)");
++    if(const char* ve=std::getenv("APA_FXTC1_VARIANT"))
++      if(std::strcmp(ve,"2")!=0)throw std::runtime_error("apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)");
++  }
+   if(!std::isfinite(scale) || scale<=0.f || !std::isfinite(delta) || delta<0.f)throw std::runtime_error("apa_sp: scale must be finite positive; delta finite nonnegative");
+   if(q.ndim()!=4 || k.ndim()!=4 || v.ndim()!=4)throw std::runtime_error("apa_eb3: q/k/v must be rank four");
+   if(q.dtype!=DType::BFloat16 || k.dtype!=DType::BFloat16 || v.dtype!=DType::BFloat16)throw std::runtime_error("apa_eb3: bfloat16 q/k/v required");
+   for(const NDArray* a:{&q,&k,&v,&codes,&sc,&rot,&cb})if(!a->device.is_cuda() || a->device.index!=q.device.index)throw std::runtime_error("apa_eb3: inputs must share one CUDA device");
+   apa_spo_require_extents("apa_eb3",{&q,&k,&v});   // R11: empty extents raise as the dense entry
+ #if !TC_APA_P1_TEST_HOOKS
+-  (void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
++  if(!session)(void)apa_spo_knob("APA_P1_EARLY_COUNTER","0");   // R7: the hook is compiled out of the default build
+ #endif
+   const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
+   if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
+@@ -986,6 +988,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   if(pitched)apa_spo_require_key_range("apa_eb3",S);   // APA-P1-F2 R3 (P1R2-F04)
+   if(pitched && (S<1))throw std::runtime_error("apa_eb3: dimension range");
+   std::lock_guard<std::recursive_mutex> ticket_launch_lock(eb3::ticket_mutex());
++  if(session)apa_session_require_device(q.device.index);
+   eb3::TicketDeviceGuard operand_device(q.device.index,"apa_eb3");
+   int np,pk;apa_int4_fixed_partition_layout((int)S,np,pk);
+   if(pk%spq4::C)throw std::runtime_error("apa_eb3: partition must align to chunk");
+@@ -1001,7 +1004,8 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   constexpr int64_t kArenaAlignment = 16;
+   std::vector<int64_t> sizes={4*(int64_t)rows*D,RS,4*RS,diag?4*RS:0,4*RC,4*RC,4*RC,4*RC*VD,TLN,TLN};
+   int64_t total=0;for(auto n:sizes){if(n==0)continue;total=(total+kArenaAlignment-1)&~(kArenaAlignment-1);total+=n;} // A3: zero-byte slots; aligned bump allocation (ISO C++17, 2017).
+-  NDArray arena({total},DType::Uint8,q.device),out({B,H,1,VD},q.dtype,q.device);
++  NDArray arena(session?apa_session_empty({total},DType::Uint8,q.device):NDArray({total},DType::Uint8,q.device));
++  NDArray out(session?apa_session_empty({B,H,1,VD},q.dtype,q.device):NDArray({B,H,1,VD},q.dtype,q.device));
+   if(poison){
+     if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)
+       throw std::runtime_error("apa_eb3: poison memset");
+@@ -1027,18 +1031,25 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
+   const uint8_t* CODES=(const uint8_t*)codes.data_ptr();const float* SC=(const float*)sc.data_ptr();const float* CB=(const float*)cb.data_ptr();
+ #if TC_APA_P1_TEST_HOOKS
+   NDArray test_state;
+-  auto test_hook=eb3::early_counter_setup(test_state,q.device,(int)(B*KVH),nc,
++  auto test_hook=session?eb3::EarlyCounterHook{}:eb3::early_counter_setup(test_state,q.device,(int)(B*KVH),nc,
+     variant==0 && VA.sel==1 && VA.fuse,PM,PL,PA,rows,(int)VD);
+ #endif
+   // L2-capacity budget for cross-kernel prefetch (tuning: L2_FRACTION).
+   const int64_t budget=(int64_t)(eb3::l2_bytes()*eb3::tune::L2_FRACTION);
+-  const int64_t code_bytes=(int64_t)codes.numel(),norm_bytes=(int64_t)sc.numel()*4,v_bytes=(int64_t)B*KVH*S*VD*2;
++  // EB3 (2026), after Mowry, Lam and Gupta (1992). Ours: visible working-set size for sessions.
++  const int64_t code_bytes=session?B*KVH*S*codes.shape[3]:(int64_t)codes.numel();
++  const int64_t norm_bytes=session?B*KVH*S*4:(int64_t)sc.numel()*4;
++  const int64_t v_bytes=B*KVH*S*VD*2;
+   const bool do_rpf=VA.rpf>=1 && code_bytes+norm_bytes<=budget;
+   const bool do_rpfv=VA.rpf>=2 && code_bytes+norm_bytes+v_bytes<=budget;
+   const bool do_xpf=VA.xpf && code_bytes+norm_bytes+v_bytes<=budget;
+   // 1. rotation
+   eb3::Prefetch pf;
+-  if(do_rpf){pf.a=CODES;pf.abytes=code_bytes;pf.b=SC;pf.bbytes=norm_bytes;}
++  if(do_rpf){
++    const int64_t contiguous_heads=session && S<capacity?1:B*KVH;
++    pf.a=CODES;pf.abytes=session?contiguous_heads*S*codes.shape[3]:code_bytes;
++    pf.b=SC;pf.bbytes=session?contiguous_heads*S*4:norm_bytes;
++  }
+   if(do_rpfv){pf.c=V;pf.cbytes=v_bytes;pf.c_row_bytes=pitched?v_row_stride*2:0;pf.c_visible_bytes=S*VD*2;}
+   if(VA.rot==1){
+     eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf);
+@@ -1158,6 +1169,18 @@ std::vector<NDArray> apa_eb3_run_pitched(const NDArray& q,const NDArray& k,const
+ }
+ 
+ 
++// DS1 (2026) pitches and per-device tickets, AB-1 (2026) EB3 row profile.
++std::vector<NDArray> apa_session_decode(const NDArray& q,const NDArray& k,const NDArray& v,
++ const NDArray& codes,const NDArray& scales,const NDArray& rotation,const NDArray& codebook,
++ int64_t visible,bool diagnostics){
++ if(visible<=0 || k.ndim()!=4 || v.ndim()!=4 || k.shape[2]>std::numeric_limits<int>::max() ||
++    v.shape[2]>std::numeric_limits<int>::max())
++   throw std::invalid_argument("ApaDecodeSession: invalid decode span");
++ constexpr float scale=0.08838834764831845f;
++ return apa_eb3_run(q,k,v,codes,scales,rotation,codebook,scale,8.1f,nullptr,"row",
++   diagnostics,false,false,0,true,visible,k.shape[2]*128,v.shape[2]*128,visible,true);
++}
++
+ // Static resource census (cudaFuncGetAttributes + occupancy API) for the
+ // baseline kernels and the EB3 kernels, G=2 and G=4. Prior art: CUDA
+ // occupancy calculator API (NVIDIA). Diagnostic only.
+diff --git a/tensor_cuda/src/apa_spo/packed_launcher.cuh b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+index fa74f946c..d50669954 100644
+--- a/tensor_cuda/src/apa_spo/packed_launcher.cuh
++++ b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+@@ -57,6 +57,65 @@ int64_t apa_ds1_row(const NDArray& a,int64_t S,int64_t pitch,int64_t width,int a
+  return apa_ds1::row(S,a.shape[0],a.shape[1],a.shape[2],width,dtype_size(a.dtype),pitch,
+    a.offset,a.storage->nbytes,reinterpret_cast<uint64_t>(a.storage->ptr),align,palign);
+ }
++#ifdef TC_APA_EB3
++void apa_session_require_device(int expected){
++ int current=-1;
++ check_cuda_status(cudaGetDevice(&current),"ApaDecodeSession","cudaGetDevice");
++ if(current!=expected)throw std::invalid_argument("ApaDecodeSession: current CUDA device differs from session device");
++}
++
++// CUDA 11.2 (2020) stream-ordered allocation and PyTorch CUDAGuard (Paszke et al., 2019).
++// Taken: legacy-stream free and scoped device selection. Ours: session Storage ownership.
++static void apa_session_release(Storage* ptr) noexcept{
++ std::unique_ptr<Storage> storage(ptr);
++ if(!storage->ptr || !storage->pooled)return;
++ const int device=storage->device.index;
++ int previous=-1;
++ auto status=cudaGetDevice(&previous);
++ if(status==cudaSuccess && previous!=device)status=cudaSetDevice(device);
++ if(status!=cudaSuccess){
++   storage->ptr=nullptr;
++   note_storage_free_failure(status);
++   return;
++ }
++ storage.reset();
++ if(previous!=device){
++   status=cudaSetDevice(previous);
++   if(status!=cudaSuccess){
++     note_core_unraisable("restoring the caller's CUDA device after a session Storage free",previous,status);
++     cudaGetLastError();
++   }
++ }
++}
++
++static NDArray apa_session_empty(Shape shape,DType dtype,Device device,bool scratch=true){
++ NDArray a;
++ a.shape=std::move(shape);
++ a.dtype=dtype;
++ a.device=device;
++ const auto bytes=ndarray_checked_nbytes(a.shape,dtype);
++ a.storage=std::shared_ptr<Storage>(new Storage(scratch?0:bytes,device),apa_session_release);
++ if(scratch && bytes){
++   a.storage->nbytes=bytes;
++   a.storage->pooled=true;
++   check_cuda_status(cudaMallocAsync(&a.storage->ptr,bytes,0),"ApaDecodeSession","cudaMallocAsync");
++ }
++ return a;
++}
++
++NDArray apa_session_allocate(Shape shape,DType dtype,int index){
++ apa_session_require_device(index);
++ return apa_session_empty(std::move(shape),dtype,Device{DeviceType::CUDA,index},false);
++}
++
++NDArray apa_session_upload_table(const NDArray& source,int index){
++ auto table=apa_session_allocate(source.shape,source.dtype,index);
++ if(table.storage->nbytes)
++   check_cuda_status(cudaMemcpy(table.data_ptr(),source.data_ptr(),table.storage->nbytes,cudaMemcpyHostToDevice),
++                     "ApaDecodeSession","cudaMemcpy");
++ return table;
++}
++#endif
+ // APA_SPQ1_BEGIN packed_launcher
+ // Prior art: D1/SPO2 validation and arena (2026); Python/pybind tensor tuples
+ // for caller-owned buffers. Existing public entry forwards unchanged defaults.
+@@ -117,7 +176,8 @@ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray& k,const NDArray& r,in
+  cuda_check_last("apa_spq1_prepare");return {rot,norm};
+ }
+ // Prior art: DS1 (2026) descriptor, P1-S3 CheckedDeviceGuard (2026).
+-std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
++template<bool Session>
++static std::pair<NDArray,NDArray> apa_spq1_prepare_pitched_impl(const NDArray& k,const NDArray& r,int start,
+  int64_t requested,int64_t pitch,int64_t valid_rows){
+  if(k.ndim()!=4 || !k.device.is_cuda() || (k.dtype!=DType::Float32 && k.dtype!=DType::BFloat16))
+    throw std::runtime_error("prepare K shape/dtype/device");
+@@ -133,13 +193,23 @@ std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArr
+  const auto N=S-start;
+  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
+  CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare_pitched");
+- NDArray rot({B,H,N,D},DType::Float32,k.device),norm({B,H,N,1},DType::Float32,k.device);
++ auto scratch=[&](Shape shape){
++#ifdef TC_APA_EB3
++   if constexpr(Session)return apa_session_empty(std::move(shape),DType::Float32,k.device);
++#endif
++   return NDArray(shape,DType::Float32,k.device);
++ };
++ NDArray rot=scratch({B,H,N,D}),norm=scratch({B,H,N,1});
+  spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(),
+    (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch);
+  cuda_check_last("apa_spq1_prepare");
+  device.restore();
+  return {rot,norm};
+ }
++std::pair<NDArray,NDArray> apa_spq1_prepare_pitched(const NDArray& k,const NDArray& r,int start,
++ int64_t requested,int64_t pitch,int64_t valid_rows){
++ return apa_spq1_prepare_pitched_impl<false>(k,r,start,requested,pitch,valid_rows);
++}
+ // APA_SPQ1_END prepare_launcher
+ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,const NDArray& norms,const NDArray& bnd,int start,bool tq){
+  // APA-P1-F2 R4 (P1R2-F05): positive extents of k, codes and scales before
+@@ -172,7 +242,8 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
+  }
+  cuda_check_last("apa_spq1_pack_rows");
+ }
+-void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
++template<bool Session>
++static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
+  const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,
+  int64_t valid_rows,const NDArray* prefill,const NDArray& rows,NDArray* v,const NDArray* v_rows){
+  if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
+@@ -222,6 +293,13 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray&
+  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
+  const auto blocks=apa_spo_ceil_div(apa_spo_product({B,H,N,D/2}),128);
+  apa_spo_require_int_range("apa_spq1_pack (packed_append)","pack_tq grid blocks (B*KV*N*D/2+127)/128",blocks);
++#ifdef TC_APA_EB3
++ if constexpr(Session){
++   apa_ds1_row(rows,N,N*D,D,1,1);
++   apa_ds1_row(*v_rows,N,N*D,D,1,1);
++   apa_session_require_device(k.device.index);
++ }
++#endif
+  CheckedDeviceGuard device(k.device.index,"apa_spq1_pack_pitched");
+  // NVIDIA CUDA Runtime 12.6 (2024), cudaMemcpy2DAsync; DS1 (2026) capacity pitch.
+  auto copy_rows=[&](NDArray& dst,const NDArray& src,int64_t offset){
+@@ -235,7 +313,7 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray&
+  if(N){
+    copy_rows(k,rows,start);
+    if(v)copy_rows(*v,*v_rows,start);
+-   const auto [rot,norm]=apa_spq1_prepare_pitched(k,rotated,start,S,pitch,valid_rows);
++   const auto [rot,norm]=apa_spq1_prepare_pitched_impl<Session>(k,rotated,start,S,pitch,valid_rows);
+    spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(),
+      (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start);
+    cuda_check_last("apa_spq1_pack_rows");
+@@ -244,6 +322,23 @@ void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray&
+  if(N || prefill)k.mark_modified();
+  if(N && v)v->mark_modified();
+ }
++void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
++ const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,
++ int64_t valid_rows,const NDArray* prefill,const NDArray& rows,NDArray* v,const NDArray* v_rows){
++ apa_spq1_pack_pitched_impl<false>(k,codes,sc,rotated,bnd,start,tq,requested,pitch,valid_rows,prefill,rows,v,v_rows);
++}
++
++#ifdef TC_APA_EB3
++void apa_session_append(NDArray& k,NDArray& v,NDArray& codes,NDArray& sc,const NDArray& rotation,
++ const NDArray& boundaries,int start,const NDArray& k_rows,const NDArray& v_rows){
++ if(k.ndim()!=4 || k_rows.ndim()!=4 || start<0 || k_rows.shape[2]<=0 ||
++    k_rows.shape[2]>k.shape[2]-start)
++   throw std::invalid_argument("ApaDecodeSession: invalid append span");
++ const int64_t end=start+k_rows.shape[2];
++ apa_spq1_pack_pitched_impl<true>(k,codes,sc,rotation,boundaries,start,true,end,k.shape[2]*128,
++                                    end,nullptr,k_rows,&v,&v_rows);
++}
++#endif
+ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,const NDArray& r,const NDArray& cb,float scale,float delta,bool causal,const NDArray* sinks,bool diag,const std::string& fmt,const std::string& carry){
+  // APA-P1-F3 R3' (P1R3-F03): q/k/v extents above INT_MAX raise ValueError naming this entry and the operand, first.
+  apa_spo_require_attention_extents("apa_spq1 packed r2 (packed_run)",{{"q",&q},{"k",&k},{"v",&v}});
+diff --git a/tensor_cuda/src/bindings.cpp b/tensor_cuda/src/bindings.cpp
+index 3572b0478..85bfa5036 100644
+--- a/tensor_cuda/src/bindings.cpp
++++ b/tensor_cuda/src/bindings.cpp
+@@ -3140,6 +3140,29 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
+    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
+  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("valid_rows")=-1);
+  m.def("eb3_resources",[](){py::list l;for(auto& t:tc::apa_eb3_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
++ m.def("_session_require_device",&tc::apa_session_require_device);
++ m.def("_session_allocate",[](Shape shape,const std::string& dtype,int index){
++   return Tensor::make(tc::apa_session_allocate(std::move(shape),dtype_from_string(dtype),index),false);
++ });
++ m.def("_session_upload_table",[](const Tensor& source,int index){
++   if(source.device().is_cuda() || source.dtype()!=DType::Float32)
++     throw std::invalid_argument("ApaDecodeSession: table source must be CPU float32");
++   return Tensor::make(tc::apa_session_upload_table(source.data(),index),false);
++ });
++ m.def("_session_append",[](Tensor& k,Tensor& v,Tensor& codes,Tensor& scales,const Tensor& rotation,
++      const Tensor& boundaries,int start,const Tensor& k_rows,const Tensor& v_rows){
++   tc::apa_session_append(k.data(),v.data(),codes.data(),scales.data(),rotation.data(),boundaries.data(),
++                          start,k_rows.data(),v_rows.data());
++ });
++ m.def("_session_decode",[](const Tensor& q,const Tensor& k,const Tensor& v,const Tensor& codes,const Tensor& scales,
++      const Tensor& rotation,const Tensor& codebook,int64_t visible,bool diagnostics)->py::object{
++   auto r=tc::apa_session_decode(q.data(),k.data(),v.data(),codes.data(),scales.data(),rotation.data(),codebook.data(),
++                                visible,diagnostics);
++   if(!diagnostics)return py::cast(Tensor::make(r[0],false));
++   py::tuple result(5);
++   for(size_t i=0;i<result.size();++i)result[i]=py::cast(Tensor::make(r[i],false));
++   return result;
++ });
+ // APA_EB3_END binding
+ #endif
+ #ifdef TC_APA_EB4
+diff --git a/tensor_cuda/tensor_cuda/__init__.py b/tensor_cuda/tensor_cuda/__init__.py
+index b02ce96c6..588051053 100644
+--- a/tensor_cuda/tensor_cuda/__init__.py
++++ b/tensor_cuda/tensor_cuda/__init__.py
+@@ -1927,3 +1927,7 @@ if _spo2 is None:
+     apa_eb4_pitched = _packed_stub("apa_eb4_pitched")
+     apa_eb4_resources = _packed_stub("apa_eb4_resources")
+ # APA_SPO2_D1_END binding
++
++from .apa_decode_session import ApaDecodeSession
++
++__all__ += ["ApaDecodeSession"]
+diff --git a/tensor_cuda/tensor_cuda/apa_decode_session.py b/tensor_cuda/tensor_cuda/apa_decode_session.py
+new file mode 100644
+index 000000000..87e16b513
+--- /dev/null
++++ b/tensor_cuda/tensor_cuda/apa_decode_session.py
+@@ -0,0 +1,177 @@
++"""Engine-owned fixed-capacity EB3 decode."""
++import functools
++import math
++import numbers
++import re
++import struct
++import threading
++
++from . import Tensor, _spo2
++from .quant import _tables
++
++
++_MAX_INT = (1 << 31) - 1
++_SCALE_F32 = bytes.fromhex("3db504f3")
++
++
++def _device_index(device):
++    if not isinstance(device, str) or not re.fullmatch(r"cuda(?::(?:0|[1-9][0-9]{0,9}))?", device):
++        raise ValueError("ApaDecodeSession: device must be cuda or cuda:<ordinal>")
++    index = int(device.partition(":")[2] or "0")
++    if index > _MAX_INT:
++        raise ValueError("ApaDecodeSession: device must be cuda or cuda:<ordinal>")
++    return index
++
++
++@functools.lru_cache(maxsize=None)
++def _device_tables(kv_heads, index):
++    return tuple(_spo2._session_upload_table(t, index) for t in _tables(128, 4, kv_heads, True, "cpu"))
++
++
++def _revisions(tensors):
++    return tuple((tensor, tensor.revision) for tensor in tensors)
++
++
++class ApaDecodeSession:
++    """Own a BF16 D128 EB3 decode prefix on one CUDA device and its legacy stream."""
++
++    __slots__ = ("_geometry", "_device", "_capacity", "_producer", "_kv",
++                 "_workspace", "_tables", "_state")
++
++    # FlashAttention KV cache (Dao, 2023), PagedAttention (Kwon et al., 2023),
++    # Transformers StaticCache (year unverified), DS1 pitches (2026).
++    # Taken: static append-in-place storage; ours: exact K/V and TQ4 ownership.
++    def __init__(self, capacity, *, batch, heads, kv_heads, scale, device="cuda",
++                 v_capacity=None, packed_capacity=None):
++        if v_capacity is None:
++            v_capacity = capacity
++        if packed_capacity is None:
++            packed_capacity = capacity
++        sizes = (capacity, v_capacity, packed_capacity, batch, heads, kv_heads)
++        if any(isinstance(n, bool) or not isinstance(n, numbers.Integral) for n in sizes):
++            raise ValueError("ApaDecodeSession: capacity and geometry must be integers")
++        capacity, v_capacity, packed_capacity, batch, heads, kv_heads = map(int, sizes)
++        if min(capacity, v_capacity, packed_capacity, batch, heads, kv_heads) < 1:
++            raise ValueError("ApaDecodeSession: capacity and geometry must be positive")
++        if heads % kv_heads or not 2 <= heads // kv_heads <= 8:
++            raise ValueError("ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads")
++        visible_capacity = min(capacity, v_capacity, packed_capacity)
++        if (max(capacity, v_capacity, packed_capacity) > _MAX_INT
++                or batch * heads > _MAX_INT // 4
++                or visible_capacity > _MAX_INT - 2047
++                or batch * kv_heads * visible_capacity > _MAX_INT):
++            raise ValueError("ApaDecodeSession: capacity or geometry exceeds native range")
++        index = _device_index(device)
++        try:
++            scale_bits = struct.pack("!f", scale)
++        except (TypeError, ValueError, OverflowError, struct.error):
++            scale_bits = None
++        if scale_bits != _SCALE_F32:
++            raise ValueError("ApaDecodeSession: scale must be float32(1/sqrt(128))")
++        if _spo2 is None or not hasattr(_spo2, "_session_decode"):
++            raise RuntimeError("ApaDecodeSession: requires a packed EB3 build")
++        _spo2._session_require_device(index)
++
++        self._producer = threading.current_thread()
++        self._geometry = batch, heads, kv_heads
++        self._device = f"cuda:{index}"
++        self._capacity = visible_capacity
++        allocate = _spo2._session_allocate
++        self._kv = (allocate((batch, kv_heads, capacity, 128), "bfloat16", index),
++                    allocate((batch, kv_heads, v_capacity, 128), "bfloat16", index))
++        self._workspace = (allocate((batch, kv_heads, packed_capacity, 64), "uint8", index),
++                           allocate((batch, kv_heads, packed_capacity), "float32", index))
++        self._tables = _device_tables(kv_heads, index)
++        self._publish(0, 0)
++
++    @property
++    def visible_capacity(self):
++        return self._capacity
++
++    @property
++    def visible_rows(self):
++        return self._state[0]
++
++    def __reduce_ex__(self, protocol):
++        raise TypeError("ApaDecodeSession: sessions cannot be copied or serialized")
++
++    # Project-Tensor P1-S3 (2026), PyTorch version counters (Paszke et al., 2019).
++    # Taken: source/revision binding; ours: publish K/V and packed state together.
++    def _publish(self, visible, generation):
++        bindings = _revisions((*self._kv, *self._workspace, *self._tables))
++        self._state = (visible, generation, bindings)
++
++    def _check_owner(self):
++        if threading.current_thread() is not self._producer:
++            raise RuntimeError("ApaDecodeSession: requires the creating producer thread")
++
++    def _check_binding(self):
++        _, _, revisions = self._state
++        tensors = (*self._kv, *self._workspace, *self._tables)
++        if len(tensors) != len(revisions) or any(
++                tensor is not source or tensor.revision != revision
++                for tensor, (source, revision) in zip(tensors, revisions)):
++            raise ValueError("ApaDecodeSession: stale storage binding or revision")
++
++    def _check_operands(self, operands, heads, *, query=False):
++        batch = self._geometry[0]
++        if any(not isinstance(x, Tensor) for x in operands):
++            raise TypeError("ApaDecodeSession: operands must be TensorCUDA tensors")
++        shapes = [x.shape for x in operands]
++        if any(len(s) != 4 or (s[0], s[1], s[3]) != (batch, heads, 128) for s in shapes):
++            raise ValueError("ApaDecodeSession: operand geometry mismatch")
++        if query and shapes[0][2] != 1:
++            raise ValueError("ApaDecodeSession: decode requires L=1")
++        if not query and (shapes[0][2] < 1 or shapes[0][2] != shapes[1][2]):
++            raise ValueError("ApaDecodeSession: K/V row counts must match and be positive")
++        if any(x.dtype != "bfloat16" for x in operands):
++            raise ValueError("ApaDecodeSession: operands must be bfloat16")
++        if any(x.device != self._device for x in operands):
++            raise ValueError("ApaDecodeSession: operands must be on the session CUDA device")
++        return shapes[0][2]
++
++    def _append(self, k, v, *, seed):
++        self._check_owner()
++        start, generation, _ = self._state
++        if seed and start:
++            raise ValueError("ApaDecodeSession: already seeded")
++        if not seed and not start:
++            raise ValueError("ApaDecodeSession: seed_prefill must succeed first")
++        rows = self._check_operands((k, v), self._geometry[2])
++        if rows > self.visible_capacity - start:
++            raise ValueError("ApaDecodeSession: append exceeds capacity")
++        self._check_binding()
++        for src in (k, v):
++            src_begin = src.data_ptr()
++            src_end = src_begin + math.prod(src.shape) * 2
++            for dst in self._kv:
++                dst_begin = dst.data_ptr()
++                if src_begin < dst_begin + math.prod(dst.shape) * 2 and dst_begin < src_end:
++                    raise ValueError("ApaDecodeSession: append source overlaps cache storage")
++        rotation, _, boundaries = self._tables
++        _spo2._session_append(*self._kv, *self._workspace, rotation, boundaries, start, k, v)
++        self._publish(start + rows, generation + 1)
++
++    def seed_prefill(self, k, v):
++        """Commit the initial compact post-RoPE K/V prefix."""
++        self._append(k, v, seed=True)
++
++    def append(self, k_new, v_new):
++        """Commit the next compact post-RoPE K/V rows."""
++        self._append(k_new, v_new, seed=False)
++
++    def _decode(self, q, *, diagnostics):
++        self._check_owner()
++        if not self.visible_rows:
++            raise ValueError("ApaDecodeSession: seed_prefill must succeed first")
++        self._check_operands((q,), self._geometry[1], query=True)
++        self._check_binding()
++        if q.data_ptr() % 8:
++            raise ValueError("ApaDecodeSession: query must be 8-byte aligned")
++        rotation, codebook, _ = self._tables
++        return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,
++                                     self.visible_rows, diagnostics)
++
++    def decode(self, q):
++        """Decode a single query row per head over the committed prefix."""
++        return self._decode(q, diagnostics=False)
+diff --git a/tensor_cuda/tests/test_apa_ds1def_host.py b/tensor_cuda/tests/test_apa_ds1def_host.py
+new file mode 100644
+index 000000000..17df37602
+--- /dev/null
++++ b/tensor_cuda/tests/test_apa_ds1def_host.py
+@@ -0,0 +1,397 @@
++"""Host refusals, publication and legacy environment checks for APA decode."""
++from contextlib import contextmanager
++import ctypes as C
++import importlib
++import os
++from pathlib import Path
++import pickle
++import subprocess
++import sys
++import threading
++from types import SimpleNamespace
++
++import pytest
++
++
++# ENG3 (Project-Tensor, 2026), glibc LD_PRELOAD interposition. Taken: production
++# runtime counter. Ours: isolated session and legacy-entry witnesses.
++@pytest.fixture(scope="module")
++def counter(tmp_path_factory):
++    import tensor_cuda as tc
++
++    root = Path(tc.__file__).resolve().parents[1]
++    tmp = tmp_path_factory.mktemp("ds1def_counter")
++    shim = tmp / "cudart_count.so"
++    cc = os.environ.get("CC", "cc")
++    subprocess.run([cc, "-shared", "-fPIC", "-O2", "-mgeneral-regs-only", "-o",
++                    str(shim), str(root / "tests/support/cudart_count.c"), "-ldl"],
++                   check=True, timeout=60)
++    query = tmp / "current_device.so"
++    subprocess.run([cc, "-shared", "-fPIC", "-O2", "-x", "c", "-o", str(query), "-", "-ldl"],
++                   input=DEVICE_QUERY, text=True, check=True, timeout=60)
++    return shim, query
++
++
++def run_case(counter, function, *args):
++    import tensor_cuda as tc
++
++    paths = [Path(__file__).resolve().parent, Path(tc.__file__).absolute().parents[1]]
++    inherited = os.environ.get("PYTHONPATH")
++    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", LD_PRELOAD=os.pathsep.join(map(str, counter)),
++               PYTHONPATH=os.pathsep.join([*map(str, paths), *([inherited] if inherited else [])]))
++    proc = subprocess.run([sys.executable, "-B", "-P", str(Path(__file__).resolve()),
++                           function, *args], capture_output=True, text=True, env=env, timeout=60)
++    assert proc.returncode == 0, proc.stdout + proc.stderr
++
++
++def refused(error, message, call, *, calls=0):
++    before = count()
++    with pytest.raises(error) as exc:
++        call()
++    assert str(exc.value) == message, str(exc.value)
++    assert count() - before == calls, (message, count() - before)
++
++
++SCALE = 128 ** -0.5
++PREFIX = "ApaDecodeSession: "
++MAX_INT = (1 << 31) - 1
++CONSTRUCTORS = {
++    "type": (False, dict(batch=0, heads=1, kv_heads=0, device="cpu"), "capacity and geometry must be integers"),
++    "positive": (1, dict(batch=0, heads=3, kv_heads=2, device="cpu"), "capacity and geometry must be positive"),
++    "gqa": (1 << 32, dict(heads=3, kv_heads=2, device="cpu"), "requires 2 <= H/KVH <= 8 and divisible heads"),
++    "gqa-nine": (16, dict(heads=9, kv_heads=1), "requires 2 <= H/KVH <= 8 and divisible heads"),
++    "range": (1 << 32, dict(device="cpu"), "capacity or geometry exceeds native range"),
++    "range-grid": (100_000, dict(batch=30_000, heads=2, kv_heads=1), "capacity or geometry exceeds native range"),
++    "range-query": (1, dict(batch=MAX_INT // 8 + 1, heads=2, kv_heads=1), "capacity or geometry exceeds native range"),
++    "range-visible": (MAX_INT - 2046, dict(heads=2, kv_heads=1), "capacity or geometry exceeds native range"),
++    "device": (16, dict(device="cpu", scale=0), "device must be cuda or cuda:<ordinal>"),
++    "device-ordinal": (16, dict(device="cuda:2147483648"), "device must be cuda or cuda:<ordinal>"),
++    "scale-neighbor": (16, dict(scale=0.0883883535861969), "scale must be float32(1/sqrt(128))"),
++    "scale-zero": (16, dict(scale=0), "scale must be float32(1/sqrt(128))"),
++    "scale-nan": (16, dict(scale=float("nan")), "scale must be float32(1/sqrt(128))"),
++    "scale-infinite": (16, dict(scale=float("inf")), "scale must be float32(1/sqrt(128))"),
++    "scale-overflow": (16, dict(scale=10**400), "scale must be float32(1/sqrt(128))"),
++    "scale-type": (16, dict(scale="0.08838834764831845"), "scale must be float32(1/sqrt(128))"),
++}
++
++
++@pytest.mark.parametrize("case", (*CONSTRUCTORS, "unpacked", "wrong-current-device", "capacity", "scale-required"))
++def test_constructor(counter, case):
++    run_case(counter, "constructor", case)
++
++
++def constructor(case):
++    session = importlib.import_module("tensor_cuda.apa_decode_session")
++    defaults = dict(batch=1, heads=4, kv_heads=2, scale=SCALE)
++    if case == "unpacked":
++        decode = session._spo2._session_decode
++        with pytest.MonkeyPatch.context() as mp:
++            mp.delattr(session._spo2, "_session_decode")
++            refused(RuntimeError, PREFIX + "requires a packed EB3 build", lambda: tc.ApaDecodeSession(16, **defaults))
++        assert session._spo2._session_decode is decode
++    elif case == "wrong-current-device":
++        with current_device(0):
++            refused(ValueError, PREFIX + "current CUDA device differs from session device",
++                    lambda: tc.ApaDecodeSession(16, **defaults, device="cuda:1"), calls=1)
++    elif case == "capacity":
++        # Meszaros, xUnit Test Patterns (2007). Taken: recording stub; ours: session native allocation boundary.
++        def allocate(shape, dtype, _device):
++            return tc.empty(shape, dtype=dtype, device="cpu")
++
++        with pytest.MonkeyPatch.context() as mp:
++            mp.setattr(session, "_spo2", SimpleNamespace(
++                _session_decode=lambda: None, _session_require_device=lambda index: None,
++                _session_allocate=allocate))
++            mp.setattr(session, "_device_tables", lambda *args: ())
++            before = count()
++            for v, p in ((3, 7), (7, 3), (7, 8)):
++                obj = tc.ApaDecodeSession(5, **defaults, v_capacity=v, packed_capacity=p)
++                assert obj.visible_capacity == min(5, v, p)
++                assert [t.shape[2] for t in (*obj._kv, *obj._workspace)] == [5, v, p, p]
++            assert count() == before
++    elif case == "scale-required":
++        with pytest.raises(TypeError, match="required keyword-only argument: .scale."):
++            tc.ApaDecodeSession(16, batch=1, heads=4, kv_heads=2)
++    else:
++        cap, kwargs, message = CONSTRUCTORS[case]
++        refused(ValueError, PREFIX + message, lambda: tc.ApaDecodeSession(cap, **(defaults | kwargs)))
++
++
++def host_tensor(heads, rows, dtype="bfloat16"):
++    return tc.empty((1, heads, rows, 128), device="cpu", dtype=dtype)
++
++
++def host_session(visible):
++    obj = tc.ApaDecodeSession.__new__(tc.ApaDecodeSession)
++    obj._producer = threading.current_thread()
++    obj._geometry = (1, 4, 2)
++    obj._device = "cpu"
++    obj._capacity = 3
++    obj._kv = (host_tensor(2, 5), host_tensor(2, 3))
++    obj._workspace = (tc.empty((1, 2, 7, 64), dtype="uint8", device="cpu"),
++                      tc.empty((1, 2, 7), device="cpu"))
++    obj._tables = tuple(tc.empty((4,), device="cpu") for _ in range(3))
++    obj._publish(visible, 0)
++    return obj
++
++
++SESSION_CASES = ("owner", "append-unseeded", "decode-unseeded", "duplicate-seed", "type", "rank",
++                 "query-length", "row-count", "dtype", "device", "over-capacity", "append-stale",
++                 "decode-stale", "overlap", "alignment", "pickle", "publish", "decode-args")
++
++
++@pytest.mark.parametrize("case", SESSION_CASES)
++def test_session(counter, case):
++    run_case(counter, "session_checks", case)
++
++
++def session_checks(case):
++    cold, warm = host_session(0), host_session(1)
++    q = host_tensor(4, 1)
++    k, v = host_tensor(2, 1), host_tensor(2, 1)
++    if case == "owner":
++        cold._producer = threading.Thread()
++    if case in ("append-stale", "decode-stale"):
++        warm._kv[1].mark_modified()
++    if case == "device":
++        warm._device = "cuda:0"
++    if case == "alignment":
++        with current_device(0):
++            misaligned = cuda_metadata(host_tensor(4, 2), shape=q.shape, offset=2)
++            warm._device = "cuda:0"
++            refused(ValueError, PREFIX + "query must be 8-byte aligned", lambda: warm.decode(misaligned))
++            del misaligned
++        return
++    if case in ("publish", "decode-args"):
++        check_dispatch(warm, case, q, k, v)
++        return
++    error, message, call = {
++        "owner": (RuntimeError, "requires the creating producer thread", lambda: cold.decode(None)),
++        "append-unseeded": (ValueError, "seed_prefill must succeed first", lambda: cold.append(None, None)),
++        "decode-unseeded": (ValueError, "seed_prefill must succeed first", lambda: cold.decode(None)),
++        "duplicate-seed": (ValueError, "already seeded", lambda: warm.seed_prefill(None, None)),
++        "type": (TypeError, "operands must be TensorCUDA tensors", lambda: warm.append(k, None)),
++        "rank": (ValueError, "operand geometry mismatch",
++                 lambda: warm.decode(tc.empty((1, 4, 128), device="cpu"))),
++        "query-length": (ValueError, "decode requires L=1", lambda: warm.decode(host_tensor(4, 2))),
++        "row-count": (ValueError, "K/V row counts must match and be positive",
++                      lambda: warm.append(k, host_tensor(2, 2))),
++        "dtype": (ValueError, "operands must be bfloat16", lambda: warm.decode(host_tensor(4, 1, "float32"))),
++        "device": (ValueError, "operands must be on the session CUDA device", lambda: warm.decode(q)),
++        "over-capacity": (ValueError, "append exceeds capacity",
++                          lambda: warm.append(host_tensor(2, 3), host_tensor(2, 3))),
++        "append-stale": (ValueError, "stale storage binding or revision", lambda: warm.append(k, v)),
++        "decode-stale": (ValueError, "stale storage binding or revision", lambda: warm.decode(q)),
++        "overlap": (ValueError, "append source overlaps cache storage",
++                    lambda: cold.seed_prefill(host_tensor(2, 3), cold._kv[1])),
++        "pickle": (TypeError, "sessions cannot be copied or serialized", lambda: pickle.dumps(warm)),
++    }[case]
++    refused(error, PREFIX + message, call)
++
++
++def check_dispatch(warm, case, q, k, v):
++    native = SimpleNamespace(_session_append=lambda *args: None, _session_decode=lambda *args: args)
++    session = importlib.import_module("tensor_cuda.apa_decode_session")
++    before = count()
++    with pytest.MonkeyPatch.context() as mp:
++        mp.setattr(session, "_spo2", native)
++        out = warm.decode(q)
++        if case == "decode-args":
++            assert out[0] is q and out[1] is warm._kv[0] and out[2] is warm._kv[1]
++        else:
++            warm.append(k, v)
++            assert warm.visible_rows == 2 and warm.decode(q)[-2] == 2
++    assert count() == before
++
++
++FLAG_OFF = "apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)"
++FLAG_IDS = (
++    "dense", "epsilon", "sp1-diag", "sp2-scores", "sp2-thresholds", "d1", "d1-dump",
++    "r2", "spq4", "spq6", "pf2", "eb2b", "eb3", "eb3-pitched", "eb4", "eb4-pitched",
++    "python-eb3", "python-eb3-pitched", "python-eb4", "python-eb4-pitched",
++    "python-eb2b", "python-dense", "python-packed", "eb3-carry-before-flag",
++)
++
++
++@pytest.mark.parametrize("flag", ["unset", "0"])
++@pytest.mark.parametrize("entry", FLAG_IDS)
++def test_existing_flag_off(counter, flag, entry):
++    run_case(counter, "legacy", flag, entry)
++
++
++LEGACY_EB3 = ("eb3", "eb3-pitched", "python-eb3", "python-eb3-pitched")
++
++
++@pytest.mark.parametrize("flag", ("variant", "early-counter"))
++@pytest.mark.parametrize("entry", LEGACY_EB3)
++def test_existing_env_checks(counter, flag, entry):
++    run_case(counter, "legacy", flag, entry)
++
++
++def legacy(flag, entry):
++    from tensor_cuda import apa_sp2, apa_packed
++
++    for name in ("TC_APA_SP", "APA_FXTC1_VARIANT", "APA_P1_EARLY_COUNTER"):
++        os.environ.pop(name, None)
++    if flag != "unset":
++        os.environ["TC_APA_SP"] = "0" if flag == "0" else "1"
++    if flag == "variant":
++        os.environ["APA_FXTC1_VARIANT"] = "1"
++    if flag == "early-counter":
++        os.environ["APA_P1_EARLY_COUNTER"] = "1"
++
++    metadata = flag == "early-counter" or entry in {"r2", "spq4", "spq6", "pf2"}
++
++    def descriptor(shape, dtype):
++        host = tc.empty(shape, dtype=dtype, device="cpu")
++        return cuda_metadata(host) if metadata else host
++
++    with current_device(0 if metadata else -1):
++        q = descriptor((1, 2, 1, 128), "bfloat16")
++        k = descriptor((1, 1, 2, 128), "bfloat16")
++        qi = descriptor((1, 2, 2, 128), "bfloat16")
++        rot = descriptor((1, 128, 128), "float32")
++        cb = descriptor((16,), "float32")
++        scales = descriptor((1, 1, 2), "float32")
++        codes = descriptor((1, 1, 2, 64), "uint8")
++        legacy_refusal(tc, apa_sp2, apa_packed, flag, entry, q, k, qi, rot, cb, scales, codes)
++        del q, k, qi, rot, cb, scales, codes
++
++
++def legacy_refusal(tc, apa_sp2, apa_packed, flag, entry, q, k, qi, rot, cb, scales, codes):
++    i4 = codes, scales, rot, cb
++    c, n, r, b = tc._C, tc._spo2, q, i4
++    eb3 = q, k, k, b, 0.088, 8.1
++    eb4 = q, k, k, k, k, b, 0.088, 8.1, 0.05
++    options = dict(S=2, valid_rows=2, k_row_stride=256, v_row_stride=256)
++    call = {
++        "dense": lambda: c.apa_selective_attention_sp(q, k, k, k, 0.088, 8.1),
++        "epsilon": lambda: c.apa_selective_attention_sp_epsilon(q, k, k, k, 0.088, 0.1, 0.1),
++        "sp1-diag": lambda: c.apa_sp1_1_baseline_diagnostics(q, k),
++        "sp2-scores": lambda: c.apa_sp2_scores(q, k, k, 0.088, 0, 1, False),
++        "sp2-thresholds": lambda: c.apa_sp2_baseline_thresholds(q, k, 0.088, 8.1, False),
++        "d1": lambda: n.run(q, k, k, k, 0.088, 8.1),
++        "d1-dump": lambda: c.apa_spo2_dump(q, k, k, k, 0.088, 8.1, dump=True),
++        "r2": lambda: n.packed_run(q, k, k, b, 0.088, 8.1, fmt="tq4"),
++        "spq4": lambda: n.packed_run(q, k, k, b, 0.088, 8.1, fmt="int4", gqa_path="tc"),
++        "spq6": lambda: n.packed_run(q, k, k, b, 0.088, 8.1, fmt="tq4", gqa_path="tc"),
++        "pf2": lambda: n.packed_prefill(qi, k, k, b, 0.088, 8.1, fmt="tq4"),
++        "eb2b": lambda: n.eb2b_run(q, k, k, r, r, b, 0.088, 0.05, delta=8.1, carry="row"),
++        "eb3": lambda: n.eb3_run(*eb3),
++        "eb3-pitched": lambda: n.eb3_run_pitched(*eb3, **options),
++        "eb4": lambda: n.eb4_run(*eb4),
++        "eb4-pitched": lambda: n.eb4_run_pitched(*eb4, **options),
++        "python-eb3": lambda: tc.apa_eb3(*eb3),
++        "python-eb3-pitched": lambda: tc.apa_eb3_pitched(*eb3, **options),
++        "python-eb4": lambda: tc.apa_eb4(*eb4),
++        "python-eb4-pitched": lambda: tc.apa_eb4_pitched(*eb4, **options),
++        "python-eb2b": lambda: tc.apa_eb2b(q, k, k, r, r, b, 0.088, 0.05, delta=8.1, carry="row"),
++        "python-dense": lambda: apa_sp2.apa_selective_attention_sp(q, k, k, k, 0.088, 0.1,
++                                                                   bulk_bits=4, margins=None),
++        "python-packed": lambda: apa_packed.packed_attention(q, k, None, k, 0.088, 0.1,
++                                                               bulk_bits=4, margins=None),
++        "eb3-carry-before-flag": lambda: n.eb3_run_pitched(*eb3, carry="bad", **options),
++    }[entry]
++    if flag == "variant":
++        refused(RuntimeError, "apa_eb3: variant B only (APA_FXTC1_VARIANT must be unset or 2)", call)
++        return
++    if flag == "early-counter":
++        refused(ValueError, "APA_P1_EARLY_COUNTER=1: this is an A/B test knob, compiled out of the default "
++                "build (only a TC_APA_P1_TEST_HOOKS build honours it); unset APA_P1_EARLY_COUNTER or set it to 0", call)
++        return
++    message = {
++        "sp2-scores": "apa_sp2: diagnostics require TC_APA_SP=1 (default OFF)",
++        "sp2-thresholds": "apa_sp2: diagnostics require TC_APA_SP=1 (default OFF)",
++        "eb2b": "apa_eb2b: TC_APA_SP=1 required",
++        "python-eb2b": "apa_eb2b: TC_APA_SP=1 required",
++        "eb3-carry-before-flag": "carry must be partition or row",
++    }.get(entry, FLAG_OFF)
++    refused(RuntimeError, message, call)
++
++
++# DLPack (dmlc, 2017) capsule ABI. Taken: production importer; ours: host-backed
++# metadata for validators that require a nonempty CUDA layout.
++class DLDevice(C.Structure):
++    _fields_ = [("type", C.c_int), ("index", C.c_int)]
++
++
++class DLType(C.Structure):
++    _fields_ = [("code", C.c_uint8), ("bits", C.c_uint8), ("lanes", C.c_uint16)]
++
++
++class DLTensor(C.Structure):
++    _fields_ = [("data", C.c_void_p), ("device", DLDevice), ("ndim", C.c_int),
++                ("dtype", DLType), ("shape", C.POINTER(C.c_int64)),
++                ("strides", C.POINTER(C.c_int64)), ("byte_offset", C.c_uint64)]
++
++
++class DLManagedTensor(C.Structure):
++    _fields_ = [("tensor", DLTensor), ("ctx", C.c_void_p), ("deleter", C.c_void_p)]
++
++
++@contextmanager
++def current_device(index):
++    lib.set_test_current_device(index)
++    try:
++        yield
++    finally:
++        lib.set_test_current_device(-1)
++
++
++def cuda_metadata(host, *, shape=None, offset=0):
++    code, bits = {"bfloat16": (4, 16), "float32": (2, 32), "uint8": (1, 8)}[host.dtype]
++    dims = host.shape if shape is None else shape
++    shape = (C.c_int64 * len(dims))(*dims)
++    managed = DLManagedTensor(DLTensor(host.data_ptr(), DLDevice(2, 0), len(shape),
++                                       DLType(code, bits, 1), shape, None, offset), None, None)
++    capsule = C.pythonapi.PyCapsule_New
++    capsule.argtypes = (C.c_void_p, C.c_char_p, C.c_void_p)
++    capsule.restype = C.py_object
++    result = tc._C._from_dlpack_capsule(capsule(C.byref(managed), b"dltensor", None))
++    keepalive.append((host, managed))
++    return result
++
++
++# ENG3 stays first in the preload order, including for the device-query fixture.
++DEVICE_QUERY = r"""
++#define _GNU_SOURCE
++#include <dlfcn.h>
++static int current = -1;
++void set_test_current_device(int device) { current = device; }
++static void *resolve(const char *name) {
++    void *handle = dlopen("libcudart.so.12", RTLD_LAZY | RTLD_NOLOAD);
++    return dlsym(handle, name);
++}
++int cudaGetDevice(int *device) {
++    if (current >= 0) {
++        *device = current;
++        return 0;
++    }
++    return ((int (*)(int *))resolve("cudaGetDevice"))(device);
++}
++int cudaStreamSynchronize(void *stream) {
++    if (current >= 0) return 0;
++    return ((int (*)(void *))resolve("cudaStreamSynchronize"))(stream);
++}
++"""
++
++
++def test_counter_positive_control(counter):
++    run_case(counter, "positive_control")
++
++
++def positive_control():
++    before = count()
++    with pytest.raises(RuntimeError):
++        tc.tensor([1.0], device="cuda")
++    assert count() - before >= 1
++
++
++if __name__ == "__main__":
++    import tensor_cuda as tc
++
++    lib = C.CDLL(None)
++    count = lib.eng3_cudart_calls
++    count.restype = C.c_ulong
++    keepalive = []
++    globals()[sys.argv[1]](*sys.argv[2:])

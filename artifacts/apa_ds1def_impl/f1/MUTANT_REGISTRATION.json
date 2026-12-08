@@ -1,0 +1,143 @@
+{
+ "source": "tensor_cuda/tensor_cuda/apa_decode_session.py",
+ "source_sha256": "04b9716277fdc3a051eed49eed3bf97d5e06dee0ac307224eb60a9e47a4e25c8",
+ "baseline": "all session-file test IDs pass on exported P",
+ "kill_rule": "named single test fails (pytest exit 1)",
+ "added": {
+  "U1": "packed build refusal without a REV1 witness",
+  "U2": "new scale refusal",
+  "U3": "native ordinal limit subclause of the device refusal"
+ },
+ "retained_native_witnesses": "REV1 Probes 2, 3 and 7 plus existing native descriptor tests; wrong current device is exercised through the real session entry in test_constructor.",
+ "removed": "unreachable stale-generation comparison removed under F1.4",
+ "mutants": [
+  {
+   "name": "M1",
+   "before": "or batch * kv_heads * visible_capacity > _MAX_INT):",
+   "after": "or False):",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -59,7 +59,7 @@\n         if (max(capacity, v_capacity, packed_capacity) > _MAX_INT\n                 or batch * heads > _MAX_INT // 4\n                 or visible_capacity > _MAX_INT - 2047\n-                or batch * kv_heads * visible_capacity > _MAX_INT):\n+                or False):\n             raise ValueError(\"ApaDecodeSession: capacity or geometry exceeds native range\")\n         index = _device_index(device)\n         try:\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[range-grid]",
+   "mutant_sha256": "7ef8f2b203e3b64929e06e5b4283822f30d2bdeeeda6fa9e61586ab71434df81"
+  },
+  {
+   "name": "M2",
+   "before": "                or batch * heads > _MAX_INT // 4\n",
+   "after": "",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -57,7 +57,6 @@\n             raise ValueError(\"ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads\")\n         visible_capacity = min(capacity, v_capacity, packed_capacity)\n         if (max(capacity, v_capacity, packed_capacity) > _MAX_INT\n-                or batch * heads > _MAX_INT // 4\n                 or visible_capacity > _MAX_INT - 2047\n                 or batch * kv_heads * visible_capacity > _MAX_INT):\n             raise ValueError(\"ApaDecodeSession: capacity or geometry exceeds native range\")\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[range-query]",
+   "mutant_sha256": "7e9d17083cc31ca1e8683b0b2bd2c86e7ff5254fb6c72a95e5fc87e2cc558965"
+  },
+  {
+   "name": "M3",
+   "before": "                or visible_capacity > _MAX_INT - 2047\n",
+   "after": "",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -58,7 +58,6 @@\n         visible_capacity = min(capacity, v_capacity, packed_capacity)\n         if (max(capacity, v_capacity, packed_capacity) > _MAX_INT\n                 or batch * heads > _MAX_INT // 4\n-                or visible_capacity > _MAX_INT - 2047\n                 or batch * kv_heads * visible_capacity > _MAX_INT):\n             raise ValueError(\"ApaDecodeSession: capacity or geometry exceeds native range\")\n         index = _device_index(device)\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[range-visible]",
+   "mutant_sha256": "3cef93bc026fd3c21b0fd221cedb70950956d9c91134903463c206de658f0d8f"
+  },
+  {
+   "name": "M4",
+   "before": "visible_capacity = min(",
+   "after": "visible_capacity = max(",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -55,7 +55,7 @@\n             raise ValueError(\"ApaDecodeSession: capacity and geometry must be positive\")\n         if heads % kv_heads or not 2 <= heads // kv_heads <= 8:\n             raise ValueError(\"ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads\")\n-        visible_capacity = min(capacity, v_capacity, packed_capacity)\n+        visible_capacity = max(capacity, v_capacity, packed_capacity)\n         if (max(capacity, v_capacity, packed_capacity) > _MAX_INT\n                 or batch * heads > _MAX_INT // 4\n                 or visible_capacity > _MAX_INT - 2047\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[capacity]",
+   "mutant_sha256": "0998d40b12fd9f83eaf601986f21619e7ad22378db0a3865713e1e721dad9562"
+  },
+  {
+   "name": "M5",
+   "before": "if rows > self.visible_capacity - start:",
+   "after": "if False:",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -138,7 +138,7 @@\n         if not seed and not start:\n             raise ValueError(\"ApaDecodeSession: seed_prefill must succeed first\")\n         rows = self._check_operands((k, v), self._geometry[2])\n-        if rows > self.visible_capacity - start:\n+        if False:\n             raise ValueError(\"ApaDecodeSession: append exceeds capacity\")\n         self._check_binding()\n         for src in (k, v):\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[over-capacity]",
+   "mutant_sha256": "d847c1c6d6410e6332db8e0f65951c99998d658ac8fa478d147e489e7a692781"
+  },
+  {
+   "name": "M6",
+   "before": "        self._check_binding()\n        for src",
+   "after": "        for src",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -140,7 +140,6 @@\n         rows = self._check_operands((k, v), self._geometry[2])\n         if rows > self.visible_capacity - start:\n             raise ValueError(\"ApaDecodeSession: append exceeds capacity\")\n-        self._check_binding()\n         for src in (k, v):\n             src_begin = src.data_ptr()\n             src_end = src_begin + math.prod(src.shape) * 2\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[append-stale]",
+   "mutant_sha256": "344cde95e8b058aed3b3b436f50b6a41863c97d2f42137755619b7f743ddd2f9"
+  },
+  {
+   "name": "M7",
+   "before": "raise ValueError(\"ApaDecodeSession: append source overlaps cache storage\")",
+   "after": "pass",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -147,7 +147,7 @@\n             for dst in self._kv:\n                 dst_begin = dst.data_ptr()\n                 if src_begin < dst_begin + math.prod(dst.shape) * 2 and dst_begin < src_end:\n-                    raise ValueError(\"ApaDecodeSession: append source overlaps cache storage\")\n+                    pass\n         rotation, _, boundaries = self._tables\n         _spo2._session_append(*self._kv, *self._workspace, rotation, boundaries, start, k, v)\n         self._publish(start + rows, generation + 1)\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[overlap]",
+   "mutant_sha256": "97deb4738d7b0026e04a27536961ff97d157322d950de2bda01a20fd215aa4b0"
+  },
+  {
+   "name": "M8",
+   "before": "if q.data_ptr() % 8:",
+   "after": "if False:",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -166,7 +166,7 @@\n             raise ValueError(\"ApaDecodeSession: seed_prefill must succeed first\")\n         self._check_operands((q,), self._geometry[1], query=True)\n         self._check_binding()\n-        if q.data_ptr() % 8:\n+        if False:\n             raise ValueError(\"ApaDecodeSession: query must be 8-byte aligned\")\n         rotation, codebook, _ = self._tables\n         return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[alignment]",
+   "mutant_sha256": "997af370ed75f178d4608b46625d3d7a80cc86a30295010bab5fd2d3d55bff56"
+  },
+  {
+   "name": "M9",
+   "before": "_spo2._session_decode(q, *self._kv,",
+   "after": "_spo2._session_decode(q, *self._kv[::-1],",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -169,7 +169,7 @@\n         if q.data_ptr() % 8:\n             raise ValueError(\"ApaDecodeSession: query must be 8-byte aligned\")\n         rotation, codebook, _ = self._tables\n-        return _spo2._session_decode(q, *self._kv, *self._workspace, rotation, codebook,\n+        return _spo2._session_decode(q, *self._kv[::-1], *self._workspace, rotation, codebook,\n                                      self.visible_rows, diagnostics)\n \n     def decode(self, q):\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[decode-args]",
+   "mutant_sha256": "29f239d6c2d7b7388124e6dc08130a06f66a506e709a9bd927789d1a580b0652"
+  },
+  {
+   "name": "M10",
+   "before": "self._publish(start + rows, generation + 1)",
+   "after": "self._publish(start, generation + 1)",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -150,7 +150,7 @@\n                     raise ValueError(\"ApaDecodeSession: append source overlaps cache storage\")\n         rotation, _, boundaries = self._tables\n         _spo2._session_append(*self._kv, *self._workspace, rotation, boundaries, start, k, v)\n-        self._publish(start + rows, generation + 1)\n+        self._publish(start, generation + 1)\n \n     def seed_prefill(self, k, v):\n         \"\"\"Commit the initial compact post-RoPE K/V prefix.\"\"\"\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[publish]",
+   "mutant_sha256": "1e366ab285d56d779fd299e09d2716450550d66d78fd8a49d955c2f5ea792eb4"
+  },
+  {
+   "name": "M11",
+   "before": "raise TypeError(\"ApaDecodeSession: sessions cannot be copied or serialized\")",
+   "after": "return object.__reduce_ex__(self, protocol)",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -93,7 +93,7 @@\n         return self._state[0]\n \n     def __reduce_ex__(self, protocol):\n-        raise TypeError(\"ApaDecodeSession: sessions cannot be copied or serialized\")\n+        return object.__reduce_ex__(self, protocol)\n \n     # Project-Tensor P1-S3 (2026), PyTorch version counters (Paszke et al., 2019).\n     # Taken: source/revision binding; ours: publish K/V and packed state together.\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[pickle]",
+   "mutant_sha256": "190b4b225f6bb723e5eca34e16b3bf140a27046b0a032add226ddef7f317c70d"
+  },
+  {
+   "name": "M12",
+   "before": "2 <= heads // kv_heads <= 8",
+   "after": "2 <= heads // kv_heads <= 9",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -53,7 +53,7 @@\n         capacity, v_capacity, packed_capacity, batch, heads, kv_heads = map(int, sizes)\n         if min(capacity, v_capacity, packed_capacity, batch, heads, kv_heads) < 1:\n             raise ValueError(\"ApaDecodeSession: capacity and geometry must be positive\")\n-        if heads % kv_heads or not 2 <= heads // kv_heads <= 8:\n+        if heads % kv_heads or not 2 <= heads // kv_heads <= 9:\n             raise ValueError(\"ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads\")\n         visible_capacity = min(capacity, v_capacity, packed_capacity)\n         if (max(capacity, v_capacity, packed_capacity) > _MAX_INT\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[gqa-nine]",
+   "mutant_sha256": "4a15e106bb37fb47a9614e64df1c2930a0fa4b8157a1169f21d58d57c94e5751"
+  },
+  {
+   "name": "M13",
+   "before": "        self._check_owner()\n        if not self.visible_rows",
+   "after": "        if not self.visible_rows",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -161,7 +161,6 @@\n         self._append(k_new, v_new, seed=False)\n \n     def _decode(self, q, *, diagnostics):\n-        self._check_owner()\n         if not self.visible_rows:\n             raise ValueError(\"ApaDecodeSession: seed_prefill must succeed first\")\n         self._check_operands((q,), self._geometry[1], query=True)\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_session[owner]",
+   "mutant_sha256": "4d9baa65277b636e76b57800907b0f8c9df80a573a572f0322185c00ee7d4308"
+  },
+  {
+   "name": "U1",
+   "before": "if _spo2 is None or not hasattr(_spo2, \"_session_decode\"):",
+   "after": "if False:",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -68,7 +68,7 @@\n             scale_bits = None\n         if scale_bits != _SCALE_F32:\n             raise ValueError(\"ApaDecodeSession: scale must be float32(1/sqrt(128))\")\n-        if _spo2 is None or not hasattr(_spo2, \"_session_decode\"):\n+        if False:\n             raise RuntimeError(\"ApaDecodeSession: requires a packed EB3 build\")\n         _spo2._session_require_device(index)\n \n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[unpacked]",
+   "mutant_sha256": "138ef16e46b724c79db33bb94ba93bbd50aeb5d6a91a02447f1b0f37a27e2c5a"
+  },
+  {
+   "name": "U2",
+   "before": "if scale_bits != _SCALE_F32:",
+   "after": "if False:",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -66,7 +66,7 @@\n             scale_bits = struct.pack(\"!f\", scale)\n         except (TypeError, ValueError, OverflowError, struct.error):\n             scale_bits = None\n-        if scale_bits != _SCALE_F32:\n+        if False:\n             raise ValueError(\"ApaDecodeSession: scale must be float32(1/sqrt(128))\")\n         if _spo2 is None or not hasattr(_spo2, \"_session_decode\"):\n             raise RuntimeError(\"ApaDecodeSession: requires a packed EB3 build\")\n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[scale-neighbor]",
+   "mutant_sha256": "8e3db680a53023dc70e3c563286c5a2bfaee0a5788ac214cf16433b1501d5164"
+  },
+  {
+   "name": "U3",
+   "before": "if index > _MAX_INT:",
+   "after": "if False:",
+   "diff": "--- a/tensor_cuda/tensor_cuda/apa_decode_session.py\n+++ b/tensor_cuda/tensor_cuda/apa_decode_session.py\n@@ -18,7 +18,7 @@\n     if not isinstance(device, str) or not re.fullmatch(r\"cuda(?::(?:0|[1-9][0-9]{0,9}))?\", device):\n         raise ValueError(\"ApaDecodeSession: device must be cuda or cuda:<ordinal>\")\n     index = int(device.partition(\":\")[2] or \"0\")\n-    if index > _MAX_INT:\n+    if False:\n         raise ValueError(\"ApaDecodeSession: device must be cuda or cuda:<ordinal>\")\n     return index\n \n",
+   "killer": "tensor_cuda/tests/test_apa_ds1def_host.py::test_constructor[device-ordinal]",
+   "mutant_sha256": "dcb75d9155726cbd3b9120a354d4a0356bb7c60be982bfea8da6bffe3b3c5445"
+  }
+ ]
+}
