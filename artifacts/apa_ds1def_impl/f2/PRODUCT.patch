@@ -1,0 +1,100 @@
+diff --git a/tensor_cuda/src/apa_spo/packed_launcher.cuh b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+index e6d823c4adb7fe292fb78b893533d8a155281669..5a34312ab9aa358b33d93cb908fee40967a8c717 100644
+--- a/tensor_cuda/src/apa_spo/packed_launcher.cuh
++++ b/tensor_cuda/src/apa_spo/packed_launcher.cuh
+@@ -98,7 +98,7 @@ static NDArray apa_session_empty(Shape shape,DType dtype,Device device,bool scra
+  if(scratch && bytes){
+    a.storage->nbytes=bytes;
+    a.storage->pooled=true;
+-   // Project-Tensor Storage / ENG5-F1 (2026): same checked drain, trim and single retry for session scratch.
++
+    auto status=cudaMallocAsync(&a.storage->ptr,bytes,0);
+    if(status==cudaErrorMemoryAllocation){
+      cudaGetLastError();
+diff --git a/tensor_cuda/tests/test_apa_ds1def_host.py b/tensor_cuda/tests/test_apa_ds1def_host.py
+index 5908d85f93d03bc7e776b8ea643830ba47a5064a..27352a45a1e1a489e54d348218f85b606aca2d5b 100644
+--- a/tensor_cuda/tests/test_apa_ds1def_host.py
++++ b/tensor_cuda/tests/test_apa_ds1def_host.py
+@@ -80,6 +80,7 @@ CONSTRUCTORS = {
+     "type": (False, dict(batch=0, heads=1, kv_heads=0, device="cpu"), "capacity and geometry must be integers"),
+     "positive": (1, dict(batch=0, heads=3, kv_heads=2, device="cpu"), "capacity and geometry must be positive"),
+     "gqa": (1 << 32, dict(heads=3, kv_heads=2, device="cpu"), "requires 2 <= H/KVH <= 8 and divisible heads"),
++    "gqa-divisibility": (16, dict(heads=5, kv_heads=2), "requires 2 <= H/KVH <= 8 and divisible heads"),
+     "gqa-nine": (16, dict(heads=9, kv_heads=1), "requires 2 <= H/KVH <= 8 and divisible heads"),
+     "range": (1 << 32, dict(device="cpu"), "capacity or geometry exceeds native range"),
+     "range-grid": (100_000, dict(batch=30_000, heads=2, kv_heads=1), "capacity or geometry exceeds native range"),
+@@ -96,7 +97,8 @@ CONSTRUCTORS = {
+ }
+ 
+ 
+-@pytest.mark.parametrize("case", (*CONSTRUCTORS, "unpacked", "wrong-current-device", "capacity", "scale-required"))
++@pytest.mark.parametrize("case", (*CONSTRUCTORS, "unpacked", "unpacked-wrong-scale", "wrong-current-device",
++                                  "capacity", "scale-required"))
+ def test_constructor(counter, case):
+     run_case(counter, "constructor", case)
+ 
+@@ -110,6 +112,11 @@ def constructor(case):
+             mp.delattr(session._spo2, "_session_decode")
+             refused(RuntimeError, PREFIX + "requires a packed EB3 build", lambda: tc.ApaDecodeSession(16, **defaults))
+         assert session._spo2._session_decode is decode
++    elif case == "unpacked-wrong-scale":
++        with pytest.MonkeyPatch.context() as mp:
++            mp.delattr(session._spo2, "_session_decode", raising=False)
++            refused(ValueError, PREFIX + "scale must be float32(1/sqrt(128))",
++                    lambda: tc.ApaDecodeSession(16, **(defaults | dict(scale=0))))
+     elif case == "wrong-current-device":
+         with current_device(0):
+             refused(ValueError, PREFIX + "current CUDA device differs from session device",
+@@ -210,6 +217,34 @@ def session_checks(case):
+     refused(error, PREFIX + message, call)
+ 
+ 
++def test_query_alignment_boundary(counter):
++    run_case(counter, "query_alignment_boundary")
++
++
++def query_alignment_boundary():
++    warm = host_session(1)
++    with current_device(0):
++        q = cuda_metadata(host_tensor(4, 2), shape=(1, 4, 1, 128), offset=8)
++        warm._device = "cuda:0"
++        warm._kv = tuple(map(cuda_metadata, warm._kv))
++        warm._workspace = tuple(map(cuda_metadata, warm._workspace))
++        warm._tables = (cuda_metadata(tc.empty((2, 128, 128), device="cpu")),
++                        cuda_metadata(tc.empty((16,), device="cpu")), warm._tables[2])
++        warm._publish(1, 0)
++
++    assert q.data_ptr() % 16 == 8
++    lib.eng3_cudart_name.restype = C.c_char_p
++    lib.eng3_cudart_count.restype = C.c_ulong
++    query = next(i for i in range(lib.eng3_cudart_n()) if lib.eng3_cudart_name(i) == b"cudaGetDevice")
++    with current_device(1):
++        before, queries_before = count(), lib.eng3_cudart_count(query)
++        refused(ValueError, PREFIX + "current CUDA device differs from session device",
++                lambda: warm.decode(q), calls=1)
++        queries = lib.eng3_cudart_count(query) - queries_before
++        assert queries == 1
++        assert count() - before - queries == 0
++
++
+ def check_dispatch(warm, case, q, k, v):
+     native = SimpleNamespace(_session_append=lambda *args: None, _session_decode=lambda *args: args)
+     session = importlib.import_module("tensor_cuda.apa_decode_session")
+@@ -330,8 +365,7 @@ def legacy_refusal(tc, apa_sp2, apa_packed, flag, entry, q, k, qi, rot, cb, scal
+     refused(RuntimeError, message, call)
+ 
+ 
+-# DLPack (dmlc, 2017) capsule ABI. Taken: production importer; ours: host-backed
+-# metadata for validators that require a nonempty CUDA layout.
++# DLPack (dmlc, 2017) capsule ABI. Taken: production importer.
+ class DLDevice(C.Structure):
+     _fields_ = [("type", C.c_int), ("index", C.c_int)]
+ 
+@@ -373,7 +407,6 @@ def cuda_metadata(host, *, shape=None, offset=0):
+     return result
+ 
+ 
+-# ENG3 stays first in the preload order, including for the device-query fixture.
+ DEVICE_QUERY = r"""
+ #define _GNU_SOURCE
+ #include <dlfcn.h>

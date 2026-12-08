@@ -1,0 +1,42 @@
+Session test readers
+scripts/apa_ds1def_common.py:28:    "tensor_cuda/tests/test_apa_ds1def_host.py",
+scripts/apa_ds1def_cpu.py:20:SESSION_TEST = "tensor_cuda/tests/test_apa_ds1def_host.py"
+scripts/apa_ds1def_cpu.py:64:    source = ROOT / SESSION_TEST
+scripts/apa_ds1def_cpu.py:68:    assert sha(target) == reg["scripts"][SESSION_TEST]
+scripts/apa_ds1def_cpu.py:82:    rc, data = pytest_command("P", "g3-refusals", [SESSION_TEST, "-k", "not test_existing_"])
+scripts/apa_ds1def_cpu.py:91:    return node.startswith(SESSION_TEST + "::")
+scripts/apa_ds1def_register.py:17:HOST_TEST = "tensor_cuda/tests/test_apa_ds1def_host.py"
+scripts/apa_ds1def_register.py:22:RESUME_FILES = ("tensor_cuda/src/apa_spo/packed_launcher.cuh", HOST_TEST)
+scripts/apa_ds1def_register.py:55:    assert changed_tests == [HOST_TEST], changed_tests
+scripts/apa_ds1def_register.py:284:    session_ids = [node for node in catalogues["g7-suites"]["P"] if node.startswith(HOST_TEST + "::")]
+scripts/apa_ds1def_register.py:285:    assert session_ids and not any(node.startswith(HOST_TEST + "::") for node in catalogues["g7-suites"]["B"])
+scripts/apa_ds1def_register.py:311:    files = [*HARNESS.rglob("*"), *(ROOT / "scripts").glob("apa_ds1def_*.py"), ROOT / HOST_TEST]
+scripts/apa_ds1def_mutants.py:12:from apa_ds1def_cpu import SESSION_TEST, limit_address_space
+scripts/apa_ds1def_mutants.py:66:                             killer=SESSION_TEST + "::" + killer,
+scripts/apa_ds1def_mutants.py:114:    baseline = run_case(tree, scratch, package.parent, SESSION_TEST, ART / "MUTANT_BASELINE.log")
+scripts/apa_ds1def_mutants.py:129:                test = stage / SESSION_TEST
+scripts/apa_ds1def_mutants.py:131:                shutil.copyfile(tree / SESSION_TEST, test)
+scripts/apa_ds1def_mutants.py:132:                assert sha(test) == sha(tree / SESSION_TEST)
+
+Packed launcher readers
+tensor_cuda/src/apa_spo/launcher.cuh:337:#include "packed_launcher.cuh"
+tensor_cuda/tests/test_apa_p1f3_cpu.py:137:    ("packed_launcher.cuh", "std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spq1_run(", "apa_spq1 packed r2 (packed_run)"),
+tensor_cuda/tests/test_apa_p1f3_cpu.py:276:    pl = (ENGINE / "tensor_cuda/src/apa_spo/packed_launcher.cuh").read_text()
+tensor_cuda/tests/test_apa_ds1def_host.py:58:    source = Path(__file__).resolve().parents[1] / "src/apa_spo/packed_launcher.cuh"
+tensor_cuda/tests/test_apa_p1f2_cpu.py:431:    pl = (spo / "packed_launcher.cuh").read_text()
+tensor_cuda/src/kernels.cu:9889:#include "apa_spo/launcher.cuh"
+
+Patch and module pin readers
+scripts/apa_ds1def_build.py:77:    put(ART / name, dict(previous, commit=registration["head"], patch_sha256=registration["patch_sha256"],
+scripts/apa_ds1def_build.py:78:         registration_patch_sha256=registration["patch_sha256"], resume_patch_sha256=registration["resume_sha256"],
+scripts/apa_ds1def_build.py:80:         module_sha256=sha(module), interop_sha256=sha(interop)))
+scripts/apa_ds1def_build.py:91:    assert sha(ART / "PRODUCT.patch") == registration["patch_sha256"]
+scripts/apa_ds1def_cpu.py:27:    assert sha(native) == build["module_sha256"]
+scripts/apa_ds1def_cpu.py:220:        assert sha(module) == record["module_sha256"]
+scripts/apa_ds1def_cpu.py:228:        summary[arm] = dict(command=cmd, exit=0, module=record["module_sha256"],
+scripts/apa_ds1def_mutants.py:107:    assert sha(module) == build["module_sha256"]
+scripts/apa_ds1def_mutants.py:116:                   native_module_sha256=build["module_sha256"], mutants=[])
+scripts/apa_ds1def_register.py:86:                   patch_sha256=patch, cumulative_patch_sha256=cumulative,
+scripts/apa_ds1def_register.py:293:    manifest["head"], manifest["patch_sha256"] = plan["head"], plan["patch_sha256"]
+scripts/apa_ds1def_step.py:31:    assert sha(ART / "PRODUCT.patch") == manifest["patch_sha256"]
+scripts/apa_ds1def_step.py:188:    assert sha(module) == record["module_sha256"]

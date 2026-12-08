@@ -98,7 +98,7 @@ static NDArray apa_session_empty(Shape shape,DType dtype,Device device,bool scra
  if(scratch && bytes){
    a.storage->nbytes=bytes;
    a.storage->pooled=true;
-   // Project-Tensor Storage / ENG5-F1 (2026): same checked drain, trim and single retry for session scratch.
+
    auto status=cudaMallocAsync(&a.storage->ptr,bytes,0);
    if(status==cudaErrorMemoryAllocation){
      cudaGetLastError();
