@@ -3006,6 +3006,9 @@ waiting, for every graph.)doc");
 // APA_SPO5_BEGIN keyword_binding
 // Prior art: pybind11 keyword defaults (Jakob 2015), taken.
 // Prior art: pybind11 (Jakob 2015); companion initializer preserves file prefix.
+#ifdef TC_APA_EB3
+#include "apa_spo/session256.h"
+#endif
 PYBIND11_MODULE(_tensor_cuda_spo2,m) {
 #if defined(TC_APA_P1_TEST_HOOKS) && TC_APA_P1_TEST_HOOKS
   // Test-only entry for survey S3's two-CTA handshake. pybind11 (Jakob 2015)
@@ -3140,6 +3143,7 @@ m.def("int4_stats",[](Tensor& q,Tensor& codes,Tensor& scales,int S,double scale,
    py::tuple out(r.size());for(size_t i=0;i<r.size();++i)out[i]=r[i].defined()?py::cast(Tensor::make(r[i],false)):py::none();return out;
  },py::arg("q"),py::arg("k"),py::arg("v"),py::arg("packed"),py::arg("scale"),py::arg("delta"),py::arg("sinks")=py::none(),py::arg("carry")="partition",py::arg("diagnostics")=false,py::arg("poison")=false,py::arg("timeline")=false,py::arg("variant")=0,py::kw_only(),py::arg("S")=-1,py::arg("k_row_stride")=-1,py::arg("v_row_stride")=-1,py::arg("valid_rows")=-1);
  m.def("eb3_resources",[](){py::list l;for(auto& t:tc::apa_eb3_resources()){py::dict d;d["kernel"]=std::get<0>(t);d["registers"]=std::get<1>(t);d["static_shared_bytes"]=std::get<2>(t);d["local_bytes"]=std::get<3>(t);d["max_threads"]=std::get<4>(t);d["blocks_per_SM_at_128_threads"]=std::get<5>(t);l.append(d);}return l;});
+ bind_session_width(m);
  m.def("_session_require_device",&tc::apa_session_require_device);
  m.def("_session_allocate",[](Shape shape,const std::string& dtype,int index){
    return Tensor::make(tc::apa_session_allocate(std::move(shape),dtype_from_string(dtype),index),false);

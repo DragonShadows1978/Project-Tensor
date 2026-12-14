@@ -114,11 +114,11 @@ template<class T> __global__ void pack_int4_rows(
 // sentinel (Project-Tensor 2026). Ours: the NaN-norm carry for this quantizer,
 // now keyed on the computed norm as well as on the elements.
 // DS1 (2026), after BLAS leading dimensions (Dongarra et al., 1988): head pitch only.
-template<class T> __global__ void prepare(const T* k,const float* r,float* rot,float* norms,
+template<class T, int Width> __device__ __forceinline__ void prepare_row(const T* k,const float* r,float* rot,float* norms,
  int H,int S,int D,int start,int64_t k_row_stride) {
  int row=blockIdx.x,N=S-start,h=(row/N)%H,j=start+row%N,d=threadIdx.x;
  int64_t src=(int64_t)(row/N)*k_row_stride+(int64_t)j*D;
- __shared__ float unit[128],norm;
+ __shared__ float unit[Width],norm;
  if(d==0){float ss=0;bool nonfinite=false;
    for(int i=0;i<D;++i){float v=ld<T>(k,src+i);nonfinite|=!isfinite(v);ss=__fadd_rn(ss,__fmul_rn(v,v));}
    norm=__fsqrt_rn(ss);norms[row]=(nonfinite || !isfinite(norm))?__int_as_float(0x7fc00000):norm;}
@@ -127,6 +127,17 @@ template<class T> __global__ void prepare(const T* k,const float* r,float* rot,f
  __syncthreads();
  if(d<D){float x=0;for(int i=0;i<D;++i)x=__fmaf_rn(unit[i],r[((int64_t)h*D+d)*D+i],x);rot[(int64_t)row*D+d]=x;}
 }
+// DS256: retain SPQ1's arithmetic and original launch signature for D <= 128.
+template<class T> __global__ void prepare(const T* k,const float* r,float* rot,float* norms,
+ int H,int S,int D,int start,int64_t k_row_stride) {
+ prepare_row<T,128>(k,r,rot,norms,H,S,D,start,k_row_stride);
+}
+#ifdef TC_APA_EB3
+__global__ void prepare256(const __nv_bfloat16* k,const float* r,float* rot,float* norms,
+ int H,int S,int start,int64_t k_row_stride) {
+ prepare_row<__nv_bfloat16,256>(k,r,rot,norms,H,S,256,start,k_row_stride);
+}
+#endif
 // APA_SPQ1_END deterministic_prepare
 // APA_SPQ1_BEGIN shared_decode
 // Prior art: FlashInfer (Ye et al. 2025), GQA reuse; NVIDIA warp broadcast

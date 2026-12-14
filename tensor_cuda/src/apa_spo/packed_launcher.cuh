@@ -131,9 +131,9 @@ std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spo2_run(
  const NDArray& q,const NDArray& k,const NDArray& kq,const NDArray& v,float scale,float delta,bool causal,const NDArray* sinks,bool diag,bool baseline,const std::string& carry,const std::string& dots){
  return apa_spq1_core(q,k,kq,v,scale,delta,causal,sinks,diag,baseline,carry,dots);
 }
-void apa_spq1_buffer_check(const NDArray& k,const NDArray& codes,const NDArray& sc,bool pitched=false){
+void apa_spq1_buffer_check(const NDArray& k,const NDArray& codes,const NDArray& sc,bool pitched=false,bool session=false){
  if(k.ndim()!=4 || !k.device.is_cuda() || (k.dtype!=DType::Float32 && k.dtype!=DType::BFloat16))throw std::runtime_error("packed K requires rank4 CUDA fp32/bf16");
- if(k.shape[3]!=64 && k.shape[3]!=128)throw std::runtime_error("packed D must be 64 or 128");
+ if(k.shape[3]!=64 && k.shape[3]!=128 && !(session && k.shape[3]==256))throw std::runtime_error("packed D must be 64 or 128");
  if(codes.ndim()!=4 || codes.dtype!=DType::Uint8 || sc.dtype!=DType::Float32 || sc.ndim()!=3 || codes.shape[0]!=k.shape[0] || codes.shape[1]!=k.shape[1] || (!pitched && codes.shape[2]<k.shape[2]) || codes.shape[3]!=k.shape[3]/2 || sc.shape!=Shape({codes.shape[0],codes.shape[1],codes.shape[2]}))throw std::runtime_error("packed codes/scales shape or dtype mismatch");
  for(const NDArray* a:{&codes,&sc})if(!a->device.is_cuda() || a->device.index!=k.device.index)throw std::runtime_error("packed device mismatch");
  // APA-P1-F2 R3 (P1R2-F04): every packed kernel takes the capacity as a native
@@ -191,9 +191,10 @@ static std::pair<NDArray,NDArray> apa_spq1_prepare_pitched_impl(const NDArray& k
    throw std::runtime_error("prepare K shape/dtype/device");
  apa_spo_require_positive_extents("apa_spq1_prepare (packed_prepare)","k",k);
  const auto B=k.shape[0], H=k.shape[1], D=k.shape[3];
- if((D!=64 && D!=128) || start<0 || r.shape!=Shape({H,D,D}) || r.dtype!=DType::Float32 ||
+ const bool wide=Session && D==256;
+ if((D!=64 && D!=128 && !wide) || start<0 || r.shape!=Shape({H,D,D}) || r.dtype!=DType::Float32 ||
     !r.device.is_cuda() || r.device.index!=k.device.index)throw std::runtime_error("prepare geometry/rotation");
- if(k.dtype!=DType::BFloat16 || D!=128)throw std::runtime_error("apa_ds1: pitched append requires bf16 D128");
+ if(k.dtype!=DType::BFloat16 || (D!=128 && !wide))throw std::runtime_error("apa_ds1: pitched append requires bf16 D128");
  const auto S=apa_ds1::visible(requested,k.shape[2]);
  pitch=apa_ds1_row(k,S,pitch,D,16,8);
  apa_ds1::require_valid_rows(valid_rows,S);
@@ -208,6 +209,12 @@ static std::pair<NDArray,NDArray> apa_spq1_prepare_pitched_impl(const NDArray& k
    return NDArray(shape,DType::Float32,k.device);
  };
  NDArray rot=scratch({B,H,N,D}),norm=scratch({B,H,N,1});
+#ifdef TC_APA_EB3
+ if(wide)
+   spq1::prepare256<<<B*H*N,256>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(),
+     (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,start,pitch);
+ else
+#endif
  spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(),
    (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch);
  cuda_check_last("apa_spq1_prepare");
@@ -257,7 +264,7 @@ static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,con
  if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
  if(codes.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","codes",codes);
  if(sc.ndim()==3)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","scales",sc);
- apa_spq1_buffer_check(k,codes,sc,true);
+ apa_spq1_buffer_check(k,codes,sc,true,Session);
  const auto B=k.shape[0], H=k.shape[1], D=k.shape[3];
  apa_spo_require_int_range("apa_spq1_pack (packed_append)","B*KV",apa_spo_product({B,H}));
  if(start<0)throw std::runtime_error("packed append range");
@@ -286,7 +293,7 @@ static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,con
  if(prefill && (prefill->shape!=Shape({B,H,start,D}) || prefill->dtype!=k.dtype ||
     !prefill->device.is_cuda() || prefill->device.index!=k.device.index))
    throw std::runtime_error("pitched prefill shape/device/dtype");
- if(!tq || k.dtype!=DType::BFloat16 || D!=128)throw std::runtime_error("apa_ds1: pitched append requires TQ4 bf16 D128");
+ if(!tq || k.dtype!=DType::BFloat16 || (D!=128 && !(Session && D==256)))throw std::runtime_error("apa_ds1: pitched append requires TQ4 bf16 D128");
  const auto S=apa_ds1::visible(requested,k.shape[2]);
  pitch=apa_ds1_row(k,S,pitch,D,16,8);
  if(rows.shape[2]>k.shape[2]-start || rows.shape[2]>codes.shape[2]-start ||
@@ -343,7 +350,7 @@ void apa_session_append(NDArray& k,NDArray& v,NDArray& codes,NDArray& sc,const N
     k_rows.shape[2]>k.shape[2]-start)
    throw std::invalid_argument("ApaDecodeSession: invalid append span");
  const int64_t end=start+k_rows.shape[2];
- apa_spq1_pack_pitched_impl<true>(k,codes,sc,rotation,boundaries,start,true,end,k.shape[2]*128,
+ apa_spq1_pack_pitched_impl<true>(k,codes,sc,rotation,boundaries,start,true,end,k.shape[2]*k.shape[3],
                                     end,nullptr,k_rows,&v,&v_rows);
 }
 #endif

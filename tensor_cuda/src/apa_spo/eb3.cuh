@@ -378,6 +378,19 @@ template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,
     for(int i=0;i<NW;++i){w0[t][i]=0u;w1[t][i]=0u;}
     if(j0<count){uint4 u=*reinterpret_cast<const uint4*>(pk+(int64_t)j0*(D/2));w0[t][0]=u.x;w0[t][1]=u.y;w0[t][2]=u.z;w0[t][3]=u.w;}
     if(j1<count){uint4 u=*reinterpret_cast<const uint4*>(pk+(int64_t)j1*(D/2));w1[t][0]=u.x;w1[t][1]=u.y;w1[t][2]=u.z;w1[t][3]=u.w;}
+    // Project-Tensor EB3 (2026), same four-lane packing. A D256 lane
+    // owns 64 centroids, so it needs a second 16-byte vector per key.
+    static_assert(D == 128 || D == 256, "bulk_swap vector width");
+    if constexpr (D == 256) {
+      if (j0<count) {
+        auto u=reinterpret_cast<const uint4*>(pk+(int64_t)j0*(D/2))[1];
+        w0[t][4]=u.x; w0[t][5]=u.y; w0[t][6]=u.z; w0[t][7]=u.w;
+      }
+      if (j1<count) {
+        auto u=reinterpret_cast<const uint4*>(pk+(int64_t)j1*(D/2))[1];
+        w1[t][4]=u.x; w1[t][5]=u.y; w1[t][6]=u.z; w1[t][7]=u.w;
+      }
+    }
     k0[t]=j0<count?scales[(int64_t)bh*capacity+start+j0]:0.f;
     k1[t]=j1<count?scales[(int64_t)bh*capacity+start+j1]:0.f;
   }
@@ -940,7 +953,8 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   const int64_t B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3],KVH=k.shape[1],S=pitched && visible!=-1?visible:k.shape[2],VD=v.shape[3];
   if(L!=1)throw std::runtime_error("apa_eb3: requires L=1");
   if(KVH<=0 || H%KVH!=0 || k.shape[0]!=B || k.shape[3]!=D || v.shape[0]!=B || v.shape[1]!=KVH || (!pitched && v.shape[2]!=S))throw std::runtime_error("apa_eb3: shape/GQA mismatch");
-  if(D!=128 || VD!=128)throw std::runtime_error("apa_eb3: D=VD=128 only");
+  const bool wide=session && D==256 && VD==256;
+  if(!wide && (D!=128 || VD!=128))throw std::runtime_error("apa_eb3: D=VD=128 only");
   int G=(int)(H/KVH);
   if(G<2 || G>spq4::MAXG)throw std::runtime_error("apa_eb3: needs 2 <= H/KVH <= 8");
   if((!pitched && (S<1)) || B*H>std::numeric_limits<int>::max()/4)throw std::runtime_error("apa_eb3: dimension range");
@@ -948,7 +962,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   if(rot.shape!=Shape({KVH,D,D}) || rot.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: rotation shape/dtype");
   if(cb.shape!=Shape({16}) || cb.dtype!=DType::Float32)throw std::runtime_error("apa_eb3: codebook shape/dtype");
   if(sinks && (sinks->ndim()!=1 || sinks->shape[0]!=H || sinks->dtype!=q.dtype || !sinks->device.is_cuda() || sinks->device.index!=q.device.index))throw std::runtime_error("apa_sp: sinks must be [H] with matching dtype/device");
-  apa_spq1_buffer_check(k,codes,sc,pitched);
+  apa_spq1_buffer_check(k,codes,sc,pitched,wide);
   if(variant<0 || variant>=eb3::NVARIANTS)throw std::runtime_error("apa_eb3: unknown variant");
   const eb3::Variant VA=eb3::VARIANTS[variant];
   if(variant!=eb3::tune::REGISTERED_VARIANT && G!=2 && G!=4)throw std::runtime_error("apa_eb3: ablation variants are built for G=2,4 only");
@@ -1029,6 +1043,48 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   auto SNK=sinks?(spq4::bf16*)sinks->data_ptr():nullptr;auto OUT=(spq4::bf16*)out.data_ptr();
   int capacity=(int)codes.shape[2];
   const uint8_t* CODES=(const uint8_t*)codes.data_ptr();const float* SC=(const float*)sc.data_ptr();const float* CB=(const float*)cb.data_ptr();
+  if(wide){
+    // DS256 adapter: EB3 (Project-Tensor 2026) shares one mask across
+    // the complete dot width. Use its unfused selector and the original
+    // Flash-Decoding (2023) chunk merge, avoiding D128 ticket tuning.
+    constexpr int db=eb3::tune::ROT_DB;
+    eb3::rotate_q<256,db><<<dim3(B*KVH,256/db),128>>>(
+        Q,(const float*)rot.data_ptr(),PQ,H,KVH,eb3::Prefetch{});
+    cuda_check_last("apa_ds256_rotate");
+    eb3::bulk_swap<256,1,false,false><<<grid,128>>>(
+        PQ,CODES,SC,CB,BS,CM,H,KVH,S,nc,capacity,scale,nullptr,256,nullptr,v_row_stride);
+    cuda_check_last("apa_ds256_bulk");
+    auto select=[&](auto group,auto diagnostic){
+      constexpr int g=decltype(group)::value;
+      constexpr bool detail=decltype(diagnostic)::value;
+      eb3::select_pv<256,256,g,detail,1,false,false,false,false><<<grid,128>>>(
+          Q,K,V,BS,CM,M,PX,PM,PL,PA,H,KVH,S,nc,pk,scale,delta,
+          nullptr,nullptr,OUT,nullptr,k_row_stride,v_row_stride
+#if TC_APA_P1_TEST_HOOKS
+          ,eb3::EarlyCounterHook{}
+#endif
+      );
+    };
+    auto dispatch=[&](auto group){
+      if(diag) select(group,std::true_type{});
+      else select(group,std::false_type{});
+    };
+    switch(G){
+      case 2: dispatch(std::integral_constant<int,2>{}); break;
+      case 3: dispatch(std::integral_constant<int,3>{}); break;
+      case 4: dispatch(std::integral_constant<int,4>{}); break;
+      case 5: dispatch(std::integral_constant<int,5>{}); break;
+      case 6: dispatch(std::integral_constant<int,6>{}); break;
+      case 7: dispatch(std::integral_constant<int,7>{}); break;
+      case 8: dispatch(std::integral_constant<int,8>{}); break;
+      default: throw std::logic_error("apa_ds256: invalid group");
+    }
+    cuda_check_last("apa_ds256_select");
+    spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,nullptr,OUT,H,VD,nc);
+    cuda_check_last("apa_ds256_merge");
+    operand_device.restore();
+    return {out,pq,mask,bulk,prefix};
+  }
 #if TC_APA_P1_TEST_HOOKS
   NDArray test_state;
   auto test_hook=session?eb3::EarlyCounterHook{}:eb3::early_counter_setup(test_state,q.device,(int)(B*KVH),nc,
@@ -1176,9 +1232,10 @@ std::vector<NDArray> apa_session_decode(const NDArray& q,const NDArray& k,const 
  if(visible<=0 || k.ndim()!=4 || v.ndim()!=4 || k.shape[2]>std::numeric_limits<int>::max() ||
     v.shape[2]>std::numeric_limits<int>::max())
    throw std::invalid_argument("ApaDecodeSession: invalid decode span");
- constexpr float scale=0.08838834764831845f;
+ const int width=k.shape[3]==256?256:128;
+ const float scale=width==256?0.0625f:0.08838834764831845f;
  return apa_eb3_run(q,k,v,codes,scales,rotation,codebook,scale,8.1f,nullptr,"row",
-   diagnostics,false,false,0,true,visible,k.shape[2]*128,v.shape[2]*128,visible,true);
+   diagnostics,false,false,0,true,visible,k.shape[2]*width,v.shape[2]*width,visible,true);
 }
 
 // Static resource census (cudaFuncGetAttributes + occupancy API) for the
