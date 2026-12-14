@@ -1,0 +1,867 @@
+{
+ "source": "/tmp/eng8s0_src/tensor_cuda",
+ "method": "ENG8 S0 item-3 census: every CUDA runtime call site in the engine sources at 6b5c257a5, classified by what happens\nto the thread's last-error slot when the call fails. Writes artifacts/eng8_s0/SLOT_CENSUS.json.\n\nUsage (worktree root): python3 -B -P artifacts/eng8_s0/scripts/eng8s0_slot_census.py /tmp/eng8s0_src/tensor_cuda\n\nClasses (a static text rule over the call's line and the three lines after it; every 'assigned' site is listed for\nreading):\n- raises_slot_kept: the failure raises through check_cuda_status, a local raise helper (check_cuda, pv_check,\n  check_backward_cuda, validate_cuda_memset, event_check / check lambdas) or an inline `!= cudaSuccess ... throw`,\n  and nothing in the window consumes the slot.\n- raises_consumes: the window holds raise_cuda_failure, throw_after_consuming or throw_cuda_report_after_consuming.\n- consumes_no_raise: the window holds cudaGetLastError() or a note_* recorder (the failure is recorded, not raised).\n- ignored: the call's return value is discarded and nothing in the window reads it (a failure stays in the slot).\n- assigned: the return goes to a variable; the census lists the site for reading.\nKernel launches (<<<) and cuBLAS calls are counted separately; launches are read by the slot check after them.\n\nPrior art: ENG5's STATUS_CENSUS (this repo, 2026-11-23: checked / checked_after / unchecked_harmless /\nunchecked_result), whose call-token scan this follows; the classes here are new (they ask about the slot, not the\nstatus). No other prior art known to me.\n",
+ "counts": {
+  "raises_consumes": 9,
+  "assigned": 21,
+  "raises_slot_kept": 85,
+  "consumes_no_raise": 9,
+  "ignored": 12
+ },
+ "kernel_launch_tokens": {
+  "tensor_cuda/src/apa_sp1_1.cuh": 4,
+  "tensor_cuda/src/apa_sp2.cuh": 2,
+  "tensor_cuda/src/autograd.cpp": 0,
+  "tensor_cuda/src/bindings.cpp": 0,
+  "tensor_cuda/src/bwd_selftest.cpp": 0,
+  "tensor_cuda/src/conv.cu": 6,
+  "tensor_cuda/src/dda.cu": 1,
+  "tensor_cuda/src/gemm_apa.cu": 10,
+  "tensor_cuda/src/gemm_apa_refine.cuh": 0,
+  "tensor_cuda/src/kernels.cu": 102,
+  "tensor_cuda/src/matmul.cu": 2,
+  "tensor_cuda/src/ops.cpp": 0,
+  "tensor_cuda/src/paint_bake.cu": 6,
+  "tensor_cuda/src/paint_inpaint.cu": 1,
+  "tensor_cuda/src/paint_raster.cu": 4,
+  "tensor_cuda/src/terrain.cu": 10,
+  "tensor_cuda/src/terrain_objects.cu": 1,
+  "tensor_cuda/src/apa_spo/baseline_dump.cuh": 0,
+  "tensor_cuda/src/apa_spo/d1.cuh": 0,
+  "tensor_cuda/src/apa_spo/eb2b.cuh": 7,
+  "tensor_cuda/src/apa_spo/eb2b_values.cuh": 0,
+  "tensor_cuda/src/apa_spo/eb3.cuh": 14,
+  "tensor_cuda/src/apa_spo/eb3_tuning.cuh": 0,
+  "tensor_cuda/src/apa_spo/eb4.cuh": 5,
+  "tensor_cuda/src/apa_spo/eb4_tuning.cuh": 0,
+  "tensor_cuda/src/apa_spo/launcher.cuh": 11,
+  "tensor_cuda/src/apa_spo/merge.cuh": 0,
+  "tensor_cuda/src/apa_spo/packed.cuh": 0,
+  "tensor_cuda/src/apa_spo/packed_launcher.cuh": 7,
+  "tensor_cuda/src/apa_spo/packed_prefill.cuh": 1,
+  "tensor_cuda/src/apa_spo/parallel.cuh": 0,
+  "tensor_cuda/src/apa_spo/spq4.cuh": 4,
+  "tensor_cuda/src/apa_spo/spq6.cuh": 3,
+  "tensor_cuda/src/apa_spo/tensor.cuh": 0
+ },
+ "kernel_launch_total": 201,
+ "cublas_call_tokens_total": 41,
+ "rows": [
+  {
+   "site": "tensor_cuda/src/bindings.cpp:517",
+   "call": "cudaGetDevice",
+   "class": "raises_consumes",
+   "text": "cudaError_t e = cudaGetDevice(&prev);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:523",
+   "call": "cudaSetDevice",
+   "class": "raises_consumes",
+   "text": "e = cudaSetDevice(device);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:532",
+   "call": "cudaEventCreateWithFlags",
+   "class": "assigned",
+   "text": "e = cudaEventCreateWithFlags(&ev, cudaEventDisableTiming);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:535",
+   "call": "cudaEventRecord",
+   "class": "assigned",
+   "text": "e = cudaEventRecord(ev, cudaStreamLegacy);  // engine stream of `device`"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:539",
+   "call": "cudaStreamWaitEvent",
+   "class": "assigned",
+   "text": "e = cudaStreamWaitEvent(consumer, ev, 0);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:543",
+   "call": "cudaEventDestroy",
+   "class": "assigned",
+   "text": "const cudaError_t de = ev ? cudaEventDestroy(ev) : cudaSuccess;  // on its own device"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:544",
+   "call": "cudaSetDevice",
+   "class": "assigned",
+   "text": "const cudaError_t re = switched ? cudaSetDevice(prev) : cudaSuccess;"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1209",
+   "call": "cudaGetDevice",
+   "class": "raises_consumes",
+   "text": "const cudaError_t qe = cudaGetDevice(&cur);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1328",
+   "call": "cudaGetDevice",
+   "class": "raises_consumes",
+   "text": "const cudaError_t qe = cudaGetDevice(&cur);"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2846",
+   "call": "cudaGetDevice",
+   "class": "raises_consumes",
+   "text": "const cudaError_t e = cudaGetDevice(&current);"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:114",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "const auto status = cudaGetDevice(&current);"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:151",
+   "call": "cudaGetDeviceCount",
+   "class": "consumes_no_raise",
+   "text": "const auto status = cudaGetDeviceCount(&count);"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:158",
+   "call": "cudaDriverGetVersion",
+   "class": "assigned",
+   "text": "if (cudaDriverGetVersion(&version) == cudaSuccess && version == 0) return false;"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:647",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0),"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:702",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0),"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:745",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda(cudaMemcpy(host_counters, counters.data_ptr(),"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:174",
+   "call": "cudaDeviceSynchronize",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaDeviceSynchronize(), \"cuda_sync\", \"cudaDeviceSynchronize\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:202",
+   "call": "cudaGetDevice",
+   "class": "ignored",
+   "text": "cudaGetDevice(&dev);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:204",
+   "call": "cudaDeviceGetDefaultMemPool",
+   "class": "assigned",
+   "text": "if (cudaDeviceGetDefaultMemPool(&pool, dev) == cudaSuccess) {"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:206",
+   "call": "cudaMemPoolSetAttribute",
+   "class": "ignored",
+   "text": "cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &thr);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:214",
+   "call": "cudaGetDevice",
+   "class": "ignored",
+   "text": "cudaGetDevice(&dev);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:216",
+   "call": "cudaDeviceGetDefaultMemPool",
+   "class": "assigned",
+   "text": "if (cudaDeviceGetDefaultMemPool(&pool, dev) == cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:217",
+   "call": "cudaMemPoolTrimTo",
+   "class": "ignored",
+   "text": "cudaMemPoolTrimTo(pool, 0);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:245",
+   "call": "cudaMallocAsync",
+   "class": "assigned",
+   "text": "cudaError_t e = pooled ? cudaMallocAsync(&ptr, nbytes, 0)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:246",
+   "call": "cudaMalloc",
+   "class": "assigned",
+   "text": ": cudaMalloc(&ptr, nbytes);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:254",
+   "call": "cudaStreamSynchronize",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaStreamSynchronize(0), pooled ? \"Storage (cudaMallocAsync OOM retry)\""
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:258",
+   "call": "cudaMallocAsync",
+   "class": "raises_slot_kept",
+   "text": "e = pooled ? cudaMallocAsync(&ptr, nbytes, 0) : cudaMalloc(&ptr, nbytes);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:258",
+   "call": "cudaMalloc",
+   "class": "raises_slot_kept",
+   "text": "e = pooled ? cudaMallocAsync(&ptr, nbytes, 0) : cudaMalloc(&ptr, nbytes);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:368",
+   "call": "cudaGetDevice",
+   "class": "assigned",
+   "text": "cudaError_t e = cudaGetDevice(&prev);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:374",
+   "call": "cudaSetDevice",
+   "class": "assigned",
+   "text": "e = cudaSetDevice(dev);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:381",
+   "call": "cudaStreamSynchronize",
+   "class": "consumes_no_raise",
+   "text": "e = cudaStreamSynchronize(0);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:387",
+   "call": "cudaSetDevice",
+   "class": "consumes_no_raise",
+   "text": "const cudaError_t re = switched ? cudaSetDevice(prev) : cudaSuccess;"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:424",
+   "call": "cudaGetDevice",
+   "class": "raises_consumes",
+   "text": "cudaError_t e = cudaGetDevice(&prev_);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:427",
+   "call": "cudaSetDevice",
+   "class": "raises_consumes",
+   "text": "e = cudaSetDevice(device);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:438",
+   "call": "cudaSetDevice",
+   "class": "raises_consumes",
+   "text": "const cudaError_t e = cudaSetDevice(prev_);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:447",
+   "call": "cudaSetDevice",
+   "class": "consumes_no_raise",
+   "text": "const cudaError_t e = cudaSetDevice(prev_);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:550",
+   "call": "cudaPointerGetAttributes",
+   "class": "raises_consumes",
+   "text": "const cudaError_t e = cudaPointerGetAttributes(&attr, a.data_ptr());"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:620",
+   "call": "cudaFreeAsync",
+   "class": "consumes_no_raise",
+   "text": "const cudaError_t e = pooled ? cudaFreeAsync(ptr, 0) : cudaFree(ptr);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:620",
+   "call": "cudaFree",
+   "class": "consumes_no_raise",
+   "text": "const cudaError_t e = pooled ? cudaFreeAsync(ptr, 0) : cudaFree(ptr);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:878",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), \"NDArray::zeros\", \"cudaMemset\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:998",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), \"NDArray::from_host\", \"cudaMemcpy\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1012",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), \"NDArray::to_host\", \"cudaMemcpy\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1025",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"NDArray::clone\","
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1037",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), \"NDArray::to\", \"cudaMemcpy\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4115",
+   "call": "cudaEventCreate",
+   "class": "raises_slot_kept",
+   "text": "for(auto& e:events) event_check(cudaEventCreate(&e));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4116",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "event_check(cudaEventRecord(events[0]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4131",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "if(bk3::profile) event_check(cudaEventRecord(events[1]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4151",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "event_check(cudaEventRecord(events[2]));event_check(cudaEventSynchronize(events[2]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4151",
+   "call": "cudaEventSynchronize",
+   "class": "raises_slot_kept",
+   "text": "event_check(cudaEventRecord(events[2]));event_check(cudaEventSynchronize(events[2]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4153",
+   "call": "cudaEventElapsedTime",
+   "class": "raises_slot_kept",
+   "text": "for(int i=0;i<2;++i) event_check(cudaEventElapsedTime(&bk3::halves[i],events[i],events[i+1]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4155",
+   "call": "cudaEventDestroy",
+   "class": "ignored",
+   "text": "} catch(...) {for(auto e:events) if(e) cudaEventDestroy(e);throw;}"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4156",
+   "call": "cudaEventDestroy",
+   "class": "ignored",
+   "text": "for(auto e:events) if(e) cudaEventDestroy(e);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4335",
+   "call": "cudaEventCreate",
+   "class": "raises_slot_kept",
+   "text": "for(auto& e:events) check(cudaEventCreate(&e));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4336",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "check(cudaEventRecord(events[0]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4349",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "if(bk3::profile) check(cudaEventRecord(events[1]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4354",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "check(cudaEventRecord(events[2]));check(cudaEventSynchronize(events[2]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4354",
+   "call": "cudaEventSynchronize",
+   "class": "raises_slot_kept",
+   "text": "check(cudaEventRecord(events[2]));check(cudaEventSynchronize(events[2]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4356",
+   "call": "cudaEventElapsedTime",
+   "class": "raises_slot_kept",
+   "text": "for(int i=0;i<2;++i) check(cudaEventElapsedTime(&bk3::halves[i],events[i],events[i+1]));"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4358",
+   "call": "cudaEventDestroy",
+   "class": "ignored",
+   "text": "} catch(...) {for(auto e:events) if(e) cudaEventDestroy(e);throw;}"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4359",
+   "call": "cudaEventDestroy",
+   "class": "ignored",
+   "text": "for(auto e:events) if(e) cudaEventDestroy(e);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4893",
+   "call": "cudaFuncSetAttribute",
+   "class": "ignored",
+   "text": "cudaFuncSetAttribute(int4_gemv_kernel<T>,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5340",
+   "call": "cudaFuncSetAttribute",
+   "class": "ignored",
+   "text": "cudaFuncSetAttribute(intn_gemv_kernel<T>,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5591",
+   "call": "cudaFuncSetAttribute",
+   "class": "ignored",
+   "text": "cudaFuncSetAttribute(mxfp4_gemv_kernel<T>,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5864",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaGetDevice(&device), entry, \"cudaGetDevice (index record)\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5872",
+   "call": "cudaMalloc",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMalloc(&d, 4 * sizeof(unsigned long long)), entry, \"cudaMalloc (index record)\");"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5880",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemsetAsync(rec->dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5888",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(rec.host, rec.dev, sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5894",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(rec.host + 2, rec.dev + 2, 2 * sizeof(unsigned long long), cudaMemcpyDeviceToHost),"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5897",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemsetAsync(rec.dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry,"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6007",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\","
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6650",
+   "call": "cudaEventCreate",
+   "class": "raises_slot_kept",
+   "text": "if (cudaEventCreate(&start_) != cudaSuccess ||"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6651",
+   "call": "cudaEventCreate",
+   "class": "raises_slot_kept",
+   "text": "cudaEventCreate(&stop_) != cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6653",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "if (cudaEventRecord(start_) != cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6658",
+   "call": "cudaEventRecord",
+   "class": "raises_slot_kept",
+   "text": "if (cudaEventRecord(stop_) != cudaSuccess ||"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6659",
+   "call": "cudaEventSynchronize",
+   "class": "raises_slot_kept",
+   "text": "cudaEventSynchronize(stop_) != cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6662",
+   "call": "cudaEventElapsedTime",
+   "class": "raises_slot_kept",
+   "text": "if (cudaEventElapsedTime(&value, start_, stop_) != cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6668",
+   "call": "cudaEventDestroy",
+   "class": "assigned",
+   "text": "if (start_) cudaEventDestroy(start_);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6669",
+   "call": "cudaEventDestroy",
+   "class": "assigned",
+   "text": "if (stop_) cudaEventDestroy(stop_);"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8393",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "if (cudaMemcpy(&refined, qtile::g_refine_dev, sizeof(refined),"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8397",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "cudaMemset(qtile::g_refine_dev, 0, sizeof(refined)) != cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8490",
+   "call": "cudaMalloc",
+   "class": "assigned",
+   "text": "if (cudaMalloc(&qtile::g_refine_dev, sizeof(unsigned long long)) !="
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8492",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "cudaMemset(qtile::g_refine_dev, 0, sizeof(unsigned long long)) !="
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:79",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes);"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:292",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key,"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:334",
+   "call": "cudaMemcpyAsync",
+   "class": "raises_slot_kept",
+   "text": "pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte,"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:683",
+   "call": "cudaMalloc",
+   "class": "raises_slot_kept",
+   "text": "check_backward_cuda(cudaMalloc(&workspace_, workspace_bytes), \"workspace cudaMalloc\");"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:694",
+   "call": "cudaGetDevice",
+   "class": "assigned",
+   "text": "if (cudaGetDevice(&previous) != cudaSuccess) return;"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:695",
+   "call": "cudaSetDevice",
+   "class": "assigned",
+   "text": "if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) return;"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:697",
+   "call": "cudaFree",
+   "class": "assigned",
+   "text": "if (workspace_) cudaFree(workspace_);"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:698",
+   "call": "cudaSetDevice",
+   "class": "assigned",
+   "text": "if (device_ != previous) cudaSetDevice(previous);"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:716",
+   "call": "cudaDeviceGetAttribute",
+   "class": "raises_slot_kept",
+   "text": "check_backward_cuda(cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, device_),"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:823",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "check_backward_cuda(cudaGetDevice(&device), \"cudaGetDevice\");"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:389",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "cudaMemset(packed.data_ptr(), 0xff,"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:417",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "cudaMemset(packed.data_ptr(), 0xff,"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:130",
+   "call": "cudaDeviceGetAttribute",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceGetAttribute(&khz,cudaDevAttrClockRate,device.index)!=cudaSuccess || khz<=0)throw std::runtime_error(\"APA P1 clock rate\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:133",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess ||"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:134",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess ||"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:135",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess ||"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:136",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSuccess)throw std::runtime_error(\"APA P1 early-counter poison\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:143",
+   "call": "cudaOccupancyMaxActiveBlocksPerMultiprocessor",
+   "class": "raises_slot_kept",
+   "text": "if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:146",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "if(cudaGetDevice(&device)!=cudaSuccess || cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,device)!=cudaSuccess || blocks*sms<2)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:146",
+   "call": "cudaDeviceGetAttribute",
+   "class": "raises_slot_kept",
+   "text": "if(cudaGetDevice(&device)!=cudaSuccess || cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,device)!=cudaSuccess || blocks*sms<2)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:158",
+   "call": "cudaDeviceSynchronize",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw std::runtime_error(\"APA P1 early-counter completion\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:158",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw std::runtime_error(\"APA P1 early-counter completion\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:160",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "if(ctr && slots>0 && (cudaMemset(ctr,0,sizeof(unsigned)*(size_t)slots)!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess))"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:160",
+   "call": "cudaDeviceSynchronize",
+   "class": "raises_slot_kept",
+   "text": "if(ctr && slots>0 && (cudaMemset(ctr,0,sizeof(unsigned)*(size_t)slots)!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess))"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:839",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "if(cudaGetDevice(&device)!=cudaSuccess)throw std::runtime_error(\"apa tickets: get device\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:843",
+   "call": "cudaMalloc",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMalloc(&next,sizeof(unsigned)*(size_t)want)!=cudaSuccess)throw std::runtime_error(\"apa tickets: allocation\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:844",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemset(next,0,sizeof(unsigned)*(size_t)want)!=cudaSuccess){"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:845",
+   "call": "cudaFree",
+   "class": "ignored",
+   "text": "cudaFree(next);throw std::runtime_error(\"apa tickets: zero\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:851",
+   "call": "cudaDeviceSynchronize",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess){cudaFree(next);throw std::runtime_error(\"apa tickets: growth sync\");}"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:851",
+   "call": "cudaFree",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess){cudaFree(next);throw std::runtime_error(\"apa tickets: growth sync\");}"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:852",
+   "call": "cudaFree",
+   "class": "raises_slot_kept",
+   "text": "if(cudaFree(slot.buffer)!=cudaSuccess){cudaFree(next);throw std::runtime_error(\"apa tickets: growth free\");}"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:852",
+   "call": "cudaFree",
+   "class": "raises_slot_kept",
+   "text": "if(cudaFree(slot.buffer)!=cudaSuccess){cudaFree(next);throw std::runtime_error(\"apa tickets: growth free\");}"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:865",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "if(cudaGetDevice(&device)!=cudaSuccess)throw std::runtime_error(\"apa tickets: L2 device\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:869",
+   "call": "cudaDeviceGetAttribute",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceGetAttribute(&value,cudaDevAttrL2CacheSize,device)!=cudaSuccess)throw std::runtime_error(\"apa tickets: L2 size\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:883",
+   "call": "cudaDeviceSynchronize",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(out.data(),p,sizeof(unsigned)*(size_t)n,cudaMemcpyDeviceToHost)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:883",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(out.data(),p,sizeof(unsigned)*(size_t)n,cudaMemcpyDeviceToHost)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1191",
+   "call": "cudaFuncGetAttributes",
+   "class": "raises_slot_kept",
+   "text": "if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw std::runtime_error(\"apa_eb3_resources: attributes\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1192",
+   "call": "cudaOccupancyMaxActiveBlocksPerMultiprocessor",
+   "class": "raises_slot_kept",
+   "text": "if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw std::runtime_error(\"apa_eb3_resources: occupancy\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "call": "cudaMemsetAsync",
+   "class": "raises_slot_kept",
+   "text": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:873",
+   "call": "cudaFuncGetAttributes",
+   "class": "raises_slot_kept",
+   "text": "if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw std::runtime_error(\"apa_eb4_resources: attributes\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:874",
+   "call": "cudaOccupancyMaxActiveBlocksPerMultiprocessor",
+   "class": "raises_slot_kept",
+   "text": "if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw std::runtime_error(\"apa_eb4_resources: occupancy\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:63",
+   "call": "cudaGetDevice",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaGetDevice(&current),\"ApaDecodeSession\",\"cudaGetDevice\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:74",
+   "call": "cudaGetDevice",
+   "class": "assigned",
+   "text": "auto status=cudaGetDevice(&previous);"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:75",
+   "call": "cudaSetDevice",
+   "class": "consumes_no_raise",
+   "text": "if(status==cudaSuccess && previous!=device)status=cudaSetDevice(device);"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:83",
+   "call": "cudaSetDevice",
+   "class": "consumes_no_raise",
+   "text": "status=cudaSetDevice(previous);"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:102",
+   "call": "cudaMallocAsync",
+   "class": "consumes_no_raise",
+   "text": "auto status=cudaMallocAsync(&a.storage->ptr,bytes,0);"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:105",
+   "call": "cudaStreamSynchronize",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaStreamSynchronize(0),\"ApaDecodeSession (cudaMallocAsync OOM retry)\",\"cudaStreamSynchronize (drain)\");"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:107",
+   "call": "cudaMallocAsync",
+   "class": "assigned",
+   "text": "status=cudaMallocAsync(&a.storage->ptr,bytes,0);"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:122",
+   "call": "cudaMemcpy",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy(table.data_ptr(),source.data_ptr(),table.storage->nbytes,cudaMemcpyHostToDevice),"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:317",
+   "call": "cudaMemcpy2DAsync",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemcpy2DAsync(target,apa_ds1::mul(dst.shape[2],D*sizeof(uint16_t)),"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_prefill.cuh:246",
+   "call": "cudaMemset",
+   "class": "raises_slot_kept",
+   "text": "check_cuda_status(cudaMemset(bulk.data_ptr(),0xff,bulk.numel()*sizeof(float)),\"apa_spq_packed_prefill\","
+  }
+ ]
+}

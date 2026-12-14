@@ -1,0 +1,212 @@
+{
+ "package_parent": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/build-eng8s0/pkg",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99"
+ },
+ "method": "ENG8 S0 probes for items 2 and 3 on the CPU (GPU hidden) under the host-memory runtime stand-in\n(support/eng8s0_fakert.c). Each case runs in its own child. Writes artifacts/eng8_s0/probe/FAKERT_PROBES.json.\n\nUsage (worktree root): python3 -B -P artifacts/eng8_s0/scripts/eng8s0_fakert_probe.py <package parent dir>\n\nItem 3 cases: a control (a + a on CUDA-labelled tensors), then the same op after a caught allocation failure raised by\nthe engine's own Storage constructor (expand to a 2^38-element output; the stand-in fails allocations above 1 GiB), and\nthe same with tc.empty (whose binding consumes the slot after the constructor raises, bindings.cpp:1345-1349) as a\nsecond control. Item 2 cases: with device 1 current, the compact packed_rotate / packed_prepare / packed_append and\nthe guarded packed_prepare_pitched on tensors labelled cuda:0; the stand-in counts allocations and launches per current\ndevice and cudaSetDevice calls.\n\nPrior art: process-per-case isolation and LD_PRELOAD interposition as in ENG3/ENG5's probes (this repo). No other\nprior art known to me.\n",
+ "rows": [
+  {
+   "case": "item3_control",
+   "innocent_add": {
+    "outcome": "ok",
+    "shape": [
+     4
+    ],
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 1,
+     "alloc_dev1": 0,
+     "launch_dev0": 1,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   }
+  },
+  {
+   "case": "item3_after_storage_oom",
+   "refused_expand_2^38": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cudaMalloc failed: out of memory",
+    "slot_after": 2,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 0,
+     "launch_dev0": 0,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 2
+    }
+   },
+   "innocent_tensor_upload": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "CUDA error at from_host: out of memory",
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 1,
+     "alloc_dev1": 0,
+     "launch_dev0": 0,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   },
+   "innocent_add_after_slot_reported": {
+    "outcome": "ok",
+    "shape": [
+     4
+    ],
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 1,
+     "alloc_dev1": 0,
+     "launch_dev0": 1,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   },
+   "refused_expand_again": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cudaMalloc failed: out of memory",
+    "slot_after": 2,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 0,
+     "launch_dev0": 0,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 2
+    }
+   },
+   "harness_consumed": 2,
+   "innocent_add_after_harness_consume": {
+    "outcome": "ok",
+    "shape": [
+     4
+    ],
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 1,
+     "alloc_dev1": 0,
+     "launch_dev0": 1,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   }
+  },
+  {
+   "case": "item3_after_empty_oom",
+   "refused_empty_2^38": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cudaMalloc failed: out of memory",
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 0,
+     "launch_dev0": 0,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 2
+    }
+   },
+   "innocent_add": {
+    "outcome": "ok",
+    "shape": [
+     4
+    ],
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 1,
+     "alloc_dev1": 0,
+     "launch_dev0": 1,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   }
+  },
+  {
+   "case": "item2_packed_rotate",
+   "k_device": "cuda:0",
+   "call": {
+    "outcome": "ok",
+    "shape": [
+     1,
+     1,
+     1,
+     128
+    ],
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 1,
+     "launch_dev0": 0,
+     "launch_dev1": 1,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   },
+   "current_device_after": 1
+  },
+  {
+   "case": "item2_packed_prepare",
+   "k_device": "cuda:0",
+   "call": {
+    "outcome": "ok",
+    "shape": null,
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 2,
+     "launch_dev0": 0,
+     "launch_dev1": 1,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   },
+   "current_device_after": 1
+  },
+  {
+   "case": "item2_packed_append",
+   "k_device": "cuda:0",
+   "call": {
+    "outcome": "ok",
+    "shape": null,
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 0,
+     "alloc_dev1": 0,
+     "launch_dev0": 0,
+     "launch_dev1": 1,
+     "cudaSetDevice_calls": 0,
+     "oom": 0
+    }
+   },
+   "current_device_after": 1
+  },
+  {
+   "case": "item2_packed_prepare_pitched_control",
+   "k_device": "cuda:0",
+   "call": {
+    "outcome": "ok",
+    "shape": null,
+    "slot_after": 0,
+    "counts": {
+     "alloc_dev0": 2,
+     "alloc_dev1": 0,
+     "launch_dev0": 1,
+     "launch_dev1": 0,
+     "cudaSetDevice_calls": 2,
+     "oom": 0
+    }
+   },
+   "current_device_after": 1
+  }
+ ]
+}

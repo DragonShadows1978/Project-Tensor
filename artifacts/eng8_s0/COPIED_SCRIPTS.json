@@ -1,0 +1,99 @@
+{
+ "order": "orders/ENG8_S0_BACKLOG_SURVEY.md L08",
+ "rows": [
+  {
+   "copied_from": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_build.py (eng5 HEAD 5d12b1056; sha256 equals git show HEAD:scripts/eng5_build.py)",
+   "byte_for_byte_copy": "orig/eng5_build.py",
+   "sha256_before": "38ef3bf2b3fef73e03214d921658fe0d280f99ef86a8f932304fd734a7159404",
+   "working_copy": "scripts/eng5_build.py",
+   "sha256_after": "14950b524a2779dbd20b041731de4d124d5967510ee431da8aeb01005c03cbff",
+   "changed_literal_lines": [
+    "-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))",
+    "+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\", \"..\", \"..\"))",
+    "-         \"-p\", \"CPUWeight=50\", \"--setenv=TMPDIR=/tmp/eng5_tmp\", \"--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc\",",
+    "+         \"-p\", \"CPUWeight=50\", \"--setenv=TMPDIR=/tmp/eng8s0_tmp\", \"--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc\",",
+    "-                    else \"artifacts/eng5/build\")",
+    "+                    else \"artifacts/eng8_s0/build\")",
+    "-    if free < 40 * 10 ** 9:",
+    "-        raise SystemExit(f\"STOP before {step}: /mnt/ForgeRealm free {free} B < 40 GB\")",
+    "+    if free < 35 * 10 ** 9:",
+    "+        raise SystemExit(f\"STOP before {step}: /mnt/ForgeRealm free {free} B < 35 GB\")",
+    "-    build = os.path.join(ROOT, \"tensor_cuda/build-eng5\", arm)",
+    "+    build = os.path.join(ROOT, \"tensor_cuda/build-eng8s0\", arm)"
+   ]
+  },
+  {
+   "copied_from": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_catalogue.py (eng5 HEAD 5d12b1056; sha256 equals git show HEAD:scripts/eng5_catalogue.py)",
+   "byte_for_byte_copy": "orig/eng5_catalogue.py",
+   "sha256_before": "7223eef9ec483c046810609b1b3c19692a706eb860aade9600849257a5c0765f",
+   "working_copy": "scripts/eng5_catalogue.py",
+   "sha256_after": "7223eef9ec483c046810609b1b3c19692a706eb860aade9600849257a5c0765f",
+   "changed_literal_lines": []
+  },
+  {
+   "copied_from": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_probe.py (eng5 HEAD 5d12b1056; sha256 equals git show HEAD:scripts/eng5_probe.py)",
+   "byte_for_byte_copy": "orig/eng5_probe.py",
+   "sha256_before": "c5007c8c4181b7d80c0acdf348123943cee1d97f53c831615c0a6c7ecf33f601",
+   "working_copy": "scripts/eng5_probe.py",
+   "sha256_after": "fdf60d025947be5f73050e2809e0eba414403ecd01c1db38f447bf60d82144e0",
+   "changed_literal_lines": [
+    "-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))",
+    "-SUPPORT = os.path.join(ROOT, \"tensor_cuda\", \"tests\", \"support\")",
+    "-SHIM_DIR = os.environ.get(\"ENG5_SCRATCH_DIR\", \"/tmp/eng5\") + \"_shim\"  # ENG5-F2: scratch prefix overridable (default unchanged)",
+    "+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\", \"..\", \"..\"))",
+    "+SUPPORT = os.path.join(ROOT, \"tensor_cuda\", \"tests\", \"support\"); SUPPORT_E5 = os.path.join(ROOT, \"artifacts\", \"eng8_s0\", \"support\")",
+    "+SHIM_DIR = os.environ.get(\"ENG5_SCRATCH_DIR\", \"/tmp/eng8s0\") + \"_shim\"  # ENG5-F2: scratch prefix overridable (default unchanged)",
+    "-                    \"-o\", eng5, os.path.join(SUPPORT, \"eng5_cuda_shim.c\"), \"-ldl\"], check=True, timeout=120)",
+    "+                    \"-o\", eng5, os.path.join(SUPPORT_E5, \"eng5_cuda_shim.c\"), \"-ldl\"], check=True, timeout=120)",
+    "-import eng5_catalogue as cat",
+    "+import eng8s0_catalogue as cat",
+    "-    env = dict(os.environ, CUDA_VISIBLE_DEVICES=\"\", TC_APA_SP=\"1\", LD_PRELOAD=eng3 + \":\" + eng5, PYTHONDONTWRITEBYTECODE=\"1\",",
+    "-               TMPDIR=os.environ.get(\"TMPDIR\", \"/tmp/eng5_tmp\"))",
+    "+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=\"99\", TC_APA_SP=\"1\", LD_PRELOAD=eng3 + \":\" + eng5, PYTHONDONTWRITEBYTECODE=\"1\",",
+    "+               TMPDIR=os.environ.get(\"TMPDIR\", \"/tmp/eng8s0_tmp\"))",
+    "-        p = subprocess.run([sys.executable, \"-B\", \"-P\", \"-c\", CHILD, pkg_parent, os.path.join(ROOT, \"scripts\"), mode,",
+    "+        p = subprocess.run([sys.executable, \"-B\", \"-P\", \"-c\", CHILD, pkg_parent, os.path.join(ROOT, \"artifacts\", \"eng8_s0\", \"scripts\"), mode,",
+    "-                           cwd=\"/tmp/eng5_tmp\")",
+    "+                           cwd=\"/tmp/eng8s0_tmp\")",
+    "-    sys.path.insert(0, os.path.join(ROOT, \"scripts\"))",
+    "-    import eng5_catalogue as cat",
+    "+    sys.path.insert(0, os.path.join(ROOT, \"artifacts\", \"eng8_s0\", \"scripts\"))",
+    "+    import eng8s0_catalogue as cat",
+    "-    res = {\"package_parent\": pkg_parent, \"env\": {\"CUDA_VISIBLE_DEVICES\": \"\"}, \"rows\": []}",
+    "+    res = {\"package_parent\": pkg_parent, \"env\": {\"CUDA_VISIBLE_DEVICES\": \"99\"}, \"rows\": []}"
+   ]
+  },
+  {
+   "copied_from": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_census.py (eng5 HEAD 5d12b1056; sha256 equals git show HEAD:scripts/eng5_census.py)",
+   "byte_for_byte_copy": "orig/eng5_census.py",
+   "sha256_before": "3c26d40f1e195d86320803a57a1585ecd50c42a6b5e71784c4308976d5ed3404",
+   "working_copy": "scripts/eng5_census.py",
+   "sha256_after": "d932b492657bb3fe33bbf45f781244473b7beb54567a585b6401810699733eb7",
+   "changed_literal_lines": [
+    "-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))",
+    "-sys.path.insert(0, os.path.join(ROOT, \"scripts\"))",
+    "+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\", \"..\", \"..\"))",
+    "+sys.path.insert(0, os.path.join(ROOT, \"artifacts\", \"eng8_s0\", \"scripts\"))",
+    "-B_SRC = \"/tmp/eng5_src_B/tensor_cuda\"",
+    "+B_SRC = \"/tmp/eng8s0_src/tensor_cuda\""
+   ]
+  },
+  {
+   "copied_from": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/tensor_cuda/tests/support/eng5_cuda_shim.c (eng5 HEAD 5d12b1056; sha256 equals git show HEAD:tensor_cuda/tests/support/eng5_cuda_shim.c)",
+   "byte_for_byte_copy": "orig/eng5_cuda_shim.c",
+   "sha256_before": "3f9e605c4aa1f2c718ed6edba0ee4bd08d6a18c0e32c567bab1b27774af676fe",
+   "working_copy": "support/eng5_cuda_shim.c",
+   "sha256_after": "3f9e605c4aa1f2c718ed6edba0ee4bd08d6a18c0e32c567bab1b27774af676fe",
+   "changed_literal_lines": []
+  }
+ ],
+ "new_files_not_copies": [
+  "scripts/eng8s0_catalogue.py",
+  "scripts/eng8s0_census.py",
+  "scripts/eng8s0_slot_census.py",
+  "scripts/eng8s0_launch_census.py",
+  "scripts/eng8s0_fakert_probe.py",
+  "support/eng8s0_fakert.c"
+ ],
+ "note": "eng5_build.py ran (BUILD_B.json); eng5_census.py is imported for binding_lines only; eng5_probe.py ran the host mode"
+}

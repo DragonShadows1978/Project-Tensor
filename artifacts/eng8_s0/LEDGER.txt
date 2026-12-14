@@ -1,0 +1,32 @@
+ENG8 S0 ledger (seat Claude Opus 5.5; order orders/ENG8_S0_BACKLOG_SURVEY.md at 0f9cf0390; base 6b5c257a5)
+
+2026-12-14 15:28 EST  Read HOUSE_RULES, AGENTS.md, the order, ENG5 REPORT.md (mechanism doc), tensor_cuda/CHANGELOG.md, ENG5-REV1/2/3
+                      receipts (git show 51182b7f7, fb10c24b4, 0764373c9) and ENG5-F2's REPORT_F2.md. Mechanism matches the order.
+15:30  preflight_L01.txt: versions (python 3.12.3, grep 3.11, cmake 3.28.3, nvcc 12.0 and 12.6, gcc 13.3.0, rg 14.1.1);
+       HEAD f37f9ca21 has no product difference from 6b5c257a5; L58 census (no hit in tensor_cuda/tensor_cuda); disk 42.5 GB, MemAvailable 23 GB.
+15:31  Copied scripts/eng5_{build,catalogue,probe,census}.py and tests/support/eng5_cuda_shim.c byte for byte into orig/ (sha256 equal
+       to git show 5d12b1056:<path>); working copies with literal changes in scripts/ and support/ (COPIED_SCRIPTS.json).
+       Slip L56(a): `git hash-object` (read-only use) was denied by the git-write hook; replaced by `git show HEAD:<path> | sha256sum`.
+15:33  git archive 6b5c257a5 tensor_cuda -> /tmp/eng8s0_src. Build B via scripts/eng5_build.py in its own systemd scope (MemoryMax=12G,
+       OOMPolicy=continue, CPUWeight=50, nice 19): configure 5 s, build 3 min 52 s, exit 0; module 5803ab44...a70c7 (build/BUILD_B.json).
+       Package assembled at tensor_cuda/build-eng8s0/pkg (module + package Python copied from the archive).
+15:39  Slip L56(a): a smoke import under `python3 -I` failed (numpy is in the user site); re-run with -B -P.
+       Observation: with the GPU hidden, cudaGetLastError returns cudaErrorNoDevice on every read, so a real-runtime CPU witness for item 3
+       is impossible (cat of empty host tensors raises 'CUDA error at cat: no CUDA-capable device' in a fresh process).
+15:42  Probe host mode (scripts/eng5_probe.py, CUDA_VISIBLE_DEVICES=99): 194 rows. Census join (scripts/eng8s0_census.py).
+       Repair L56(b) 1 of 3 (eng8s0_catalogue.py): the first run had the six new packed/session entries as compute placeholders and lacked
+       write_rows / row-pair reclassification and ENG5-F1's intn call fix; corrected (source cites) and re-run probe + census.
+       Result: static 125 compute / 59 refuse / 12 host / 65 none (261); measured 123 reach a launch or cuBLAS call with all-host operands.
+       Slip L56(a): an early consumer grep used `timeout 120 command rg` (rc 127, read as no hits); re-run as `timeout 300 rg`.
+15:50  Slot census (scripts/eng8s0_slot_census.py). Repair L56(b) 1 of 3: string literals were matched as calls; strip them, re-run.
+       85 raises_slot_kept, 12 ignored, 21 assigned, 9 raises_consumes, 9 consumes_no_raise.
+15:52  Runtime stand-in support/eng8s0_fakert.c + scripts/eng8s0_fakert_probe.py. First run: the item-3 child stopped at the innocent
+       upload with 'CUDA error at from_host: out of memory' (the defect itself, raised outside a recorded step). Repair L56(b) 1 of 3:
+       every step recorded. Final: item 3 stale OOM reported by the next tc.tensor upload; controls pass; item 2 compact rotate/prepare/
+       append allocate and launch on the current device 1 for cuda:0 operands, pitched control switches and restores.
+15:55  Launch-site census (scripts/eng8s0_launch_census.py): 201 launch statements, 27 pass only computed pointers.
+       nvcc 12.6 launch-expansion check (probe/LAUNCH_EXPANSION.txt): kernel arguments are evaluated after __cudaPushCallConfiguration.
+15:56-16:01  Consumer greps (Voice 1847f6b, GRAPA f22ad802, GRM /mnt/ForgeRealm/GraftRepository 1dea9f5; the order's GraftRepositoryMemory
+       path does not exist). Wrote docs/ENG8_S0_SURVEY.md, COPIED_SCRIPTS.json, this ledger.
+Prior art for every script and the stand-in: see docs/ENG8_S0_SURVEY.md "Prior art"; each script's docstring carries its line.
+No GPU use, no git writes, nothing deleted. Scratch: /tmp/eng8s0_src, /tmp/eng8s0_tmp, /tmp/eng8s0_shim, /tmp/eng8s0_helpers.
