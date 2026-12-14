@@ -1,0 +1,820 @@
+{
+ "fit_rule_bytes": 11811160064,
+ "defects": [
+  {
+   "id": "D1",
+   "entry": "apa_quantize_gather",
+   "public_binding": "bindings.cpp:2353",
+   "sites": [
+    "kernels.cu:2141:12"
+   ],
+   "smallest_operand": "boundaries fp16 [2^31] (4 GiB), codebook fp16 [2^31 + 1], rotated fp16 [1]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "boundaries [2^31] fp16",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "codebook [2^31+1] fp16",
+     "bytes": 4294967298,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "rotated+out",
+     "bytes": 4,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 8.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "nb < 0: the binary search never runs and every element maps to codebook[0]; returns normally",
+   "eng6_refusal_stops_it": "no (apa_quantize_gather has no range check)",
+   "consumers": "GRAPA grapa/codebooks.py:80 passes boundaries of (1 << bits) - 1 entries; far below 2^31",
+   "note": ""
+  },
+  {
+   "id": "D2",
+   "entry": "apa_blend_softmax",
+   "public_binding": "bindings.cpp:2640",
+   "sites": [
+    "kernels.cu:4478:46",
+    "kernels.cu:4483:46"
+   ],
+   "smallest_operand": "bulk fp16 [1, 2^31], rank fp16 [1, 2^31] (same shape as bulk in a faithful call)",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "bulk",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "rank",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    }
+   ],
+   "total_GiB": 12.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "S < 0: the row loops never run, the output is never written (uninitialised memory returned); S = 2^32 + s narrows to s and the kernel reads a stride-s row",
+   "eng6_refusal_stops_it": "no (only rows is checked, kernels.cu:4469)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths); GRAPA grapa/attention.py:16 names it in a comment only",
+   "note": "rank's shape is not validated against bulk (a separate defect, not a narrowing): a 1-element rank would let a GPU line run in 8 GiB, but only by relying on that second defect. A refusal placed before the output allocation lets the fixed build's witness run with bulk + rank = 8 GiB on the GPU."
+  },
+  {
+   "id": "D3",
+   "entry": "apa_blend_softmax_sink",
+   "public_binding": "bindings.cpp:2648",
+   "sites": [
+    "kernels.cu:4634:29",
+    "kernels.cu:4639:29"
+   ],
+   "smallest_operand": "bulk and rank fp16 [1, 1, 1, 2^31] (rank shape enforced equal, kernels.cu:4617), sinks fp16 [1]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "bulk",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "rank",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "sinks",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 12.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "as D2",
+   "eng6_refusal_stops_it": "no (only rows = B*H*L, kernels.cu:4625)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": "With the refusal before the output allocation, the fixed build's witness needs bulk + rank = 8 GiB."
+  },
+  {
+   "id": "D4",
+   "entry": "int4_linear_fused (tile path)",
+   "public_binding": "bindings.cpp:2362",
+   "sites": [
+    "kernels.cu:4874:11"
+   ],
+   "smallest_operand": "group_size 1, K = 2^31: x fp16 [1, 2^31], packed [1, 2^30], scales fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed",
+     "bytes": 1073741824,
+     "GiB": 1.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 9.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "G < 0 in the tile kernel's scale index; at this size K's own wrap (D6) already empties the k loop, so a G-only effect needs K >= 2^32 (CPU model)",
+   "eng6_refusal_stops_it": "no (K is checked for int64 overflow only, kernels.cu:4703)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D5",
+   "entry": "int4_linear_fused (GEMV path, M = 1)",
+   "public_binding": "bindings.cpp:2362",
+   "sites": [
+    "kernels.cu:4902:46"
+   ],
+   "smallest_operand": "N = 2^31, K = 8, group_size 8: packed [2^31, 4], scales fp16 [2^31, 1], out fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "packed",
+     "bytes": 8589934592,
+     "GiB": 8.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "x",
+     "bytes": 16,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 16.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "N < 0: every warp returns at n >= N; out is never written",
+   "eng6_refusal_stops_it": "no (only the grid (N + 7) / 8 is checked, kernels.cu:4885)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D6a",
+   "entry": "int4_linear_fused (tile path) M",
+   "public_binding": "bindings.cpp:2362",
+   "sites": [
+    "kernels.cu:4922:42"
+   ],
+   "smallest_operand": "M = 2^31, K = 2: x fp16 [2^31, 2], out fp16 [2^31, 1]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 8589934592,
+     "GiB": 8.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed+scales",
+     "bytes": 4,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 12.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "row < M is never true: out is never written",
+   "eng6_refusal_stops_it": "no (only (M + 15) / 16, kernels.cu:4914)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D6b",
+   "entry": "int4_linear_fused (tile path) N",
+   "public_binding": "bindings.cpp:2362",
+   "sites": [
+    "kernels.cu:4922:50"
+   ],
+   "smallest_operand": "N = 2^31, K = 2, group_size 2 (not a multiple of 8, so the tile path): packed [2^31, 1], scales fp16 [2^31, 1], out fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "packed",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "x",
+     "bytes": 4,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 10.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "col < N is never true: out is never written",
+   "eng6_refusal_stops_it": "no (only (N + 15) / 16, kernels.cu:4913)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": "10 GiB: inside the 11 GiB rule but tight; lead to check free memory on the device"
+  },
+  {
+   "id": "D6c",
+   "entry": "int4_linear_fused (tile path) K",
+   "public_binding": "bindings.cpp:2362",
+   "sites": [
+    "kernels.cu:4922:58"
+   ],
+   "smallest_operand": "K = 2^31, group_size 2^30 (G = 2), M = N = 1: x fp16 [1, 2^31], packed [1, 2^30], scales fp16 [1, 2]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed",
+     "bytes": 1073741824,
+     "GiB": 1.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4,
+     "GiB": 0.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 5.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "the k loop never runs: out = 0 instead of x . dequant(W)",
+   "eng6_refusal_stops_it": "no (K is checked for int64 overflow only, kernels.cu:4703)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D7",
+   "entry": "intn_linear_fused (GEMV path)",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5349:46"
+   ],
+   "smallest_operand": "N = 2^31, in_features K = 1, bits 2, group_size 1: packed [2^31, 1], scales fp16 [2^31, 1], out fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "packed",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "x",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 10.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "every warp returns at n >= N: out is never written",
+   "eng6_refusal_stops_it": "no (only (N + 7) / 8, kernels.cu:5333)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": "10 GiB: tight, lead to check"
+  },
+  {
+   "id": "D8a",
+   "entry": "intn_linear_fused (tile path) M",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5369:42"
+   ],
+   "smallest_operand": "M = 2^31, K = 1, bits 2, group_size 1, N = 1: x fp16 [2^31, 1], out fp16 [2^31, 1]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed+scales",
+     "bytes": 4,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 8.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "row < M is never true: out is never written",
+   "eng6_refusal_stops_it": "no (only (M + 15) / 16, kernels.cu:5361)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D8b",
+   "entry": "intn_linear_fused (tile path) N",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5369:50"
+   ],
+   "smallest_operand": "N = 2^31 with M = 2, K = 1: out fp16 [2, 2^31], packed [2^31, 1], scales fp16 [2^31, 1]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "out",
+     "bytes": 8589934592,
+     "GiB": 8.0
+    },
+    {
+     "tensor": "packed",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    }
+   ],
+   "total_GiB": 14.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "col < N is never true: out is never written",
+   "eng6_refusal_stops_it": "no (only (N + 15) / 16, kernels.cu:5360)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D8c",
+   "entry": "intn_linear_fused (tile path) K",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5369:58"
+   ],
+   "smallest_operand": "K = 2^31, bits 2, group_size 2^30 (G = 2), M = N = 1: x fp16 [1, 2^31], packed [1, 2^29]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed",
+     "bytes": 536870912,
+     "GiB": 0.5
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4,
+     "GiB": 0.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 4.5,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "the k loop never runs: out = 0",
+   "eng6_refusal_stops_it": "no (kernels.cu:5131-5135 check only int64 overflow)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D8d",
+   "entry": "intn_linear_fused (tile path) bytes",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5369:66"
+   ],
+   "smallest_operand": "bytes = ceil(K * 3 / 8) = 2^31 at K = 5726623062 (bits 3): x fp16 [1, K]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 11453246124,
+     "GiB": 10.667
+    },
+    {
+     "tensor": "packed",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    }
+   ],
+   "total_GiB": 12.667,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "wrong packed row stride; masked at this size by K's own wrap (D8c)",
+   "eng6_refusal_stops_it": "no",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D8e",
+   "entry": "intn_linear_fused (tile path) G",
+   "public_binding": "bindings.cpp:2372",
+   "sites": [
+    "kernels.cu:5370:27"
+   ],
+   "smallest_operand": "group_size 1, K = 2^31: scales fp16 [1, 2^31], x fp16 [1, 2^31], packed [1, 2^29]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "packed",
+     "bytes": 536870912,
+     "GiB": 0.5
+    },
+    {
+     "tensor": "out",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 8.5,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "G < 0 in the scale index; masked at this size by K's wrap (D8c); a G-only effect needs K >= 2^32",
+   "eng6_refusal_stops_it": "no",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D9",
+   "entry": "mxfp4_linear / mxfp4_linear_expert (GEMV path)",
+   "public_binding": "bindings.cpp:2376, :2378",
+   "sites": [
+    "kernels.cu:5599:46"
+   ],
+   "smallest_operand": "N = 2^31, G = 1 (K = 32): blocks [2^31, 1, 16], scales [2^31, 1], out fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "blocks",
+     "bytes": 34359738368,
+     "GiB": 32.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    }
+   ],
+   "total_GiB": 38.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "out never written",
+   "eng6_refusal_stops_it": "no (only (N + 7) / 8, kernels.cu:5584)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D10a",
+   "entry": "mxfp4 (tile path) M",
+   "public_binding": "bindings.cpp:2376, :2378",
+   "sites": [
+    "kernels.cu:5619:42"
+   ],
+   "smallest_operand": "M = 2^31, K = 32: x fp16 [2^31, 32]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "x",
+     "bytes": 137438953472,
+     "GiB": 128.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    }
+   ],
+   "total_GiB": 132.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "out never written",
+   "eng6_refusal_stops_it": "no (only (M + 15) / 16, kernels.cu:5611)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D10b",
+   "entry": "mxfp4 (tile path) N",
+   "public_binding": "bindings.cpp:2376, :2378",
+   "sites": [
+    "kernels.cu:5619:50"
+   ],
+   "smallest_operand": "N = 2^31, G = 1, M = 2: blocks [2^31, 1, 16]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "blocks",
+     "bytes": 34359738368,
+     "GiB": 32.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 2147483648,
+     "GiB": 2.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 8589934592,
+     "GiB": 8.0
+    }
+   ],
+   "total_GiB": 42.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "out never written",
+   "eng6_refusal_stops_it": "no (only (N + 15) / 16, kernels.cu:5610)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D10c",
+   "entry": "mxfp4 (tile path) K",
+   "public_binding": "bindings.cpp:2376, :2378",
+   "sites": [
+    "kernels.cu:5619:58"
+   ],
+   "smallest_operand": "G = 2^26 (K = 2^31), M = N = 1: blocks [1, 2^26, 16], scales [1, 2^26], x fp16 [1, 2^31]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "blocks",
+     "bytes": 1073741824,
+     "GiB": 1.0
+    },
+    {
+     "tensor": "scales",
+     "bytes": 67108864,
+     "GiB": 0.062
+    },
+    {
+     "tensor": "x",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    },
+    {
+     "tensor": "out",
+     "bytes": 2,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 5.063,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "the k loop never runs: out = 0",
+   "eng6_refusal_stops_it": "no (kernels.cu:5568 checks only int64 overflow of 32 * G)",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D10d",
+   "entry": "mxfp4 (tile path) G",
+   "public_binding": "bindings.cpp:2376, :2378",
+   "sites": [
+    "kernels.cu:5619:66"
+   ],
+   "smallest_operand": "G = 2^31: blocks [1, 2^31, 16], x fp16 [1, 2^36]",
+   "narrowed_value_before": 2147483648,
+   "narrowed_value_after": -2147483648,
+   "device_tensors": [
+    {
+     "tensor": "blocks",
+     "bytes": 34359738368,
+     "GiB": 32.0
+    },
+    {
+     "tensor": "x",
+     "bytes": 137438953472,
+     "GiB": 128.0
+    }
+   ],
+   "total_GiB": 160.0,
+   "gpu_witness_fits_12GB": false,
+   "witness": "CPU arithmetic model (operands exceed the 12 GB device)",
+   "effect_on_current_build": "masked by K's wrap",
+   "eng6_refusal_stops_it": "no",
+   "consumers": "no call in Voice engine or GRM; GRAPA product code does not call it (grep, product paths)",
+   "note": ""
+  },
+  {
+   "id": "D11",
+   "entry": "Tensor.sort",
+   "public_binding": "bindings.cpp:2045-2046",
+   "sites": [
+    "bindings.cpp:2046:46"
+   ],
+   "smallest_operand": "a tensor whose last extent is 2^32 (k narrows to 0); 2^31 narrows k to -2^31",
+   "narrowed_value_before": 4294967296,
+   "narrowed_value_after": 0,
+   "device_tensors": [
+    {
+     "tensor": "input uint8 [2^32] (dtype not checked before the k == 0 return)",
+     "bytes": 4294967296,
+     "GiB": 4.0
+    }
+   ],
+   "total_GiB": 4.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "last extent 2^32: returns empty values and indices of shape (0,) with no error; last extent 2^31: refused with 'topk: selected index k=-2147483648 out of range' (kernels.cu:6233-6235), a refusal naming a k the caller never passed",
+   "eng6_refusal_stops_it": "no (topk_nd's k range check sees the narrowed k)",
+   "consumers": "no Tensor.sort call found in Voice, GRAPA or GRM product code: every `.sort(` hit is numpy or a list",
+   "note": "The k == 0 return precedes any dispatch or launch (kernels.cu:6239), so a host tensor of 4 GiB shows the wrong result on the CPU; lead to check that a 2^32-element host uint8 tensor can be built through the public API."
+  },
+  {
+   "id": "D12",
+   "entry": "apa_gemm_selective_attention, _cached, _debug, apa_blend_softmax, apa_blend_softmax_sink (scalar Lq and window)",
+   "public_binding": "bindings.cpp:2534, :2545, :2569, :2640, :2648",
+   "sites": [
+    "bindings.cpp:2540:24",
+    "bindings.cpp:2540:39",
+    "bindings.cpp:2552:24",
+    "bindings.cpp:2552:39",
+    "bindings.cpp:2574:9",
+    "bindings.cpp:2574:24",
+    "bindings.cpp:2644:47",
+    "bindings.cpp:2644:62",
+    "bindings.cpp:2653:49",
+    "bindings.cpp:2653:64"
+   ],
+   "smallest_operand": "Lq = 2^32 + 5 (narrows to 5) or Lq = 2^31 (narrows to -2^31, the legacy Lq <= 0 path); any small operands",
+   "narrowed_value_before": 4294967301,
+   "narrowed_value_after": 5,
+   "device_tensors": [
+    {
+     "tensor": "small q/k/v or bulk/rank",
+     "bytes": 4096,
+     "GiB": 0.0
+    }
+   ],
+   "total_GiB": 0.0,
+   "gpu_witness_fits_12GB": true,
+   "witness": "GPU line",
+   "effect_on_current_build": "the call runs with a different causal geometry and returns normally (no error)",
+   "eng6_refusal_stops_it": "no (the narrowing happens in the binding, before the engine)",
+   "consumers": "no consumer passes Lq or window near 2^31 (GRAPA product code does not call these entries)",
+   "note": "Scalar argument, not an operand extent: lead ruling R-2. A refusal in the binding runs before any device work, so the fixed build's witness is a CPU row."
+  }
+ ],
+ "gpu_witness_possible": [
+  "D1",
+  "D4",
+  "D6b",
+  "D6c",
+  "D7",
+  "D8a",
+  "D8c",
+  "D8e",
+  "D10c",
+  "D11",
+  "D12"
+ ],
+ "cpu_model_only": [
+  "D2",
+  "D3",
+  "D5",
+  "D6a",
+  "D8b",
+  "D8d",
+  "D9",
+  "D10a",
+  "D10b",
+  "D10d"
+ ],
+ "l55_examples": {
+  "defect_reachable": {
+   "site": "kernels.cu:2141:12",
+   "expression": "(int)boundaries.numel()",
+   "operand": "boundaries [2^31]",
+   "before": 2147483648,
+   "after": -2147483648,
+   "stopped_by": "nothing"
+  },
+  "guarded_upstream": {
+   "site": "kernels.cu:3078:13",
+   "expression": "(int)k.shape[1]",
+   "operand": "k.shape[1] = 2^31",
+   "before": 2147483648,
+   "after": -2147483648,
+   "stopped_by": "check_attention_int_extents at kernels.cu:3073 refuses k.shape[1] > INT_MAX first, so the narrowing never sees it"
+  },
+  "harmless": {
+   "site": "kernels.cu:686:37",
+   "expression": "static_cast<int>((n + 255) / 256)",
+   "operand": "n = 12 * 2^30 (every byte of the 12 GB device as one-byte elements)",
+   "before": 50331648,
+   "after": 50331648,
+   "bound": "a change needs n >= 2^39 - 255 = 549755813633 elements",
+   "at_bound_before": 2147483648,
+   "at_bound_after": -2147483648
+  },
+  "unclassified": "none (0 sites)"
+ },
+ "census_counts": {
+  "harmless": 88,
+  "defect_reachable": 32,
+  "guarded_upstream": 408
+ }
+}
