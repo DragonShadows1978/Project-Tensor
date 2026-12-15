@@ -1214,3 +1214,117 @@ def test_gl1_type_name_refusal(stand_in, arg, case):
     assert c["message"] == f"causal_pv: {arg} must be an int (got {name})", c
     assert c["cause"] == cause, c
     assert c["counts"]["calls"] == 0 and c["slot_after"] == 0, c
+
+
+# ENG8A-F5 GM1 (REV5-F01). Prior art: PyTorch's GradMode (thread-local there; one global mode here); LD_PRELOAD
+# interposition (this file's stand-in).
+CHILD_F5 = r'''
+import ctypes, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import tensor_cuda as tc
+L = ctypes.CDLL(None)
+for n in ("eng8_launch", "eng8_alloc"):
+    getattr(L, n).restype = ctypes.c_ulong
+L.cudaPeekAtLastError.restype = ctypes.c_int
+hook, start, req = sys.argv[2].split(":")
+rec = {"row": sys.argv[2], "module": os.path.realpath(tc._C.__file__)}
+x = tc.tensor(np.array([1.0, np.nan, np.inf, -np.inf, 2.0], np.float32), device="cuda", requires_grad=req == "1")
+tc._C.set_grad_enabled(start == "1")
+if hook != "none":
+    os.environ["ENG8AF5_HOOK"] = hook
+L.eng8_reset()
+try:
+    y = x.nan_to_num()
+finally:
+    os.environ.pop("ENG8AF5_HOOK", None)
+    mode_after = tc.is_grad_enabled()
+    tc._C.set_grad_enabled(True)
+rec["forward"] = {"launches": L.eng8_launch(0), "allocs": L.eng8_alloc(0), "mode_after": mode_after,
+                  "y_requires_grad": y.requires_grad, "slot_after": L.cudaPeekAtLastError()}
+print("ENG8AF5FWD " + json.dumps(rec), flush=True)
+if y.requires_grad:
+    L.eng8_reset()
+    try:
+        y.backward(); rec["backward"] = {"outcome": "ok"}
+    except Exception as e:
+        rec["backward"] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)[:400]}
+    rec["backward"].update(slot_after=L.cudaPeekAtLastError(), launches=L.eng8_launch(0))
+    g = x.grad
+    rec["grad_shape"] = None if g is None else list(g.shape)
+print("ENG8AF5ROW " + json.dumps(rec), flush=True)
+'''
+
+
+def run_row_f5(stand_in, row):
+    env = dict(os.environ, LD_PRELOAD=stand_in, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("ENG8AF5_HOOK", None)
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F5, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    full = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF5ROW ")]
+    fwd = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF5FWD ")]
+    if full:
+        rec = json.loads(full[-1][11:])
+    elif fwd:
+        rec = json.loads(fwd[-1][11:])
+        rec["backward"] = {"outcome": "child ended", "child_exit": p.returncode}
+    else:
+        rec = {"row": row, "child_error": p.returncode, "stderr_tail": p.stderr[-2000:]}
+    rec["child_exit"] = p.returncode
+    rec["hook_lines"] = [l.strip() for l in p.stderr.splitlines() if l.startswith("ENG8AF5_HOOK")]
+    rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
+    rec["stderr_tail"] = p.stderr[-600:]
+    out = os.environ.get("ENG8A_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "gm1_" + row.replace(":", "__") + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    assert "child_error" not in rec, rec
+    return rec
+
+
+def gm1_mask_taken(fwd):
+    counts = (fwd["launches"], fwd["allocs"])
+    assert counts in ((1, 1), (2, 2)), fwd
+    return counts == (2, 2)
+
+
+def gm1_backward_ran(rec):
+    assert rec["child_exit"] == 0, rec
+    b = rec["backward"]
+    assert b["outcome"] == "ok" and b["slot_after"] == 0 and b["launches"] >= 1, rec
+    assert rec["grad_shape"] == [5], rec
+
+
+GM1_REGISTERED = {"A1": True, "A0": False, "B1": False, "B0": True}
+
+
+@pytest.mark.parametrize("hook", sorted(GM1_REGISTERED))
+def test_gm1_hooked_toggle(stand_in, hook):
+    start = hook[1] != "1"
+    rec = run_row_f5(stand_in, f"{hook}:{int(start)}:1")
+    f = rec["forward"]
+    if f["mode_after"] == start:
+        pytest.skip("no ENG8A-F5 hook in this build (grad mode unchanged by the call)")
+    assert f["mode_after"] == (not start) and f["slot_after"] == 0, f
+    assert f["y_requires_grad"] == GM1_REGISTERED[hook], f
+    assert gm1_mask_taken(f) == f["y_requires_grad"], rec
+    if f["y_requires_grad"]:
+        gm1_backward_ran(rec)
+    else:
+        assert rec["child_exit"] == 0 and "backward" not in rec, rec
+
+
+@pytest.mark.parametrize("req", ["grad", "nograd"])
+@pytest.mark.parametrize("mode", ["on", "off"])
+def test_gm1_one_decision(stand_in, mode, req):
+    rec = run_row_f5(stand_in, f"none:{int(mode == 'on')}:{int(req == 'grad')}")
+    f = rec["forward"]
+    want = mode == "on" and req == "grad"
+    assert f["mode_after"] == (mode == "on") and f["slot_after"] == 0, f
+    assert f["y_requires_grad"] == want, f
+    assert gm1_mask_taken(f) == want, rec
+    if want:
+        gm1_backward_ran(rec)
+    else:
+        assert rec["child_exit"] == 0 and "backward" not in rec, rec

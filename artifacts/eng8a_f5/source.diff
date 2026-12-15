@@ -1,0 +1,30 @@
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index ec7a178af..ab33a074d 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -248,17 +248,19 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
+ Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
+ Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
+ Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
+-// ENG8A-F3 R-K1, ENG8A-F4 R-L1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml),
+-// which saves self under a version counter; here the mask is taken at forward time instead (no prior art known to me).
++// ENG8A-F3 R-K1, ENG8A-F4 R-L1, ENG8A-F5 R-M1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self)
++// (derivatives.yaml), which saves self under a version counter, and PyTorch's GradMode; ours: the forward-time mask in a
++// holder filled only when from_op registered the backward (no prior art known to me).
+ Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
+   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
+-  NDArray finite;
+-  if (tc::grad_enabled() && a.v && a.v->requires_grad) finite = ew_unary(a.data(), U_ISFINITE);
+-  return Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
++  auto finite = std::make_shared<NDArray>();
++  Tensor r = Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
+     const Shape flat{g.numel()};
+     NDArray z = NDArray::zeros(flat, g.dtype, g.device);
+-    a.v->accumulate_grad(where_nd(finite.reshape({finite.numel()}), g.reshape(flat), z).reshape(g.shape));
++    a.v->accumulate_grad(where_nd(finite->reshape({finite->numel()}), g.reshape(flat), z).reshape(g.shape));
+   });
++  if (r.v->grad_fn) *finite = ew_unary(a.data(), U_ISFINITE);
++  return r;
+ }
+ Tensor reciprocal(const Tensor& a) {
+   NDArray out = ew_unary(a.data(), U_RECIP);
