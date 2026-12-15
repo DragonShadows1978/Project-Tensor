@@ -1,0 +1,30 @@
+24a25
+> static unsigned long g_memset, g_copy, g_attr;  /* ENG8H-F1 R-HF3 */
+68a70,72
+> unsigned long eng8h_memset_calls(void) { return g_memset; }
+> unsigned long eng8h_copy_calls(void) { return g_copy; }
+> unsigned long eng8h_attr_calls(void) { return g_attr; }
+102c106
+<   (void)k; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+---
+>   (void)k; g_copy++; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+105c109
+<   (void)k; (void)st; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+---
+>   (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+109c113
+<   (void)k; (void)st; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
+---
+>   (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
+113c117
+< cudaError_t cudaMemset(void* d, int v, size_t n) { cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
+---
+> cudaError_t cudaMemset(void* d, int v, size_t n) { g_memset++; cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
+115c119
+<   (void)s; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
+---
+>   (void)s; g_memset++; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
+120c124
+<   (void)f; (void)a; (void)v; return inj("cudaFuncSetAttribute");
+---
+>   (void)f; (void)a; (void)v; g_attr++; return inj("cudaFuncSetAttribute");

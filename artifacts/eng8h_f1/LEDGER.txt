@@ -1,0 +1,76 @@
+ENG8H-F1 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8H_F1_REV1_FIXES.md at 4dbbdf1cf; branch eng8h)
+
+2026-12-15 06:01 EST  Read HOUSE_RULES, AGENTS.md, the order, the base order ENG8H_HOST_OPERAND_GUARD.md, amendment A1,
+       artifacts/eng8h_rev1/REPORT.md and findings.json, ENG8-H's REPORT/LEDGER and scripts. Mechanism doc (the base order)
+       matches what this round exercises (Build F vs E and B, stand-in, staged GPU lines).
+06:19  L01 preflight_L01.txt: python 3.12.3, gcc 13.3.0, nvcc 12.6.85, cmake 3.28.3, forge-gpu-run --status rc 0 (halted,
+       budget 540) with FORGE_GPU_RUN_LOG in scratch; NVMe 42.19 GB free, / 61.82 GB free, MemAvailable 26.7 GB.
+06:20  L58_CENSUS.txt: 388 lines, 0 in tensor_cuda/tensor_cuda; scripts set 99 (eng8h_probe/special), none removes it.
+06:21  scripts/eng8hf1_rows.py (new): F1 rows (repro / precedence / variant / profiler / backward / inplace groups).
+       Stand-in control row: ENG8-H's probe and stand-in unchanged; Build B rows under the stand-in serve calls (ok rows).
+06:22-06:24  GHF0 reproductions on Build B and E (artifacts/eng8h_f1/repro/ROWS_B.json, ROWS_E.json), before any edit.
+       L56(a) slips while writing rows: intn_linear_fused's 6th argument is K, attach_vjp's name is keyword-only, Tensor
+       .backward takes no seed in Python (row dropped; the CUDA-seed accumulation is C++-only), rank-9 CUDA tensors come
+       from reshape (_core_to refuses rank 9). Re-run complete.
+06:24  scripts/eng8hf1_repro_tests.py (new): H09-H12 reproductions -> repro/H09_H12_E.json.
+06:24  GHF0 results (before any product edit): H01 E valid_rows 0 -> 1 after the refused profile call, next ordinary call
+       enters at 1 vs a fresh workspace's 0 (stand-in); H02 B 'op supports float32/float16/bfloat16 only' vs E 'axpy_:
+       param must be ...'; H03 B 'ew_binary: rank 9 exceeds TC_MAX_DIMS=8 ...' vs E 'accumulate_grad: grad must be ...';
+       H04 E cudaMalloc+cudaMemsetAsync (record) before the weight refusal; H05 E cudaFuncSetAttribute x1 before the
+       refusal (mxfp4, int4 GEMV, intn GEMV, K=16384 FP32); H06 E split-K 1-2 launches before the split/merge refusal,
+       masked_fill 1 launch, apa_selective_bwd 2 cudaMemset; H07 E a.grad None -> [0] (empty-leaf), x1.grad None -> [1]
+       (attach_vjp); H09 29 rows mislocated in E's GH0_LINT.json (28 + the macro header row); H10 2 unregistered
+       preflight rows accept a constructed refusal; H11 22 keys accept a late refusal (calls = B's 5) and a missing
+       count; H12 GH4 has no scale_ row. Every finding reproduced (H08 is a missing witness, not reproduced).
+06:25-06:27  Product edits (R-HF1..R-HF4, R-HF10): core.h (comment removed; HostStorageRefusal), kernels.cu (helper
+       throws HostStorageRefusal; split-K union; large-GEMV checks before cudaFuncSetAttribute; embedding check before
+       the record init, dtype-dispatched; apa_selective_bwd check before the zero fills; axpy_ hoist inside ew_scalar's
+       dtype dispatch; profiler check before the rewind), ops.cpp (masked_fill, cross_entropy), autograd.cpp
+       (accumulate_grad hoist only for CUDA g; backward restores leaf grads on a refusal).
+06:27  scripts/eng8hf1_build.py: copy of eng8h_build.py, 3 literals (TMPDIR, receipts dir, STOPPED path), diff in
+       copied/eng8hf1_build.py.diff. Tree /tmp/eng8hf1_src_F (eng8h_tree.py ed595ee10 + overlay of 15 files).
+06:27-06:30  Build F (own scope, nice 19): configure + build exit 0; module 6a849045...adef, source map 5f8ebdf8...a9a9.
+06:31-06:32  Probes on F: hidden 1573 rows, stand-in 2756 rows, special 12 rows (artifacts/eng8h_f1/probe/).
+       B and E probe receipts reused from artifacts/eng8h/probe (same scripts, stand-in and modules).
+06:33-06:36  scripts/eng8hf1_census.py -> PRECEDENCE_CENSUS.json (16 input rows + R-HF1 override), MULTI_CALL_CENSUS.json
+       (46 observed multi-call entries + 10 path variants); scripts/eng8hf1_gates.py -> GHF_CPU_GATES.json:
+       GHF1 PASS (123 refused, 2 held to B, 70 NO/HOST/REF equal, 201 mixed named, 31 B's own, 232 follow-ups, 11
+       variant rows refused with 0 work calls), GHF2 PASS (16 rows byte for byte), GHF3 PASS, GHF4 PASS, GHF5 PASS,
+       GH3 re-run PASS (2486). Self-test E-as-F (GHF_SELFTEST_E_AS_F.json): GHF1 FAIL 47, GHF2 FAIL 3, GHF3 FAIL,
+       GHF4 FAIL (GHF5 passes on E: H12 was a missing witness, not a defect).
+06:36-06:40  R-HF6: scripts/eng8h_gh0_lint.py locates each check from the guard statement found for the row (guard_line =
+       the line of the require_cuda_storage token in that statement), and classifies ENG8H-F1's non-guard product
+       lines by ruling (F1_LINES, exact text). GH0_LINT_F.json (F vs B trees /tmp/eng8hf1_src_F, /tmp/eng8hf1_src_B):
+       PASS, 145 guarded, 92 excluded, 7 internal, 2 hand-mapped, 201 launch rows; location check 0 mislocated
+       (GH0_LINT_F_LOCATION_CHECK.json). Corrected lint on E's tree: 29 rows moved (GH0_LINT_E_MOVES.json), the review's
+       28 plus the macro-header row; status and operands equal on every row.
+06:40  Stand-in tensor_cuda/tests/support/eng8h_fakert.c: counters for fills (cudaMemset/Async), copies (cudaMemcpy,
+       cudaMemcpyAsync, cudaMemcpy2DAsync) and cudaFuncSetAttribute, with getters (copied/eng8h_fakert.c.F1.diff).
+       Tests: test_bwdf2_fixes.py REBASED_ROWS (R-HF7), test_eng6_operand_contracts.py zero-count rule (R-HF8),
+       test_eng8h_host_guard.py 19 new IDs (CHILD_F1). Quick check on F: 36 passed; on E: 13 of the new rows fail.
+       repro/H09_H12_F_tests.json: H10 and H11 constructed records now rejected; registered control accepted.
+06:41-07:03  GHF7 suites on F (scripts/eng8hf1_suite.py, copy of eng8h_suite.py, literals in copied/eng8hf1_suite.py.diff;
+       own scope, MemoryMax=12G, nice 19, MemAvailable >= 12 GB checked): cpu99_F 2 parts (3123/2451/780),
+       cpuempty_F 2 parts (3436/2247/671). Observed vs ENG8-H's E after-runs: 19 differences per lane, the 19 new IDs,
+       passed. INTENDED_CHANGES.json written 12:03:3x UTC before the gate; GHF7 PASS in both lanes, 0 unexpected,
+       same collection error (test_selector_accuracy.py), no tree writes. L56(a) slip: the first gate compares were
+       piped to head and raised BrokenPipe after writing their JSON; re-run to log files, same verdicts.
+07:04  MUTANTS.json written (12:04:37 UTC), before any mutant was patched, built or run. scripts/eng8hf1_mutants.py.
+07:05-07:26  Mutants: 6 engine builds exit 0 (sources restored to F and sha-checked after each), 2 test-code mutants.
+       All 8 KILLED with the marker in the killing row (MUTANT_RESULTS.json).
+07:26-07:36  GHF8 staging: scripts/eng8hf1_gpu_step.py (adapted from eng8h_gpu_step.py: gh5_F = ENG8-H's 19 GH5 rows + the
+       two R-HF5 mixed matmul rows; cost_BEF; gpu_F_<nn> parts of series gpu_F), eng8hf1_gpu_line.py, eng8hf1_gpu_verdict.py
+       (WORK_F, L19 with a one-element operand needing only to be nonzero: registered before any GPU run, after the host
+       proof showed gated_delta_step's four one-element operands), eng8hf1_host_proof.py, eng8hf1_lease_side.py (copy of
+       eng8h_lease_side.py, literals in copied/eng8hf1_lease_side.py.diff). INTENDED_CHANGES.json gains the GPU-lane
+       entry (the 19 new IDs, expected skipped), before any GPU line.
+       GPU_LINES.json: 8 lines. HOST_PROOF.json: gh5 stand-in 21 rows PASS; verdict self-test PASS/FAIL x3/NOT RUN;
+       COST_CHILD records on B, E, F; gh7 compare on constructed series PASS / FAIL. LEASE_SIDE.json: gh5_F exit 0,
+       cost_BEF exit 0, gpu_F_01 exit 0 (runner_exit 0), under bwrap with no NVIDIA nodes and the host-only lease-check
+       stand-in. Dry runs: all 8 exit 78, budget >= min, no governor or lease record (gpu_dry/).
+07:36-07:37  source_F.diff (60bd63a5...), test_change_F.diff (bf92184e...), lint_change_F.diff (a8fb0a84...);
+       OPERAND_CENSUS_F1.json (callers of the re-ordered entries in the package, tests and the three consumer roots).
+07:37  Residual measured (not claimed fixed): an all-CUDA profile call refused by impl's shape validation after the rewind
+       leaves valid_rows 0 -> 1 on B, E and F (repro/RESIDUAL_PROFILE_*.json); outside R-HF1's storage clause; successor.
+Writes: only the writable set (git status; no file under artifacts/eng8h, artifacts/eng8h_rev1, builds B/E/E1 or the
+package is newer than the order). No GPU use, no git writes, nothing deleted.

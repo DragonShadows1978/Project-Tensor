@@ -1,0 +1,57 @@
+{
+ "registered_utc": "2026-12-15T12:04:37.778021+00:00",
+ "order": "orders/ENG8H_F1_REV1_FIXES.md GHF9 (mutants and killing rows from the order's table; L41, L47)",
+ "written_before": "any mutant is patched, built or run",
+ "marker": "each mutant prints 'ENG8H_MUTANT_LINE <id>' to stderr at the mutated line (C++: std::fprintf; test code: sys.stderr.write); a kill needs the killing row's assertion to fail on the mutant and the marker in that row's captured stderr",
+ "builds": "engine mutants: Build F's tree /tmp/eng8hf1_src_F copied to /tmp/eng8hf1_mut/src, one exact-text patch per mutant, one configured build dir /tmp/eng8hf1_mut/build, the source restored and sha-checked after each build; no mutant runs on a GPU",
+ "mutants": {
+  "mHF1": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "the profiler rewinds before its check (the rewind statement inserted before the R-HF1 check)",
+   "killing_row": "GHF3: scripts/eng8hf1_rows.py h01_profile (stand-in)",
+   "expected_failing_assertion": "valid_rows_after == valid_rows_before (the mutant leaves valid_rows rewound to 1)"
+  },
+  "mHF2": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "the axpy_ check placed before B's dtype validation (the DISPATCH_FLOAT wrapper and the non-empty condition removed)",
+   "killing_row": "GHF2: scripts/eng8hf1_rows.py h02_axpy_int64_host (hidden), compared with Build B's message",
+   "expected_failing_assertion": "F message == B message 'op supports float32/float16/bfloat16 only' (the mutant raises 'axpy_: param must be a CUDA tensor (got host storage)')"
+  },
+  "mHF3": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "embedding initialises its index record (scratch) before the check",
+   "killing_row": "GHF1: eng8h_probe.py stand-in C.embedding mixed:0 and eng8hf1_rows.py h04_emb_weight_host_idx_cuda",
+   "expected_failing_assertion": "refused naming weight with 0 work calls (the mutant records cudaMemsetAsync before the refusal)"
+  },
+  "mHF4": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "cudaFuncSetAttribute before the check in mxfp4_linear_launch's GEMV path (the hoisted check removed)",
+   "killing_row": "GHF1: eng8hf1_rows.py h05_mxfp4_gemv_large_x_host",
+   "expected_failing_assertion": "refused naming x with cudaFuncSetAttribute == 0"
+  },
+  "mHF5": {
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "masked_fill checks only per call again (the hoisted where check removed)",
+   "killing_row": "GHF1: eng8h_probe.py stand-in T.masked_fill mixed:1 and eng8hf1_rows.py h06_masked_fill_mask_host",
+   "expected_failing_assertion": "refused naming c with 0 launches"
+  },
+  "mHF6": {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "mutation": "backward's R-HF4 step dropped (the leaf-gradient restore on a refusal removed)",
+   "killing_row": "GHF4: eng8hf1_rows.py h07_empty_leaf (hidden)",
+   "expected_failing_assertion": "every leaf's .grad after == before (the mutant leaves a.grad as an empty tensor instead of None)"
+  },
+  "mHF7": {
+   "file": "tensor_cuda/tests/test_bwdf2_fixes.py",
+   "mutation": "the rebased preflight branch unrestricted again ('rid in REBASED_ROWS and' removed)",
+   "killing_row": "scripts/eng8hf1_mutants.py testcode mHF7: verdict() on a constructed spurious-refusal record for each unregistered preflight row",
+   "expected_failing_assertion": "the fixed verdict rejects the record (non-None) and the mutant accepts it (None)"
+  },
+  "mHF8": {
+   "file": "tensor_cuda/tests/test_eng6_operand_contracts.py",
+   "mutation": "the rebase compares with Build B's count again (e.cuda_calls <= b.cuda_calls, a missing count read as 0)",
+   "killing_row": "scripts/eng8hf1_mutants.py testcode mHF8: _guard_at_b_step() on a constructed late-refusal record (cuda_calls = B's count > 0) for each registered key",
+   "expected_failing_assertion": "the fixed function rejects the record and the mutant accepts it"
+  }
+ }
+}

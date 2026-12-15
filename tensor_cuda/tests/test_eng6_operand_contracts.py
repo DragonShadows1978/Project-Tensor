@@ -144,7 +144,7 @@ HOST_LAUNCH = {  # ENG8-H R-H6 (A1-2): Build B's recorded host launch; Build E r
 
 def _guard_at_b_step(e, b):
     m = re.match(r"CUDA error at (.+?): ", b.get("message") or "")
-    return bool(m) and e.get("cuda_calls", 0) <= b.get("cuda_calls", 0) and bool(
+    return bool(m) and type(e.get("cuda_calls")) is int and e["cuda_calls"] == 0 and bool(  # ENG8H-F1 R-HF8
         re.fullmatch(re.escape(m.group(1)) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", e.get("message") or ""))
 
 

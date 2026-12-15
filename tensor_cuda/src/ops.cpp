@@ -1176,6 +1176,9 @@ Tensor masked_fill(const Tensor& a, const Tensor& mask, double value) {
     tc::check_meta_rank("masked_fill", std::max(mask.data().ndim(), a.data().ndim()),
                         "mask " + text(mask.data().shape) + ", a " + text(a.data().shape));
   }
+  if (a.device().is_cuda() && a.data().numel() > 0 &&  // ENG8H-F1 R-HF3
+      (a.dtype() == DType::Float32 || a.dtype() == DType::Float16 || a.dtype() == DType::BFloat16))
+    tc::require_cuda_storage("where", {{"c", &mask.data()}});
   NDArray fill = NDArray::full(a.shape(), value, a.dtype(), a.device());
   NDArray out = where_nd(mask.data(), fill, a.data());
   NDArray m = mask.data();
@@ -1361,6 +1364,12 @@ Tensor log_softmax(const Tensor& a, int axis) {
   return sub(shifted, log(s));
 }
 Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
+  const NDArray& lg = logits.data();
+  if (lg.device.is_cuda() && lg.ndim() >= 1 && lg.ndim() <= TC_MAX_DIMS &&  // ENG8H-F1 R-HF3
+      (lg.dtype == DType::Float32 || lg.dtype == DType::Float16 || lg.dtype == DType::BFloat16)) {
+    const int64_t rows = numel_of(Shape(lg.shape.begin(), lg.shape.end() - 1));
+    if (rows > 0 && (lg.shape.back() <= 1 || rows <= INT_MAX)) tc::require_cuda_storage("ew_binary", {{"a", &onehot.data()}});
+  }
   Tensor ls = log_softmax(logits, -1);
   Tensor per = sum(mul(onehot, ls), {-1}, false);
   return mul_scalar(mean(per, {}, false), -1.0);

@@ -217,3 +217,208 @@ def test_source_every_statement_guarded():
     bad = [r for r in rows if r["status"].startswith("FAIL")]
     assert not bad, bad[:5]
     assert sum(1 for r in rows if r["kind"] == "launch") == 201, len(rows)
+
+
+CHILD_F1 = r'''
+import ctypes, hashlib, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import tensor_cuda as tc
+L = ctypes.CDLL(None)
+KINDS = ("eng8h_blas_calls", "eng8h_memset_calls", "eng8h_copy_calls", "eng8h_attr_calls")
+for n in ("eng8_launch",) + KINDS:
+    getattr(L, n).restype = ctypes.c_ulong
+row = sys.argv[2]
+rec = {"row": row}
+RNG = np.random.default_rng(20261215)
+def A(values, dtype="float32", device="cpu", rg=False):
+    t = tc._C.tensor(np.asarray(values, dtype=np.float32 if dtype in ("float32", "float16") else dtype), "cpu",
+                     rg and device == "cpu")
+    t = t.astype(dtype) if dtype == "float16" else t
+    return tc._C._core_to(t, "cuda") if device == "cuda" else t
+def H(shape, dtype="float32"):
+    return A(RNG.standard_normal(shape), dtype)
+def C(shape, dtype="float32"):
+    return tc._C._core_to(H(shape, dtype), "cuda")
+def U8(shape, device="cuda"):
+    t = tc._C.tensor(RNG.integers(0, 255, size=shape).astype(np.uint8), "cpu", False)
+    return tc._C._core_to(t, "cuda") if device == "cuda" else t
+def state(t):
+    if t is None:
+        return None
+    h = tc._C._core_to(t, "cpu") if t.device != "cpu" else t
+    a = np.ascontiguousarray(h.numpy())
+    return {"device": t.device, "shape": list(t.shape), "sha256": hashlib.sha256(a.tobytes()).hexdigest(),
+            "revision": int(t.revision), "nonzero": int(np.count_nonzero(a)), "distinct": int(np.unique(a).size)}
+def work():
+    return {"launches": L.eng8_launch(0) + L.eng8_launch(1), **{k[6:]: getattr(L, k)() for k in KINDS}}
+def step(name, fn, watch=()):
+    before, w0 = [state(t) for t in watch], work()
+    try:
+        fn()
+        out = {"outcome": "ok"}
+    except Exception as e:
+        out = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+    w1 = work()
+    out.update({k: w1[k] - w0[k] for k in w1})
+    out["watch_before"], out["watch_after"] = before, [state(t) for t in watch]
+    rec[name] = out
+if row == "profile_rewind":
+    K0, K1 = A([[[[1, 0], [3, 0]]]], device="cuda"), A([[[[2, 0], [3, 0]]]], device="cuda")
+    ws = tc._C.apa_int4_workspace(K0, 0)
+    ws.reset()
+    q, qc, v = A([[[[1, 0]]]]), A([[[[1, 0]]]], device="cuda"), A([[[[1], [0]]]], device="cuda")
+    rec["rows_before"] = int(ws.valid_rows)
+    step("call", lambda: tc._C._apa_int4_profile_stages(q, K1, v, 1.0, 0.0, False, 0, 1, 1, ws))
+    rec["rows_after"] = int(ws.valid_rows)
+    step("next", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, v, ws, 1.0, 0.0, False))
+    ws2 = tc._C.apa_int4_workspace(K0, 0)
+    ws2.reset()
+    rec["fresh_rows_at_entry"] = int(ws2.valid_rows)
+    step("fresh", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, v, ws2, 1.0, 0.0, False))
+elif row == "axpy_int64_host":
+    p, o = A([1], "int64"), A([1], "int64"); step("call", lambda: tc._C.axpy_(p, o, 1.0))
+elif row == "accum_rank9_second":
+    x = A(np.ones((1,) * 9), rg=True)
+    step("first", lambda: x.backward()); step("call", lambda: x.backward(), watch=(x.grad,))
+elif row == "embedding_weight_host_idx_cuda":
+    w, ix = H((2, 1)), A([0], "int64", "cuda"); step("call", lambda: tc._C.embedding(w, ix))
+elif row == "embedding_bad_host_index":
+    w, ix = C((2, 1)), A([5], "int64"); step("call", lambda: tc._C.embedding(w, ix))
+elif row == "mxfp4_gemv_large_x_host":
+    x, bl, sc = H((1, 16384)), U8((1, 512, 16)), U8((1, 512)); step("call", lambda: tc._C.mxfp4_linear(x, bl, sc))
+elif row == "int4_gemv_large_x_host":
+    x, pk, sc, z = H((1, 16384)), U8((2, 8192)), C((2, 128), "float16"), C((2, 128), "float16")
+    step("call", lambda: tc._C.int4_linear_fused(x, pk, sc, z, 128))
+elif row == "intn_gemv_large_x_host":
+    x, pk, sc, z = H((1, 16384)), U8((2, 4096)), C((2, 128), "float16"), C((2, 128), "float16")
+    step("call", lambda: tc._C.intn_linear_fused(x, pk, sc, z, 2, 16384))
+elif row == "splitk_sinks_host":
+    q, k, kq, v, s = C((1, 1, 1, 64)), C((1, 1, 4096, 64)), C((1, 1, 4096, 64)), C((1, 1, 4096, 64)), H((1,))
+    step("call", lambda: tc._C.apa_selective_attention_sink(q, k, kq, v, s, 0.125, 1.0))
+elif row == "masked_fill_mask_host":
+    a, m = C((2, 3)), A([[1, 0, 1], [0, 1, 0]]); step("call", lambda: a.masked_fill(m, 0.0))
+elif row == "masked_fill_int64_a_mask_host":
+    a, m = A([[1, 2, 3]], "int64", "cuda"), A([[1, 0, 1]]); step("call", lambda: a.masked_fill(m, 0.0))
+elif row == "cross_entropy_onehot_host":
+    lg, oh = C((2, 3)), H((2, 3)); step("call", lambda: tc._C.cross_entropy(lg, oh))
+elif row == "apa_bwd_dO_host":
+    q, k, kq, v = (C((1, 1, n, 64), "float16") for n in (1, 2, 2, 2))
+    dO, lse, thr = H((1, 1, 1, 64), "float16"), C((1, 1, 1)), C((1, 1, 1))
+    step("call", lambda: tc._C.apa_selective_bwd(q, k, kq, v, dO, lse, thr, 0.125))
+elif row == "backward_empty_leaf":
+    a, b = A(np.zeros((0,)), rg=True), A([1.0], rg=True)
+    step("call", lambda: (a + b).backward())
+    rec["grads"] = [state(a.grad), state(b.grad)]
+elif row == "backward_attach_vjp":
+    x1, x2 = A([0.25], rg=True), A([0.5], rg=True)
+    x2.backward()
+    g2 = state(x2.grad)
+    node = tc._C.attach_vjp(A([1.5]), [x1, x2], lambda *args: (args[0], args[0]), name="eng8hf1_pair")
+    step("call", lambda: node.backward())
+    rec["grads"] = [state(x1.grad), state(x2.grad)]
+    rec["x2_grad_before"] = g2
+elif row == "backward_host_leaf_served":
+    y = A([0.5, -1.0, 2.0], rg=True); step("call", lambda: y.backward()); rec["grads"] = [state(y.grad)]
+elif row == "scale_host_param_bytes":
+    p = H((2, 3)); step("call", lambda: tc._C.scale_(p, 2.0), watch=(p,))
+elif row == "matmul_a_cuda_b_host":
+    a, b = C((2, 3)), H((3, 2)); step("call", lambda: tc._C.matmul(a, b))
+elif row == "matmul_a_host_b_cuda":
+    a, b = H((2, 3)), C((3, 2)); step("call", lambda: tc._C.matmul(a, b))
+print(json.dumps(rec))
+'''
+
+
+def run_row_f1(stand_in, row, env=None):
+    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1", **(env or {}))
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F1, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    assert p.returncode == 0, (row, p.returncode, p.stderr[-2000:])
+    rec = json.loads(p.stdout.strip().splitlines()[-1])
+    out = os.environ.get("ENG8H_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "f1_" + row + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    return rec
+
+
+def refused_no_work(step, primitive, operand):
+    assert step["outcome"] == "raised" and step["exc_type"] == "RuntimeError", step
+    assert step["message"] == REFUSAL.format(primitive, operand), step
+    assert all(step[k] == 0 for k in ("launches", "blas_calls", "memset_calls", "copy_calls", "attr_calls")), step
+
+
+@pytest.mark.parametrize("row,primitive,operand,env", [
+    ("embedding_weight_host_idx_cuda", "embedding_fwd", "weight", None),
+    ("mxfp4_gemv_large_x_host", "mxfp4_linear", "x", None),
+    ("int4_gemv_large_x_host", "int4_gemv", "x", None),
+    ("intn_gemv_large_x_host", "intn_gemv", "x", None),
+    ("splitk_sinks_host", "apa_selective_splitk_merge", "sinks", {"TC_APA_SELECTIVE_PATH": "2"}),
+    ("masked_fill_mask_host", "where", "c", None),
+    ("cross_entropy_onehot_host", "ew_binary", "a", None),
+    ("apa_bwd_dO_host", "apa_selective_bwd", "dO", None),
+])
+def test_f1_refusal_before_any_cuda_call(stand_in, row, primitive, operand, env):
+    refused_no_work(run_row_f1(stand_in, row, env)["call"], primitive, operand)
+
+
+@pytest.mark.parametrize("row,message", [
+    ("axpy_int64_host", "op supports float32/float16/bfloat16 only"),
+    ("embedding_bad_host_index", "embedding: index out of range at position 0 (flat): value 5; weight has 2 rows, "
+                                 "so indices must be in [0, 2)"),
+    ("masked_fill_int64_a_mask_host", "op supports float32/float16/bfloat16 only"),
+])
+def test_f1_build_b_validation_first(stand_in, row, message):
+    call = run_row_f1(stand_in, row)["call"]
+    assert call["outcome"] == "raised" and call["message"] == message, call
+
+
+def test_f1_accumulation_rank_error_first(stand_in):
+    rec = run_row_f1(stand_in, "accum_rank9_second")
+    assert rec["first"]["outcome"] == "ok", rec
+    call = rec["call"]
+    assert call["outcome"] == "raised" and call["message"].startswith("ew_binary: rank 9 exceeds TC_MAX_DIMS=8"), call
+    assert call["watch_after"] == call["watch_before"], call
+
+
+def test_f1_refused_profile_keeps_the_workspace(stand_in):
+    rec = run_row_f1(stand_in, "profile_rewind")
+    refused_no_work(rec["call"], "apa_int4_profile", "q")
+    assert rec["rows_after"] == rec["rows_before"] == rec["fresh_rows_at_entry"] == 0, rec
+    nxt, fresh = rec["next"], rec["fresh"]
+    assert nxt["outcome"] == fresh["outcome"] == "ok", rec
+    assert {k: nxt[k] for k in ("launches", "memset_calls", "copy_calls")} == \
+        {k: fresh[k] for k in ("launches", "memset_calls", "copy_calls")}, rec
+
+
+@pytest.mark.parametrize("row", ["backward_empty_leaf", "backward_attach_vjp"])
+def test_f1_refused_backward_leaves_every_leaf_grad(stand_in, row):
+    rec = run_row_f1(stand_in, row)
+    assert rec["call"]["outcome"] == "raised", rec
+    assert " must be a CUDA tensor (got host storage)" in rec["call"]["message"], rec
+    if row == "backward_empty_leaf":
+        assert rec["grads"] == [None, None], rec
+    else:
+        assert rec["grads"] == [None, rec["x2_grad_before"]], rec
+
+
+def test_f1_host_leaf_backward_is_served(stand_in):
+    rec = run_row_f1(stand_in, "backward_host_leaf_served")
+    assert rec["call"]["outcome"] == "ok" and rec["grads"][0]["nonzero"] == 3, rec
+
+
+def test_f1_scale_host_param_unchanged(stand_in):
+    call = run_row_f1(stand_in, "scale_host_param_bytes")["call"]
+    refused_no_work(call, "scale_", "param")
+    assert call["watch_before"][0]["nonzero"] > 0 and call["watch_before"][0]["distinct"] > 1, call
+    assert call["watch_after"] == call["watch_before"], call
+
+
+@pytest.mark.parametrize("row,named", [("matmul_a_cuda_b_host", "B [3, 2] on cpu"), ("matmul_a_host_b_cuda", "A [2, 3] on cpu")])
+def test_f1_mixed_matmul_refused_before_cublas(stand_in, row, named):
+    call = run_row_f1(stand_in, row)["call"]
+    assert call["outcome"] == "raised" and call["message"].startswith("matmul refused: operands are on different devices"), call
+    assert named in call["message"], call
+    assert all(call[k] == 0 for k in ("launches", "blas_calls", "memset_calls", "copy_calls", "attr_calls")), call

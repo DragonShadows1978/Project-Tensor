@@ -22,6 +22,7 @@
 static __thread cudaError_t g_slot = cudaSuccess;
 static __thread int g_dev = 0;
 static unsigned long g_alloc[2], g_launch[2], g_setdev, g_oom, g_calls, g_injected;
+static unsigned long g_memset, g_copy, g_attr;  /* ENG8H-F1 R-HF3 */
 
 #define ARMS 8
 static struct { char name[64]; int nth; int seen; int code; int live; } g_arm[ARMS];
@@ -66,6 +67,9 @@ unsigned long eng8_setdev(void) { return g_setdev; }
 unsigned long eng8_oom(void) { return g_oom; }
 unsigned long eng8_calls(void) { return g_calls; }
 unsigned long eng8_injected(void) { return g_injected; }
+unsigned long eng8h_memset_calls(void) { return g_memset; }
+unsigned long eng8h_copy_calls(void) { return g_copy; }
+unsigned long eng8h_attr_calls(void) { return g_attr; }
 
 cudaError_t cudaGetLastError(void) { cudaError_t e = g_slot; g_slot = cudaSuccess; return e; }
 cudaError_t cudaPeekAtLastError(void) { return g_slot; }
@@ -99,25 +103,25 @@ cudaError_t cudaMallocAsync(void** p, size_t n, cudaStream_t s) { (void)s; retur
 cudaError_t cudaFree(void* p) { cudaError_t e = inj("cudaFree"); if (e) return e; free(p); return cudaSuccess; }
 cudaError_t cudaFreeAsync(void* p, cudaStream_t s) { (void)s; cudaError_t e = inj("cudaFreeAsync"); if (e) return e; free(p); return cudaSuccess; }
 cudaError_t cudaMemcpy(void* d, const void* s, size_t n, enum cudaMemcpyKind k) {
-  (void)k; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+  (void)k; g_copy++; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
 }
 cudaError_t cudaMemcpyAsync(void* d, const void* s, size_t n, enum cudaMemcpyKind k, cudaStream_t st) {
-  (void)k; (void)st; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+  (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
 }
 cudaError_t cudaMemcpy2DAsync(void* d, size_t dp, const void* s, size_t sp, size_t w, size_t h, enum cudaMemcpyKind k,
                               cudaStream_t st) {
-  (void)k; (void)st; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
+  (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
   for (size_t r = 0; r < h; ++r) memmove((char*)d + r * dp, (const char*)s + r * sp, w);
   return cudaSuccess;
 }
-cudaError_t cudaMemset(void* d, int v, size_t n) { cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
+cudaError_t cudaMemset(void* d, int v, size_t n) { g_memset++; cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
 cudaError_t cudaMemsetAsync(void* d, int v, size_t n, cudaStream_t s) {
-  (void)s; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
+  (void)s; g_memset++; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
 }
 cudaError_t cudaStreamSynchronize(cudaStream_t s) { (void)s; return inj("cudaStreamSynchronize"); }
 cudaError_t cudaDeviceSynchronize(void) { return inj("cudaDeviceSynchronize"); }
 cudaError_t cudaFuncSetAttribute(const void* f, enum cudaFuncAttribute a, int v) {
-  (void)f; (void)a; (void)v; return inj("cudaFuncSetAttribute");
+  (void)f; (void)a; (void)v; g_attr++; return inj("cudaFuncSetAttribute");
 }
 cudaError_t cudaFuncGetAttributes(struct cudaFuncAttributes* a, const void* f) {
   (void)f; cudaError_t e = inj("cudaFuncGetAttributes"); if (e) return e; memset(a, 0, sizeof *a); return cudaSuccess;

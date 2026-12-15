@@ -177,7 +177,7 @@ void check_cuda_status(int status, const char* entry, const char* call) {
 void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
   for (const auto& op : operands)
     if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
-      throw std::runtime_error(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
+      throw HostStorageRefusal(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
 }
 void cuda_sync() {
   // ENG5-S site 1 (ENG5-F1 P4, ENG5-REV1 F10): the synchronize's own returned status is checked (a later
@@ -3093,6 +3093,9 @@ static NDArray apa_selective_splitk_dispatch(
   auto launch = [&](auto dmax_tag, auto wcoop_tag) {
     constexpr int DMAX = decltype(dmax_tag)::value;
     constexpr bool WCOOP = decltype(wcoop_tag)::value;
+    require_cuda_storage("apa_selective_splitk_stats", {{"q", &q}, {"kq", &kq}, {"thr_ws", &thr_ws}});  // ENG8H-F1 R-HF3
+    require_cuda_storage("apa_selective_splitk_split", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"thr_ws", &thr_ws}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}});  // ENG8H-F1 R-HF3
+    require_cuda_storage("apa_selective_splitk_merge", {{"sinks", sinks}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}, {"out", &out}});  // ENG8H-F1 R-HF3
     require_cuda_storage("apa_selective_splitk_stats", {{"q", &q}, {"kq", &kq}, {"thr_ws", &thr_ws}});
     apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()),
@@ -3887,6 +3890,9 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
   if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_bwd: v shape mismatch");
   if (dO.shape[0] != B || dO.shape[1] != H || dO.shape[2] != L || dO.shape[3] != VD) throw std::runtime_error("apa_selective_bwd: dO shape mismatch");
   NDArray dq({(int64_t)B,(int64_t)H,(int64_t)L,(int64_t)D}, q.dtype, q.device);
+  if (q.device.is_cuda() && (numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}) > 0 ||  // ENG8H-F1 R-HF3
+                             numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}) > 0))
+    require_cuda_storage("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}});
   NDArray dk = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}, q.dtype, q.device);
   NDArray dv = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}, q.dtype, q.device);
   const int64_t rows64 = saturating_extent_product({B, H, L});
@@ -4975,6 +4981,7 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
       // native-dtype staging: bf16/fp16 x needs K*2 bytes (fp32 K*4).
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
+        require_cuda_storage("int4_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});  // ENG8H-F1 R-HF3
         if (shmem > 48 * 1024) {
           check_cuda_status(cudaFuncSetAttribute(int4_gemv_kernel<T>,
                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
@@ -5433,6 +5440,7 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
     DISPATCH_FLOAT(x.dtype, T, {
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
+        require_cuda_storage("intn_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});  // ENG8H-F1 R-HF3
         if (shmem > 48 * 1024) {
           check_cuda_status(cudaFuncSetAttribute(intn_gemv_kernel<T>,
                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
@@ -5692,6 +5700,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
     DISPATCH_FLOAT(x.dtype, T, {
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
+        require_cuda_storage(where, {{"x", &x}, {"blocks", &blocks}, {"scales", &scales}, {"out", &out}});  // ENG8H-F1 R-HF3
         if (shmem > 48 * 1024) {
           check_cuda_status(cudaFuncSetAttribute(mxfp4_gemv_kernel<T>,
                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
@@ -6028,6 +6037,9 @@ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
   NDArray out(os, weight.dtype, weight.device);
   const int64_t n = out.numel();
   if (!dev_idx && n == 0) return out;
+  if (dev_idx && row == 0) require_cuda_storage("embedding_fwd", {{"idx", &idx}});  // ENG8H-F1 R-HF2 R-HF3
+  if (dev_idx && row != 0)  // ENG8H-F1 R-HF2 R-HF3
+    DISPATCH_FLOAT(weight.dtype, T, { require_cuda_storage("embedding_fwd", {{"weight", &weight}, {"idx", &idx}, {"out", &out}}); });
   EmbedIndexRecord* rec = dev_idx ? &embedding_index_record("embedding") : nullptr;
   unsigned long long* bad = rec ? rec->dev : nullptr;
   if (rec) rec->dirty = true;
@@ -6114,7 +6126,8 @@ void axpy_(NDArray& param, const NDArray& other, double alpha) {
                                bcast_shape_text(other.shape) + " broadcasts to " + bcast_shape_text(upd_shape) +
                                ", which does not map element for element onto param; refused before any launch");
   }
-  require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}});
+  if (other.numel() > 0)  // ENG8H-F1 R-HF2
+    DISPATCH_FLOAT(other.dtype, T, { require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}}); });
   NDArray upd = ew_binary(param, ew_scalar(other, alpha, 2, false), 0);
   size_t bytes = param.numel() * dtype_size(param.dtype);
   // ENG5-S site 8 (ENG5 S2): the in-place copy's own returned status is checked (a failed copy left `param` unchanged
@@ -8481,6 +8494,8 @@ std::vector<float> apa_selective_attention_int4_profile(
       profile_append_rows >= k.shape[2])
     throw std::runtime_error(
         "apa_int4_profile requires warmup>=0, repeats>0, 0<=append_rows<S");
+  if (workspace && profile_append_rows > 0)  // ENG8H-F1 R-HF1
+    require_cuda_storage("apa_int4_profile", {{"q", &q}, {"k", &k}, {"v", &v}, {"workspace.codes", &workspace->codes}, {"workspace.scales", &workspace->scales}});
   auto rewind_append = [&]() {
     if (workspace && profile_append_rows > 0)
       workspace->valid_rows = k.shape[2] - profile_append_rows;

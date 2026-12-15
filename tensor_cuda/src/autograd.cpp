@@ -87,7 +87,10 @@ void Variable::accumulate_grad(const NDArray& g) {
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
-  if (grad.defined() && grad.numel() > 0) require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
+  if (grad.defined() && grad.numel() > 0 && g.numel() > 0 && g.device.is_cuda() &&  // ENG8H-F1 R-HF2 R-HF3
+      (g.shape == data.shape || (g.ndim() <= TC_MAX_DIMS && (g.dtype == DType::Float32 || g.dtype == DType::Float16 ||
+                                                              g.dtype == DType::BFloat16))))
+    require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
   NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
   if (!grad.defined()) grad = gr;
   else grad = ew_binary(grad, gr, /*add=*/0);
@@ -235,6 +238,9 @@ void Tensor::backward_impl(const NDArray* seed) {
     if (node->attached_vjp && !node->attached_vjp->callback)
       throw std::runtime_error(node->attached_vjp->prefix() + "callback already consumed");
 
+  std::vector<std::pair<Variable*, NDArray>> leaf_grads;  // ENG8H-F1 R-HF4
+  for (auto* node : order)
+    if (!node->grad_fn) leaf_grads.emplace_back(node, node->grad);
   try {
     if (seed) v->accumulate_grad(*seed);
     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));
@@ -252,6 +258,11 @@ void Tensor::backward_impl(const NDArray* seed) {
       // Free the temporary after its last use. Leaves retain their gradients.
       node->grad = NDArray();
     }
+  } catch (const HostStorageRefusal&) {
+    for (auto& leaf : leaf_grads) leaf.first->grad = leaf.second;  // ENG8H-F1 R-HF4
+    for (auto* node : order)
+      if (node->grad_fn) node->grad = NDArray();
+    throw;
   } catch (...) {
     for (auto* node : order)
       if (node->grad_fn) node->grad = NDArray();
