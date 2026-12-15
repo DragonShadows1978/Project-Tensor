@@ -212,12 +212,12 @@ def _pv_hiding(weights, value, keys, hidden):
     return out
 
 
-def _masked_pv(weights, value, attn_mask, is_causal):
+def _masked_pv(weights, value, attn_mask, is_causal, query_rows):
     """R-A4: exclude a non-finite V[j] from row i where attn_mask is -inf at (i, j) or j is causally masked."""
     keys = tc._C._nonfinite_value_keys(weights, value)
     if not keys:
         return tc.matmul(weights, value)
-    L, S = weights.shape[-2], weights.shape[-1]
+    L, S = query_rows, weights.shape[-1]
     if not isinstance(attn_mask, tc.Tensor) or attn_mask.ndim == 0:
         host = attn_mask.numpy() if isinstance(attn_mask, tc.Tensor) else attn_mask
         hidden = np.full((1, len(keys)), bool(np.asarray(host, np.float64) == -np.inf))
@@ -230,17 +230,29 @@ def _masked_pv(weights, value, attn_mask, is_causal):
     return _pv_hiding(weights, value, keys, hidden)
 
 
-def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
-    """weights @ value where row r (r = row % chunk_rows) excludes non-finite value keys outside
-    [max(0, hi - window) if window > 0 else 0, hi), hi = clamp(first_query + r + 1, 0, S).
+# ENG8A-F1 R-F1. Prior art: saturating arithmetic before a clamp (CERT INT32-C).
+def _causal_hi(first_query, rows, chunk_rows, keys):
+    """Per-row exclusive key bound clamp(first_query + row % chunk_rows + 1, 0, keys)."""
+    first = min(max(int(first_query), -chunk_rows - 1), keys)
+    return np.clip(first + np.arange(rows) % chunk_rows + 1, 0, keys)
 
-    A blend kernel's (S, Lq, row0) maps to first_query = S - Lq + row0. Keeps autograd. Finite value: tc.matmul.
-    """
+
+_TC_MAX_DIMS = 8  # include/tc/core.h TC_MAX_DIMS
+
+
+def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+    """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
     for name, arg in (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window)):
         if isinstance(arg, bool) or not isinstance(arg, (int, np.integer)):
             raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
+    for name, arg in (("first_query", first_query), ("window", window)):
+        if not -2 ** 63 <= int(arg) < 2 ** 63:
+            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})")
+    for name, arg in (("weights", weights), ("value", value)):
+        if arg.ndim > _TC_MAX_DIMS:
+            raise ValueError(f"causal_pv: {name} rank {arg.ndim} exceeds the engine's TC_MAX_DIMS={_TC_MAX_DIMS}")
     if weights.ndim < 2:
         raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {weights.ndim})")
     if window < 0:
@@ -253,8 +265,8 @@ def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
     if not keys:
         return tc.matmul(weights, value)
     S = weights.shape[-1]
-    hi = np.clip(int(first_query) + np.arange(rows) % chunk_rows + 1, 0, S)
-    lo = np.maximum(0, hi - window) if window > 0 else np.zeros_like(hi)
+    hi = _causal_hi(first_query, rows, chunk_rows, S)
+    lo = np.maximum(0, hi - int(window)) if window > 0 else np.zeros_like(hi)
     k = np.asarray(keys)[None, :]
     hidden = (k < lo[:, None]) | (k >= hi[:, None])
     return _pv_hiding(weights, value, keys, hidden)
@@ -311,7 +323,7 @@ def scaled_dot_product_attention(query, key, value, attn_mask=None,
     else:
         weights = _guarded_softmax(scores, lambda s: s.softmax(-1))
     if attn_mask is not None:
-        return _masked_pv(weights, value, attn_mask, is_causal)
+        return _masked_pv(weights, value, attn_mask, is_causal, L)
     return _causal_pv(weights, value) if is_causal and L > 1 else tc.matmul(weights, value)
 
 

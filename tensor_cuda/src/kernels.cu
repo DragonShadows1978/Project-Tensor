@@ -6678,9 +6678,10 @@ class ApaDfStageTimer {
     *accumulator_ += value;
     finished_ = true;
   }
+  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
   ~ApaDfStageTimer() {
-    if (start_) cudaEventDestroy(start_);
-    if (stop_) cudaEventDestroy(stop_);
+    if (start_ && cudaEventDestroy(start_) != cudaSuccess) cudaGetLastError();
+    if (stop_ && cudaEventDestroy(stop_) != cudaSuccess) cudaGetLastError();
   }
 
  private:

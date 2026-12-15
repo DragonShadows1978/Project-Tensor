@@ -313,8 +313,9 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
   if (exceptional.empty()) return matmul(weights, value);
   NDArray filtered(value.shape, value.dtype, value.device);
   NDArray out(plan.out_shape, weights.dtype, weights.device);
+  // ENG8A-F1 R-F1. Prior art: saturating arithmetic before a clamp (CERT INT32-C).
   auto bounds = [&](int r) {
-    int hi = (int)std::clamp<int64_t>(first + r + 1, 0, keys);
+    int hi = (int)std::clamp<int64_t>(std::clamp<int64_t>(first, -int64_t(rows) - 1, keys) + r + 1, 0, keys);
     return std::pair<int,int>{window > 0 ? std::max(0, hi - window) : 0, hi};
   };
   auto visible = [&](std::pair<int,int> range) {

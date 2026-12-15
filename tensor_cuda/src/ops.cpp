@@ -688,16 +688,23 @@ class BackwardGemm {
     installed_bytes_ = workspace_bytes;
   }
 
+  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
   ~BackwardGemm() {
     // Best-effort release. CUDA may already be shutting down during static
     // destruction, and a destructor cannot propagate CUDA cleanup errors.
     if (!handle_ && !workspace_) return;
     int previous;
-    if (cudaGetDevice(&previous) != cudaSuccess) return;
-    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) return;
+    if (cudaGetDevice(&previous) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
+    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
     if (handle_) cublasDestroy(handle_);
-    if (workspace_) cudaFree(workspace_);
-    if (device_ != previous) cudaSetDevice(previous);
+    if (workspace_ && cudaFree(workspace_) != cudaSuccess) cudaGetLastError();
+    if (device_ != previous && cudaSetDevice(previous) != cudaSuccess) cudaGetLastError();
   }
 
   void run(cublasOperation_t op_b, int n, int m, int k, float alpha, const float* b,

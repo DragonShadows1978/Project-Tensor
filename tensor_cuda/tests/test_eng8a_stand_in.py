@@ -203,6 +203,96 @@ elif row.startswith("ga5_"):
           "ga5_negative_window": dict(chunk_rows=4, first_query=2, window=-1),
           "ga5_str_first_query": dict(chunk_rows=4, first_query="2")}[row]
     step("call", lambda: tc.causal_pv(w, v, **kw))
+elif row.startswith("gf1_"):
+    if row.startswith("gf1_bwd_"):
+        env, armed = {"gf1_bwd_getdevice": ({}, ("cudaGetDevice", 1, 1)),
+                      "gf1_bwd_report_alloc": ({"ENG8F1_AUX_NEW_FAILS_AFTER_GETDEVICE": "1"}, ("cudaGetDevice", 1, 1)),
+                      "gf1_bwd_driver_version": ({"ENG8F1_AUX_DRIVER_FAILS": "35"}, ("cudaGetDeviceCount", 1, 35))}[row]
+        os.environ.update(env)
+        arm(*armed)
+        step("call", lambda: rec.__setitem__("returned", tc._C._bwd_native_selftest("current-device")))
+        for key in env:
+            os.environ.pop(key)
+    elif row.startswith("gf1_timer_"):
+        q = T((1, 1, 1, 64), "float16"); k = T((1, 1, 2, 64), "float16"); v = T((1, 1, 2, 64), "float16")
+        if row == "gf1_timer_unwind":
+            arm("cudaEventSynchronize", 1)
+        arm("cudaEventDestroy", 1)
+        step("call", lambda: tc._C._apa_int4_profile_stages(q, k, v, 0.125, 1.0, False, 0, 1))
+    else:
+        a = tc._C.tensor(np.ones((2, 4), np.float32), "cuda", True)
+        b = tc._C.tensor(np.ones((4, 3), np.float32), "cuda", True)
+        c = tc._C.matmul(a, b, 1.0, False).sum()
+        os.environ["ENG8F1_AUX_WORKSPACE_FAILS_THEN"] = "cudaFree" if row == "gf1_bwdgemm_free" else "cudaGetDevice"
+        step("call", lambda: c.backward())
+        os.environ.pop("ENG8F1_AUX_WORKSPACE_FAILS_THEN")
+    after()
+elif row.startswith("gf2_"):
+    w = T((1, 1, 4, 6)); v = T((1, 1, 6, 8))
+    big = [1] * 7
+    kw = {"gf2_fq_2p63": dict(first_query=2 ** 63), "gf2_fq_m2p63m1": dict(first_query=-2 ** 63 - 1),
+          "gf2_win_2p63": dict(first_query=4, window=2 ** 63), "gf2_win_m2p63m1": dict(first_query=4, window=-2 ** 63 - 1),
+          "gf2_rank9_weights": dict(first_query=2), "gf2_rank9_value": dict(first_query=2),
+          "gf2_accept_fq_2p63m1": dict(first_query=2 ** 63 - 1), "gf2_accept_fq_m2p63": dict(first_query=-2 ** 63),
+          "gf2_accept_win_2p63m1": dict(first_query=4, window=2 ** 63 - 1)}[row]
+    if row == "gf2_rank9_weights":
+        w = T((4, 6)).reshape(big + [4, 6])
+    if row == "gf2_rank9_value":
+        v = T((6, 8)).reshape(big + [6, 8])
+    step("call", lambda: tc.causal_pv(w, v, chunk_rows=4, **kw))
+elif row.startswith("gf3_hidden_") or row.startswith("f02_sdpa_"):
+    from tensor_cuda import functional as F
+    cap = {}
+    def fake(w, v, keys, hidden):
+        cap["keys"] = list(keys)
+        cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    F._pv_hiding = fake
+    if row.startswith("gf3_hidden_"):
+        fq, S, rows, chunk = int(row[len("gf3_hidden_"):]), 6, 8, 4
+        tc._C._nonfinite_value_keys = lambda ww, vv: list(range(S))
+        w = T((1, 1, rows, S)); v = T((1, 1, S, 4))
+        step("call", lambda: tc.causal_pv(w, v, chunk_rows=chunk, first_query=fq))
+        cap["hi"] = [sum(1 for h in hr if not h) for hr in cap.get("hidden", [])]
+        cap["hi_reference"] = [min(max(fq + r % chunk + 1, 0), S) for r in range(rows)]
+    else:
+        lq = int(row[len("f02_sdpa_lq"):])
+        tc._C._nonfinite_value_keys = lambda ww, vv: [3]
+        q = T((1, 1, lq, 8)); k = T((1, 1, 4, 8)); v = T((1, 1, 4, 8))
+        m = tc._C.tensor(np.zeros((1, 1, 4, 4), np.float32), "cuda", False)
+        step("call", lambda: F.scaled_dot_product_attention(q, k, v, attn_mask=m, is_causal=True))
+        cap["hidden_reference"] = [[False]] * 4 if lq == 1 else [[True], [True], [True], [False]]
+    rec["capture"] = cap
+elif row == "gf8_alignment":
+    sizes = [1, 3, 8, 16, 17, 100, 255, 256, 257, 1000, 4096, 65537]
+    rec["pointers"] = []
+    for name in ("cudaMalloc", "cudaMallocAsync"):
+        for n in sizes:
+            p = ctypes.c_void_p()
+            e = L.cudaMalloc(ctypes.byref(p), ctypes.c_size_t(n)) if name == "cudaMalloc" else \
+                L.cudaMallocAsync(ctypes.byref(p), ctypes.c_size_t(n), None)
+            rec["pointers"].append({"fn": name, "bytes": n, "status": e, "mod256": (p.value or 0) % 256})
+elif row.startswith("gf8_unwind_"):
+    mode = row[len("gf8_unwind_"):]
+    k = T((1, 1, 4, 128), "bfloat16"); q = T((1, 1, 1, 128), "bfloat16"); r = T((1, 128, 128))
+    codes = tc._C.tensor(np.zeros((1, 1, 4, 64), np.uint8), "cuda", False)
+    sc = T((1, 1, 4)); bnd = T((15,)); rot = T((1, 1, 4, 128)); norms = T((1, 1, 4, 1))
+    L.cudaSetDevice(1)
+    entry = mode
+    arm("cudaLaunchKernel", 1)
+    if mode.endswith("_and_restore_fails"):
+        arm("cudaSetDevice", 2, 101); entry = mode[:-len("_and_restore_fails")]
+    fns = {"rotate": lambda: tc._spo2.packed_rotate(q, r, 1, True), "prepare": lambda: tc._spo2.packed_prepare(k, r, 0),
+           "append_tq": lambda: tc._spo2.packed_append(k, codes, sc, rot, norms, bnd, 0, True),
+           "append_int4": lambda: tc._spo2.packed_append(k, codes, sc, rot, norms, bnd, 0, False)}
+    step("call", fns[entry])
+    cur = ctypes.c_int(-1); L.cudaGetDevice(ctypes.byref(cur)); rec["current_device_after"] = cur.value
+    L.cudaSetDevice(0)
+    after()
+elif row in ("gf8_pool_getdefault", "gf8_empty_getdefault"):
+    if row == "gf8_empty_getdefault":
+        _ = T((4,))
+    arm("cudaDeviceGetDefaultMemPool", 1)
+    step("call", (lambda: T((4,))) if row == "gf8_pool_getdefault" else tc.empty_cache); after()
 print("ENG8AROW " + json.dumps(rec), flush=True)
 '''
 
@@ -369,3 +459,238 @@ def test_ga5_causal_pv_refusal(stand_in, row):
     exc, text = GA5_REFUSALS[row]
     assert c["outcome"] == "raised" and c["exc_type"] == exc and text in c["message"], c
     assert c["counts"]["calls"] == 0, c
+
+
+AUX_SRC = r'''// ENG8A-F1 row support, preloaded before eng8_fakert for the F1 rows only: cuBLAS handle and GEMM stubs (no device
+// work), an injectable cudaDriverGetVersion, and a one-shot operator new failure after a failed cudaGetDevice.
+#include <cuda_runtime_api.h>
+#include <dlfcn.h>
+#include <cstddef>
+#include <cstdlib>
+#include <new>
+
+extern "C" int eng8_arm(const char* name, int nth, int code);
+
+namespace {
+thread_local bool fail_next_new = false;
+int env_int(const char* key) {
+  const char* s = std::getenv(key);
+  return s ? std::atoi(s) : 0;
+}
+template <class F> F next_symbol(const char* name) { return reinterpret_cast<F>(dlsym(RTLD_NEXT, name)); }
+}  // namespace
+
+void* operator new(std::size_t n) {
+  if (fail_next_new) {
+    fail_next_new = false;
+    throw std::bad_alloc();
+  }
+  if (void* p = std::malloc(n ? n : 1)) return p;
+  throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+extern "C" {
+cudaError_t cudaGetDevice(int* device) {
+  static auto next = next_symbol<cudaError_t (*)(int*)>("cudaGetDevice");
+  const cudaError_t e = next(device);
+  if (e != cudaSuccess && std::getenv("ENG8F1_AUX_NEW_FAILS_AFTER_GETDEVICE")) fail_next_new = true;
+  return e;
+}
+cudaError_t cudaDriverGetVersion(int* version) {
+  const int code = env_int("ENG8F1_AUX_DRIVER_FAILS");
+  if (!code) {
+    static auto next = next_symbol<cudaError_t (*)(int*)>("cudaDriverGetVersion");
+    return next(version);
+  }
+  eng8_arm("cudaGetDevice", 1, code);
+  int device = 0;
+  return cudaGetDevice(&device);
+}
+int cublasCreate_v2(void** handle) {
+  *handle = std::malloc(16);
+  return 0;
+}
+int cublasDestroy_v2(void* handle) {
+  std::free(handle);
+  return 0;
+}
+int cublasSetStream_v2(void*, cudaStream_t) { return 0; }
+int cublasSetAtomicsMode(void*, int) { return 0; }
+int cublasSetMathMode(void*, int) { return 0; }
+int cublasSetWorkspace_v2(void*, void*, std::size_t) {
+  const char* then = std::getenv("ENG8F1_AUX_WORKSPACE_FAILS_THEN");
+  if (!then) return 0;
+  if (*then) eng8_arm(then, 1, 1);
+  return 14;
+}
+int cublasSgemmStridedBatched(...) { return 0; }
+}
+'''
+
+GF1 = {"gf1_bwd_getdevice": ("returned", "cudaGetDevice: invalid argument", 1),
+       "gf1_bwd_report_alloc": ("returned", "std::bad_alloc", 1),
+       "gf1_bwd_driver_version": ("RuntimeError", "cudaGetDeviceCount: CUDA driver version is insufficient for CUDA runtime "
+                                  "version", 2),
+       "gf1_timer_unwind": ("RuntimeError", "APAMQ-DF1 CUDA event completion failed", 2),
+       "gf1_timer_normal": ("ok", None, 1),
+       "gf1_bwdgemm_free": ("RuntimeError", "matmul backward: cublasSetWorkspace: an internal operation failed", 1),
+       "gf1_bwdgemm_getdevice": ("RuntimeError", "matmul backward: cublasSetWorkspace: an internal operation failed", 1)}
+GF2_REFUSED = {"gf2_fq_2p63": ("OverflowError", "causal_pv: first_query"), "gf2_fq_m2p63m1": ("OverflowError", "causal_pv: first_query"),
+               "gf2_win_2p63": ("OverflowError", "causal_pv: window"), "gf2_win_m2p63m1": ("OverflowError", "causal_pv: window"),
+               "gf2_rank9_weights": ("ValueError", "causal_pv: weights rank 9"), "gf2_rank9_value": ("ValueError", "causal_pv: value rank 9")}
+GF2_ACCEPTED = ["gf2_accept_fq_2p63m1", "gf2_accept_fq_m2p63", "gf2_accept_win_2p63m1"]
+GF8_UNWIND = ["rotate", "prepare", "append_tq", "append_int4", "prepare_and_restore_fails"]
+
+
+@pytest.fixture(scope="session")
+def f1_aux(tmp_path_factory):
+    cxx = shutil.which("g++")
+    if cxx is None or CUDA_INCLUDE is None:
+        pytest.skip("no C++ compiler or no CUDA toolkit headers for the F1 row support")
+    d = tmp_path_factory.mktemp("eng8af1_aux")
+    (d / "aux.cpp").write_text(AUX_SRC)
+    so = d / "eng8af1_aux.so"
+    subprocess.run([cxx, "-std=c++17", "-O1", "-fPIC", "-shared", "-I" + CUDA_INCLUDE, "-o", str(so), str(d / "aux.cpp")],
+                   check=True, timeout=120)
+    return str(so)
+
+
+def run_row_f1(stand_in, aux, row):
+    env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AROW ")]
+    rec = json.loads(lines[-1][9:]) if lines else {"row": row, "child_error": p.returncode,
+                                                   "stderr_tail": p.stderr[-2000:]}
+    rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
+    out = os.environ.get("ENG8A_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, row + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    assert "child_error" not in rec, rec
+    return rec
+
+
+@pytest.mark.parametrize("row", sorted(GF1))
+def test_gf1_slot_clean(stand_in, f1_aux, row):
+    rec = run_row_f1(stand_in, f1_aux, row)
+    c = rec["call"]
+    kind, text, injected = GF1[row]
+    assert c["counts"]["injected"] >= injected, c
+    if kind == "returned":
+        assert c["outcome"] == "ok" and rec["returned"]["status"] == "failed", rec
+        assert rec["returned"]["checks"]["current-device"]["detail"] == text, rec
+    elif kind == "ok":
+        assert c["outcome"] == "ok", c
+    else:
+        assert c["outcome"] == "raised" and c["exc_type"] == kind and c["message"] == text, c
+    assert c["slot_after"] == 0, c
+    assert_clean_after(rec)
+
+
+@pytest.mark.parametrize("row", sorted(GF2_REFUSED))
+def test_gf2_refusal_before_cuda(stand_in, f1_aux, row):
+    rec = run_row_f1(stand_in, f1_aux, row)
+    c = rec["call"]
+    exc, text = GF2_REFUSED[row]
+    assert c["outcome"] == "raised" and c["exc_type"] == exc and c["message"].startswith(text), c
+    assert c["counts"]["calls"] == 0, c
+
+
+@pytest.mark.parametrize("row", GF2_ACCEPTED)
+def test_gf2_extreme_accepted(stand_in, f1_aux, row):
+    rec = run_row_f1(stand_in, f1_aux, row)
+    c = rec["call"]
+    assert c["outcome"] == "ok", c
+    assert c["slot_after"] == 0, c
+
+
+def gf3_firsts(chunk, keys):
+    return ([-2 ** 63, -2 ** 63 + 1] + list(range(-chunk - 2, keys + 3)) +
+            list(range(2 ** 63 - chunk - 1, 2 ** 63)))
+
+
+@pytest.mark.parametrize("chunk", [1, 4])
+@pytest.mark.parametrize("keys", [1, 6])
+def test_gf3_causal_hi_exact(chunk, keys):
+    from tensor_cuda import functional as F
+    rows = 2 * chunk
+    for first in gf3_firsts(chunk, keys):
+        want = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+        assert F._causal_hi(first, rows, chunk, keys).tolist() == want, (first, chunk, keys)
+
+
+@pytest.mark.parametrize("first", [2 ** 63 - 1, 2 ** 63 - 4, -2 ** 63, 0])
+def test_gf3_causal_pv_hidden_bounds(stand_in, f1_aux, first):
+    rec = run_row_f1(stand_in, f1_aux, f"gf3_hidden_{first}")
+    cap = rec["capture"]
+    assert cap["hi"] == cap["hi_reference"], cap
+
+
+@pytest.mark.parametrize("lq", [1, 4])
+def test_f02_sdpa_causal_rows_from_query(stand_in, f1_aux, lq):
+    rec = run_row_f1(stand_in, f1_aux, f"f02_sdpa_lq{lq}")
+    cap = rec["capture"]
+    assert cap.get("keys") == [3], rec
+    import numpy as np
+    hidden = np.asarray(cap["hidden"], bool)
+    got = np.broadcast_to(hidden, np.broadcast_shapes(hidden.shape, (4, 1))).reshape(4, 1).tolist()
+    assert got == cap["hidden_reference"], cap
+
+
+def test_gf8_alignment(stand_in):
+    rec = run_row(stand_in, "gf8_alignment")
+    assert rec["pointers"] and all(p["status"] == 0 for p in rec["pointers"]), rec
+    assert all(p["mod256"] == 0 for p in rec["pointers"]), rec
+
+
+@pytest.mark.parametrize("mode", GF8_UNWIND)
+def test_gf8_guard_unwind_restores(stand_in, mode):
+    rec = run_row(stand_in, "gf8_unwind_" + mode)
+    c = rec["call"]
+    assert c["counts"]["injected"] >= 1, c
+    assert c["outcome"] == "raised" and c["message"].startswith("CUDA error at apa_spq1_"), c
+    assert c["slot_after"] == 0, c
+    restore_fails = mode.endswith("_and_restore_fails")
+    assert c["counts"]["injected"] >= (2 if restore_fails else 1), c
+    assert rec["current_device_after"] == (0 if restore_fails else 1), rec
+    assert_clean_after(rec)
+
+
+@pytest.mark.parametrize("row", ["gf8_pool_getdefault", "gf8_empty_getdefault"])
+def test_gf8_default_pool_failure(stand_in, row):
+    rec = run_row(stand_in, row)
+    c = rec["call"]
+    assert c["counts"]["injected"] >= 1, c
+    assert c["outcome"] == "ok" and c["slot_after"] == 0, c
+    assert_clean_after(rec)
+
+
+def test_gf8_causal_pv_docstring_one_line():
+    import ast
+    import inspect
+    from tensor_cuda import functional as F
+    fn = ast.parse(inspect.getsource(F)).body
+    node = next(n for n in fn if isinstance(n, ast.FunctionDef) and n.name == "causal_pv")
+    doc = ast.get_docstring(node, clean=False)
+    assert doc and len(doc.splitlines()) == 1, doc
+
+
+def test_gf8_shim_dir_needs_a_value(tmp_path):
+    probe = os.path.join(os.path.dirname(os.path.dirname(HERE)), "scripts", "eng6_probe.py")
+    p = subprocess.run([sys.executable, "-B", "-P", probe, PKG_PARENT, str(tmp_path / "unused.json"), "--shim-dir"],
+                       capture_output=True, text=True, timeout=120)
+    assert p.returncode == 2, (p.returncode, p.stderr[-800:])
+    assert p.stderr.startswith("usage: eng6_probe.py"), p.stderr[-800:]
+    assert not (tmp_path / "unused.json").exists()
+
+
+def test_tc_max_dims_mirror():
+    import re
+    from tensor_cuda import functional as F
+    core = os.path.join(os.path.dirname(HERE), "include", "tc", "core.h")
+    m = re.search(r"constexpr int TC_MAX_DIMS = (\d+);", open(core).read())
+    assert m and int(m.group(1)) == F._TC_MAX_DIMS, (core, m and m.group(0))

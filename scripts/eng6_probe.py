@@ -124,6 +124,10 @@ def main():
     argv, shim_dir = list(sys.argv[1:]), None
     if "--shim-dir" in argv:
         i = argv.index("--shim-dir")
+        if i + 1 >= len(argv):
+            sys.stderr.write("usage: eng6_probe.py <package parent dir> <out.json> [row ...] [--shim-dir <dir>]\n"
+                             "error: --shim-dir needs a directory\n")
+            raise SystemExit(2)
         shim_dir = os.path.abspath(argv[i + 1])
         del argv[i:i + 2]
     pkg_parent, out_path = os.path.abspath(argv[0]), argv[1]

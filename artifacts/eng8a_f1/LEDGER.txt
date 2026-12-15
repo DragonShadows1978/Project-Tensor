@@ -1,0 +1,66 @@
+ENG8A-F1 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8A_F1_REV1_FIXES.md at 83d32225b; branch eng8a)
+
+2026-12-15 05:49 EST  Read HOUSE_RULES, AGENTS.md, the order, the base order ENG8A_DEVICE_SLOT_MASK_FIXES.md, ENG8A-REV1
+       REPORT.md + findings.json, ENG8-A's REPORT/LEDGER and scripts, the reviewer's probes in /tmp/eng8arev1_scratch (read-only).
+05:53  L01 preflight (preflight_L01.txt): python 3.12.3, gcc 13.3.0, nvcc 12.6.85, cmake 3.28.3, strace 6.8, forge-gpu-run
+       --status (halted, budget 540). NVMe 43,551,653,888 B free, / 67,165,827,072 B, MemAvailable 27.9 GB.
+05:54  L58 census (L58_CENSUS.txt, 353 lines): tensor_cuda/tensor_cuda has none; test_eng8a_{stand_in,gpu}.py only READ
+       CUDA_VISIBLE_DEVICES; no CPU row of mine imports a file that sets it.
+06:04-06:05  GF0 on Build E (fa7a84ee...), BEFORE any edit (git diff HEAD clean for tensor_cuda and eng6_probe.py):
+       scripts/eng8af1_gf0.py -> GF0_REPRODUCE_E.json. Stand-in compiled from 83d32225b's eng8_fakert.c (c6a5374e...).
+       Row-support interposer (AUX_SRC, C++): cuBLAS handle/GEMM stubs, injectable cudaDriverGetVersion, one-shot
+       operator new failure after a failed cudaGetDevice. Every finding reproduced (see report GF0). C++ bounds lambda from
+       83d32225b matmul.cu compiled on host: UBSan aborts (signed overflow at first=2^63-1), -fwrapv 44/366 mismatches.
+       Prior art for the interposer: LD_PRELOAD interposition (ENG3/ENG5/S0 stand-ins), LFI (Marinescu and Candea 2009,
+       unverified), C++ replaceable global operator new ([new.delete], ISO C++); ours: arming the failure from a failed call.
+06:06  CLEANUP_CENSUS.json written by reading (27 rows: 11 consume on failure, 5 need the fix, 11 cannot leave the slot set;
+       include/tc/bp_op_timing.h ~Scope listed as an out-of-scope residual). Written before any product edit.
+06:06-06:08  Product edits: functional.py (R-F1 _causal_hi; R-F2 _masked_pv query_rows from the SDPA call site; R-F4 refusals
+       before any CUDA call; R-F7 one-line docstring), matmul.cu bounds() (R-F1), bwd_selftest.cpp check()/current_cuda_device/
+       has_cuda_device (R-F3), kernels.cu ~ApaDfStageTimer and ops.cpp ~BackwardGemm (R-F3), eng6_probe.py (R-F7),
+       eng8_fakert.c 256-byte alignment (R-F6). Prior-art tags at each code site.
+06:09-06:10  New test rows (additions only, 0 lines removed): test_eng8a_stand_in.py (+322), test_eng8a_gpu.py (+160). The row-support
+       interposer text in the test file is byte-identical to GF0's AUX_SRC (sha256 287b8778...).
+06:11  scripts/eng8af1_build.py = scripts/eng8a_build.py with three literals changed (TMPDIR, STOPPED path, receipts default);
+       scripts/eng8af1_tree.py (archive + overlay, package assembly).
+06:12-06:15  Build F: tree /tmp/eng8af1_src_F (83d32225b + 8 overlaid files); configure+build exit 0 in their own scopes;
+       module e34fea05...0208, source map a588df3a...160b (logs/eng8af1_build_F.log).
+06:15-06:17  Harness trial runs of the new stand-in rows (not gates). L56(b) repairs of my own test rows: (1) test_f02_sdpa row used np
+       without importing it in that function; (2) test_gf8_guard_unwind_restores[prepare_and_restore_fails] expected the caller's
+       device 1, but a failed restore leaves the tensor's device 0 current (E and the reviewer's probe agree). 2 of 3 used.
+       After both: F 82/82 pass; E 60 pass, 22 fail (exactly the new rows aimed at the findings; the GF8 rows E already
+       handled pass on E).
+06:17  INTENDED_CHANGES.json written (11:17 UTC; 51 new IDs: 37 stand-in, 14 GPU), BEFORE the GF5 after-run.
+06:17  scripts/eng8af1_suite.py = eng8a_suite.py with paths moved, arm F overlaid like E, and a floor check added before each run.
+       Suite tree /tmp/eng8af1_tree_F (base 5be43944d + the same OVERLAY list): differs from E's tree in exactly the 9 files I changed.
+06:18-06:25  GF5 cpu99_F in its own scope: 6250 IDs, 3100 passed / 2451 failed / 699 skipped, the same collection error as E
+       (test_selector_accuracy.py), 368 s. Compare vs E's recorded cpu99_E: PASS, 51 differences = the 51 listed new IDs
+       (37 passed, 14 skipped), 0 existing IDs changed, 0 tree writes (GF5_CPU_COMPARE.json).
+06:25-06:27  GF_CPU_ROWS.json (E and F, all 82 stand-in rows) and GF0_AFTER_F.json (the GF0 probe on F: every finding's signal gone;
+       C++ bounds lambda from F's matmul.cu UBSan-clean, 0/366 mismatches).
+06:28  MUTANTS.json written (11:28:11 UTC), before any mutant ran. mF3's prediction recorded in it.
+06:28-06:37  Python mutant packages mF1, mF2, mF5, mF6; C++ mutant builds mF3 (53c39e8a...), mF4 (f623af69...), mF7 (84e3016f...),
+       each source restored to F and sha-checked.
+06:37  CPU kills: mF1, mF2 (added CPU row), mF3, mF4, mF5, mF7 all KILLED with the marker in the killing row. mF3 prediction
+       checked: gf1_bwd_getdevice and gf1_bwd_driver_version pass on mF3 (as predicted).
+06:38-06:41  GPU staging scripts written: eng8af1_gpu_step.py (lease check --require-held first, write-once line dir, L103),
+       eng8af1_gpu_line.py (stage/preflight/dry/run), eng8af1_gpu_verdict.py (post-device), eng8af1_host_proof.py,
+       eng8af1_lease_side.py (copy of eng8a_lease_side.py, paths moved). GPU_LINES.json staged: 9 lines.
+06:40-06:44  HOST_PROOF.json: 45 step rows (31 on F, 14 on E), every entry precondition holds, each row stops at its first
+       cuBLAS/cuBLASLt call with the GPU hidden; helper rows ok; the verdict driver gives the expected verdicts on a
+       constructed passing set and a constructed failing set. L56(b) repairs of eng8af1_host_proof.py: (1) it imported the
+       row lists from the step script, whose module-level lease check would refuse outside a lease -> lists read by exec of
+       the assignment block; (2) the helper section lacked the package on sys.path. 2 of 3 used. One edit attempt was
+       refused by the delete guard because my edit text contained the literal name of a removal call (I was removing it
+       from the script, under /tmp-only use): L56(a), redone from a script file.
+06:44-06:52  LEASE_SIDE.json: gf4_F, gf4_E, ga45_F, mut_mF2, mut_mF6 and gpu_F_01 run from their sealed argv under bwrap with no
+       NVIDIA device nodes and a host-only lease-check stand-in first on PATH, tmpfs over the sealed output folders: all
+       exit 0 with RESULT.json; the suite shard took 419 s of its 500 s inner timeout (budget 360).
+06:53  Dry runs: 9/9 exit 78, budget >= min, no governor or lease record (gpu_dry/).
+06:53-06:55  OPERAND_CENSUS.txt (package + GRM core + GRAPA + Voice engine, grep only): tc.causal_pv has no consumer caller;
+       C++ causal_pv only at gemm_apa.cu:737; masked SDPA with is_causal: none in the consumer roots (gemma4's band mask
+       passes attn_mask without is_causal); _masked_pv and _causal_hi are package-private.
+06:55  COPIED_SCRIPTS.json, source.diff (1e71e4a8...), test_change.diff (2ad678fe...). Scope audit: nothing under artifacts/eng8a,
+       build-eng8a/{B,E} or the reviewer's scratch is newer than my first receipt; no pycache; scratch only /tmp/eng8af1_*.
+Prior art for every script and product change: see the report's "Prior art" heading and each script's docstring.
+No GPU use, no git writes, nothing deleted.

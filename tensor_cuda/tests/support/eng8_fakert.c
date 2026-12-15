@@ -87,7 +87,7 @@ cudaError_t cudaMemPoolTrimTo(cudaMemPool_t p, size_t n) { (void)p; (void)n; ret
 static cudaError_t alloc(const char* name, void** p, size_t n) {
   cudaError_t e = inj(name); if (e) { *p = 0; return e; }
   if (n > oom_bytes()) { g_oom++; *p = 0; return fail(cudaErrorMemoryAllocation); }
-  *p = malloc(n ? n : 1);
+  *p = aligned_alloc(256, n ? (n + 255) / 256 * 256 : 256);
   if (!*p) return fail(cudaErrorMemoryAllocation);
   g_alloc[g_dev]++;
   return cudaSuccess;

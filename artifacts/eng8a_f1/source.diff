@@ -1,0 +1,181 @@
+diff --git a/tensor_cuda/src/bwd_selftest.cpp b/tensor_cuda/src/bwd_selftest.cpp
+index 6e33afb28..b91169b9a 100644
+--- a/tensor_cuda/src/bwd_selftest.cpp
++++ b/tensor_cuda/src/bwd_selftest.cpp
+@@ -61,11 +61,13 @@ std::string expect_error(F&& fn, std::string_view message) {
+   throw std::runtime_error("expected error missing: " + std::string(message));
+ }
+ 
++// ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); P1T-FIX8 and ENG8-A R-A2.
+ template <class F>
+ void check(py::dict& checks, const char* name, F&& fn) {
+   try {
+     checks[py::str(name)] = py::dict("passed"_a = true, "detail"_a = fn());
+   } catch (const std::exception& e) {
++    cudaGetLastError();
+     checks[py::str(name)] = py::dict("passed"_a = false, "detail"_a = e.what());
+   }
+ }
+@@ -112,8 +114,11 @@ void batch_mismatch(py::dict& checks) {
+ int current_cuda_device() {
+   int current;
+   const auto status = cudaGetDevice(&current);
+-  if (status != cudaSuccess)
+-    throw std::runtime_error(std::string("cudaGetDevice: ") + cudaGetErrorString(status));
++  if (status != cudaSuccess) {
++    std::runtime_error report(std::string("cudaGetDevice: ") + cudaGetErrorString(status));
++    cudaGetLastError();
++    throw report;
++  }
+   return current;
+ }
+ 
+@@ -157,7 +162,9 @@ bool has_cuda_device() {
+     int version = 0;
+     if (cudaDriverGetVersion(&version) == cudaSuccess && version == 0) return false;
+   }
+-  throw std::runtime_error(std::string("cudaGetDeviceCount: ") + cudaGetErrorString(status));
++  std::runtime_error report(std::string("cudaGetDeviceCount: ") + cudaGetErrorString(status));
++  cudaGetLastError();
++  throw report;
+ }
+ 
+ py::dict run_case(const std::string& name) {
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index fab7eb73f..1bf8cf988 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -6678,9 +6678,10 @@ class ApaDfStageTimer {
+     *accumulator_ += value;
+     finished_ = true;
+   }
++  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
+   ~ApaDfStageTimer() {
+-    if (start_) cudaEventDestroy(start_);
+-    if (stop_) cudaEventDestroy(stop_);
++    if (start_ && cudaEventDestroy(start_) != cudaSuccess) cudaGetLastError();
++    if (stop_ && cudaEventDestroy(stop_) != cudaSuccess) cudaGetLastError();
+   }
+ 
+  private:
+diff --git a/tensor_cuda/src/matmul.cu b/tensor_cuda/src/matmul.cu
+index 1dd9a59f2..dc590a280 100644
+--- a/tensor_cuda/src/matmul.cu
++++ b/tensor_cuda/src/matmul.cu
+@@ -313,8 +313,9 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
+   if (exceptional.empty()) return matmul(weights, value);
+   NDArray filtered(value.shape, value.dtype, value.device);
+   NDArray out(plan.out_shape, weights.dtype, weights.device);
++  // ENG8A-F1 R-F1. Prior art: saturating arithmetic before a clamp (CERT INT32-C).
+   auto bounds = [&](int r) {
+-    int hi = (int)std::clamp<int64_t>(first + r + 1, 0, keys);
++    int hi = (int)std::clamp<int64_t>(std::clamp<int64_t>(first, -int64_t(rows) - 1, keys) + r + 1, 0, keys);
+     return std::pair<int,int>{window > 0 ? std::max(0, hi - window) : 0, hi};
+   };
+   auto visible = [&](std::pair<int,int> range) {
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index bd6718060..b66565fcc 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -688,16 +688,23 @@ class BackwardGemm {
+     installed_bytes_ = workspace_bytes;
+   }
+ 
++  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
+   ~BackwardGemm() {
+     // Best-effort release. CUDA may already be shutting down during static
+     // destruction, and a destructor cannot propagate CUDA cleanup errors.
+     if (!handle_ && !workspace_) return;
+     int previous;
+-    if (cudaGetDevice(&previous) != cudaSuccess) return;
+-    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) return;
++    if (cudaGetDevice(&previous) != cudaSuccess) {
++      cudaGetLastError();
++      return;
++    }
++    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) {
++      cudaGetLastError();
++      return;
++    }
+     if (handle_) cublasDestroy(handle_);
+-    if (workspace_) cudaFree(workspace_);
+-    if (device_ != previous) cudaSetDevice(previous);
++    if (workspace_ && cudaFree(workspace_) != cudaSuccess) cudaGetLastError();
++    if (device_ != previous && cudaSetDevice(previous) != cudaSuccess) cudaGetLastError();
+   }
+ 
+   void run(cublasOperation_t op_b, int n, int m, int k, float alpha, const float* b,
+diff --git a/tensor_cuda/tensor_cuda/functional.py b/tensor_cuda/tensor_cuda/functional.py
+index 10fe667f9..8465cf8a8 100644
+--- a/tensor_cuda/tensor_cuda/functional.py
++++ b/tensor_cuda/tensor_cuda/functional.py
+@@ -212,12 +212,12 @@ def _pv_hiding(weights, value, keys, hidden):
+     return out
+ 
+ 
+-def _masked_pv(weights, value, attn_mask, is_causal):
++def _masked_pv(weights, value, attn_mask, is_causal, query_rows):
+     """R-A4: exclude a non-finite V[j] from row i where attn_mask is -inf at (i, j) or j is causally masked."""
+     keys = tc._C._nonfinite_value_keys(weights, value)
+     if not keys:
+         return tc.matmul(weights, value)
+-    L, S = weights.shape[-2], weights.shape[-1]
++    L, S = query_rows, weights.shape[-1]
+     if not isinstance(attn_mask, tc.Tensor) or attn_mask.ndim == 0:
+         host = attn_mask.numpy() if isinstance(attn_mask, tc.Tensor) else attn_mask
+         hidden = np.full((1, len(keys)), bool(np.asarray(host, np.float64) == -np.inf))
+@@ -230,17 +230,29 @@ def _masked_pv(weights, value, attn_mask, is_causal):
+     return _pv_hiding(weights, value, keys, hidden)
+ 
+ 
+-def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+-    """weights @ value where row r (r = row % chunk_rows) excludes non-finite value keys outside
+-    [max(0, hi - window) if window > 0 else 0, hi), hi = clamp(first_query + r + 1, 0, S).
++# ENG8A-F1 R-F1. Prior art: saturating arithmetic before a clamp (CERT INT32-C).
++def _causal_hi(first_query, rows, chunk_rows, keys):
++    """Per-row exclusive key bound clamp(first_query + row % chunk_rows + 1, 0, keys)."""
++    first = min(max(int(first_query), -chunk_rows - 1), keys)
++    return np.clip(first + np.arange(rows) % chunk_rows + 1, 0, keys)
+ 
+-    A blend kernel's (S, Lq, row0) maps to first_query = S - Lq + row0. Keeps autograd. Finite value: tc.matmul.
+-    """
++
++_TC_MAX_DIMS = 8  # include/tc/core.h TC_MAX_DIMS
++
++
++def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
++    """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
+     for name, arg in (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window)):
+         if isinstance(arg, bool) or not isinstance(arg, (int, np.integer)):
+             raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
+         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
++    for name, arg in (("first_query", first_query), ("window", window)):
++        if not -2 ** 63 <= int(arg) < 2 ** 63:
++            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})")
++    for name, arg in (("weights", weights), ("value", value)):
++        if arg.ndim > _TC_MAX_DIMS:
++            raise ValueError(f"causal_pv: {name} rank {arg.ndim} exceeds the engine's TC_MAX_DIMS={_TC_MAX_DIMS}")
+     if weights.ndim < 2:
+         raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {weights.ndim})")
+     if window < 0:
+@@ -253,8 +265,8 @@ def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+     if not keys:
+         return tc.matmul(weights, value)
+     S = weights.shape[-1]
+-    hi = np.clip(int(first_query) + np.arange(rows) % chunk_rows + 1, 0, S)
+-    lo = np.maximum(0, hi - window) if window > 0 else np.zeros_like(hi)
++    hi = _causal_hi(first_query, rows, chunk_rows, S)
++    lo = np.maximum(0, hi - int(window)) if window > 0 else np.zeros_like(hi)
+     k = np.asarray(keys)[None, :]
+     hidden = (k < lo[:, None]) | (k >= hi[:, None])
+     return _pv_hiding(weights, value, keys, hidden)
+@@ -311,7 +323,7 @@ def scaled_dot_product_attention(query, key, value, attn_mask=None,
+     else:
+         weights = _guarded_softmax(scores, lambda s: s.softmax(-1))
+     if attn_mask is not None:
+-        return _masked_pv(weights, value, attn_mask, is_causal)
++        return _masked_pv(weights, value, attn_mask, is_causal, L)
+     return _causal_pv(weights, value) if is_causal and L > 1 else tc.matmul(weights, value)
+ 
+ 
