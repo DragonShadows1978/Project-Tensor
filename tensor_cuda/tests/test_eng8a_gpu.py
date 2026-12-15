@@ -403,3 +403,29 @@ def test_gf4_cpp_causal_pv_first_bounds(end):
     for r in range(L):
         if not want[r]:
             assert np.array_equal(bits(out)[..., r, :], bits(ref)[..., r, :]), (end, r)
+
+
+def test_gg4_rg2_masked_pv_weights_grad():
+    rng = np.random.default_rng(SEED + 29)
+    keys, rows, width, inf_keys = 8, 4, 4, [2, 6]
+    visible = [range(0, 4), range(3, 5), range(4, 8), range(6, 8)]
+    mask = np.full((rows, keys), -np.inf, np.float32)
+    for r, cols in enumerate(visible):
+        mask[r, list(cols)] = 0
+    hidden_rows = [{j for j in inf_keys if j not in visible[r]} for r in range(rows)]
+    assert len({frozenset(h) for h in hidden_rows}) >= 2
+    w0 = (rng.integers(1, 8, (1, 1, rows, keys)) / 8).astype(np.float32)
+    v0 = dyadic(rng, (1, 1, keys, width), 4)
+    for j in inf_keys:
+        v0[..., j, :] = np.inf
+    m = dev(mask, "float32")
+    w1 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v1 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out1 = F._masked_pv(w1, v1, m, False, rows)
+    out1.sum().backward()
+    w2 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v2 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out2 = composed_rows(w2, v2, hidden_rows)
+    out2.sum().backward()
+    assert np.array_equal(bits(out1), bits(out2))
+    grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])

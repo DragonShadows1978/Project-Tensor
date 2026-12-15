@@ -8,6 +8,7 @@ the native streaming SDPA primitive when it is safe to do so.
 from __future__ import annotations
 
 import math
+import operator
 import os
 
 import numpy as np
@@ -240,33 +241,44 @@ def _causal_hi(first_query, rows, chunk_rows, keys):
 _TC_MAX_DIMS = 8  # include/tc/core.h TC_MAX_DIMS
 
 
+# ENG8A-F2 R-G1. Prior art: CPython's integer string conversion limit (CVE-2020-10735, sys.set_int_max_str_digits).
+def _int_text(value):
+    """Decimal text of an int of at most 40 digits, else its sign and bit length."""
+    if -10 ** 40 < value < 10 ** 40:
+        return str(value)
+    return f"a {'negative' if value < 0 else 'positive'} integer of {value.bit_length()} bits"
+
+
+# ENG8A-F2 R-G1. Prior art: Python's operator.index protocol (PEP 357).
 def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
     """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
     for name, arg in (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window)):
-        if isinstance(arg, bool) or not isinstance(arg, (int, np.integer)):
+        if isinstance(arg, (bool, np.timedelta64)) or not isinstance(arg, (int, np.integer)):
             raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+    chunk_rows, first_query, window = (operator.index(arg) for arg in (chunk_rows, first_query, window))
     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
     for name, arg in (("first_query", first_query), ("window", window)):
-        if not -2 ** 63 <= int(arg) < 2 ** 63:
-            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})")
+        if not -2 ** 63 <= arg < 2 ** 63:
+            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {_int_text(arg)})")
     for name, arg in (("weights", weights), ("value", value)):
         if arg.ndim > _TC_MAX_DIMS:
-            raise ValueError(f"causal_pv: {name} rank {arg.ndim} exceeds the engine's TC_MAX_DIMS={_TC_MAX_DIMS}")
+            raise ValueError(f"causal_pv: {name} rank {_int_text(arg.ndim)} exceeds the engine's "
+                             f"TC_MAX_DIMS={_TC_MAX_DIMS}")
     if weights.ndim < 2:
-        raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {weights.ndim})")
+        raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {_int_text(weights.ndim)})")
     if window < 0:
-        raise ValueError(f"causal_pv: window must be >= 0 (got {window})")
+        raise ValueError(f"causal_pv: window must be >= 0 (got {_int_text(window)})")
     rows = weights.shape[-2]
     if chunk_rows <= 0 or rows % chunk_rows != 0:
         raise ValueError(f"causal_pv: causal PV row geometry: chunk_rows must be a positive divisor of weights' row "
-                         f"count {rows} (got {chunk_rows})")
+                         f"count {_int_text(rows)} (got {_int_text(chunk_rows)})")
     keys = tc._C._nonfinite_value_keys(weights, value)
     if not keys:
         return tc.matmul(weights, value)
     S = weights.shape[-1]
     hi = _causal_hi(first_query, rows, chunk_rows, S)
-    lo = np.maximum(0, hi - int(window)) if window > 0 else np.zeros_like(hi)
+    lo = np.maximum(0, hi - window) if window > 0 else np.zeros_like(hi)
     k = np.asarray(keys)[None, :]
     hidden = (k < lo[:, None]) | (k >= hi[:, None])
     return _pv_hiding(weights, value, keys, hidden)

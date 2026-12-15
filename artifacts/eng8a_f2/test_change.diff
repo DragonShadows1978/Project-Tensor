@@ -1,0 +1,266 @@
+diff --git a/tensor_cuda/tests/test_eng8a_gpu.py b/tensor_cuda/tests/test_eng8a_gpu.py
+index fb6609f0f..986ca644f 100644
+--- a/tensor_cuda/tests/test_eng8a_gpu.py
++++ b/tensor_cuda/tests/test_eng8a_gpu.py
+@@ -403,3 +403,29 @@ def test_gf4_cpp_causal_pv_first_bounds(end):
+     for r in range(L):
+         if not want[r]:
+             assert np.array_equal(bits(out)[..., r, :], bits(ref)[..., r, :]), (end, r)
++
++
++def test_gg4_rg2_masked_pv_weights_grad():
++    rng = np.random.default_rng(SEED + 29)
++    keys, rows, width, inf_keys = 8, 4, 4, [2, 6]
++    visible = [range(0, 4), range(3, 5), range(4, 8), range(6, 8)]
++    mask = np.full((rows, keys), -np.inf, np.float32)
++    for r, cols in enumerate(visible):
++        mask[r, list(cols)] = 0
++    hidden_rows = [{j for j in inf_keys if j not in visible[r]} for r in range(rows)]
++    assert len({frozenset(h) for h in hidden_rows}) >= 2
++    w0 = (rng.integers(1, 8, (1, 1, rows, keys)) / 8).astype(np.float32)
++    v0 = dyadic(rng, (1, 1, keys, width), 4)
++    for j in inf_keys:
++        v0[..., j, :] = np.inf
++    m = dev(mask, "float32")
++    w1 = tc.tensor(w0, device="cuda", requires_grad=True)
++    v1 = tc.tensor(v0, device="cuda", requires_grad=True)
++    out1 = F._masked_pv(w1, v1, m, False, rows)
++    out1.sum().backward()
++    w2 = tc.tensor(w0, device="cuda", requires_grad=True)
++    v2 = tc.tensor(v0, device="cuda", requires_grad=True)
++    out2 = composed_rows(w2, v2, hidden_rows)
++    out2.sum().backward()
++    assert np.array_equal(bits(out1), bits(out2))
++    grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])
+diff --git a/tensor_cuda/tests/test_eng8a_stand_in.py b/tensor_cuda/tests/test_eng8a_stand_in.py
+index fcc93d3ad..697ba3272 100644
+--- a/tensor_cuda/tests/test_eng8a_stand_in.py
++++ b/tensor_cuda/tests/test_eng8a_stand_in.py
+@@ -694,3 +694,227 @@ def test_tc_max_dims_mirror():
+     core = os.path.join(os.path.dirname(HERE), "include", "tc", "core.h")
+     m = re.search(r"constexpr int TC_MAX_DIMS = (\d+);", open(core).read())
+     assert m and int(m.group(1)) == F._TC_MAX_DIMS, (core, m and m.group(0))
++
++
++AUX_BP_SRC = r'''// ENG8A-F2 row support: bp::sample's memory queries, answered on the host (no device).
++#include <cuda_runtime_api.h>
++#include <cstdint>
++#include <cstring>
++extern "C" {
++cudaError_t cudaMemGetInfo(size_t* free_bytes, size_t* total_bytes) {
++  *free_bytes = size_t(1) << 30;
++  *total_bytes = size_t(2) << 30;
++  return cudaSuccess;
++}
++cudaError_t cudaMemPoolGetAttribute(cudaMemPool_t, cudaMemPoolAttr, void* value) {
++  std::uint64_t zero = 0;
++  std::memcpy(value, &zero, sizeof zero);
++  return cudaSuccess;
++}
++}
++'''
++
++CHILD_F2 = r'''
++import ctypes, json, os, sys
++sys.path.insert(0, sys.argv[1])
++import numpy as np
++import tensor_cuda as tc
++L = ctypes.CDLL(None)
++for n in ("eng8_calls", "eng8_injected"):
++    getattr(L, n).restype = ctypes.c_ulong
++L.cudaPeekAtLastError.restype = ctypes.c_int
++L.eng8_arm.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
++row = sys.argv[2]
++rec = {"row": row, "module": os.path.realpath(tc._C.__file__)}
++
++def T(shape):
++    return tc._C.tensor(np.random.default_rng(20261215).standard_normal(shape).astype(np.float32), "cuda", False)
++
++def step(name, fn):
++    L.eng8_reset()
++    try:
++        fn(); rec[name] = {"outcome": "ok"}
++    except Exception as e:
++        rec[name] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)[:400]}
++    L.eng8_disarm()
++    rec[name]["slot_after"] = L.cudaPeekAtLastError()
++    rec[name]["counts"] = {"calls": L.eng8_calls(), "injected": L.eng8_injected()}
++
++if row.startswith("gg1_"):
++    arg, case = row[4:].split(":")
++    val = {"bool": True, "float": 2.0, "timedelta_D": np.timedelta64(4, "D"), "timedelta_ns": np.timedelta64(4, "ns"),
++           "str": "4", "huge_pos": 10 ** 5000, "huge_neg": -10 ** 5000, "digits40": 10 ** 40 - 1,
++           "digits41": 10 ** 40}[case]
++    w, v = T((1, 1, 8, 6)), T((1, 1, 6, 4))
++    kw = dict(chunk_rows=4, first_query=0, window=0)
++    kw[arg] = val
++    step("call", lambda: tc.causal_pv(w, v, **kw))
++elif row.startswith("gg2_"):
++    tc._C.bp_configure(True)
++    if row in ("gg2_unwind", "gg2_nested_normal_exit"):
++        x = tc._C.tensor(np.ones((4,), np.float32), "cuda", True)
++        seen = []
++        def fn(t):
++            seen.append(1)
++            if len(seen) == 2:
++                if row == "gg2_unwind":
++                    L.eng8_arm(b"cudaEventDestroy", 0, 1)
++                    raise ValueError("eng8af2 replay refusal")
++                L.eng8_arm(b"cudaEventDestroy", 1, 1)
++            return t + t
++        s = tc.checkpoint(fn, x).sum()
++        step("call", lambda: s.backward())
++    elif row == "gg2_scope_normal":
++        x = tc._C.tensor(np.ones((4,), np.float32), "cuda", True)
++        s = (x + x).sum()
++        L.eng8_arm(b"cudaEventDestroy", 1, 1)
++        step("call", lambda: s.backward())
++    elif row == "gg2_end":
++        idx = tc._C.bp_begin("eng8af2")
++        L.eng8_arm(b"cudaEventSynchronize", 1, 1)
++        step("call", lambda: tc._C.bp_end(idx))
++    elif row == "gg2_begin":
++        L.eng8_arm(b"cudaEventCreate", 1, 1)
++        step("call", lambda: tc._C.bp_begin("eng8af2"))
++    rec["bp_rows_after"] = [r["name"] for r in tc._C.bp_rows()]
++    step("configure_off", lambda: tc._C.bp_configure(False))
++    step("after_upload_add", lambda: (lambda t: t + t)(T((4,))))
++print("ENG8AF2ROW " + json.dumps(rec), flush=True)
++'''
++
++
++@pytest.fixture(scope="session")
++def f2_aux(tmp_path_factory):
++    cxx = shutil.which("g++")
++    if cxx is None or CUDA_INCLUDE is None:
++        pytest.skip("no C++ compiler or no CUDA toolkit headers for the F2 row support")
++    d = tmp_path_factory.mktemp("eng8af2_aux")
++    (d / "aux_bp.cpp").write_text(AUX_BP_SRC)
++    so = d / "eng8af2_aux_bp.so"
++    subprocess.run([cxx, "-std=c++17", "-O1", "-fPIC", "-shared", "-I" + CUDA_INCLUDE, "-o", str(so),
++                    str(d / "aux_bp.cpp")], check=True, timeout=120)
++    return str(so)
++
++
++def run_row_f2(stand_in, aux, row, timing=False):
++    env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
++    if timing:
++        env["TC_OP_TIMING"] = "1"
++    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F2, PKG_PARENT, row], env=env, capture_output=True,
++                       text=True, timeout=300)
++    lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF2ROW ")]
++    rec = json.loads(lines[-1][11:]) if lines else {"row": row, "child_error": p.returncode,
++                                                    "stderr_tail": p.stderr[-2000:]}
++    rec["child_exit"] = p.returncode
++    rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
++    out = os.environ.get("ENG8A_ROW_RECORD_DIR")
++    if out:
++        os.makedirs(out, exist_ok=True)
++        with open(os.path.join(out, row.replace(":", "__") + ".json"), "w") as f:
++            json.dump(rec, f, indent=1)
++    assert "child_error" not in rec, rec
++    return rec
++
++
++def gg1_integer_types():
++    import numpy as np
++    found = {t for base in (np.signedinteger, np.unsignedinteger) for t in base.__subclasses__()}
++    return sorted((t for t in found if t is not np.timedelta64), key=lambda t: t.__name__)
++
++
++GG1_ARGS = ["chunk_rows", "first_query", "window"]
++
++
++@pytest.mark.parametrize("arg", GG1_ARGS)
++@pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
++def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
++    import numpy as np
++    from tensor_cuda import functional as F
++    t = {x.__name__: x for x in gg1_integer_types()}[dtype]
++    info = np.iinfo(t)
++    cap = {}
++
++    def fake(w, v, keys, hidden):
++        cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
++
++    monkeypatch.setattr(F, "_pv_hiding", fake)
++    checked = 0
++    for chunk in (1, 4):
++        for keys in (1, 6):
++            rows = 2 * chunk
++            monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
++            w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
++            v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
++            windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
++            for first in gf3_firsts(chunk, keys):
++                for window in windows:
++                    if arg == "first_query" and not info.min <= first <= info.max:
++                        continue
++                    kw = {"chunk_rows": chunk, "first_query": first, "window": window}
++                    kw[arg] = t(kw[arg])
++                    cap.clear()
++                    tc.causal_pv(w, v, **kw)
++                    hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
++                    lo = [max(0, h - window) if window > 0 else 0 for h in hi]
++                    want = [[not lo[r] <= j < hi[r] for j in range(keys)] for r in range(rows)]
++                    assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
++                    checked += 1
++    assert checked > 0, (dtype, arg)
++
++
++GG1_REFUSALS = {"bool": "TypeError", "float": "TypeError", "timedelta_D": "TypeError", "timedelta_ns": "TypeError",
++                "str": "TypeError", "huge_pos": "range", "huge_neg": "range"}
++
++
++@pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
++@pytest.mark.parametrize("arg", GG1_ARGS)
++def test_gg1_refusal(stand_in, f2_aux, arg, case):
++    import re
++    rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
++    c = rec["call"]
++    assert c["outcome"] == "raised", c
++    if GG1_REFUSALS[case] == "TypeError":
++        assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
++    elif arg == "chunk_rows":
++        assert c["exc_type"] == "ValueError", c
++        assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
++    else:
++        assert c["exc_type"] == "OverflowError", c
++        assert c["message"].startswith(f"causal_pv: {arg} must fit a signed 64-bit integer (got "), c
++    if case.startswith("huge"):
++        sign = "positive" if case == "huge_pos" else "negative"
++        assert c["message"].endswith(f"(got a {sign} integer of {(10 ** 5000).bit_length()} bits)"), c
++    assert not re.search(r"\d{41,}", c["message"]), c
++    assert c["counts"]["calls"] == 0, c
++
++
++@pytest.mark.parametrize("case", ["digits40", "digits41"])
++def test_gg1_message_digit_boundary(stand_in, f2_aux, case):
++    rec = run_row_f2(stand_in, f2_aux, f"gg1_first_query:{case}")
++    c = rec["call"]
++    assert c["outcome"] == "raised" and c["exc_type"] == "OverflowError", c
++    tail = "9" * 40 + ")" if case == "digits40" else f"a positive integer of {(10 ** 40).bit_length()} bits)"
++    assert c["message"] == "causal_pv: first_query must fit a signed 64-bit integer (got " + tail, c
++    assert c["counts"]["calls"] == 0, c
++
++
++GG2 = {"gg2_unwind": ("ValueError", "eng8af2 replay refusal"),
++       "gg2_nested_normal_exit": ("RuntimeError", "invalid argument"),
++       "gg2_scope_normal": ("RuntimeError", "invalid argument"),
++       "gg2_end": ("RuntimeError", "invalid argument"),
++       "gg2_begin": ("RuntimeError", "invalid argument")}
++
++
++@pytest.mark.parametrize("row", sorted(GG2))
++def test_gg2_bp_scope(stand_in, f2_aux, row):
++    rec = run_row_f2(stand_in, f2_aux, row, timing=True)
++    assert rec["child_exit"] == 0, rec
++    c = rec["call"]
++    exc, text = GG2[row]
++    assert c["counts"]["injected"] >= 1, c
++    assert c["outcome"] == "raised" and c["exc_type"] == exc and c["message"] == text, c
++    assert c["slot_after"] == 0, c
++    if row in ("gg2_unwind", "gg2_nested_normal_exit"):
++        assert not {"checkpoint_replay", "vjp:checkpoint"} & set(rec["bp_rows_after"]), rec["bp_rows_after"]
++        assert rec["configure_off"]["outcome"] == "ok", rec["configure_off"]
++    assert rec["after_upload_add"]["outcome"] == "ok" and rec["after_upload_add"]["slot_after"] == 0, rec

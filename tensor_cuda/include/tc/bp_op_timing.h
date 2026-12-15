@@ -6,8 +6,10 @@
 // follows call-tree profilers (gprof, Graham/Kessler/McKusick, 1982;
 // unverified — lead to check). Ours: GRAPA boundaries and boundary memory tags.
 #include <cuda_runtime.h>
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <vector>
 #include <stdexcept>
@@ -26,8 +28,12 @@ inline constexpr const char* source_pin = "a9effc827e8fe76bea1af05c636546517ee63
 inline thread_local bool enabled = false;
 inline thread_local std::vector<Row> rows;
 inline thread_local std::vector<size_t> stack;
+// ENG8A-F2 R-G4. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); P1T-FIX8 report-first.
 inline void check(cudaError_t e) {
-  if (e != cudaSuccess) throw std::runtime_error(cudaGetErrorString(e));
+  if (e == cudaSuccess) return;
+  std::runtime_error report(cudaGetErrorString(e));
+  cudaGetLastError();
+  throw report;
 }
 inline Sample sample() {
   Sample s; size_t free = 0;
@@ -80,9 +86,30 @@ inline void end(size_t index) {
   stack.pop_back();
   if (!stack.empty()) rows.at(stack.back()).child_ms += row.inclusive_ms;
 }
+inline void quiet(cudaError_t e) noexcept {
+  if (e != cudaSuccess) cudaGetLastError();
+}
+inline void drop(size_t index) noexcept {
+  if (std::find(stack.begin(), stack.end(), index) == stack.end()) return;
+  while (!stack.empty()) {
+    const size_t top = stack.back();
+    stack.pop_back();
+    if (top == index) {
+      quiet(cudaEventDestroy(rows[top].start));
+      quiet(cudaEventDestroy(rows[top].stop));
+    }
+    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(top));
+    if (top == index) return;
+  }
+}
+// ENG8A-F2 R-G4. Prior art: C++17 std::uncaught_exceptions (N4259, Sutter 2014).
 struct Scope {
   size_t index;
-  explicit Scope(const std::string& name): index(begin(name)) {}
-  ~Scope() noexcept(false) { end(index); }
+  int unwinding;
+  explicit Scope(const std::string& name): index(begin(name)), unwinding(std::uncaught_exceptions()) {}
+  ~Scope() noexcept(false) {
+    if (std::uncaught_exceptions() > unwinding) drop(index);
+    else end(index);
+  }
 };
 } }
