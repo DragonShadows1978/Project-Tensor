@@ -59,10 +59,95 @@ INTERNAL_COPY = {  # copies of engine-internal device buffers or of host buffers
     "kernels.cu": [r"cudaMemsetAsync\(rec->dev", r"cudaMemcpy\(rec\.host", r"cudaMemcpy\(rec\.host \+ 2",
                    r"cudaMemsetAsync\(rec\.dev", r"cudaMemcpy\(&refined", r"cudaMemset\(qtile::g_refine_dev"],
 }
+
+class LexicalRefusal(ValueError):
+    def __init__(self, construct, line):
+        super().__init__(construct)
+        self.line = line
+
+
+# ENG8H-F6 R-HK1. C++11 [lex.phases], [lex.comment], [lex.string]: token order and raw delimiters.
+# GNU CPP 14.2 (2024), Initial processing: CR, LF and CRLF. This lint refuses CR and counts LF.
+LEX_TOKEN = re.compile(
+    r"""(?P<raw>(?:u8|[uUL])?R")|(?P<line>//)|(?P<block>/\*)|(?P<quote>["'])"""
+    r"|(?:[0-9]|\.[0-9])(?:[eEpP][+-]|[\w.]|'\w)*|[^\W\d]\w*|[ \t\v\f]+|%:|[\s\S]"
+)
+RAW_DELIMITER = re.compile(r"[\x21-\x27\x2a-\x5b\x5d-\x7e]{0,16}\(")
+LINE_EVENT = re.compile(r"[\r\n]")
+LEXICAL_FAILURE = "FAIL_lexical_refusal"
+
+
+def quoted_end(text, opening):
+    quote = text[opening]
+    end = opening + 1
+    escaped = False
+    while end < len(text) and text[end] != "\n":
+        if text.startswith("\\\n", end):
+            end += 2
+            continue
+        char = text[end]
+        if char == quote and not escaped:
+            return end + 1, True
+        escaped = char == "\\" and not escaped
+        end += 1
+    return end, False
+
+
 def strip(text):
-    text = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
-    text = re.sub(r"//[^\n]*", lambda m: " " * len(m.group(0)), text)
-    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', text)
+    masked = list(text)
+    pos, line = 0, 1
+    at_start, directive = True, False
+    while pos < len(text):
+        token = LEX_TOKEN.match(text, pos)
+        kind, head, end = token.lastgroup, token[0], token.end()
+        start_line = line
+        problem = None
+        if kind == "line":
+            end = text.find("\n", end)
+            if end == -1:
+                end = len(text)
+        elif kind == "block":
+            closing = text.find("*/", end)
+            if closing == -1:
+                problem, end = "unterminated block comment", len(text)
+            else:
+                end = closing + 2
+        elif kind == "raw":
+            delimiter = RAW_DELIMITER.match(text, end)
+            tail = ")" + delimiter[0][:-1] + '"' if delimiter else None
+            closing = text.find(tail, delimiter.end()) if delimiter else -1
+            if closing == -1:
+                problem, end = "unterminated raw string literal", len(text)
+            else:
+                end = closing + len(tail)
+        elif kind == "quote":
+            end, closed = quoted_end(text, pos)
+            if not closed:
+                problem = "unterminated string literal" if head == '"' else "unterminated character literal"
+        elif not head.isspace():
+            directive = directive or (at_start and head in ("#", "%:"))
+            at_start = False
+
+        for event in LINE_EVENT.finditer(text, pos, end):
+            if event[0] == "\r":
+                raise LexicalRefusal("CR byte", line)
+            lf = event.start()
+            if lf and text[lf - 1] == "\\":
+                if not directive:
+                    raise LexicalRefusal("backslash-LF splice outside a preprocessor directive", line)
+            elif kind != "block":
+                at_start, directive = True, False
+            line += 1
+        if problem:
+            raise LexicalRefusal(problem, start_line)
+
+        if kind in ("raw", "quote"):
+            masked[token.end():end - 1] = re.sub(r"[^\n]", " ", text[token.end():end - 1])
+            at_start = False
+        elif kind in ("line", "block"):
+            masked[pos:end] = re.sub(r"[^\n]", " ", text[pos:end])
+        pos = end
+    return "".join(masked)
 
 
 def stmt_end(t, i):
@@ -200,7 +285,10 @@ def covers(gops, op):
 
 def lint_file(root, rel):
     raw = open(os.path.join(root, rel), newline="").read()  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
-    t = strip(raw)
+    try:
+        t = strip(raw)
+    except LexicalRefusal as exc:
+        return [{"site": f"{rel}:{exc.line}", "kind": "file", "status": LEXICAL_FAILURE, "reason": str(exc)}]
     fname = os.path.basename(rel)
     rows = []
     for kind, rx in STMT_RES:
@@ -403,7 +491,12 @@ def diff_lint(root, base):
                 diff_text = p.stdout.decode()  # ENG8H-F4 R-HI3
                 removed = removed_lines(diff_text)
                 rem_pool = list(removed)
-                fnmap = function_of_lines(open(os.path.join(root, rel), newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+                try:
+                    fnmap = function_of_lines(open(os.path.join(root, rel), newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+                except LexicalRefusal as exc:
+                    out.append({"file": rel, "function": "<file scope>", "line_number": exc.line,
+                                "class": LEXICAL_FAILURE, "reason": str(exc)})
+                    continue
                 used = {}
                 for lineno, a in added_lines_with_lines(diff_text):  # ENG8H-F2 R-HG7
                     fn = fnmap.get(lineno, "<file scope>")
