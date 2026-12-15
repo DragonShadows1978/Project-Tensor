@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ENG8AREV2-F01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 236,
+    "summary": "An accepted unsigned NumPy chunk_rows wraps the new negative clamp bound and exposes hidden non-finite keys. Strict overflow handling adds a post-scan exception.",
+    "producing_path": "tc.causal_pv with float32 CUDA weights of ones [8,6], value [6,1] zero except V[5,0]=+inf, chunk_rows=np.uint8(4), first_query=0, window=0. Lines 245-264 admit it. After the scan, lines 268-272 send all-visible key 5 to _pv_hiding (198-207). The result is +inf instead of 0 on all eight rows.",
+    "evidence": "Build F host.py, NumPy 2.4.2. Lower bound 251, hi=[6,6,6,6,6,6,6,6] vs E expression and exact [1,2,3,4,1,2,3,4]. uint16/32/64 also fail. np.errstate(over='raise') gives FloatingPointError: overflow encountered in scalar negative. Device result inferred from source."
+  },
+  {
+    "id": "ENG8AREV2-F02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tests/test_eng8a_gpu.py",
+    "line": 381,
+    "summary": "R-F5 masked SDPA checks dQuery instead of dWeights. Both references also retain visible infinities despite the finite-operands clause.",
+    "producing_path": "In seeded SDPA row 1, suppose an incorrect weights selection detaches key 5 on the selected branch. Its forward value and dValue are unchanged. dWeights[1,5] becomes 0 instead of -3. Key 5 has zero softmax probability so dQuery cannot detect this change.",
+    "evidence": "test_eng8a_gpu.py:306-315,331-354,357-381 and orders/ENG8A_F1_REV1_FIXES.md:95-104. gradient.py models ops.cpp:79-86,102-105,1118-1124. Both dScores and dQuery match bitwise for key 5. The reference keeps visible +inf in rows 0,2,3. No GPU execution."
+  },
+  {
+    "id": "ENG8AREV2-F03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 252,
+    "summary": "Formatting an out-of-range integer can replace the required named R-F4 refusal with an unrelated Python conversion error.",
+    "producing_path": "With valid tensors and chunk_rows=4, pass first_query=10**5000 or window=10**5000. Building the new OverflowError f-string exceeds the default decimal conversion limit.",
+    "evidence": "Build F host.py on Python 3.12.3 returned ValueError: Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit. Neither causal_pv nor the argument appears as required by the fix order:93-94. Pre-scan."
+  },
+  {
+    "id": "ENG8AREV2-F04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 251,
+    "summary": "R-F4's new int conversion does not ensure a named type refusal for NumPy durations.",
+    "producing_path": "With valid operands and chunk_rows=4, use np.timedelta64(4,'D') for first_query or window. NumPy classifies it as np.integer at line 246. int(arg) raises before the named diagnostic. With 'ns' it instead converts and passes through to matmul.",
+    "evidence": "Build F types.py with host tensors. D gives TypeError: int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'. ns reaches CUDA error at matmul: no CUDA-capable device is detected with devices hidden. The finding concerns the new unlabelled conversion at 251. The permissive isinstance gate predates F."
+  },
+  {
+    "id": "ENG8AREV2-F05",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8a_f1/CLEANUP_CENSUS.json",
+    "line": 11,
+    "summary": "The R-F3 census omits runtime cleanup paths. The missing checks examined already consume their errors.",
+    "producing_path": "An allocation OOM triggers cache cleanup via kernels.cu:255-266 or apa_spo/packed_launcher.cuh:103-109. An early-counter timeout with tickets under TC_APA_P1_TEST_HOOKS runs the reset in apa_spo/eb3.cuh:159-162. Neither cleanup has a census row.",
+    "evidence": "CLEANUP_CENSUS.json:11-300 vs tensor_cuda/src/kernels.cu:216-225,446-454,5911-5914, apa_spo/eb3.cuh:155-162,1155 and eb4.cuh:851. The checked normal restore and index-error reset are also missing. R-F3 requires classification at orders/ENG8A_F1_REV1_FIXES.md:77-85. Receipt defect only."
+  }
+]
