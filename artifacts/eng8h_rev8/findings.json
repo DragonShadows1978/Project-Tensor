@@ -1,0 +1,65 @@
+[
+  {
+    "id": "R8-01",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 287,
+    "summary": "Condition comparison conflates one raw string with two ordinary strings.",
+    "producing_path": "/tmp/eng8hrev8_scratch/edges/raw_gap/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/edges/raw_gap/{F6,F7}.json. FAIL -> PASS. F6:13,88 FAIL_no_adjacent_guard. F7:13,76-89 guarded at 4 by 3, guard_statement. Line 140 erases the separator after R. Lines 212-213 and 287 flatten different literal tokens into the same character sequence. Line 414 accepts it. The empty R macro expands only on the copy side. The raw string starts with x and the concatenated ordinary string starts with (. The copy alone executes. raw_comment reproduces it. Base omits candidate LF lines [3]. Candidate bytes as a Python literal: b'#define R\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nif (R\"(x\"\"y)\"[0] == \\'(\\') require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\\nif (R \"(x\"\"y)\"[0] == \\'(\\') cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n}\\n'"
+  },
+  {
+    "id": "R8-02",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 225,
+    "summary": "A newly admitted continued macro loses the split cudaMemcpy token.",
+    "producing_path": "/tmp/eng8hrev8_scratch/boundary/macro_split/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/boundary/macro_split/{F6,F7}.json. FAIL -> PASS. F6:13-26 refused LF 3 as an unterminated character literal. F7:11,64-70 zero statements and guard_statement. Lines 138,156 lex the joined 1'000, but 139,225,375-376 still scan physical cudaMem and cpy separately. COPY at 6 uses upd, absent from guard 5. macro_whole fails at 1. joined_split passes both. The split-name gap predates F7, which makes this input reachable. Base omits candidate LF lines [5]. Candidate bytes as a Python literal: b'#define COPY() cudaMem\\\\\\ncpy(param.data_ptr(), upd.data_ptr(), 1\\\\\\n\\'000, cudaMemcpyDeviceToDevice)\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}});\\nCOPY();\\n}\\n'"
+  },
+  {
+    "id": "R8-03",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 573,
+    "summary": "New byte decoding admits a changed source whose binary diff silently loses an unapproved line.",
+    "producing_path": "/tmp/eng8hrev8_scratch/boundary/bytes_after/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/boundary/bytes_after/{F6,F7}.json. decode_error -> PASS. F6 raises UnicodeDecodeError at byte 3. F7:11,64-82 guarded at 4, empty diff_lines despite added ++bytes at 5. FF and NUL are inside a line comment. Lines 368 and 573 now admit FF. GNU diff at 568 sees NUL and supplies no unified additions to 582. invalid_after without NUL gives FAIL_unclassified. nul_after without FF passes both. The NUL gap predates F7, which makes this byte pair reachable. Base omits candidate LF lines [3, 5]. Candidate bytes as a Python literal: b'// \\xff\\x00\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n++bytes;\\n}\\n'"
+  },
+  {
+    "id": "R8-04",
+    "severity": "MAJOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 190,
+    "summary": "A splice inside an encoding-prefixed string or character literal escapes refusal.",
+    "producing_path": "/tmp/eng8hrev8_scratch/clauses/s_str/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/clauses/s_str/{F6,F7}.json. PASS -> PASS. F7:13,66-89 guarded and guard_statement. C++ u8 and the following quoted sequence form one token. Lines 73-74 split them and 190 skips a splice exactly at the quote. s_char and edges/prefix also pass. s_str_inner and s_ch_inner refuse at LF 1. R-HL1 lines 49-53. Base omits candidate LF lines [4]. Candidate bytes as a Python literal: b'#define S u8\\\\\\n\"abc\"\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n}\\n'"
+  },
+  {
+    "id": "R8-05",
+    "severity": "MAJOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 183,
+    "summary": "The first character of ## grants the directive splice exception.",
+    "producing_path": "/tmp/eng8hrev8_scratch/clauses/intro/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/clauses/intro/{F6,F7}.json. PASS -> PASS. F7:13,66-89 guarded and guard_statement. ## is one preprocessing token, not a # directive introducer. Lines 145-153 and 183 permit LF 1. hash_join also passes when a splice forms ##. R-HL1 lines 60-61. The new directive exception also accepts pre_hash before the first #, which F6 refused. Base omits candidate LF lines [4]. Candidate bytes as a Python literal: b'## \\\\\\nx\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n}\\n'"
+  },
+  {
+    "id": "R8-06",
+    "severity": "MAJOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 160,
+    "summary": "A double slash in an include header name hides a forbidden identifier.",
+    "producing_path": "/tmp/eng8hrev8_scratch/clauses/hdr_dollar/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/clauses/hdr_dollar/{F6,F7}.json. PASS -> PASS. F7:13,66-89 guarded and guard_statement. For GCC, // is part of the bracketed header name, then /* opens a block that ends at */ on LF 2. The lexer instead masks two line comments and never checks x$y at 196. hdr_unicode also passes. ctrl_dollar and ctrl_unicode refuse at 2. The new R-HL1 checks at order lines 54-56 miss both. Base omits candidate LF lines [4]. Candidate bytes as a Python literal: b'#include <sys//types.h> /*\\n// */ int x$y;\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n}\\n'"
+  },
+  {
+    "id": "R8-07",
+    "severity": "MAJOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 81,
+    "summary": "GNU continuation through vertical whitespace hides a dollar identifier from the new byte check.",
+    "producing_path": "/tmp/eng8hrev8_scratch/boundary/vt_dollar/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU replay /tmp/eng8hrev8_scratch/boundary/vt_dollar/{F6,F7}.json. PASS -> PASS. F7:11,64-70 zero statements and guard_statement. GNU CPP continues the comment over R followed by a double quote and opening parenthesis. Line 3 contains x$y in code. Lines 81-82 miss VT or FF before LF and 170-177 consume a phantom raw string through 8, bypassing 196. ff_dollar also passes. sp_dollar and tab_dollar refuse at 1. The new R-HL1 violation is the dollar in code, not a requirement to refuse VT in comments. Base omits candidate LF lines [5]. Candidate bytes as a Python literal: b'// \\\\\\x0b\\nR\"(\\nint x$y;\\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}});\\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\\n}\\n// )\"\\n'"
+  }
+]
