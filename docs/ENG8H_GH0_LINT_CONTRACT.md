@@ -35,7 +35,7 @@ reason for these layouts. A refusal makes the run FAIL.
 | A backslash-LF splice within a comment or literal, or a directive continuation containing a comment opener outside a literal or a raw string literal. | REV7 R7-02/R7-05 |
 | A backslash-LF splice outside a directive or its continuation, or one with any preceding byte other than a space or tab. | REV7 R7-02, REV8 R8-02/R8-04, R-HM1 |
 | Non-ASCII or non-printable bytes, a UTF-8 byte-order mark, dollar signs, trigraphs, digraphs other than the template spelling `<::`, or a backslash other than a permitted splice, all outside comments and literals. | REV7 R7-04/R7-06 |
-| A leading `#` followed by text other than a recognized directive name or end of line, after whitespace and comments. | REV8 R8-05, R-HM1 |
+| A logical line (after splices) whose first token is `#` followed by text other than a recognized directive name or end of line, after whitespace and comments. A physical continuation line of a directive, for example one starting with the `##` paste operator, is part of that directive and is not checked by this rule. | REV8 R8-05, R-HM1, REV9 R9-01 |
 | `//` or `/*` inside an angle-bracket header name in `#include` or `#include_next`. | REV8 R8-06, R-HM1 |
 | `#define` or `#undef` of any of `R`, `u8`, `u`, `U`, `L`, `u8R`, `uR`, `UR` or `LR`. | REV8 R8-01, R-HM1 |
 
@@ -54,11 +54,20 @@ condition, or a check immediately before a recognized launch chain. A
 preprocessor directive between the check and call blocks credit. A check
 inside one preprocessor branch cannot cover a call after `#else` or
 `#endif`. A check and call together in one branch use the usual placement
-rules. This is R-HM3.
+rules. This is R-HM3. A check that is the first statement after a directive
+line, for example the first statement inside an `#if` branch, gets no credit:
+its call reports `FAIL_no_adjacent_guard` (REV9 R9-03). This rejects, and
+never passes, such a layout.
+
+A check written inside a launch's argument list, after `>>>`, is rejected
+with `FAIL_guard_in_argument_list` before any placement rule is tried (REV9
+R9-04).
 
 When two statements share a condition, a leading `else` blocks shared-condition
 credit under R-HM6. R-HM7 requires equal conditions both with spacing removed
-outside literals and with whitespace runs collapsed. It withholds credit
+outside literals and with each interior whitespace run collapsed to one
+space; whitespace next to the condition's opening and closing parentheses is
+removed, since it cannot join two tokens (REV9 R9-02). It withholds credit
 for increment, decrement or assignment operators. Equality and relational
 operators may be used. These rules distinguish the cases in REV8
 `edges/else_if` and `edges/op_gap`.
