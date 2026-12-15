@@ -1,0 +1,442 @@
+{
+ "method": "ENG8-H L79 host proof and L48 post-device drive, GPU hidden (CUDA_VISIBLE_DEVICES=99), Build E (and B for cost).\n\n  python3 -B -P scripts/eng8h_host_proof.py      -> artifacts/eng8h/HOST_PROOF.json\n\nRows:\n- gh5_standin: the 19 GH5 rows of scripts/eng8h_gpu_step.py through scripts/eng8h_probe.py on Build E under the\n  runtime stand-in (operands made, the call refused); each must match its registered refusal with 0 work calls.\n- gh5_gpu_lane_hidden: the same rows through the probe's gpu lane with the GPU hidden, which stops at the first\n  GPU-only call (the first CUDA-labelled operand's allocation fails with no device).\n- gh5_verdict: eng8h_gpu_verdict.gh5 driven on a RESULT.json constructed from the stand-in rows (must PASS) and on\n  three constructed failing variants (wrong message, a recorded launch, a moved revision; each must FAIL).\n- cost: the step's COST_CHILD on Builds B and E under the stand-in (timings meaningless; the record is produced), and\n  eng8h_gpu_verdict.gh9 on a constructed result.\n- interlock: the step's e_series_clean (loaded from its source without the lease check) on constructed gpu_E series:\n  complete and clean -> allowed; incomplete -> refused; a failure carrying G's refusal text -> refused.\n\nPrior art: ENG5/ENG6/ENG8-A host proofs (this repo). No other prior art known to me.\n",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99"
+ },
+ "gh5_standin": {
+  "verdict": "PASS",
+  "rows": [
+   {
+    "key": "C.add",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.relu",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.gt",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.where",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.sum",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.softmax",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.gather",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.matmul",
+    "mode": "host",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.adam_step",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.axpy_",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.int4_linear_fused",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.mxfp4_linear",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.embedding",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.apa_selective_attention",
+    "mode": "mixed:2",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.apa_blend_softmax_sink",
+    "mode": "mixed:2",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.im2col",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.gated_delta_step",
+    "mode": "mixed:7",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.kv_int4_pack",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.rms_norm",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   }
+  ]
+ },
+ "gh5_gpu_lane_hidden": [
+  {
+   "key": "C.add",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "T.relu",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "ew_unary: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.gt",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.where",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "T.sum",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "reduce_lastdim: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.softmax",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "reduce_lastdim: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.gather",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.matmul",
+   "mode": "host",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "matmul: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.adam_step",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.axpy_",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.int4_linear_fused",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.mxfp4_linear",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.embedding",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.apa_selective_attention",
+   "mode": "mixed:2",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.apa_blend_softmax_sink",
+   "mode": "mixed:2",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.im2col",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "im2col: x must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.gated_delta_step",
+   "mode": "mixed:7",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.kv_int4_pack",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "ew_unary: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.rms_norm",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  }
+ ],
+ "gh5_verdict": {
+  "constructed_pass": "PASS",
+  "constructed_fail_variants": {
+   "wrong_message": "FAIL",
+   "recorded_launch": "FAIL",
+   "moved_revision": "FAIL"
+  },
+  "missing_line": "NOT RUN",
+  "self_test_ok": true
+ },
+ "cost_standin": [
+  {
+   "arm": "B",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.006322283297777176,
+    "gemv_ms": 0.002675224095582962
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "E",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.006712973117828369,
+    "gemv_ms": 0.0029597431421279907
+   },
+   "stderr_tail": ""
+  }
+ ],
+ "gh9_constructed": {
+  "report_only": true,
+  "runs": [
+   {
+    "arm": "B",
+    "record": {
+     "decode_ms": 1.0,
+     "gemv_ms": 2.0
+    }
+   },
+   {
+    "arm": "E",
+    "record": {
+     "decode_ms": 1.1,
+     "gemv_ms": 2.0
+    }
+   },
+   {
+    "arm": "B",
+    "record": {
+     "decode_ms": 1.0,
+     "gemv_ms": 2.0
+    }
+   },
+   {
+    "arm": "E",
+    "record": {
+     "decode_ms": 1.1,
+     "gemv_ms": 2.2
+    }
+   }
+  ],
+  "mean_ms": {
+   "B": {
+    "decode_ms": 1.0,
+    "gemv_ms": 2.0
+   },
+   "E": {
+    "decode_ms": 1.1,
+    "gemv_ms": 2.1
+   }
+  },
+  "E_over_B": {
+   "decode_ms": 1.1,
+   "gemv_ms": 1.05
+  }
+ },
+ "interlock": {
+  "clean": {
+   "allowed": true,
+   "detail": []
+  },
+  "incomplete": {
+   "allowed": false,
+   "detail": [
+    "series gpu_E is not complete"
+   ]
+  },
+  "refusal_in_failure": {
+   "allowed": false,
+   "detail": [
+    "t::x"
+   ]
+  }
+ },
+ "interlock_ok": true
+}

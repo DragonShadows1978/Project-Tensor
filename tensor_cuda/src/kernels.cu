@@ -171,6 +171,14 @@ void check_cuda_status(int status, const char* entry, const char* call) {
   cudaGetLastError();
   throw report;
 }
+// ENG8-H R-H1. Prior art: PyTorch ATen device checks (TensorIterator, check_same_device; unverified -- lead to check),
+// refuse before the device step and name the operand. Ours: the placement directly before each CUDA call that receives
+// tensor storage, with empty operands unchecked.
+void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
+  for (const auto& op : operands)
+    if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
+      throw std::runtime_error(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
+}
 void cuda_sync() {
   // ENG5-S site 1 (ENG5-F1 P4, ENG5-REV1 F10): the synchronize's own returned status is checked (a later
   // cudaGetLastError reads the thread's slot, which cannot stand in for it); Build B's slot check after it is kept.
@@ -885,6 +893,7 @@ NDArray NDArray::zeros(const Shape& shape, DType dtype, Device device) {
   if (a.numel() > 0) {
     // ENG5-S site 3 (ENG5 S2): the fill's own returned status is checked (it was discarded: a failed fill returned
     // unwritten memory).
+    if (device.is_cuda()) require_cuda_storage("NDArray::zeros", {{"a", &a}});
     if (device.is_cuda())
       check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), "NDArray::zeros", "cudaMemset");
     else std::memset(a.data_ptr(), 0, a.numel() * dtype_size(dtype));  // ENG3 E2: host path, no CUDA call
@@ -904,6 +913,7 @@ NDArray NDArray::full(const Shape& shape, double value, DType dtype, Device devi
     return a;
   }
   DISPATCH_FLOAT(dtype, T, {
+    require_cuda_storage("full", {{"a", &a}});
     fill_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value);
   });
   cuda_check_last("full");
@@ -979,6 +989,7 @@ void fill_(NDArray& a, double value) {
                              "(P1T-FIX7: the call that set it and its device are unknown; the slot records neither)");
   DISPATCH_FLOAT(a.dtype, T, {
     // P1T-FIX5 V5-04: blocks <= 2^31-1 (checked above), so this conversion is exact and blocks * kT >= n.
+    require_cuda_storage("fill_", {{"a", &a}});
     fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value);
   });
   // P1T-FIX7 (sweep (j), error attribution): the launch check names the kernel and the device, and does not claim the
@@ -1006,6 +1017,7 @@ NDArray NDArray::from_host(const void* src, const Shape& shape, DType dtype, Dev
   if (device.is_cuda()) {
     // ENG5-S site 4 (ENG5-F1 P4, ENG5-REV1 F10): the copy's own returned status is checked; Build B's slot check is
     // kept after it.
+    require_cuda_storage("NDArray::from_host", {{"a", &a}});
     check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), "NDArray::from_host", "cudaMemcpy");
     cuda_check_last("from_host");
   } else {
@@ -1020,6 +1032,7 @@ void NDArray::to_host(void* dst) const {
   if (device.is_cuda()) {
     // ENG5-S site 5 (ENG5-F1 P4, ENG5-REV1 F10): the copy's own returned status is checked; Build B's slot check is
     // kept after it.
+    require_cuda_storage("NDArray::to_host", {{"self", this}});
     check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), "NDArray::to_host", "cudaMemcpy");
     cuda_check_last("to_host");
   } else {
@@ -1032,6 +1045,7 @@ NDArray NDArray::clone() const {
   if (bytes) {
     // ENG5-S site 6 (ENG5 S2, CLONE-MEMCPY-UNCHECKED): the copy's own returned status is checked; a failed copy raised
     // nothing and returned an unwritten tensor before.
+    if (device.is_cuda()) require_cuda_storage("NDArray::clone", {{"self", this}, {"out", &out}});
     if (device.is_cuda())
       check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), "NDArray::clone",
                         "cudaMemcpy");
@@ -1045,6 +1059,7 @@ NDArray NDArray::to(Device dev) const {
   size_t bytes = numel() * dtype_size(dtype);
   cudaMemcpyKind k = device.is_cuda() ? cudaMemcpyDeviceToHost : cudaMemcpyHostToDevice;
   // ENG5-S site 7 (ENG5 S2): the copy's own returned status is checked (both directions), as in clone.
+  if (bytes) require_cuda_storage("NDArray::to", {{"self", device.is_cuda() ? this : nullptr}, {"out", dev.is_cuda() ? &out : nullptr}});
   if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), "NDArray::to", "cudaMemcpy");
   return out;
 }
@@ -1077,6 +1092,7 @@ NDArray NDArray::astype(DType dt) const {
   }
   if (dt == DType::Uint8 && dtype != DType::Uint8) {
     DISPATCH_FLOAT(dtype, ST, {
+      require_cuda_storage("astype_u8", {{"self", this}, {"out", &out}});
       cast_to_u8_kernel<ST><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()),
                                              static_cast<uint8_t*>(out.data_ptr()), n);
     });
@@ -1085,6 +1101,7 @@ NDArray NDArray::astype(DType dt) const {
   }
   if (dtype == DType::Uint8 && dt != DType::Uint8) {
     DISPATCH_FLOAT(dt, DT, {
+      require_cuda_storage("astype_from_u8", {{"self", this}, {"out", &out}});
       cast_from_u8_kernel<DT><<<nblk(n), kT>>>(static_cast<uint8_t*>(data_ptr()),
                                                static_cast<DT*>(out.data_ptr()), n);
     });
@@ -1093,6 +1110,7 @@ NDArray NDArray::astype(DType dt) const {
   }
   DISPATCH_FLOAT(dtype, ST, {
     DISPATCH_FLOAT(dt, DT, {
+      require_cuda_storage("astype", {{"self", this}, {"out", &out}});
       cast_kernel<ST, DT><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()),
                                            static_cast<DT*>(out.data_ptr()), n);
     });
@@ -1371,6 +1389,7 @@ NDArray ew_binary(const NDArray& a, const NDArray& b, int op) {
   bcast_strides(a.shape, out_shape, s.a_str);
   bcast_strides(b.shape, out_shape, s.b_str);
   DISPATCH_FLOAT(a.dtype, T, {
+    require_cuda_storage("ew_binary", {{"a", &a}, {"b", &b}, {"out", &out}});
     binary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
         static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op);
   });
@@ -1382,6 +1401,7 @@ NDArray ew_scalar(const NDArray& a, double scalar, int op, bool scalar_lhs) {
   int64_t n = a.numel();
   if (n == 0) return out;
   DISPATCH_FLOAT(a.dtype, T, {
+    require_cuda_storage("ew_scalar", {{"a", &a}, {"out", &out}});
     scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
         static_cast<T*>(out.data_ptr()), n, (float)scalar, op, scalar_lhs ? 1 : 0);
   });
@@ -1393,6 +1413,7 @@ NDArray ew_unary(const NDArray& a, int op) {
   int64_t n = a.numel();
   if (n == 0) return out;
   DISPATCH_FLOAT(a.dtype, T, {
+    require_cuda_storage("ew_unary", {{"a", &a}, {"out", &out}});
     unary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
         static_cast<T*>(out.data_ptr()), n, op);
   });
@@ -1406,13 +1427,13 @@ NDArray ew_unary(const NDArray& a, int op) {
 NDArray ew_clamp(const NDArray& a, double lo, double hi) {
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = a.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi); }); cuda_check_last("clamp"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("clamp", {{"a", &a}, {"out", &out}}); clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi); }); cuda_check_last("clamp"); }
   return out;
 }
 NDArray ew_nan_to_num(const NDArray& a, double nan, double pinf, double ninf) {
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = a.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf); }); cuda_check_last("nan_to_num"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("nan_to_num", {{"a", &a}, {"out", &out}}); nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf); }); cuda_check_last("nan_to_num"); }
   return out;
 }
 NDArray ge_scalar(const NDArray& a, double sval) {
@@ -1420,6 +1441,7 @@ NDArray ge_scalar(const NDArray& a, double sval) {
   int64_t n = a.numel();
   if (n == 0) return out;
   DISPATCH_FLOAT(a.dtype, T, {
+    require_cuda_storage("ge_scalar", {{"a", &a}, {"out", &out}});
     ge_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
         static_cast<T*>(out.data_ptr()), n, (float)sval);
   });
@@ -1597,6 +1619,7 @@ NDArray reduce_impl(const NDArray& a, std::vector<int> axes, bool keepdim, int m
   if (out_n > 0 && trailing && s.red_size > 1) {
     check_int_value("reduce", "output element count (launch grid)", out_n);
     DISPATCH_FLOAT(a.dtype, T, {
+      require_cuda_storage("reduce_lastdim", {{"a", &a}, {"out", &out}});
       if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
       else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
       else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
@@ -1605,6 +1628,7 @@ NDArray reduce_impl(const NDArray& a, std::vector<int> axes, bool keepdim, int m
     cuda_check_last("reduce_lastdim");
   } else if (out_n > 0) {
     DISPATCH_FLOAT(a.dtype, T, {
+      require_cuda_storage("reduce", {{"a", &a}, {"out", &out}});
       if (mode == 1) reduce_kernel<T, 1><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
       else if (mode == 2) reduce_kernel<T, 2><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
       else if (mode == 3) reduce_kernel<T, 3><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
@@ -1678,6 +1702,7 @@ NDArray permute(const NDArray& a, const std::vector<int>& dims) {
   int64_t n = out.numel();
   if (n > 0) {
     DISPATCH_FLOAT(a.dtype, T, {
+      require_cuda_storage("permute", {{"a", &a}, {"out", &out}});
       permute_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n);
     });
     cuda_check_last("permute");
@@ -1740,7 +1765,7 @@ __global__ void where_kernel(const C* c, const T* x, const T* y, T* out, Dim3Spe
 NDArray ew_pow(const NDArray& a, double p) {
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = a.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p); }); cuda_check_last("pow"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("pow", {{"a", &a}, {"out", &out}}); pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p); }); cuda_check_last("pow"); }
   return out;
 }
 NDArray compare(const NDArray& a, const NDArray& b, int op) {
@@ -1756,14 +1781,14 @@ NDArray compare(const NDArray& a, const NDArray& b, int op) {
   Shape ostr = contiguous_strides(os);
   for (int d = 0; d < s.ndim; ++d) { s.out_shape[d] = os[d]; s.out_str[d] = ostr[d]; }
   bcast_strides(a.shape, os, s.a_str); bcast_strides(b.shape, os, s.b_str);
-  DISPATCH_FLOAT(a.dtype, T, { compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op); });
+  DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("compare", {{"a", &a}, {"b", &b}, {"out", &out}}); compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op); });
   cuda_check_last("compare");
   return out;
 }
 NDArray compare_scalar(const NDArray& a, double sv, int op) {
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = a.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op); }); cuda_check_last("compare_scalar"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("compare_scalar", {{"a", &a}, {"out", &out}}); compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op); }); cuda_check_last("compare_scalar"); }
   return out;
 }
 NDArray where_nd(const NDArray& c, const NDArray& x, const NDArray& y) {
@@ -1792,6 +1817,7 @@ NDArray where_nd(const NDArray& c, const NDArray& x, const NDArray& y) {
   for (int d = 0; d < s.ndim; ++d) s.out_str[d] = ostr[d];
   bcast_strides(c.shape, os, s.c_str); bcast_strides(x.shape, os, s.x_str); bcast_strides(y.shape, os, s.y_str);
 #define TC_WHERE_LAUNCH(CT)                                                                                     \
+  require_cuda_storage("where", {{"c", &c}, {"x", &x}, {"y", &y}, {"out", &out}});                              \
   where_kernel<T, CT><<<nblk(n), kT>>>(static_cast<const CT*>(c.data_ptr()), static_cast<T*>(x.data_ptr()), \
                                        static_cast<T*>(y.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)
   DISPATCH_FLOAT(x.dtype, T, {
@@ -1937,7 +1963,7 @@ NDArray cat_nd(const std::vector<NDArray>& arrs, int dim) {
     const Shape& istr = istrs[ai];
     for (int d = 0; d < nd; ++d) { s.iter_shape[d] = a.shape[d]; s.iter_str[d] = istr[d]; s.big_str[d] = big_str[d]; }
     int64_t n = a.numel();
-    if (n) { DISPATCH_FLOAT(out.dtype, T, { dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n); }); }
+    if (n) { DISPATCH_FLOAT(out.dtype, T, { require_cuda_storage("cat", {{"a", &a}, {"out", &out}}); dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n); }); }
     running += a.shape[dim];
   }
   cuda_check_last("cat");
@@ -2072,6 +2098,7 @@ void lion_step(NDArray& param, const NDArray& grad, NDArray& m, double lr,
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("lion_step", {{"param", &param}, {"grad", &grad}, {"m", &m}});
     lion_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), n,
         (float)lr, (float)b1, (float)b2, (float)wd);
@@ -2086,6 +2113,7 @@ void radam_step(NDArray& param, const NDArray& grad, NDArray& m, NDArray& v,
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("radam_step", {{"param", &param}, {"grad", &grad}, {"m", &m}, {"v", &v}});
     radam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()),
         static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps,
@@ -2101,6 +2129,7 @@ void rmsprop_step(NDArray& param, const NDArray& grad, NDArray& sq, double lr,
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("rmsprop_step", {{"param", &param}, {"grad", &grad}, {"sq", &sq}});
     rmsprop_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(sq.data_ptr()), n,
         (float)lr, (float)alpha, (float)eps, (float)wd);
@@ -2114,6 +2143,7 @@ void adagrad_step(NDArray& param, const NDArray& grad, NDArray& acc, double lr,
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("adagrad_step", {{"param", &param}, {"grad", &grad}, {"acc", &acc}});
     adagrad_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(acc.data_ptr()), n,
         (float)lr, (float)eps, (float)wd);
@@ -2126,6 +2156,7 @@ void scale_(NDArray& param, double s) {
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("scale_", {{"param", &param}});
     scale_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), n, (float)s);
   });
   cuda_check_last("scale_");
@@ -2168,6 +2199,7 @@ NDArray apa_quantize_gather(const NDArray& rotated, const NDArray& boundaries,
   int nb = (int)boundaries.numel();
   if (n) {
     DISPATCH_FLOAT(rotated.dtype, T, {
+      require_cuda_storage("apa_quantize_gather", {{"rotated", &rotated}, {"boundaries", &boundaries}, {"codebook", &codebook}, {"out", &out}});
       apa_qg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(rotated.data_ptr()),
           static_cast<T*>(boundaries.data_ptr()), static_cast<T*>(codebook.data_ptr()),
           static_cast<T*>(out.data_ptr()), nb, n);
@@ -3061,6 +3093,7 @@ static NDArray apa_selective_splitk_dispatch(
   auto launch = [&](auto dmax_tag, auto wcoop_tag) {
     constexpr int DMAX = decltype(dmax_tag)::value;
     constexpr bool WCOOP = decltype(wcoop_tag)::value;
+    require_cuda_storage("apa_selective_splitk_stats", {{"q", &q}, {"kq", &kq}, {"thr_ws", &thr_ws}});
     apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()),
         static_cast<float*>(thr_ws.data_ptr()), B, H, L, S, D, scale, zthr,
@@ -3068,6 +3101,7 @@ static NDArray apa_selective_splitk_dispatch(
     cuda_check_last("apa_selective_splitk_stats");
 
     dim3 grid2((unsigned)rows, (unsigned)num_parts);
+    require_cuda_storage("apa_selective_splitk_split", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"thr_ws", &thr_ws}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}});
     apa_selective_split_kernel<T, DMAX, WCOOP><<<grid2, threads>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -3077,6 +3111,7 @@ static NDArray apa_selective_splitk_dispatch(
         is_causal ? 1 : 0, KVH, group, num_parts, part_keys);
     cuda_check_last("apa_selective_splitk_split");
 
+    require_cuda_storage("apa_selective_splitk_merge", {{"sinks", sinks}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}, {"out", &out}});
     apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>(
         static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()),
         static_cast<float*>(part_acc.data_ptr()),
@@ -3152,6 +3187,7 @@ NDArray apa_selective_attention(const NDArray& q, const NDArray& k,
       auto launch = [&](auto dmax_tag, auto wcoop_tag) {
         constexpr int DMAX = decltype(dmax_tag)::value;
         constexpr bool WCOOP = decltype(wcoop_tag)::value;
+        require_cuda_storage("apa_selective_attention", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"out", &out}});
         apa_selective_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
             static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
             static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -3463,6 +3499,7 @@ NDArray apa_selective_attention_sink(const NDArray& q, const NDArray& k,
       auto launch = [&](auto dmax_tag, auto wcoop_tag) {
         constexpr int DMAX = decltype(dmax_tag)::value;
         constexpr bool WCOOP = decltype(wcoop_tag)::value;
+        require_cuda_storage("apa_selective_attention_sink", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"sinks", &sinks}, {"out", &out}});
         apa_selective_sink_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
             static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
             static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -3814,6 +3851,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_fwd_train(
     DISPATCH_FLOAT(q.dtype, T, {
       auto launch=[&](auto tag, auto wtag){ constexpr int DMAX=decltype(tag)::value;
         constexpr bool WCOOP=decltype(wtag)::value;
+        require_cuda_storage("apa_selective_fwd_train", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"out", &out}, {"lse", &lse}, {"thr", &thr}});
         apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>(
           static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()),
           static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()),
@@ -3862,6 +3900,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
     if (cap>TC_APA_MAXD) throw std::runtime_error("apa_selective_bwd: head_dim exceeds cap");
     DISPATCH_FLOAT(q.dtype, T, {
       auto launch=[&](auto tag){ constexpr int DMAX=decltype(tag)::value;
+        require_cuda_storage("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}, {"dq", &dq}, {"dk", &dk}, {"dv", &dv}});
         apa_selective_bwd_kernel<T,DMAX><<<rows,threads>>>(
           static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()),
           static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()),
@@ -4025,6 +4064,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk1_cuda(
       constexpr int DMAX=decltype(tag)::value;
       constexpr bool WRITE_KV=decltype(write_tag)::value;
       constexpr bool OUTPUT_DOT=decltype(dot_tag)::value;
+      require_cuda_storage("apa_selective_bwd_bk1_cuda", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}, {"out", &out}, {"dq", &dq}, {"dk", WRITE_KV ? &dk : nullptr}, {"dv", WRITE_KV ? &dv : nullptr}});
       apa_selective_bwd_bk1_kernel<T,DMAX,WRITE_KV,OUTPUT_DOT><<<rows,threads>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -4148,6 +4188,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
       constexpr bool DOT=decltype(dot_tag)::value;
       // Reuse c's dQ implementation, f's pre-pass fused into that query launch.
       // false WRITE_KV eliminates both atomicAdd sites at compile time.
+      require_cuda_storage("apa_selective_bwd_bk2_cuda", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}, {"out", &out}, {"dq", &dq}, {"rowdot", &rowdot}});
       apa_selective_bwd_bk1_kernel<T,DMAX,false,DOT><<<B*H*L,128>>>(
         static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()),
@@ -4156,6 +4197,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
         static_cast<T*>(out.data_ptr()),B,H,L,S,D,VD,scale,is_causal?1:0,KVH,group,
         static_cast<float*>(rowdot.data_ptr()));
       if(bk3::profile) event_check(cudaEventRecord(events[1]));
+      require_cuda_storage("apa_selective_bwd_bk2_cuda", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}, {"rowdot", &rowdot}, {"dk", &dk}, {"dv", &dv}});
       apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>(
         static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()),
@@ -4366,6 +4408,7 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
       constexpr bool DT=decltype(dense)::value;
       auto half=[&](auto key) {
         constexpr bool KY=decltype(key)::value;
+        require_cuda_storage("apa_selective_bwd_bk3", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"out", &out}, {"lse", &lse}, {"thr", &thr}, {"dq", &dq}, {"dk", &dk}, {"dv", &dv}});
         bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>(
           (bk3::BF*)q.data_ptr(),(bk3::BF*)k.data_ptr(),(bk3::BF*)kq.data_ptr(),(bk3::BF*)v.data_ptr(),
           (bk3::BF*)dO.data_ptr(),(bk3::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),
@@ -4504,11 +4547,13 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
     // pre-3.1 kernel (no bounds branch, no register growth).
     DISPATCH_FLOAT(bulk.dtype, T, {
       if (Lq > 0) {
+        require_cuda_storage("apa_blend_softmax", {{"bulk", &bulk}, {"rank", &rank}, {"out", &out}});
         apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>(
             static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()),
             static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,
             row0, window);
       } else {
+        require_cuda_storage("apa_blend_softmax", {{"bulk", &bulk}, {"rank", &rank}, {"out", &out}});
         apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>(
             static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()),
             static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,
@@ -4661,11 +4706,13 @@ NDArray apa_blend_softmax_sink(const NDArray& bulk, const NDArray& rank,
     // BOUNDED=false instantiation, codegen-identical to the pre-3.1 kernel.
     DISPATCH_FLOAT(bulk.dtype, T, {
       if (Lq > 0) {
+        require_cuda_storage("apa_blend_softmax_sink", {{"bulk", &bulk}, {"rank", &rank}, {"sinks", &sinks}, {"out", &out}});
         apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>(
             static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()),
             static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()),
             (int)H, (int)L, (int)S, zthr, Lq, row0, window);
       } else {
+        require_cuda_storage("apa_blend_softmax_sink", {{"bulk", &bulk}, {"rank", &rank}, {"sinks", &sinks}, {"out", &out}});
         apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>(
             static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()),
             static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()),
@@ -4768,6 +4815,7 @@ NDArray int4_dequant(const NDArray& packed, const NDArray& scales,
   int64_t n = K * N;
   if (n) {
     DISPATCH_FLOAT(out_dtype, T, {
+      require_cuda_storage("int4_dequant", {{"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
       int4_dequant_t_kernel<T><<<nblk(n), kT>>>(
           static_cast<uint8_t*>(packed.data_ptr()),
           static_cast<__half*>(scales.data_ptr()),
@@ -4933,6 +4981,7 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
                                                  96 * 1024),
                             "int4_linear_fused", "cudaFuncSetAttribute");
         }
+        require_cuda_storage("int4_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
         int4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
             static_cast<uint8_t*>(packed.data_ptr()),
@@ -4954,6 +5003,7 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
   dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),
             (int)((M + TC_I4_TILE - 1) / TC_I4_TILE));
   DISPATCH_FLOAT(x.dtype, T, {
+    require_cuda_storage("int4_linear_fused", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
     int4_gemm_fused_kernel<T><<<grid, block>>>(
         static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()),
         static_cast<__half*>(scales.data_ptr()),
@@ -5145,6 +5195,7 @@ NDArray w8a16_matmul(const NDArray& x, const NDArray& codes,
   constexpr int threads = kW8Warps * 32;
   dim3 grid((unsigned)((N + kW8TileN - 1) / kW8TileN),
             (unsigned)((M + kW8TileM - 1) / kW8TileM));
+  require_cuda_storage("w8a16_matmul", {{"x", &x}, {"codes", &codes}, {"scales", &scales}, {"out", &out}});
   w8a16_gemm_kernel<<<grid, threads>>>(
       static_cast<__half*>(x.data_ptr()),
       static_cast<uint8_t*>(codes.data_ptr()),
@@ -5256,6 +5307,7 @@ NDArray intn_dequant(const NDArray& packed, const NDArray& scales,
   int64_t n = K * N;
   if (n) {
     DISPATCH_FLOAT(out_dtype, T, {
+      require_cuda_storage("intn_dequant", {{"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
       intn_dequant_t_kernel<T><<<nblk(n), kT>>>(
           static_cast<uint8_t*>(packed.data_ptr()),
           static_cast<__half*>(scales.data_ptr()),
@@ -5387,6 +5439,7 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
                                                  96 * 1024),
                             "intn_linear_fused", "cudaFuncSetAttribute");
         }
+        require_cuda_storage("intn_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
         intn_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
             static_cast<uint8_t*>(packed.data_ptr()),
@@ -5408,6 +5461,7 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
   dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),
             (int)((M + TC_I4_TILE - 1) / TC_I4_TILE));
   DISPATCH_FLOAT(x.dtype, T, {
+    require_cuda_storage("intn_linear_fused", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});
     intn_gemm_fused_kernel<T><<<grid, block>>>(
         static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()),
         static_cast<__half*>(scales.data_ptr()),
@@ -5607,7 +5661,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
                                    const uint8_t* blocks_ptr,
                                    const uint8_t* scales_ptr,
                                    int64_t N, int64_t G,
-                                   const char* where) {
+                                   const char* where, const NDArray& blocks, const NDArray& scales) {
   if (x.ndim() < 1)
     throw std::runtime_error(std::string(where) +
                              ": x must have at least one dimension");
@@ -5644,6 +5698,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
                                                  96 * 1024),
                             where, "cudaFuncSetAttribute");
         }
+        require_cuda_storage(where, {{"x", &x}, {"blocks", &blocks}, {"scales", &scales}, {"out", &out}});
         mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
             blocks_ptr,
@@ -5664,6 +5719,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
   dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),
             (int)((M + TC_I4_TILE - 1) / TC_I4_TILE));
   DISPATCH_FLOAT(x.dtype, T, {
+    require_cuda_storage(where, {{"x", &x}, {"blocks", &blocks}, {"scales", &scales}, {"out", &out}});
     mxfp4_gemm_kernel<T><<<grid, block>>>(
         static_cast<T*>(x.data_ptr()),
         blocks_ptr,
@@ -5683,7 +5739,7 @@ NDArray mxfp4_linear(const NDArray& x, const NDArray& blocks,
       static_cast<uint8_t*>(scales.data_ptr()),
       blocks.shape[0],
       blocks.shape[1],
-      "mxfp4_linear");
+      "mxfp4_linear", blocks, scales);
 }
 
 NDArray mxfp4_linear_expert(const NDArray& x, const NDArray& blocks,
@@ -5702,7 +5758,7 @@ NDArray mxfp4_linear_expert(const NDArray& x, const NDArray& blocks,
       static_cast<uint8_t*>(scales.data_ptr()) + scale_offset,
       N,
       G,
-      "mxfp4_linear_expert");
+      "mxfp4_linear_expert", blocks, scales);
 }
 
 // =====================================================================
@@ -5808,6 +5864,7 @@ NDArray kv_int4_pack(const NDArray& x, NDArray& scales_out, int group) {
   int64_t nbytes = rows * (D / 2);
   if (nbytes) {
     DISPATCH_FLOAT(x.dtype, T, {
+      require_cuda_storage("kv_int4_pack", {{"x", &x}, {"scales_out", &scales_out}, {"packed", &packed}});
       kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>(
           static_cast<T*>(x.data_ptr()),
           static_cast<T*>(scales_out.data_ptr()),
@@ -5835,6 +5892,7 @@ NDArray kv_int4_unpack(const NDArray& packed, const NDArray& scales,
   int64_t total = B * KV * n * D;
   if (total) {
     DISPATCH_FLOAT(out_dtype, T, {
+      require_cuda_storage("kv_int4_unpack", {{"packed", &packed}, {"scales", &scales}, {"out", &out}});
       kv_int4_unpack_kernel<T><<<nblk(total), kT>>>(
           static_cast<uint8_t*>(packed.data_ptr()),
           static_cast<T*>(scales.data_ptr()),
@@ -5975,9 +6033,11 @@ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
   if (rec) rec->dirty = true;
   const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
   if (row == 0) {
+    require_cuda_storage("embedding_fwd", {{"idx", &idx}});
     embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
   } else {
     DISPATCH_FLOAT(weight.dtype, T, {
+      require_cuda_storage("embedding_fwd", {{"weight", &weight}, {"idx", &idx}, {"out", &out}});
       embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip,
                                             static_cast<T*>(out.data_ptr()), row, n, V, bad);
     });
@@ -6004,9 +6064,11 @@ NDArray embedding_backward(const NDArray& grad, const NDArray& idx,
       if (rec) rec->dirty = true;
       const int64_t* ip = static_cast<int64_t*>(idx.data_ptr());
       if (row == 0) {
+        require_cuda_storage("embedding_bwd", {{"idx", &idx}});
         embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
       } else {
         DISPATCH_FLOAT(grad.dtype, T, {
+          require_cuda_storage("embedding_bwd", {{"grad", &grad}, {"idx", &idx}, {"gWf", &gWf}});
           embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip,
                                                 static_cast<float*>(gWf.data_ptr()), row, n, V, bad);
         });
@@ -6052,10 +6114,12 @@ void axpy_(NDArray& param, const NDArray& other, double alpha) {
                                bcast_shape_text(other.shape) + " broadcasts to " + bcast_shape_text(upd_shape) +
                                ", which does not map element for element onto param; refused before any launch");
   }
+  require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}});
   NDArray upd = ew_binary(param, ew_scalar(other, alpha, 2, false), 0);
   size_t bytes = param.numel() * dtype_size(param.dtype);
   // ENG5-S site 8 (ENG5 S2): the in-place copy's own returned status is checked (a failed copy left `param` unchanged
   // silently).
+  require_cuda_storage("axpy_", {{"param", &param}, {"upd", &upd}});
   check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), "axpy_",
                     "cudaMemcpy");
   if (bytes) param.mark_modified();
@@ -6065,6 +6129,7 @@ void sgd_step(NDArray& param, const NDArray& grad, NDArray& buf, double lr,
   int64_t n = param.numel();
   if (!n) return;
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("sgd_step", {{"param", &param}, {"grad", &grad}, {"buf", &buf}});
     sgd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(buf.data_ptr()), n,
         (float)lr, (float)momentum, (float)wd);
@@ -6081,6 +6146,7 @@ void adam_step(NDArray& param, const NDArray& grad, NDArray& m, NDArray& v,
   float bc1 = 1.f - powf((float)b1, (float)t);
   float bc2 = 1.f - powf((float)b2, (float)t);
   DISPATCH_FLOAT(param.dtype, T, {
+    require_cuda_storage("adam_step", {{"param", &param}, {"grad", &grad}, {"m", &m}, {"v", &v}});
     adam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
         static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()),
         static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2,
@@ -6120,7 +6186,7 @@ NDArray slice_nd(const NDArray& a, int dim, int64_t start, int64_t len) {
   DimCopySpec s{}; s.ndim = nd; s.dim = dim; s.off = start;
   for (int d = 0; d < nd; ++d) { s.iter_shape[d] = os[d]; s.iter_str[d] = ostr[d]; s.big_str[d] = big_str[d]; }
   int64_t n = out.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n); }); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("slice", {{"a", &a}, {"out", &out}}); dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n); }); }
   cuda_check_last("slice");
   return out;
 }
@@ -6209,14 +6275,14 @@ NDArray reduce_arg(const NDArray& a, int axis, bool is_max) {
   if (os.empty()) os.push_back(1);
   NDArray out(os, DType::Int64, a.device);
   int64_t n = outer * inner;
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0); }); cuda_check_last("arg"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("arg", {{"a", &a}, {"out", &out}}); arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0); }); cuda_check_last("arg"); }
   return out;
 }
 NDArray cumsum_nd(const NDArray& a, int axis) {
   int64_t outer, A, inner; axis_split(a.shape, axis, outer, A, inner);
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = outer * inner;
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner); }); cuda_check_last("cumsum"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("cumsum", {{"a", &a}, {"out", &out}}); cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner); }); cuda_check_last("cumsum"); }
   return out;
 }
 NDArray gather_nd(const NDArray& a, int dim, const NDArray& index) {
@@ -6229,7 +6295,7 @@ NDArray gather_nd(const NDArray& a, int dim, const NDArray& index) {
   Shape istr = contiguous_strides(index.shape), astr = contiguous_strides(a.shape);
   for (int d = 0; d < nd; ++d) { s.idx_str[d] = istr[d]; s.a_str[d] = astr[d]; s.idx_shape[d] = index.shape[d]; }
   int64_t n = out.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("gather"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("gather", {{"a", &a}, {"index", &index}, {"out", &out}}); gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("gather"); }
   return out;
 }
 NDArray scatter_add_nd(const Shape& shape, DType dtype, int dim, const NDArray& index, const NDArray& src) {
@@ -6242,7 +6308,7 @@ NDArray scatter_add_nd(const Shape& shape, DType dtype, int dim, const NDArray& 
   Shape istr = contiguous_strides(index.shape), astr = contiguous_strides(shape);
   for (int d = 0; d < nd; ++d) { s.idx_str[d] = istr[d]; s.a_str[d] = astr[d]; s.idx_shape[d] = index.shape[d]; }
   int64_t n = src.numel();
-  if (n) { DISPATCH_FLOAT(src.dtype, T, { scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n); }); cuda_check_last("scatter_add"); }
+  if (n) { DISPATCH_FLOAT(src.dtype, T, { require_cuda_storage("scatter_add", {{"src", &src}, {"index", &index}, {"outf", &outf}}); scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n); }); cuda_check_last("scatter_add"); }
   return outf.astype(dtype);
 }
 namespace {
@@ -6292,6 +6358,7 @@ std::tuple<NDArray, NDArray> topk_nd(const NDArray& a, int k, bool largest) {
   int64_t outer = a.numel() / S;
   if (outer > 0) {
     DISPATCH_FLOAT(a.dtype, T, {
+      require_cuda_storage("topk", {{"a", &a}, {"vals", &vals}, {"idxs", &idxs}});
       topk_kernel<T><<<nblk(outer), kT>>>(static_cast<T*>(a.data_ptr()),
           static_cast<T*>(vals.data_ptr()), static_cast<int64_t*>(idxs.data_ptr()),
           outer, S, k, largest ? 1 : 0);
@@ -6377,6 +6444,7 @@ NDArray argmax_last_axis(const NDArray& a) {
   if (outer > 0) {
     // block-per-row; kT (256) threads/row grid-stride the vocab-sized axis.
     DISPATCH_FLOAT(a.dtype, T, {
+      require_cuda_storage("argmax_last_axis", {{"a", &a}, {"out", &out}});
       argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>(
           static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), N);
     });
@@ -6394,7 +6462,7 @@ NDArray flip_nd(const NDArray& a, const std::vector<int>& dims) {
   for (int d : dims) { int dd = d < 0 ? d + nd : d; s.flip[dd] = 1; }
   NDArray out(a.shape, a.dtype, a.device);
   int64_t n = a.numel();
-  if (n) { DISPATCH_FLOAT(a.dtype, T, { flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("flip"); }
+  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage("flip", {{"a", &a}, {"out", &out}}); flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("flip"); }
   return out;
 }
 
@@ -6428,7 +6496,7 @@ NDArray pad_into(const NDArray& small, const Shape& big_shape, int dim, int64_t 
   DimCopySpec s{}; s.ndim = nd; s.dim = dim; s.off = start;
   for (int d = 0; d < nd; ++d) { s.iter_shape[d] = small.shape[d]; s.iter_str[d] = istr[d]; s.big_str[d] = big_str[d]; }
   int64_t n = small.numel();
-  if (n) { DISPATCH_FLOAT(small.dtype, T, { dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n); }); }
+  if (n) { DISPATCH_FLOAT(small.dtype, T, { require_cuda_storage("pad_into", {{"small", &small}, {"big", &big}}); dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n); }); }
   cuda_check_last("pad_into");
   return big;
 }
@@ -6601,11 +6669,13 @@ NDArray fused_sdpa_noncausal(const NDArray& q, const NDArray& k,
   constexpr int threads = 128;
   DISPATCH_FLOAT(q.dtype, T, {
     if (D <= 64) {
+      require_cuda_storage("fused_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"out", &out}});
       fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>(
           static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
           static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()),
           Lq, Lk, D, scale);
     } else {
+      require_cuda_storage("fused_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"out", &out}});
       fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>(
           static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
           static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()),
@@ -7429,6 +7499,7 @@ static NDArray apa_selective_int4_splitk_dispatch(
     ApaDfStageTimer stats_timer(stage_ms ? &stage_ms[1] : nullptr);
     if (split_stats) {
       dim3 stats_grid((unsigned)rows, (unsigned)layout.stats_parts);
+      require_cuda_storage("apa_selective_int4_splitk_stats_partials", {{"q", &q}, {"codes", &codes}, {"kscales", &kscales}, {"stats_sum_ws", &stats_sum_ws}, {"stats_sumsq_ws", &stats_sumsq_ws}, {"bulk_ws", cache_bulk ? &bulk_ws : nullptr}});
       apa_selective_int4_stats_splitk_kernel<T, DMAX, WCOOP>
           <<<stats_grid, threads>>>(
               static_cast<T*>(q.data_ptr()),
@@ -7440,6 +7511,7 @@ static NDArray apa_selective_int4_splitk_dispatch(
               B, H, L, S, D, scale, is_causal ? 1 : 0, KVH, group, packed_d,
               code_s, layout.stats_parts, layout.stats_part_keys);
       cuda_check_last("apa_selective_int4_splitk_stats_partials");
+      require_cuda_storage("apa_selective_int4_splitk_stats_reduce", {{"stats_sum_ws", &stats_sum_ws}, {"stats_sumsq_ws", &stats_sumsq_ws}, {"thr_ws", &thr_ws}});
       apa_selective_int4_stats_reduce_kernel<<<rows, threads>>>(
           static_cast<float*>(stats_sum_ws.data_ptr()),
           static_cast<float*>(stats_sumsq_ws.data_ptr()),
@@ -7447,6 +7519,7 @@ static NDArray apa_selective_int4_splitk_dispatch(
           is_causal ? 1 : 0, layout.stats_parts);
       cuda_check_last("apa_selective_int4_splitk_stats_reduce");
     } else {
+      require_cuda_storage("apa_selective_int4_monolithic_stats", {{"q", &q}, {"codes", &codes}, {"kscales", &kscales}, {"thr_ws", &thr_ws}, {"bulk_ws", cache_bulk ? &bulk_ws : nullptr}});
       apa_selective_int4_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
           static_cast<T*>(q.data_ptr()),
           static_cast<uint8_t*>(codes.data_ptr()),
@@ -7460,6 +7533,7 @@ static NDArray apa_selective_int4_splitk_dispatch(
     stats_timer.finish();
     dim3 grid((unsigned)rows, (unsigned)layout.split_parts);
     ApaDfStageTimer split_timer(stage_ms ? &stage_ms[2] : nullptr);
+    require_cuda_storage("apa_selective_int4_splitk_split", {{"q", &q}, {"k", &k}, {"codes", &codes}, {"kscales", &kscales}, {"v", &v}, {"thr_ws", &thr_ws}, {"bulk_ws", cache_bulk ? &bulk_ws : nullptr}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}});
     apa_selective_int4_split_kernel<T, DMAX, WCOOP><<<grid, threads>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
         static_cast<uint8_t*>(codes.data_ptr()),
@@ -7474,6 +7548,7 @@ static NDArray apa_selective_int4_splitk_dispatch(
     cuda_check_last("apa_selective_int4_splitk_split");
     split_timer.finish();
     ApaDfStageTimer merge_timer(stage_ms ? &stage_ms[3] : nullptr);
+    require_cuda_storage("apa_selective_int4_splitk_merge", {{"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}, {"out", &out}});
     apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>(
         static_cast<float*>(part_m.data_ptr()),
         static_cast<float*>(part_l.data_ptr()),
@@ -8173,6 +8248,7 @@ bool qtile_launch_sdpa(const NDArray& q, const NDArray& k, const NDArray& v,
   const int num_qtiles = (int)ceil_div_nonneg(Lq, qtile::kTQ);
   const int64_t blocks =
       (int64_t)q.shape[0] * q.shape[1] * num_qtiles;  // <= rows64 <= INT_MAX
+  require_cuda_storage("fused_sdpa_noncausal[qtile]", {{"q", &q}, {"k", &k}, {"v", &v}, {"out", &out}});
   qtile::attn_noncausal_f16_kernel<false, false>
       <<<(unsigned)blocks, qtile::kThreads>>>(
           static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()),
@@ -8198,6 +8274,7 @@ static void apa_int4_append_workspace(const NDArray& k,
   constexpr int threads = 128;
   ApaDfStageTimer timer(pack_ms);
   DISPATCH_FLOAT(k.dtype, T, {
+    require_cuda_storage("apa_int4_workspace_append_pack", {{"k", &k}, {"workspace.codes", &workspace.codes}, {"workspace.scales", &workspace.scales}});
     apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>(
         static_cast<T*>(k.data_ptr()),
         static_cast<uint8_t*>(workspace.codes.data_ptr()),
@@ -8278,6 +8355,7 @@ static NDArray apa_selective_attention_int4_impl(
       throw std::runtime_error("apa_int4_workspace geometry/dtype/device mismatch");
     if (S64 > workspace->capacity)
       throw std::runtime_error("apa_int4_workspace capacity exceeded");
+    require_cuda_storage("apa_selective_attention_int4_workspace", {{"q", &q}, {"k", &k}, {"v", &v}, {"workspace.codes", &workspace->codes}, {"workspace.scales", &workspace->scales}});
     apa_int4_append_workspace(k, *workspace, stage_ms ? &stage_ms[0] : nullptr);
     codes = &workspace->codes;
     kscales = &workspace->scales;
@@ -8296,6 +8374,7 @@ static NDArray apa_selective_attention_int4_impl(
       throw std::runtime_error("apa_selective_int4 pack grid exceeds CUDA range");
     ApaDfStageTimer pack_timer(stage_ms ? &stage_ms[0] : nullptr);
     DISPATCH_FLOAT(q.dtype, T, {
+      require_cuda_storage("apa_selective_int4_pack", {{"k", &k}, {"codes", codes}, {"kscales", kscales}});
       apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>(
           static_cast<T*>(k.data_ptr()),
           static_cast<uint8_t*>(codes->data_ptr()),
@@ -8320,6 +8399,7 @@ static NDArray apa_selective_attention_int4_impl(
       auto launch = [&](auto dmax_tag, auto wcoop_tag) {
         constexpr int DMAX = decltype(dmax_tag)::value;
         constexpr bool WCOOP = decltype(wcoop_tag)::value;
+        require_cuda_storage("apa_selective_attention_int4_impl", {{"q", &q}, {"k", &k}, {"v", &v}, {"codes", codes}, {"kscales", kscales}, {"out", &out}});
         apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>(
             static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
             static_cast<uint8_t*>(codes->data_ptr()),
@@ -8514,6 +8594,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
       const int64_t pack_blocks =
           (nkeys64 + warps_per_block - 1) / warps_per_block;
       check_int_value("apa_int4_sdpa_noncausal", "pack launch grid", pack_blocks);
+      require_cuda_storage("apa_int4_pack", {{"k", &k}, {"codes", &codes}, {"kscales", &kscales}});
       apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>(
           static_cast<__half*>(k.data_ptr()),
           static_cast<uint8_t*>(codes.data_ptr()),
@@ -8526,6 +8607,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
       // r >= 1: no bulk pass; the kernel is exact streaming SDPA (fp32
       // scores, no fp16 rounding) — same as the legacy refine_all contract.
       // TC_APA_THR is deliberately not consulted (threshold-free path).
+      require_cuda_storage("apa_int4_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"out", &out}});
       qtile::attn_noncausal_f16_kernel<false, false>
           <<<(unsigned)blocks, qtile::kThreads>>>(
               static_cast<__half*>(q.data_ptr()),
@@ -8551,6 +8633,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
             (unsigned long long)rows64 * (unsigned long long)Lk;
       }
       if (qtile::thr_ladder16()) {
+        require_cuda_storage("apa_int4_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"codes", &codes}, {"kscales", &kscales}, {"out", &out}});
         qtile::attn_noncausal_f16_kernel<true, true>
             <<<(unsigned)blocks, qtile::kThreads>>>(
                 static_cast<__half*>(q.data_ptr()),
@@ -8561,6 +8644,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
                 static_cast<__half*>(out.data_ptr()), Lq, Lk, D, num_qtiles,
                 scale, zthr, inv_cnt, frac_ptr);
       } else {
+        require_cuda_storage("apa_int4_sdpa_noncausal[qtile]", {{"q", &q}, {"k", &k}, {"v", &v}, {"codes", &codes}, {"kscales", &kscales}, {"out", &out}});
         qtile::attn_noncausal_f16_kernel<true, false>
             <<<(unsigned)blocks, qtile::kThreads>>>(
                 static_cast<__half*>(q.data_ptr()),
@@ -8580,6 +8664,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
       const int warps_per_block = threads / 32;
       const int64_t pack_blocks = (nkeys64 + warps_per_block - 1) / warps_per_block;
       check_int_value("apa_int4_sdpa_noncausal", "pack launch grid", pack_blocks);
+      require_cuda_storage("apa_int4_pack", {{"k", &k}, {"codes", &codes}, {"kscales", &kscales}});
       apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>(
           static_cast<T*>(k.data_ptr()),
           static_cast<uint8_t*>(codes.data_ptr()),
@@ -8587,6 +8672,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
       cuda_check_last("apa_int4_pack");
     }
     if (D <= 64) {
+      require_cuda_storage("apa_int4_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"codes", &codes}, {"kscales", &kscales}, {"out", &out}});
       apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>(
           static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
           static_cast<uint8_t*>(codes.data_ptr()),
@@ -8594,6 +8680,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
           static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()),
           Lq, Lk, D, scale, zthr, inv_cnt, refine_all ? 1 : 0);
     } else {
+      require_cuda_storage("apa_int4_sdpa_noncausal", {{"q", &q}, {"k", &k}, {"v", &v}, {"codes", &codes}, {"kscales", &kscales}, {"out", &out}});
       apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>(
           static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
           static_cast<uint8_t*>(codes.data_ptr()),
@@ -8710,6 +8797,7 @@ NDArray causal_softmax(const NDArray& scores) {
   if (S == 0 || scores.numel() == 0) return out;
   int64_t rows = scores.numel() / S;
   DISPATCH_FLOAT(scores.dtype, T, {
+    require_cuda_storage("causal_softmax", {{"scores", &scores}, {"out", &out}});
     causal_softmax_kernel<T><<<(int)rows, kT>>>(
         static_cast<T*>(scores.data_ptr()), static_cast<T*>(out.data_ptr()), L, S);
   });
@@ -8732,6 +8820,7 @@ NDArray rms_norm(const NDArray& x, const NDArray& w, double eps, DType out_dtype
   int64_t rows = x.numel() / D;
   DISPATCH_FLOAT(x.dtype, XT, {
     DISPATCH_FLOAT(out_dtype, OT, {
+      require_cuda_storage("rms_norm", {{"x", &x}, {"w", &w}, {"out", &out}});
       rms_norm_kernel<XT, OT><<<(int)rows, kT>>>(
           static_cast<XT*>(x.data_ptr()), static_cast<float*>(w.data_ptr()),
           static_cast<OT*>(out.data_ptr()), D, 1.0f / (float)D, (float)eps);
@@ -8816,12 +8905,14 @@ void write_rows(NDArray& buf, const NDArray& src, int64_t start) {
     // on it) so quantized KV-storage rings (uint8 kb/vb + scale buffers)
     // can ring-write in place exactly like the bf16 rings.
     if (buf.dtype == DType::Uint8) {
+      require_cuda_storage("write_rows", {{"buf", &buf}, {"src", &src}});
       write_rows_kernel<uint8_t><<<nblk(n), kT>>>(
           static_cast<uint8_t*>(buf.data_ptr()),
           static_cast<uint8_t*>(src.data_ptr()), CAP, Ls, D, start, n);
       cuda_check_last("write_rows");
     } else {
       DISPATCH_FLOAT(buf.dtype, T, {
+        require_cuda_storage("write_rows", {{"buf", &buf}, {"src", &src}});
         write_rows_kernel<T><<<nblk(n), kT>>>(
             static_cast<T*>(buf.data_ptr()),
             static_cast<T*>(src.data_ptr()), CAP, Ls, D, start, n);
@@ -8986,6 +9077,7 @@ NDArray export_rows(const NDArray& cache, int dim, int64_t start,
   int64_t row_bytes = nbytes > 0 ? product_dims(cache.shape, d + 1, cache.ndim()) * (int64_t)dtype_size(cache.dtype)
                                  : 0;
   if (nbytes > 0) {
+    require_cuda_storage("export_rows", {{"cache", &cache}, {"out", &out}});
     export_rows_bytes_kernel<<<nblk(nbytes), kT>>>(
         static_cast<uint8_t*>(out.data_ptr()),
         static_cast<const uint8_t*>(cache.data_ptr()),
@@ -9042,6 +9134,7 @@ NDArray splice_rows(const NDArray& old_cache, const NDArray& insert,
   int64_t row_bytes = nbytes > 0
       ? product_dims(old_cache.shape, d + 1, old_cache.ndim()) * (int64_t)dtype_size(old_cache.dtype) : 0;
   if (nbytes > 0) {
+    require_cuda_storage("splice_rows", {{"old_cache", &old_cache}, {"insert", &insert}, {"out", &out}});
     splice_rows_bytes_kernel<<<nblk(nbytes), kT>>>(
         static_cast<uint8_t*>(out.data_ptr()),
         static_cast<const uint8_t*>(old_cache.data_ptr()),
@@ -9191,6 +9284,7 @@ NDArray rope_apply(const NDArray& x, const NDArray& cs, const NDArray& sn,
   int64_t n = x.numel();
   if (n) {
     DISPATCH_FLOAT(x.dtype, T, {
+      require_cuda_storage("rope_apply", {{"x", &x}, {"cs", &cs}, {"sn", &sn}, {"out", &out}});
       rope_kernel<T><<<nblk(n), kT>>>(
           static_cast<T*>(x.data_ptr()), static_cast<T*>(cs.data_ptr()),
           static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()),
@@ -9270,6 +9364,7 @@ NDArray export_rope_rows(const NDArray& cache, const NDArray& cs,
   int64_t n = out.numel();
   if (n) {
     DISPATCH_FLOAT(cache.dtype, T, {
+      require_cuda_storage("export_rope_rows", {{"cache", &cache}, {"cs", &cs}, {"sn", &sn}, {"out", &out}});
       export_rope_rows_kernel<T><<<nblk(n), kT>>>(
           static_cast<T*>(cache.data_ptr()), static_cast<T*>(cs.data_ptr()),
           static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()),
@@ -9570,6 +9665,7 @@ std::pair<NDArray, NDArray> gated_delta_step(
               state.device);
   NDArray new_state(state.shape, DType::Float32, state.device);
   dim3 grid(Dv / 4, H, B), block(32, 4);
+  require_cuda_storage("gated_delta_step", {{"q", &q}, {"k", &k}, {"v", &v}, {"a", &a}, {"b", &b}, {"A_neg", &A_neg}, {"dt_bias", &dt_bias}, {"state", &state}, {"new_state", &new_state}, {"out", &out}});
   gated_delta_step_kernel<<<grid, block>>>(
       static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()),
       static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()),
@@ -9716,6 +9812,7 @@ NDArray apa_selective_attention_sp(const NDArray& q, const NDArray& k,
     auto launch = [&](auto cap_tag, auto diagnostic_tag) {
       constexpr int CAP = decltype(cap_tag)::value;
       constexpr bool DIAG = decltype(diagnostic_tag)::value;
+      require_cuda_storage("apa_selective_attention_sp", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"sinks", sinks}, {"selected", selected}, {"out", &out}});
       apa_selective_sp_kernel<T,CAP,DIAG><<<rows,32>>>(
           static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
           static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -9911,10 +10008,12 @@ std::tuple<NDArray,NDArray,NDArray,NDArray,NDArray> apa_selective_fwd_bk4(
   }
   if(variant=="a") {
     std::tie(out,lse,thr)=apa_selective_fwd_train(q,k,kq,v,scale,zthr,causal);
+    if(diagnostic)require_cuda_storage("apa_selective_fwd_bk4", {{"q", &q}, {"kq", &kq}, {"thr", &thr}, {"mask", &mask}});
     if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H*L,L)));
   } else {
     out=NDArray({B,H,L,VD},q.dtype,q.device);lse=NDArray({B,H,L},DType::Float32,q.device);thr=NDArray({B,H,L},DType::Float32,q.device);
     auto launch=[&](auto tag){constexpr bool DIAG=decltype(tag)::value;
+      require_cuda_storage("apa_selective_fwd_bk4", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"out", &out}, {"lse", &lse}, {"thr", &thr}, {"mask", DIAG ? &mask : nullptr}, {"cycles", DIAG ? &cycles : nullptr}});
       bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(unsigned char*)mask.data_ptr():nullptr,DIAG?(float*)cycles.data_ptr():nullptr,H,KVH,L,S,D,VD,scale,zthr,causal);
     };
     if(diagnostic)launch(std::true_type{});else launch(std::false_type{});

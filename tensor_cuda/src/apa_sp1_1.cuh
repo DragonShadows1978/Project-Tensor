@@ -160,6 +160,7 @@ static void apa_selective_sp_splitk_dispatch(
     constexpr int CAP = decltype(cap_tag)::value;
     constexpr bool WCOOP = decltype(wcoop_tag)::value, DIAG = decltype(diag_tag)::value;
     dim3 grid((unsigned)rows, (unsigned)num_parts);
+    require_cuda_storage("apa_selective_sp_splitk", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"selected", selected}, {"pm", &pm}, {"pl", &pl}, {"pa", &pa}});
     apa_selective_sp_splitk_kernel<T,CAP,WCOOP,DIAG><<<grid,128>>>(
         static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()),
         static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()),
@@ -167,6 +168,7 @@ static void apa_selective_sp_splitk_dispatch(
         static_cast<float*>(pm.data_ptr()), static_cast<float*>(pl.data_ptr()), static_cast<float*>(pa.data_ptr()),
         H,S,D,VD,scale,delta,KVH,H/KVH,num_parts,part_keys);
     cuda_check_last("apa_selective_sp_splitk");
+    require_cuda_storage("apa_selective_sp_splitk_merge", {{"sinks", sinks}, {"out", &out}, {"pm", &pm}, {"pl", &pl}, {"pa", &pa}});
     apa_selective_merge_kernel<T,CAP><<<rows,128>>>(
         static_cast<float*>(pm.data_ptr()), static_cast<float*>(pl.data_ptr()), static_cast<float*>(pa.data_ptr()),
         sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), H,VD,num_parts,sinks ? 1 : 0);
@@ -207,10 +209,12 @@ std::pair<NDArray,NDArray> apa_sp1_1_baseline_diagnostics(const NDArray& q, cons
     throw std::runtime_error("apa_sp1_1_baseline_diagnostics: registered fp32 CUDA Part B shape only");
   NDArray thr({1,4,2048},DType::Float32,q.device);
   NDArray mask({1,4,2048,2048},DType::Uint8,q.device);
+  require_cuda_storage("apa_sp1_1_baseline_stats_diagnostic", {{"q", &q}, {"kq", &kq}, {"thr", &thr}});
   apa_selective_stats_kernel<float,64,true><<<8192,128>>>(
       static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()),
       1,4,2048,2048,64,0.125f,1.0364333894937898f,1,4,1);
   cuda_check_last("apa_sp1_1_baseline_stats_diagnostic");
+  require_cuda_storage("apa_sp1_1_baseline_mask_diagnostic", {{"q", &q}, {"kq", &kq}, {"thr", &thr}, {"mask", &mask}});
   apa_sp1_1_baseline_mask_kernel<<<8192,128>>>(
       static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()),
       static_cast<uint8_t*>(mask.data_ptr()));

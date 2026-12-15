@@ -1,0 +1,262 @@
+tensor_cuda/src/conv.cu:178:  if (n) { DISP(x.dtype, T, { im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("im2col"); }
+tensor_cuda/src/conv.cu:185:  if (n) { DISP(cols.dtype, T, { col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("col2im"); }
+tensor_cuda/src/conv.cu:192:  if (n) { DISP(x.dtype, T, { avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("avgpool"); }
+tensor_cuda/src/conv.cu:199:  if (n) { DISP(g.dtype, T, { avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("avgpool_bwd"); }
+tensor_cuda/src/conv.cu:208:  if (n) { DISP(x.dtype, T, { maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n); }); cuda_check_last("maxpool"); }
+tensor_cuda/src/conv.cu:214:  if (n) { DISP(g.dtype, T, { maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n); }); cuda_check_last("maxpool_bwd"); }
+tensor_cuda/src/dda.cu:249:    dda_raycast_kernel<<<blocks, threads>>>(
+tensor_cuda/src/gemm_apa.cu:13:#include <cublasLt.h>
+tensor_cuda/src/gemm_apa.cu:14:#include <cublas_v2.h>
+tensor_cuda/src/gemm_apa.cu:59:void check_blas(cublasStatus_t status, const char* where) {
+tensor_cuda/src/gemm_apa.cu:65:cublasLtHandle_t lt_handle() {
+tensor_cuda/src/gemm_apa.cu:66:  static cublasLtHandle_t h = nullptr;
+tensor_cuda/src/gemm_apa.cu:68:  std::call_once(once, [&] { check_blas(cublasLtCreate(&h), "cublasLtCreate"); });
+tensor_cuda/src/gemm_apa.cu:72:cublasHandle_t blas_handle() {
+tensor_cuda/src/gemm_apa.cu:73:  static cublasHandle_t h = nullptr;
+tensor_cuda/src/gemm_apa.cu:75:  std::call_once(once, [&] { check_blas(cublasCreate(&h), "cublasCreate"); });
+tensor_cuda/src/gemm_apa.cu:159:  quantize_bf16_rows<<<rows, kThreads>>>(
+tensor_cuda/src/gemm_apa.cu:179:  cublasLtMatmulDesc_t op = nullptr;
+tensor_cuda/src/gemm_apa.cu:180:  cublasLtMatrixLayout_t ad = nullptr, bd = nullptr, cd = nullptr;
+tensor_cuda/src/gemm_apa.cu:181:  cublasLtMatmulPreference_t pref = nullptr;
+tensor_cuda/src/gemm_apa.cu:182:  check_blas(cublasLtMatmulDescCreate(&op, CUBLAS_COMPUTE_32I, CUDA_R_32I),
+tensor_cuda/src/gemm_apa.cu:183:             "SB1 cublasLtMatmulDescCreate");
+tensor_cuda/src/gemm_apa.cu:184:  cublasOperation_t trans_b = CUBLAS_OP_T;
+tensor_cuda/src/gemm_apa.cu:185:  check_blas(cublasLtMatmulDescSetAttribute(
+tensor_cuda/src/gemm_apa.cu:188:  check_blas(cublasLtMatrixLayoutCreate(&ad, CUDA_R_8I, s.M, s.D, s.D),
+tensor_cuda/src/gemm_apa.cu:190:  check_blas(cublasLtMatrixLayoutCreate(&bd, CUDA_R_8I, s.S, s.D, s.D),
+tensor_cuda/src/gemm_apa.cu:192:  check_blas(cublasLtMatrixLayoutCreate(&cd, CUDA_R_32I, s.M, s.S, s.Spad),
+tensor_cuda/src/gemm_apa.cu:194:  cublasLtOrder_t order = CUBLASLT_ORDER_ROW;
+tensor_cuda/src/gemm_apa.cu:196:    check_blas(cublasLtMatrixLayoutSetAttribute(
+tensor_cuda/src/gemm_apa.cu:204:    check_blas(cublasLtMatrixLayoutSetAttribute(
+tensor_cuda/src/gemm_apa.cu:208:  check_blas(cublasLtMatrixLayoutSetAttribute(
+tensor_cuda/src/gemm_apa.cu:211:  check_blas(cublasLtMatrixLayoutSetAttribute(
+tensor_cuda/src/gemm_apa.cu:214:  check_blas(cublasLtMatrixLayoutSetAttribute(
+tensor_cuda/src/gemm_apa.cu:218:  check_blas(cublasLtMatmulPreferenceCreate(&pref), "SB1 preference create");
+tensor_cuda/src/gemm_apa.cu:220:  check_blas(cublasLtMatmulPreferenceSetAttribute(
+tensor_cuda/src/gemm_apa.cu:224:  cublasLtMatmulHeuristicResult_t heur[8];
+tensor_cuda/src/gemm_apa.cu:226:  check_blas(cublasLtMatmulAlgoGetHeuristic(
+tensor_cuda/src/gemm_apa.cu:228:             "SB1 cublasLt heuristic");
+tensor_cuda/src/gemm_apa.cu:237:  check_blas(cublasLtMatmul(
+tensor_cuda/src/gemm_apa.cu:242:             "SB1 cublasLtMatmul INT8->INT32");
+tensor_cuda/src/gemm_apa.cu:243:  cublasLtMatmulPreferenceDestroy(pref);
+tensor_cuda/src/gemm_apa.cu:244:  cublasLtMatrixLayoutDestroy(cd);
+tensor_cuda/src/gemm_apa.cu:245:  cublasLtMatrixLayoutDestroy(bd);
+tensor_cuda/src/gemm_apa.cu:246:  cublasLtMatrixLayoutDestroy(ad);
+tensor_cuda/src/gemm_apa.cu:247:  cublasLtMatmulDescDestroy(op);
+tensor_cuda/src/gemm_apa.cu:443:  check_blas(cublasGemmStridedBatchedEx(
+tensor_cuda/src/gemm_apa.cu:562:  scale_stats_count<<<s.rows, kThreads>>>(
+tensor_cuda/src/gemm_apa.cu:652:  check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0),
+tensor_cuda/src/gemm_apa.cu:661:    copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads),
+tensor_cuda/src/gemm_apa.cu:693:      compact_row_keys<<<cs.rows, kThreads>>>(
+tensor_cuda/src/gemm_apa.cu:701:      count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()));
+tensor_cuda/src/gemm_apa.cu:707:      check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0),
+tensor_cuda/src/gemm_apa.cu:709:      compact_pairs_bounded<<<
+tensor_cuda/src/gemm_apa.cu:720:      blend_dense_exact<<<
+tensor_cuda/src/gemm_apa.cu:731:    fp32_score_softmax_bf16<<<cs.rows, kThreads>>>(
+tensor_cuda/src/gemm_apa.cu:741:    copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads),
+tensor_cuda/src/gemm_apa.cu:750:  check_cuda(cudaMemcpy(host_counters, counters.data_ptr(),
+tensor_cuda/src/gemm_apa.cu:751:                        sizeof(host_counters), cudaMemcpyDeviceToHost),
+tensor_cuda/src/gemm_apa.cu:784:  widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads),
+tensor_cuda/src/kernels.cu:606:    //     cudaMemcpy runs on stream 0 (the legacy default stream; this TU is
+tensor_cuda/src/kernels.cu:722:// std::memset or a CPU loop. Before ENG3 they called cudaMemset / fill_kernel / cudaMemcpy(DeviceToDevice) /
+tensor_cuda/src/kernels.cu:889:      check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), "NDArray::zeros", "cudaMemset");
+tensor_cuda/src/kernels.cu:907:    fill_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value);
+tensor_cuda/src/kernels.cu:982:    fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value);
+tensor_cuda/src/kernels.cu:1009:    check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), "NDArray::from_host", "cudaMemcpy");
+tensor_cuda/src/kernels.cu:1023:    check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), "NDArray::to_host", "cudaMemcpy");
+tensor_cuda/src/kernels.cu:1036:      check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), "NDArray::clone",
+tensor_cuda/src/kernels.cu:1037:                        "cudaMemcpy");
+tensor_cuda/src/kernels.cu:1046:  cudaMemcpyKind k = device.is_cuda() ? cudaMemcpyDeviceToHost : cudaMemcpyHostToDevice;
+tensor_cuda/src/kernels.cu:1048:  if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), "NDArray::to", "cudaMemcpy");
+tensor_cuda/src/kernels.cu:1080:      cast_to_u8_kernel<ST><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()),
+tensor_cuda/src/kernels.cu:1088:      cast_from_u8_kernel<DT><<<nblk(n), kT>>>(static_cast<uint8_t*>(data_ptr()),
+tensor_cuda/src/kernels.cu:1096:      cast_kernel<ST, DT><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()),
+tensor_cuda/src/kernels.cu:1374:    binary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
+tensor_cuda/src/kernels.cu:1385:    scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
+tensor_cuda/src/kernels.cu:1396:    unary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
+tensor_cuda/src/kernels.cu:1409:  if (n) { DISPATCH_FLOAT(a.dtype, T, { clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi); }); cuda_check_last("clamp"); }
+tensor_cuda/src/kernels.cu:1415:  if (n) { DISPATCH_FLOAT(a.dtype, T, { nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf); }); cuda_check_last("nan_to_num"); }
+tensor_cuda/src/kernels.cu:1423:    ge_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()),
+tensor_cuda/src/kernels.cu:1600:      if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
+tensor_cuda/src/kernels.cu:1601:      else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
+tensor_cuda/src/kernels.cu:1602:      else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
+tensor_cuda/src/kernels.cu:1603:      else reduce_lastdim_kernel<T, 0><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);
+tensor_cuda/src/kernels.cu:1608:      if (mode == 1) reduce_kernel<T, 1><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
+tensor_cuda/src/kernels.cu:1609:      else if (mode == 2) reduce_kernel<T, 2><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
+tensor_cuda/src/kernels.cu:1610:      else if (mode == 3) reduce_kernel<T, 3><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
+tensor_cuda/src/kernels.cu:1611:      else reduce_kernel<T, 0><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n);
+tensor_cuda/src/kernels.cu:1681:      permute_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n);
+tensor_cuda/src/kernels.cu:1743:  if (n) { DISPATCH_FLOAT(a.dtype, T, { pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p); }); cuda_check_last("pow"); }
+tensor_cuda/src/kernels.cu:1759:  DISPATCH_FLOAT(a.dtype, T, { compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op); });
+tensor_cuda/src/kernels.cu:1766:  if (n) { DISPATCH_FLOAT(a.dtype, T, { compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op); }); cuda_check_last("compare_scalar"); }
+tensor_cuda/src/kernels.cu:1795:  where_kernel<T, CT><<<nblk(n), kT>>>(static_cast<const CT*>(c.data_ptr()), static_cast<T*>(x.data_ptr()), \
+tensor_cuda/src/kernels.cu:1940:    if (n) { DISPATCH_FLOAT(out.dtype, T, { dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n); }); }
+tensor_cuda/src/kernels.cu:2075:    lion_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:2089:    radam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:2104:    rmsprop_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:2117:    adagrad_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:2129:    scale_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), n, (float)s);
+tensor_cuda/src/kernels.cu:2171:      apa_qg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(rotated.data_ptr()),
+tensor_cuda/src/kernels.cu:3064:    apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:3071:    apa_selective_split_kernel<T, DMAX, WCOOP><<<grid2, threads>>>(
+tensor_cuda/src/kernels.cu:3080:    apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:3155:        apa_selective_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:3466:        apa_selective_sink_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:3817:        apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>(
+tensor_cuda/src/kernels.cu:3865:        apa_selective_bwd_kernel<T,DMAX><<<rows,threads>>>(
+tensor_cuda/src/kernels.cu:4028:      apa_selective_bwd_bk1_kernel<T,DMAX,WRITE_KV,OUTPUT_DOT><<<rows,threads>>>(
+tensor_cuda/src/kernels.cu:4151:      apa_selective_bwd_bk1_kernel<T,DMAX,false,DOT><<<B*H*L,128>>>(
+tensor_cuda/src/kernels.cu:4159:      apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>(
+tensor_cuda/src/kernels.cu:4369:        bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>(
+tensor_cuda/src/kernels.cu:4507:        apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>(
+tensor_cuda/src/kernels.cu:4512:        apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>(
+tensor_cuda/src/kernels.cu:4664:        apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>(
+tensor_cuda/src/kernels.cu:4669:        apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>(
+tensor_cuda/src/kernels.cu:4771:      int4_dequant_t_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:4936:        int4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
+tensor_cuda/src/kernels.cu:4957:    int4_gemm_fused_kernel<T><<<grid, block>>>(
+tensor_cuda/src/kernels.cu:5148:  w8a16_gemm_kernel<<<grid, threads>>>(
+tensor_cuda/src/kernels.cu:5259:      intn_dequant_t_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:5390:        intn_gemv_kernel<T><<<ggrid, threads, shmem>>>(
+tensor_cuda/src/kernels.cu:5411:    intn_gemm_fused_kernel<T><<<grid, block>>>(
+tensor_cuda/src/kernels.cu:5647:        mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
+tensor_cuda/src/kernels.cu:5667:    mxfp4_gemm_kernel<T><<<grid, block>>>(
+tensor_cuda/src/kernels.cu:5811:      kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>(
+tensor_cuda/src/kernels.cu:5838:      kv_int4_unpack_kernel<T><<<nblk(total), kT>>>(
+tensor_cuda/src/kernels.cu:5932:    check_cuda_status(cudaMemsetAsync(rec->dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry,
+tensor_cuda/src/kernels.cu:5933:                      "cudaMemsetAsync (index record)");
+tensor_cuda/src/kernels.cu:5940:  check_cuda_status(cudaMemcpy(rec.host, rec.dev, sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry,
+tensor_cuda/src/kernels.cu:5941:                    "cudaMemcpy (index check readback)");
+tensor_cuda/src/kernels.cu:5946:  check_cuda_status(cudaMemcpy(rec.host + 2, rec.dev + 2, 2 * sizeof(unsigned long long), cudaMemcpyDeviceToHost),
+tensor_cuda/src/kernels.cu:5947:                    entry, "cudaMemcpy (offending index record)");
+tensor_cuda/src/kernels.cu:5949:  check_cuda_status(cudaMemsetAsync(rec.dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry,
+tensor_cuda/src/kernels.cu:5950:                    "cudaMemsetAsync (index record reset)");
+tensor_cuda/src/kernels.cu:5978:    embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
+tensor_cuda/src/kernels.cu:5981:      embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip,
+tensor_cuda/src/kernels.cu:6007:        embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad);
+tensor_cuda/src/kernels.cu:6010:          embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip,
+tensor_cuda/src/kernels.cu:6059:  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), "axpy_",
+tensor_cuda/src/kernels.cu:6060:                    "cudaMemcpy");
+tensor_cuda/src/kernels.cu:6068:    sgd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:6084:    adam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()),
+tensor_cuda/src/kernels.cu:6123:  if (n) { DISPATCH_FLOAT(a.dtype, T, { dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n); }); }
+tensor_cuda/src/kernels.cu:6212:  if (n) { DISPATCH_FLOAT(a.dtype, T, { arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0); }); cuda_check_last("arg"); }
+tensor_cuda/src/kernels.cu:6219:  if (n) { DISPATCH_FLOAT(a.dtype, T, { cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner); }); cuda_check_last("cumsum"); }
+tensor_cuda/src/kernels.cu:6232:  if (n) { DISPATCH_FLOAT(a.dtype, T, { gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("gather"); }
+tensor_cuda/src/kernels.cu:6245:  if (n) { DISPATCH_FLOAT(src.dtype, T, { scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n); }); cuda_check_last("scatter_add"); }
+tensor_cuda/src/kernels.cu:6295:      topk_kernel<T><<<nblk(outer), kT>>>(static_cast<T*>(a.data_ptr()),
+tensor_cuda/src/kernels.cu:6380:      argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>(
+tensor_cuda/src/kernels.cu:6397:  if (n) { DISPATCH_FLOAT(a.dtype, T, { flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n); }); cuda_check_last("flip"); }
+tensor_cuda/src/kernels.cu:6431:  if (n) { DISPATCH_FLOAT(small.dtype, T, { dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n); }); }
+tensor_cuda/src/kernels.cu:6604:      fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:6609:      fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:7433:          <<<stats_grid, threads>>>(
+tensor_cuda/src/kernels.cu:7443:      apa_selective_int4_stats_reduce_kernel<<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:7450:      apa_selective_int4_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:7463:    apa_selective_int4_split_kernel<T, DMAX, WCOOP><<<grid, threads>>>(
+tensor_cuda/src/kernels.cu:7477:    apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>(
+tensor_cuda/src/kernels.cu:8177:      <<<(unsigned)blocks, qtile::kThreads>>>(
+tensor_cuda/src/kernels.cu:8201:    apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>(
+tensor_cuda/src/kernels.cu:8299:      apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>(
+tensor_cuda/src/kernels.cu:8323:        apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>(
+tensor_cuda/src/kernels.cu:8445:    if (cudaMemcpy(&refined, qtile::g_refine_dev, sizeof(refined),
+tensor_cuda/src/kernels.cu:8446:                   cudaMemcpyDeviceToHost) != cudaSuccess)
+tensor_cuda/src/kernels.cu:8449:        cudaMemset(qtile::g_refine_dev, 0, sizeof(refined)) != cudaSuccess)
+tensor_cuda/src/kernels.cu:8517:      apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>(
+tensor_cuda/src/kernels.cu:8530:          <<<(unsigned)blocks, qtile::kThreads>>>(
+tensor_cuda/src/kernels.cu:8544:              cudaMemset(qtile::g_refine_dev, 0, sizeof(unsigned long long)) !=
+tensor_cuda/src/kernels.cu:8555:            <<<(unsigned)blocks, qtile::kThreads>>>(
+tensor_cuda/src/kernels.cu:8565:            <<<(unsigned)blocks, qtile::kThreads>>>(
+tensor_cuda/src/kernels.cu:8583:      apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>(
+tensor_cuda/src/kernels.cu:8590:      apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>(
+tensor_cuda/src/kernels.cu:8597:      apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>(
+tensor_cuda/src/kernels.cu:8713:    causal_softmax_kernel<T><<<(int)rows, kT>>>(
+tensor_cuda/src/kernels.cu:8735:      rms_norm_kernel<XT, OT><<<(int)rows, kT>>>(
+tensor_cuda/src/kernels.cu:8819:      write_rows_kernel<uint8_t><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:8825:        write_rows_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:8989:    export_rows_bytes_kernel<<<nblk(nbytes), kT>>>(
+tensor_cuda/src/kernels.cu:9045:    splice_rows_bytes_kernel<<<nblk(nbytes), kT>>>(
+tensor_cuda/src/kernels.cu:9194:      rope_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:9273:      export_rope_rows_kernel<T><<<nblk(n), kT>>>(
+tensor_cuda/src/kernels.cu:9573:  gated_delta_step_kernel<<<grid, block>>>(
+tensor_cuda/src/kernels.cu:9719:      apa_selective_sp_kernel<T,CAP,DIAG><<<rows,32>>>(
+tensor_cuda/src/kernels.cu:9914:    if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H*L,L)));
+tensor_cuda/src/kernels.cu:9918:      bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(unsigned char*)mask.data_ptr():nullptr,DIAG?(float*)cycles.data_ptr():nullptr,H,KVH,L,S,D,VD,scale,zthr,causal);
+tensor_cuda/src/matmul.cu:10:#include <cublas_v2.h>
+tensor_cuda/src/matmul.cu:22:cublasHandle_t g_handle = nullptr;
+tensor_cuda/src/matmul.cu:23:cublasHandle_t handle() {
+tensor_cuda/src/matmul.cu:24:  if (!g_handle) cublasCreate(&g_handle);
+tensor_cuda/src/matmul.cu:33:// Prior art: the strided-batched GEMM contract (cuBLAS documentation, cublas<t>gemmStridedBatched and
+tensor_cuda/src/matmul.cu:34:// cublasGemmStridedBatchedEx: matrix i of B starts at B + i * strideB, so strideB = 0 reuses one matrix, and the
+tensor_cuda/src/matmul.cu:65:// ENG4-F3 Z1 (ENG4-REV3 F01): NDArray::zeros (kernels.cu, unchanged) discards cudaMemset's returned status, and F2
+tensor_cuda/src/matmul.cu:68:// NDArray::zeros does (the NDArray constructor), fills with cudaMemset (CUDA) or std::memset (host), and checks the
+tensor_cuda/src/matmul.cu:79:    const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes);
+tensor_cuda/src/matmul.cu:81:      std::runtime_error report(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
+tensor_cuda/src/matmul.cu:194:  // ENG4-F2 Y3 / ENG4-F3 Z2: the K = 0 zeros come from zeros_checked, which checks cudaMemset's own return status
+tensor_cuda/src/matmul.cu:195:  // (a failed fill raises "matmul zero fill: cudaMemset failed: ...") and never reads the last-error slot.
+tensor_cuda/src/matmul.cu:222:  cublasOperation_t opB = trans_b ? CUBLAS_OP_T : CUBLAS_OP_N;
+tensor_cuda/src/matmul.cu:225:  cublasStatus_t status = CUBLAS_STATUS_NOT_SUPPORTED;
+tensor_cuda/src/matmul.cu:227:    status = cublasSgemmStridedBatched(
+tensor_cuda/src/matmul.cu:233:    status = cublasGemmStridedBatchedEx(
+tensor_cuda/src/matmul.cu:239:    status = cublasGemmStridedBatchedEx(
+tensor_cuda/src/matmul.cu:250:  // device keeps its pre-F1 message.) Prior art: cuBLAS documentation, cublasStatus_t and cublasGetStatusName.
+tensor_cuda/src/matmul.cu:252:    throw std::runtime_error(std::string("matmul: cuBLAS GEMM returned ") + cublasGetStatusName(status) + " (" +
+tensor_cuda/src/matmul.cu:295:  mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
+tensor_cuda/src/matmul.cu:299:  pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key,
+tensor_cuda/src/matmul.cu:300:                      host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost));
+tensor_cuda/src/matmul.cu:331:      select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()),
+tensor_cuda/src/matmul.cu:341:      pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte,
+tensor_cuda/src/matmul.cu:343:                               width, cudaMemcpyDeviceToDevice));
+tensor_cuda/src/paint_bake.cu:369:    bake_back_project_kernel<<<static_cast<unsigned>(blocks64), threads>>>(
+tensor_cuda/src/paint_bake.cu:462:        bake_cosine_blend_fixed_kernel<1><<<blocks, threads>>>(
+tensor_cuda/src/paint_bake.cu:468:        bake_cosine_blend_fixed_kernel<2><<<blocks, threads>>>(
+tensor_cuda/src/paint_bake.cu:474:        bake_cosine_blend_fixed_kernel<3><<<blocks, threads>>>(
+tensor_cuda/src/paint_bake.cu:480:        bake_cosine_blend_fixed_kernel<4><<<blocks, threads>>>(
+tensor_cuda/src/paint_bake.cu:486:        bake_cosine_blend_dynamic_kernel<<<blocks, threads>>>(
+tensor_cuda/src/paint_inpaint.cu:198:    inpaint_island_passes_kernel<<<static_cast<unsigned>(blocks64), threads>>>(
+tensor_cuda/src/paint_raster.cu:348:    unpack_winners_kernel<<<static_cast<unsigned>(blocks64), threads>>>(
+tensor_cuda/src/paint_raster.cu:389:        cudaMemset(packed.data_ptr(), 0xff,
+tensor_cuda/src/paint_raster.cu:396:    packed_winner_scatter_min_kernel<<<static_cast<unsigned>(blocks64),
+tensor_cuda/src/paint_raster.cu:417:      cudaMemset(packed.data_ptr(), 0xff,
+tensor_cuda/src/paint_raster.cu:423:    triangle_winner_kernel<<<static_cast<unsigned>(blocks64), face_threads>>>(
+tensor_cuda/src/paint_raster.cu:464:  winner_resolve_kernel<<<static_cast<unsigned>(blocks64), pixel_threads>>>(
+tensor_cuda/src/terrain.cu:2098:    terrain_filter_axis_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2103:    terrain_filter_axis_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2108:    terrain_filter_axis_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2211:      terrain_render_detail_kernel<true, true><<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2220:      terrain_render_detail_kernel<true, false><<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2228:      terrain_render_detail_kernel<false, false><<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2237:      terrain_render_cached_smooth_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2246:      terrain_render_smooth_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2253:      terrain_render_blocky_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain.cu:2262:      terrain_render_grounding_kernel<<<blocks, threads>>>(
+tensor_cuda/src/terrain_objects.cu:432:    terrain_render_objects_overlay_kernel<<<blocks, threads>>>(
+tensor_cuda/src/ops.cpp:11:#include <cublas_v2.h>
+tensor_cuda/src/ops.cpp:659:void check_backward_blas(cublasStatus_t status, const char* call) {
+tensor_cuda/src/ops.cpp:662:                             cublasGetStatusString(status));
+tensor_cuda/src/ops.cpp:681:    check_backward_blas(cublasCreate(&handle_), "cublasCreate");
+tensor_cuda/src/ops.cpp:683:    check_backward_blas(cublasSetAtomicsMode(handle_, atomics_), "cublasSetAtomicsMode");
+tensor_cuda/src/ops.cpp:684:    check_backward_blas(cublasSetMathMode(handle_, math_), "cublasSetMathMode");
+tensor_cuda/src/ops.cpp:686:    check_backward_blas(cublasSetWorkspace(handle_, workspace_, workspace_bytes), "cublasSetWorkspace");
+tensor_cuda/src/ops.cpp:698:    if (handle_) cublasDestroy(handle_);
+tensor_cuda/src/ops.cpp:703:  void run(cublasOperation_t op_b, int n, int m, int k, float alpha, const float* b,
+tensor_cuda/src/ops.cpp:708:    cublasAtomicsMode_t atomics;
+tensor_cuda/src/ops.cpp:709:    cublasMath_t math;
+tensor_cuda/src/ops.cpp:710:    cublasPointerMode_t pointer;
+tensor_cuda/src/ops.cpp:711:    check_backward_blas(cublasGetStream(handle_, &stream), "cublasGetStream");
+tensor_cuda/src/ops.cpp:712:    check_backward_blas(cublasGetAtomicsMode(handle_, &atomics), "cublasGetAtomicsMode");
+tensor_cuda/src/ops.cpp:713:    check_backward_blas(cublasGetMathMode(handle_, &math), "cublasGetMathMode");
+tensor_cuda/src/ops.cpp:714:    check_backward_blas(cublasGetPointerMode(handle_, &pointer), "cublasGetPointerMode");
+tensor_cuda/src/ops.cpp:717:      check_backward_blas(cublasGetVersion(handle_, &version), "cublasGetVersion");
+tensor_cuda/src/ops.cpp:722:                   "cublas_version=%d sm_count=%d batches=%d\n",
+tensor_cuda/src/ops.cpp:736:      check_backward_blas(cublasGemmEx(handle_, op_b, CUBLAS_OP_N, n, m, k,
+tensor_cuda/src/ops.cpp:738:        &beta, out, CUDA_R_32F, n, compute_, algo_), "cublasGemmEx");
+tensor_cuda/src/ops.cpp:743:    check_backward_blas(cublasGemmStridedBatchedEx(handle_, op_b, CUBLAS_OP_N, n, m, k,
+tensor_cuda/src/ops.cpp:746:        "cublasGemmStridedBatchedEx");
+tensor_cuda/src/ops.cpp:751:    check_backward_blas(cublasSetStream(handle_, cudaStreamLegacy), "cublasSetStream");
+tensor_cuda/src/ops.cpp:752:    // cublasSetStream resets the workspace association, even on the same stream.
+tensor_cuda/src/ops.cpp:760:  const cublasComputeType_t compute_ = CUBLAS_COMPUTE_32F_PEDANTIC;
+tensor_cuda/src/ops.cpp:761:  const cublasGemmAlgo_t algo_ = CUBLAS_GEMM_DEFAULT;
+tensor_cuda/src/ops.cpp:762:  const cublasMath_t math_ = CUBLAS_PEDANTIC_MATH;
+tensor_cuda/src/ops.cpp:763:  const cublasAtomicsMode_t atomics_ = CUBLAS_ATOMICS_NOT_ALLOWED;
+tensor_cuda/src/ops.cpp:764:  cublasHandle_t handle_ = nullptr;

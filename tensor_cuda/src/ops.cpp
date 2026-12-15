@@ -836,6 +836,7 @@ NDArray matmul_backward(const NDArray& a, const NDArray& b, float alpha, bool tr
   const auto op_b = trans_b ? CUBLAS_OP_T : CUBLAS_OP_N;
   const auto ldb = trans_b ? k : n;
   const auto stride_b = batched_b ? k * n : 0;
+  require_cuda_storage("matmul backward", {{"a", &a}, {"b", &b}, {"out", &out}});
   backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);
   cuda_check_last("matmul backward");
   return out;

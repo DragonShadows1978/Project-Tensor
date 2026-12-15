@@ -12,6 +12,7 @@ Prior art: LD_PRELOAD + dlsym(RTLD_NEXT) call counting (ENG3's counter, this rep
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -131,10 +132,29 @@ def test_g1_empty_no_calls(key, e_rows):
     assert e.get("values", {}).get("nbytes") == 0 and e["cuda_calls"] == 0, (key, e)
 
 
+HOST_LAUNCH = {  # ENG8-H R-H6 (A1-2): Build B's recorded host launch; Build E refuses at the same step
+    "apa_selective_attention-f3_splitk_parts_65535_admitted", "apa_selective_attention_sink-f3_splitk_parts_65535_admitted",
+    "avg_pool2d-admitted", "col2im-admitted", "embedding-admitted", "embedding-admitted_rank1_weight",
+    "fused_sdpa_noncausal-f3_Lq_intmax_heavy", "gated_delta_step-admitted", "im2col-admitted", "int4_dequant-admitted",
+    "int4_dequant-admitted_gs_eq_K", "int4_dequant-admitted_symmetric", "int4_linear-admitted",
+    "int4_linear-admitted_gs_eq_K", "int4_linear-admitted_symmetric", "int4_linear_fused-admitted",
+    "int4_linear_fused-admitted_gs_eq_K", "int4_linear_fused-admitted_symmetric", "kv_int4_pack-admitted",
+    "kv_int4_unpack-admitted", "max_pool2d-admitted", "mxfp4_linear-admitted"}
+
+
+def _guard_at_b_step(e, b):
+    m = re.match(r"CUDA error at (.+?): ", b.get("message") or "")
+    return bool(m) and e.get("cuda_calls", 0) <= b.get("cuda_calls", 0) and bool(
+        re.fullmatch(re.escape(m.group(1)) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", e.get("message") or ""))
+
+
 @pytest.mark.parametrize("key", SAME)
 def test_g1_admitted_unchanged(key, e_rows, b_rows):
     e, b = e_rows[key], b_rows[key]
+    guarded = key in HOST_LAUNCH and _guard_at_b_step(e, b)  # ENG8-H R-H6
     for k in ("outcome", "exc_type", "message", "result", "cuda_calls"):
+        if guarded and k in ("message", "cuda_calls"):  # ENG8-H R-H6
+            continue
         assert e.get(k) == b.get(k), (key, k, b.get(k), e.get(k))
 
 

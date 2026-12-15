@@ -1,0 +1,61 @@
+--- tensor_cuda/tests/support/eng8_fakert.c	2026-12-14 20:00:49.901154638 -0500
++++ tensor_cuda/tests/support/eng8h_fakert.c	2026-12-14 20:30:37.912710564 -0500
+@@ -1,4 +1,5 @@
+-/* ENG8-A CPU instrument (copied from artifacts/eng8_s0/support/eng8s0_fakert.c, ENG8 S0): a host-memory stand-in for
++/* ENG8-H copy of tests/support/eng8_fakert.c (ENG8-A), with cuBLAS stand-ins added (changes listed in
++ * artifacts/eng8h/COPIED_SCRIPTS.json). ENG8-A text: CPU instrument (copied from artifacts/eng8_s0/support/eng8s0_fakert.c, ENG8 S0): a host-memory stand-in for
+  * the CUDA runtime calls the engine makes on its allocation, copy, launch, event and error-slot paths, preloaded with
+  * the GPU hidden. Device memory is host memory, a launch is recorded and not executed, and every failing call sets a
+  * per-thread last-error slot that cudaGetLastError returns and resets and cudaPeekAtLastError returns. Two devices
+@@ -13,6 +14,7 @@
+  * API's documented error model ("returns the last error ... and resets it"). Ours: the stand-in as a whole. */
+ #define _GNU_SOURCE
+ #include <cuda_runtime_api.h>
++#include <cublas_v2.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -145,3 +147,43 @@
+   g_launch[g_dev]++;
+   return cudaSuccess;
+ }
++
++/* ENG8-H addition: cuBLAS handle, configuration and GEMM calls are recorded (eng8h_blas_calls) and not executed; the
++ * getters report the configuration the engine's backward handle requires (legacy stream, host pointer mode). */
++static unsigned long g_blas;
++unsigned long eng8h_blas_calls(void) { return g_blas; }
++cublasStatus_t cublasCreate_v2(cublasHandle_t* h) { g_blas++; *h = (cublasHandle_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasDestroy_v2(cublasHandle_t h) { g_blas++; free(h); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetStream_v2(cublasHandle_t h, cudaStream_t s) { (void)h; (void)s; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetStream_v2(cublasHandle_t h, cudaStream_t* s) { (void)h; g_blas++; *s = cudaStreamLegacy; return CUBLAS_STATUS_SUCCESS; }
++static cublasAtomicsMode_t g_atomics = CUBLAS_ATOMICS_NOT_ALLOWED;
++static cublasMath_t g_math = CUBLAS_DEFAULT_MATH;
++cublasStatus_t cublasSetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t m) { (void)h; g_blas++; g_atomics = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t* m) { (void)h; g_blas++; *m = g_atomics; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetMathMode(cublasHandle_t h, cublasMath_t m) { (void)h; g_blas++; g_math = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetMathMode(cublasHandle_t h, cublasMath_t* m) { (void)h; g_blas++; *m = g_math; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetPointerMode_v2(cublasHandle_t h, cublasPointerMode_t* m) { (void)h; g_blas++; *m = CUBLAS_POINTER_MODE_HOST; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetWorkspace_v2(cublasHandle_t h, void* w, size_t n) { (void)h; (void)w; (void)n; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetVersion_v2(cublasHandle_t h, int* v) { (void)h; g_blas++; *v = 120000; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSgemmStridedBatched(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
++                                         const float* al, const float* a, int lda, long long sa, const float* b, int ldb,
++                                         long long sb, const float* be, float* c, int ldc, long long sc, int bc) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)lda; (void)sa; (void)b; (void)ldb;
++  (void)sb; (void)be; (void)c; (void)ldc; (void)sc; (void)bc; g_blas++; return CUBLAS_STATUS_SUCCESS;
++}
++cublasStatus_t cublasGemmStridedBatchedEx(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n,
++                                          int k, const void* al, const void* a, cudaDataType at, int lda, long long sa,
++                                          const void* b, cudaDataType bt, int ldb, long long sb, const void* be, void* c,
++                                          cudaDataType ct, int ldc, long long sc, int bc, cublasComputeType_t cp,
++                                          cublasGemmAlgo_t al2) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)sa; (void)b;
++  (void)bt; (void)ldb; (void)sb; (void)be; (void)c; (void)ct; (void)ldc; (void)sc; (void)bc; (void)cp; (void)al2;
++  g_blas++; return CUBLAS_STATUS_SUCCESS;
++}
++cublasStatus_t cublasGemmEx(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
++                            const void* al, const void* a, cudaDataType at, int lda, const void* b, cudaDataType bt,
++                            int ldb, const void* be, void* c, cudaDataType ct, int ldc, cublasComputeType_t cp,
++                            cublasGemmAlgo_t al2) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)b; (void)bt;
++  (void)ldb; (void)be; (void)c; (void)ct; (void)ldc; (void)cp; (void)al2; g_blas++; return CUBLAS_STATUS_SUCCESS;
++}

@@ -21,6 +21,7 @@ named in artifacts/bwdf1/f2/MUTANTS_F2.json kill n01, n02, n03, n06). Ours: the 
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -283,8 +284,12 @@ def verdict(row, r):
             return f"{r['calls']} CUDA calls: {r['by_function']}"
         return None
     if kind == "preflight":
-        if r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or \
-                "no CUDA-capable device" not in r["message"]:
+        steps = [want[0][len("CUDA error at "):]] + (["axpy_"] if rid.startswith("f12-axpy") else [])  # ENG8-H R-H6
+        guarded = r["raised"] == "RuntimeError" and any(  # ENG8-H R-H6
+            re.fullmatch(re.escape(op) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", r["message"] or "")
+            for op in steps)
+        if not guarded and (r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or
+                            "no CUDA-capable device" not in r["message"]):
             return f"did not reach the device step: {r['raised']}: {r.get('message')}"
         if flags.get("no_alloc"):
             bad = {k: v for k, v in r["by_function"].items() if k in ("cudaMalloc", "cudaMallocAsync",

@@ -87,6 +87,7 @@ void Variable::accumulate_grad(const NDArray& g) {
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
+  if (grad.defined() && grad.numel() > 0) require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
   NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
   if (!grad.defined()) grad = gr;
   else grad = ew_binary(grad, gr, /*add=*/0);

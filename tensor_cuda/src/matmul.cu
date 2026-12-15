@@ -76,6 +76,7 @@ NDArray zeros_checked(const Shape& shape, DType dtype, Device device, const char
   if (n == 0) return out;
   const size_t bytes = static_cast<size_t>(n) * dtype_size(dtype);
   if (device.is_cuda()) {
+    require_cuda_storage(where, {{"out", &out}});
     const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes);
     if (status != cudaSuccess) {
       std::runtime_error report(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
@@ -223,6 +224,7 @@ NDArray matmul(const NDArray& a, const NDArray& b, float alpha, bool trans_b) {
   int ldb = trans_b ? (int)K : (int)N;
 
   cublasStatus_t status = CUBLAS_STATUS_NOT_SUPPORTED;
+  require_cuda_storage("matmul", {{"a", &a}, {"b", &b}, {"out", &out}});
   if (a.dtype == DType::Float32) {
     status = cublasSgemmStridedBatched(
         handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,
@@ -292,10 +294,12 @@ template<class Word>
 std::vector<int> nonfinite_keys(const NDArray& value, int keys, int cols, Word exponent, int first_key) {
   int grid = (int)std::min<int64_t>(65535, (value.numel() - 1) / 256 + 1);
   NDArray flags = zeros_checked({keys}, DType::Float32, value.device, "causal PV key flags");
+  require_cuda_storage("causal PV mark keys", {{"value", &value}, {"flags", &flags}});
   mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
       static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent);
   cuda_check_last("causal PV mark keys");
   std::vector<unsigned int> host(keys - first_key);
+  require_cuda_storage("causal PV key flags", {{"flags", &flags}});
   pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key,
                       host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost));
   std::vector<int> exceptional;
@@ -328,6 +332,7 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
     while (end < rows && visible(bounds(end)) == span) ++end;
     bool mask = span.first != exceptional.begin() || span.second != exceptional.end();
     if (mask) {
+      require_cuda_storage("causal PV select", {{"value", &value}, {"filtered", &filtered}});
       select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()),
                                    value.numel(), cols, keys, range.first, range.second, exponent);
       cuda_check_last("causal PV select");
@@ -338,6 +343,7 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
     size_t width = (size_t)(end - r) * cols * sizeof(Word);
     for (int64_t start = 0; start < out.numel(); start += (int64_t)rows * cols) {
       size_t byte = (size_t)start * sizeof(Word) + offset;
+      require_cuda_storage("causal PV", {{"group", &group}, {"out", &out}});
       pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte,
                                static_cast<const char*>(group.data_ptr()) + byte,
                                width, cudaMemcpyDeviceToDevice));

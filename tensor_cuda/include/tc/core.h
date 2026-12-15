@@ -726,6 +726,8 @@ void cuda_check_last(const char* where);
 // (cudaGetErrorName) when `status` is not cudaSuccess. It checks the call's OWN returned status; it never reads or
 // clears the last-error slot (cudaGetLastError could report an earlier error under this call's name: ENG4-F3).
 void check_cuda_status(int status, const char* entry, const char* call);
+// ENG8-H R-H1: refuse the first listed non-empty operand that is not on CUDA, naming the primitive and the operand.
+void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands);
 
 // Release all device blocks held idle by the caching allocator back to the
 // driver. Live tensors are unaffected. Call under memory pressure or to measure

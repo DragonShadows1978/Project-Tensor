@@ -1,0 +1,73 @@
+{
+ "ruling": "R-H5: a multi-launch in-place entry checks the union of all its launches' operands before its first launch or its first write to caller storage, whichever comes first",
+ "entries": [
+  {
+   "entry": "C.axpy_ (kernels.cu axpy_)",
+   "calls": [
+    "ew_scalar launch (other -> fresh tmp)",
+    "ew_binary launch (param, tmp -> fresh upd)",
+    "cudaMemcpy upd -> param (caller write)",
+    "revision bump"
+   ],
+   "hoist": "tensor_cuda/src/kernels.cu:6117",
+   "operands": [
+    "param",
+    "other"
+   ],
+   "placement": "after axpy_'s host shape refusals, before ew_scalar's launch (the first CUDA call)",
+   "evidence": "GH4 C.axpy_ mixed:0/1; test_eng8h_host_guard.py axpy rows"
+  },
+  {
+   "entry": "backward accumulation (autograd.cpp Variable::accumulate_grad)",
+   "calls": [
+    "reduce_to(g) (clone copy or reduce launch)",
+    "ew_binary(grad, gr) launch",
+    "grad reassigned"
+   ],
+   "hoist": "tensor_cuda/src/autograd.cpp:90",
+   "operands": [
+    "grad",
+    "g"
+   ],
+   "placement": "first statement after the timing scope, only when grad is defined and non-empty (the case in which Build B reaches ew_binary's launch)",
+   "evidence": "probe/E_special.json accum_host_second (refused, 0 CUDA calls, x.grad bytes and revision unchanged); B launched ew_binary on host storage"
+  },
+  {
+   "entry": "C.apa_selective_attention_int4_workspace and C._apa_int4_profile_stages with a workspace (apa_selective_attention_int4_impl workspace branch)",
+   "calls": [
+    "apa_int4_pack_rows_kernel launch writing workspace.codes/scales (caller-owned)",
+    "workspace.valid_rows bump (workspace counter)",
+    "attention or split-K launches"
+   ],
+   "hoist": "tensor_cuda/src/kernels.cu:8358",
+   "operands": [
+    "q",
+    "k",
+    "v",
+    "workspace.codes",
+    "workspace.scales"
+   ],
+   "placement": "after the workspace geometry/capacity refusals, before apa_int4_append_workspace",
+   "evidence": "probe/E_special.json workspace_q_host (Build B's own device check refuses first; valid_rows 8 -> 8) and workspace_cuda (ok)"
+  },
+  {
+   "entry": "C.adam_step, C.radam_step, C.adagrad_step, C.rmsprop_step, C.lion_step, C.sgd_step, C.scale_",
+   "calls": [
+    "one launch each",
+    "revision bumps after it"
+   ],
+   "hoist": "the guard directly before the single launch is the union check (no earlier CUDA call or caller write)",
+   "operands": "every launch operand",
+   "evidence": "GH4 mixed rows (bytes and revisions unchanged on E; B bumps revisions)"
+  },
+  {
+   "entry": "T.fill_ (fill_), C.write_rows",
+   "calls": [
+    "one launch (per branch)"
+   ],
+   "hoist": "single launch; both refuse host storage before any CUDA call at base (class REF)",
+   "operands": "a / buf, src"
+  }
+ ],
+ "not_in_place": "kv_int4_pack assigns scales_out (a binding-local output) before its pack launch; no caller storage is written"
+}
