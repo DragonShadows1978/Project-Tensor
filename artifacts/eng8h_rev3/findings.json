@@ -1,0 +1,56 @@
+[
+  {
+    "id": "R3-01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 8530,
+    "summary": "A successful all-host zero-row profile can mark stale INT4 keys valid.",
+    "producing_path": "FP32 B=H=KVH=1, S=2, D=2, VD=1. Create a CUDA workspace for K=[[1,0],[3,0]]. Change K to [[2,0],[3,0]] and reset. Profile host copies of that K and V=[1,0] with CPU q[1,1,0,2], append_rows=1, warmup=0, repeats=1. Next use the CUDA K, V and q=[1,0] with that workspace, fused path, scale=1, zthr=0, noncausal.",
+    "evidence": "Source reasoning. F kernels.cu:8497-8498 refused host k. G:8524-8541 changes 0 to 1. G:8371-8372 returns before 8384-8393, so there is no pack and no exception. G:8300-8317 now packs only row 1. At 6893-6915,7044-7070,7103-7161 row 0 uses scale 1/7 instead of 2/7 and stays below threshold. Output is about 0.119203 instead of 0.268941. GHG1_ROWS.json:52-96 starts at 1. No device run."
+  },
+  {
+    "id": "R3-02",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 117,
+    "summary": "Re-enabling a frozen parent can propagate an old gradient through a zero VJP slot.",
+    "producing_path": "CPU FP32 [1]. Set p=x.reshape([1]). Attach a VJP to [a,p] returning (dy,dy), then freeze p and run backward. Attach a new VJP to [b,p] while p is frozen, returning (dy,None). Re-enable p before the second backward. A second case uses an already consumed VJP as p.",
+    "evidence": "Build G p1.py. First p.grad=[1.0], x.grad=None. Second succeeds with x.grad=[1.0] even though p received None. F omitted the second edge at autograd.cpp:119. G:117,143,175-183,221-225,258-268 traverses p using its current flag and old gradient. ops.cpp:1100-1101 forwards it. For a consumed p, G:235-237 raises 'attach_vjp(old): callback already consumed' on the inactive edge. F comparison by source."
+  },
+  {
+    "id": "R3-03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 248,
+    "summary": "Rollback cannot undo an in-place gradient write by a Python VJP.",
+    "producing_path": "Seed a trainable CUDA FP32 leaf x with x.backward(). Attach a fresh VJP with input x. In the callback call x.grad.fill_(7) then raise ValueError. Only gradient storage is modified. For the separate graph boundary, zero_grad on an unlisted leaf in a failing callback also survives.",
+    "evidence": "Source reasoning. bindings.cpp:144-146,1921,1951-1964,2773 and kernels.cu:995-1016 expose the same gradient storage to fill_. core.h:114-120 and autograd.cpp:248,270-274 save and restore a shared handle, so the bytes remain 7 instead of 1. Native addition is out of place. GHG1_ROWS.json:322-363 covers replacement only. CPU p2.py restores a listed reference but leaves a separate leaf cleared. No CUDA probe."
+  },
+  {
+    "id": "R3-04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 3917,
+    "summary": "A representable dk allocation can replace F's host refusal with an allocator error.",
+    "producing_path": "Bare apa_selective_bwd on the specified 12 GiB device, pooling off. FP32 CUDA q[16,1,1,1], empty k=kq[0,1,1073741824,1], v[16,1,1073741824,0], dO[16,1,1,0], CPU lse=thr[16,1,1]. Use empty reshapes. Assume space for 64-byte dq.",
+    "evidence": "Source reasoning. bindings.cpp:2631 and kernels.cu:120-125,3906-3917 accept this shape combination. F:3893-3896 forms a representable count and refuses 'apa_selective_bwd: lse must be a CUDA tensor (got host storage)'. G:673-707,913-920,278-304 requests 64 GiB before the guard and reaches 'cudaMalloc failed: ' plus the runtime error on failed retry. No work call. R-HG3 allows allocating, but GHG2_EXPECTED.json:21-25 requires the same message for allocation-only differences. No allocation attempted by this review."
+  },
+  {
+    "id": "R3-05",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8h_f2/MULTI_CALL_CENSUS.json",
+    "line": 3414,
+    "summary": "Ordered samples omit distinct work sequences on changed paths.",
+    "producing_path": "Profile with an up-to-date workspace, append_rows=0, L=1, S=2, TC_APA_SELECTIVE_PATH=2 and TC_APAMQ_DF_V4=1. Also call cross_entropy with matching CUDA FP32 [2,1] tensors, and attention backward variant b with FP16 and all extents 1 except D=VD=64.",
+    "evidence": "Source vs receipt. kernels.cu:8301,8422-8431,7504,7534-7586 skips packing then launches stats partials, stats reduction, split and merge. Census:6,3414-3455 gives only pack plus fused attention for the profiler. At 1044-1097 cross_entropy lacks generic reductions for extent 1 (kernels.cu:1641-1658). At 2968-3007 variant b ends in two copies, while kernels.cu:4085-4087,4115,1106-1108,1133-1137 emits two casts for FP16."
+  },
+  {
+    "id": "R3-06",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 368,
+    "summary": "The diff parser drops a column-zero C++ preincrement as a file header.",
+    "producing_path": "Insert an unindented ++v->data.offset; just inside Tensor::backward() at autograd.cpp:202. The added line starts with +++ in the unified diff.",
+    "evidence": "CPU p3.py returns [] for that hunk and retains an indented control. At eng8h_gh0_lint.py:361-371,389-396 the addition never reaches file, function or count checks. It contains no CUDA statement. This is a lint false pass scenario only."
+  }
+]
