@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R9-01",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 220,
+    "summary": "R-HM1 misses a physical line starting with ## on a directive continuation.",
+    "producing_path": "/tmp/eng8hrev9_scratch/cases/line/continuation/new/tensor_cuda/src/kernels.cu",
+    "evidence": "Q2 and Q4. orders/ENG8H_F8B_REV8_FORMAT_RULES.md:52-57 and docs/ENG8H_GH0_LINT_CONTRACT.md:38. LF 5 starts a continued CAT macro. LF 6 begins with blanks then ## y. Lines 173, 219-227 and 263-266 check the hash only at logical line start. Both paths pass with guarded and guard_statement. /tmp/eng8hrev9_scratch/rules.py:54-60 and rules.json:5495-5551. The same physical-line result occurs inside a block comment and a raw string at rules.json:5552-5665. This is the literal byte rule, with no inference of an unsafe expansion."
+  },
+  {
+    "id": "R9-02",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 333,
+    "summary": "R-HM7 trims whitespace at condition boundaries instead of collapsing each run to one space.",
+    "producing_path": "/tmp/eng8hrev9_scratch/cases/hm7/both/new/tensor_cuda/src/kernels.cu",
+    "evidence": "Q2 and Q4. orders/ENG8H_F8B_A1_CONDITIONS.md:42-46 and docs/ENG8H_GH0_LINT_CONTRACT.md:59-63. LF 2 uses if (  n ) and LF 3 uses if (n). Collapsing runs gives ( n ) and (n). Lines 332-334 split and rejoin only the interior, dropping both edge runs. Lines 348-351 and 486 grant shared credit. /tmp/eng8hrev9_scratch/rules.json:6821-6877 gives guarded at 3 by 2, guard_statement, PASS. Left and right alone also pass at 6707-6820. This is a spacing requirement. Both expressions have the same value."
+  },
+  {
+    "id": "R9-03",
+    "severity": "MAJOR",
+    "file": "docs/ENG8H_GH0_LINT_CONTRACT.md",
+    "line": 56,
+    "summary": "The same-branch description omits when a directive before the guard prevents recognition.",
+    "producing_path": "/tmp/eng8hrev9_scratch/cases/contract/first/new/tensor_cuda/src/kernels.cu",
+    "evidence": "Q4. A guard first under #if ACTIVE at LF 3 with its call at LF 4 gives FAIL_no_adjacent_guard. A prior (void)n; in that branch gives guarded at LF 5 by LF 4. /tmp/eng8hrev9_scratch/rules.json:6385-6490. scripts/eng8h_gh0_lint.py:288-314,319-323,480-487 carry #if into the preceding statement and require a guard prefix. scripts/eng8hf8_gates.py:187-190 includes the extra statement. Neither pair crosses a directive."
+  },
+  {
+    "id": "R9-04",
+    "severity": "MAJOR",
+    "file": "docs/ENG8H_GH0_LINT_CONTRACT.md",
+    "line": 52,
+    "summary": "The placement section omits the explicit rejection of guards in launch arguments.",
+    "producing_path": "scripts/eng8h_gh0_lint.py",
+    "evidence": "Q4, static evidence. scripts/eng8h_gh0_lint.py:27,456-465 searches an in-scope launch from the first >>> for require_cuda_storage( and emits FAIL_guard_in_argument_list before testing preceding guards. This independent prohibition also appears at checker lines 4-5. Contract lines 52-64 only describe credit and its condition and directive limits. No new launch layout was searched."
+  }
+]
