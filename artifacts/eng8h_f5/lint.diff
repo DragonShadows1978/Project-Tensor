@@ -1,0 +1,22 @@
+diff --git a/scripts/eng8h_gh0_lint.py b/scripts/eng8h_gh0_lint.py
+index aee27c8e6..da176e645 100644
+--- a/scripts/eng8h_gh0_lint.py
++++ b/scripts/eng8h_gh0_lint.py
+@@ -199,7 +199,7 @@ def covers(gops, op):
+ 
+ 
+ def lint_file(root, rel):
+-    raw = open(os.path.join(root, rel)).read()
++    raw = open(os.path.join(root, rel), newline="").read()  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+     t = strip(raw)
+     fname = os.path.basename(rel)
+     rows = []
+@@ -403,7 +403,7 @@ def diff_lint(root, base):
+                 diff_text = p.stdout.decode()  # ENG8H-F4 R-HI3
+                 removed = removed_lines(diff_text)
+                 rem_pool = list(removed)
+-                fnmap = function_of_lines(open(os.path.join(root, rel)).read())
++                fnmap = function_of_lines(open(os.path.join(root, rel), newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+                 used = {}
+                 for lineno, a in added_lines_with_lines(diff_text):  # ENG8H-F2 R-HG7
+                     fn = fnmap.get(lineno, "<file scope>")
