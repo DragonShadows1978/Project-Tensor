@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R6-01",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 406,
+    "summary": "A bare CR after // hides a closing initializer brace. The conditional in other_op spends axpy_'s allowance.",
+    "producing_path": "/tmp/eng8hrev6_scratch/scope_cr/{base,new}/tensor_cuda/src/kernels.cu. Add lines 2, 3 and 8 to the LF base. Lines count LF. Exact new bytes as UTF-8 follow.\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\n  require_cuda_storage(\"axpy_\", { // inputs\r {\"param\", &param}}); // ENG8H-F1 R-HF1\n  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\n  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\");\n}\nvoid other_op(const NDArray& other) {\n  // work\n  if (other.numel() > 0)\n  update();\n}\n",
+    "evidence": "CPU lint main(), 89074cda3 vs F5, under /tmp/eng8hrev6_scratch/. Before FAIL other_op/FAIL_unclassified. F5 PASS axpy_/allowed_ENG8H-F1_R-HF2_hoist_condition. The copy stays guarded. See lint:64,318-358,406-424,560-561 and scope_cr/{before.json:15-21,F5.json:15,99-103}."
+  },
+  {
+    "id": "R6-02",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 202,
+    "summary": "A bare CR after // hides an extra tensor copy whose guard omits upd.",
+    "producing_path": "/tmp/eng8hrev6_scratch/bare_call/{base,new}/tensor_cuda/src/kernels.cu. Add lines 2 and 3 to the LF base. Lines count LF. Exact new bytes as UTF-8 follow.\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\n  require_cuda_storage(\"axpy_\", {{\"param\", &param}}); // copy\r  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\"); // ENG8H-F1 R-HF1\n  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\n  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\");\n}\n",
+    "evidence": "CPU lint main(), 89074cda3 vs F5, under /tmp/eng8hrev6_scratch/. Before two copies, FAIL_operand_not_covered for upd on the first. F5 PASS with only the second copy. Both accept both diff lines. See lint:64,202-212,426-430 and bare_call/{before.json:5-34,F5.json:5-14,69-96}."
+  },
+  {
+    "id": "R6-03",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 202,
+    "summary": "CRLF makes a preceding comment part of a copy's raw statement. A tensor copy is exempted as an internal transfer.",
+    "producing_path": "/tmp/eng8hrev6_scratch/comment_crlf/{base,new}/tensor_cuda/src/kernels.cu. Insert line 2 only. Use CRLF for both files. Lines count LF. Exact new bytes as UTF-8 follow.\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\r\n  require_cuda_storage(\"axpy_\", {{\"param\", &param}});\r\n  // Unlike cudaMemcpy(rec.host, rec.dev, ...), this copies tensors.\r\n  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\");\r\n}\r\n",
+    "evidence": "CPU lint main(), 89074cda3 vs F5, under /tmp/eng8hrev6_scratch/. Before FAIL_operand_not_covered for upd at site 4. F5 PASS internal_buffer_no_tensor at site 4, statement_line 2. Both LF controls fail. See lint:58-60,84-99,202-217,228-231 and comment_crlf/{before.json:13-32,F5.json:13,68-84}. Without the comment ordinary_crlf still reports start 2 instead of 3."
+  },
+  {
+    "id": "R6-04",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 202,
+    "summary": "A brace on its own CRLF line breaks recognition of a valid guard before an if block.",
+    "producing_path": "/tmp/eng8hrev6_scratch/chain_crlf/{base,new}/tensor_cuda/src/kernels.cu. Insert line 2 only. Use CRLF for both files. Lines count LF. Exact new bytes as UTF-8 follow.\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\r\n  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\r\n  if (bytes)\r\n  {\r\n  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\");\r\n  }\r\n}\r\n",
+    "evidence": "CPU lint main(), 89074cda3 vs F5, under /tmp/eng8hrev6_scratch/. Before PASS guarded at site 5. F5 FAIL_no_adjacent_guard at site 5. Both LF controls pass. See lint:125-159,202-213,277-287 and chain_crlf/{before.json:68-81,F5.json:13-24}."
+  }
+]
