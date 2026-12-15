@@ -1,0 +1,88 @@
+--- scripts/eng8hf2_suite.py	2026-12-15 08:49:40.599984571 -0500
++++ scripts/eng8hf3_suite.py	2026-12-15 12:45:10.020510694 -0500
+@@ -1,4 +1,4 @@
+-"""ENG8H-F2 GHG4/GHG5 suite runner: scripts/eng8hf1_suite.py with the literals in artifacts/eng8h_f2/copied/eng8hf2_suite.py.diff changed (arm G, its tree, receipts and scratch). ENG8H-F1 text: scripts/eng8h_suite.py with literals changed (arm F). ENG8-H text: GH6/GH7 suite runner, copied from ENG8-H's scripts/eng8h_suite.py (itself from ENG5's eng5_suite.py) with the
++"""ENG8H-F3 GHH4/GHH5 suite runner: scripts/eng8hf2_suite.py with the literals in artifacts/eng8h_f3/copied/eng8hf3_suite.py.diff changed (arm H, its tree, receipts and scratch). ENG8H-F2 text: scripts/eng8hf1_suite.py with literals changed (arm G). ENG8H-F1 text: scripts/eng8h_suite.py with literals changed (arm F). ENG8-H text: GH6/GH7 suite runner, copied from ENG8-H's scripts/eng8h_suite.py (itself from ENG5's eng5_suite.py) with the
+ changes listed in artifacts/eng8h/COPIED_SCRIPTS.json: production's test suite (tensor_cuda/tests + tests/) per test ID for one
+ build, run inside that build's own suite tree instead of the worktree.
+ 
+@@ -60,7 +60,7 @@
+ 
+ 
+ def tree_dir(arm):
+-    return f"/tmp/eng8hf2_tree_{arm}"
++    return f"/tmp/eng8hf3_tree_{arm}"
+ 
+ 
+ def artifact_dirs():
+@@ -96,7 +96,7 @@
+     os.makedirs(tree)
+     tarfile.open(fileobj=io.BytesIO(git("archive", BASE, *PATHS, *arts))).extractall(tree, filter="data")
+     over = []
+-    if arm in ("E", "F", "G"):
++    if arm in ("E", "F", "G", "H", "H2"):
+         for rel in OVERLAY:
+             src = os.path.join(ROOT, rel)
+             files = [src] if os.path.isfile(src) else [os.path.join(d, n) for d, _, ns in os.walk(src) for n in ns
+@@ -110,7 +110,7 @@
+     rec = {"arm": arm, "base": BASE, "paths": PATHS, "artifact_dirs": arts, "rule": TREE_RULE, "overlay": over,
+            "files": len(man), "manifest_sha256": hashlib.sha256(json.dumps(man, sort_keys=True).encode()).hexdigest(),
+            "manifest": man}
+-    out = os.path.join(ROOT, f"artifacts/eng8h_f2/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng8h_f3/suite/TREE_{arm}.json")
+     os.makedirs(os.path.dirname(out), exist_ok=True)
+     if os.path.exists(out):
+         old = json.load(open(out))
+@@ -123,7 +123,7 @@
+ 
+ def ensure_tree(arm):
+     tree = tree_dir(arm)
+-    out = os.path.join(ROOT, f"artifacts/eng8h_f2/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng8h_f3/suite/TREE_{arm}.json")
+     if not os.path.isdir(tree):
+         build_tree(arm)
+     receipt = json.load(open(out))
+@@ -132,7 +132,7 @@
+     if moved:
+         raise SystemExit(f"REFUSED: {tree} differs from TREE_{arm}.json at {moved[:5]} ({len(moved)} files)")
+     want = receipt["manifest_sha256"]
+-    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8h_f2/build/BUILD_{arm}.json")))
++    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8h_f3/build/BUILD_{arm}.json")))
+     mod = os.path.join(ROOT, "tensor_cuda/build-eng8h", arm, "module", SO)
+     if sha(mod) != rec["module_sha256"]:
+         raise SystemExit(f"REFUSED (L103): {mod} sha256 differs from BUILD_{arm}.json")
+@@ -208,14 +208,14 @@
+         if os.environ.get("ENG8H_FLOOR_ONCE"):
+             break
+         time.sleep(60)
+-    with open(os.path.join(ROOT, "artifacts/eng8h_f2/STOPPED.txt"), "a") as f:
++    with open(os.path.join(ROOT, "artifacts/eng8h_f3/STOPPED.txt"), "a") as f:
+         f.write(f"{datetime.datetime.now(datetime.timezone.utc).isoformat()} STOP before {step}: {'; '.join(miss)}\n")
+     raise SystemExit(f"STOP before {step}: {miss}")
+ 
+ 
+ def run(series, arm, budget):
+     floors_guard(f"suite {series}")
+-    d = os.path.join(ROOT, "artifacts/eng8h_f2/suite", series)
++    d = os.path.join(ROOT, "artifacts/eng8h_f3/suite", series)
+     os.makedirs(d, exist_ok=True)
+     prog_path = os.path.join(d, "progress.json")
+     prog = json.load(open(prog_path)) if os.path.exists(prog_path) else {"arm": arm, "parts": 0, "done": []}
+@@ -232,14 +232,14 @@
+     t0 = datetime.datetime.now(datetime.timezone.utc).isoformat()
+     pkg_parent = os.path.join(tree, "tensor_cuda")
+     os.environ["PYTHONPATH"] = pkg_parent
+-    os.environ["TMPDIR"] = "/tmp/eng8hf2_tmp/suite"
+-    os.makedirs("/tmp/eng8hf2_tmp/suite", exist_ok=True)
++    os.environ["TMPDIR"] = "/tmp/eng8hf3_tmp/suite"
++    os.makedirs("/tmp/eng8hf3_tmp/suite", exist_ok=True)
+     sys.path.insert(0, pkg_parent)
+     import tensor_cuda as tc
+     assert os.path.realpath(tc._C.__file__) == os.path.realpath(os.path.join(pkg_parent, "tensor_cuda", SO))
+     import pytest
+     args = ["-q", "-p", "no:cacheprovider", "-rfE", "--rootdir=" + tree,
+-            "--basetemp=/tmp/eng8hf2_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
++            "--basetemp=/tmp/eng8hf3_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
+             "-o", "junit_logging=all", "--continue-on-collection-errors"]
+     for e in EXCLUDE:
+         args += ["--ignore=" + os.path.join(tree, e)]

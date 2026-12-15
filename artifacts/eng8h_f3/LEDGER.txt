@@ -1,0 +1,146 @@
+ENG8H-F3 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8H_F3_REV3_FIXES.md at 31e286188; branch eng8h)
+Times are UTC (date -u), from the command outputs.
+
+15:06-15:08  Read HOUSE_RULES, AGENTS.md, the order, orders/ENG8H_F2_REV2_FIXES.md (mechanism doc),
+       artifacts/eng8h_rev3/REPORT.md and findings.json, F2's REPORT and LEDGER, F2's scripts. Mechanism doc matches
+       what this round exercises (H vs G; stand-in; host rows; staged GPU lines). Worktree sources equal Build G's
+       source map (49 files, 0 differ); Build G module 850df7ab... (module/ and pkg/).
+15:08  L01 preflight_L01.txt: python 3.12.3, gcc 13.3.0, nvcc 12.6.85, cmake 3.28.3, forge-gpu-run --status rc 0
+       (halted, budget 540; FORGE_GPU_RUN_LOG in scratch); NVMe 41.89 GB free, / 66.48 GB free, MemAvailable 28.8 GB.
+       L58_CENSUS.txt: 413 lines, 0 in tensor_cuda/tensor_cuda.
+15:10-15:15  scripts/eng8hf3_rows.py (new): F2's sequence-logging stand-in copy plus a pack-range capture in
+       cudaLaunchKernel (apa_int4_pack_rows_kernel's src_s, dst_s, row0, nrows). GHH0 on Build G before any edit
+       (repro/ROWS_G.json). L56(a) slip: two op-edge rows used host tensors for a mul (host ops are refused under the
+       stand-in); switched to CUDA-labelled tensors, first output moved to /tmp/eng8hf3_scratch/ROWS_G.slip1_host_mul.json.
+       scripts/eng8hf3_lint_rows.py (new): R3-06 on G's lint (repro/LINT_R3_06_G.json).
+15:13-15:16  Product edits: kernels.cu (R-HH1: the rewind sets valid_rows to min(entry value, S - append_rows));
+       autograd.h (Variable::parent_active) and autograd.cpp (from_op records each parent's requires_grad at
+       construction; backward's DFS follows an edge only if it was active at construction and the parent is trainable)
+       (R-HH2). scripts/eng8h_gh0_lint.py (R-HH6): diff_body() reads hunk-header line counts, so only file headers
+       outside a hunk are skipped; added_lines_with_lines and the new removed_lines use it. Prior art at the code sites:
+       none known (R-HH1); PyTorch autograd fixes a node's next edges at forward (collect_next_edges; unverified, R-HH2);
+       unified-diff hunk header line counts (GNU diffutils, R-HH6).
+15:16  R_HH7_REGISTRATION.json (15:16:09) written before the test edit; then test_f1_refused_profile_keeps_the_workspace
+       rebased (one line). New F3 rows appended to test_eng8h_host_guard.py (5 stand-in IDs, 2 GPU-lane IDs).
+15:17-15:21  Tree /tmp/eng8hf3_src_H (scripts/eng8h_tree.py HEAD, 4 overlaid files); Build H in its own scope:
+       module d4b7e7578feaa26b8bb510d96181ba77b1097552fc598a569d4eb661ed1cd7d5; pkg assembled.
+15:21-15:22  GHH1 rows on H (ROWS_H.json), lint rows with H's lint (LINT_ROWS_H.json, G's tree;
+       LINT_ROWS_H_on_H_tree.json: the diff lint FAILs on H's own tree on F3's 12 product lines, which are not in the
+       allowlist; the order limits lint edits to R-HH6). L56(a) slip: the lint-rows scratch tag collided between the
+       G-lint and H-lint runs (same basename); tag now includes the lint's directory; re-run.
+15:22  GHH2_EXPECTED.json registered (15:22:36) before the GHH2 re-run.
+15:23-15:25  GHH2: F2's 51 GHG1 engine rows on G, G_rep and H; F2's 4 lint cases with H's lint on H's and G's tree.
+       GHH2_COMPARE.json: engine rows 51/51 equal (25 volatile fields: data_ptr, hashes of unwritten bytes); F2's ghg1
+       verdict PASS on G; on H's own tree two lint rows differ: control_unchanged (registered) and
+       allowlisted_throw_in_backward (NOT registered: F2's check wants exactly one failure, and the list also carries
+       the F3 lines). GHH2 FAIL on that unregistered row; with H's lint on G's tree all rows give G's results.
+15:25  GHH0_REPRO.json: R3-01, R3-02, R3-06 reproduced on G. GHH1_ROWS.json: PASS (21 rows).
+       GHH1_SELFTEST_G_AS_H.json: every finding row fails with G in H's place; controls pass.
+15:26  MUTANTS.json registered (15:26:30) before any mutant patch, build or run.
+15:27  L56(b) repair 1 of scripts/eng8hf3_mutants.py: build() opened the mutant copy for writing before reading it
+       (truncated /tmp/eng8hf3_mut/src/.../kernels.cu to 0 bytes, nothing built); fixed to read first and to recopy
+       the target file from Build H's tree before the sha check.
+15:28-15:40  mHH1 (6d48892f...) and mHH2 (8d8fa9be...) built in their own scopes; sources restored and sha-checked.
+15:40  mHH1, mHH2, mHH3 KILLED, each with its marker in the killing row's stderr (MUTANT_RESULTS.json).
+15:41  Quick run of the F3 test rows (test_eng8h_host_guard.py -k "f3 or refused_profile_keeps", lane 99, basetemp
+       /tmp/eng8hf3_pt/quick_*): H 6 passed, 2 skipped; G 4 failed (the R-HH1/R-HH2 rows), 2 passed.
+15:41-15:50  scripts/eng8hf3_suite.py and eng8hf3_compare.py (copies, diffs in copied/). Suite tree /tmp/eng8hf3_tree_H.
+       Lane 99, one part (own scope, budget 450): 3143 passed / 2451 failed / 782 skipped, 6376 IDs, complete.
+15:50-16:00  Lane empty part 1 with budget 450 and timeout 580: killed by the timeout at 82 % (rc 124, a long test
+       ran past the budget). L56(a): the runner moved the part aside (part_1.incomplete_20261215T110025); re-run with
+       budget 240, then 200.
+16:00-16:14  Lane empty, 4 parts: 3456 passed / 2247 failed / 673 skipped, 6376 IDs, complete. Observed after-runs:
+       8 differences per lane, the same IDs (5 new stand-in IDs passed, 2 new GPU-lane IDs skipped, the R-HH7 rebased
+       row failed -> passed).
+16:14  INTENDED_CHANGES.json written (16:14:52) before the gate; GHH4 --gate PASS in both lanes (0 unexpected).
+16:15-16:16  scripts/eng8hf3_seqprobe.py (copy, diff in copied/): catalogue sequences on H and G, all CUDA and every
+       mixed:<i> (census/SEQ_{H,G}.json, 689 rows each): G and H identical, and equal to F2's SEQ_G.
+16:17-16:38  scripts/eng8hf3_census.py: R-HH5's sweep (142 configurations over the profiler and its workspace,
+       apa_selective_bwd and its variants, cross_entropy, accumulate_grad and backward's edges, all CUDA plus 542
+       one-operand-on-host rows) on H and G. L56(b) repair 1 of the census script: setup-time refusals (a mixed
+       placement refused while building the graph, before the counted call) killed the child; now recorded as
+       raised_before_the_call with the sequence after the last operand (first outputs moved to
+       /tmp/eng8hf3_scratch/census_v1/). MULTI_CALL_CENSUS.json assembled: 46 catalogue entries, F2's 33 path variants,
+       REV3's three sequences, 142 sweep rows; 45 distinct all-CUDA work sequences, 32 not in F2's census.
+       Verdict FAIL on one class: cross_entropy with CUDA logits [2,0] and an empty host onehot [2,0] (FP32 and
+       FP16) is refused "reduce: out must be a CUDA tensor (got host storage)" after three launches. Same on F and G
+       (and E); Build B served it (census/xent_2x0/SWEEP_{B,E,F}.json). Pre-existing since E, not touched by F3.
+16:38-16:41  GHH5 staging: scripts/eng8hf3_gpu_{step,line,verdict}.py, eng8hf3_lease_side.py, eng8hf3_host_proof.py
+       (copies, diffs in copied/; the host proof adds an f3_gpu_rows row). GPU_LINES.json: gh5_H, cost_FH, gpu_H_01..06.
+       HOST_PROOF.json: GH5 stand-in rows PASS on H and on G (21/21 each); verdict self-test; cost records F/H x3; the
+       GPU suite's two new rows run their call chain under the stand-in on H (valid_rows after the profile 0 / 4) and
+       G (3 / 4), and the test body driven on constructed results (fresh-equal PASS; stale, zero, differing,
+       stale-equals-fresh each FAIL); compare self-test PASS / FAIL.
+16:42  Dry runs: 8 lines, each exit 78, budget >= min, no governor or lease record (gpu_dry/).
+16:42-17:12  Lease side (LEASE_SIDE.json), each in its own scope: gh5_H, cost_FH, gpu_H_01..06 exit 0 under bwrap
+       with no NVIDIA nodes. L56(a) slip: gpu_H_06's first run hit my outer timeout 290 s ("Terminated"); its bwrap
+       child (the step's own timeout 500 s) kept running as an orphan of mine until it exited by itself, overlapping
+       the re-run (timeout 590 s, exit 0) for about 4 minutes; it wrote only into its tmpfs and /tmp/eng8hf3_pt.
+17:13  OPERAND_CENSUS_F3.json (scripts/eng8hf3_operand_census.py, grep only): _apa_int4_profile_stages has no
+       consumer caller; attach_vjp has one consumer site (Project-Voice engine/kokoro_tc/tail_vjp.py:217, inputs
+       [x, post_w, post_b]); backward is called across GRAPA-Native-LLM (206 lines) and Project-Voice (17).
+17:14  source_H.diff, test_change_H.diff (one removed line: the R-HH7 assertion), lint_change_H.diff.
+       GH0_LINT_H.json: statement rule unchanged (145 guarded, 201 launches); the diff rule FAILs on F3's 12 lines
+       (9 added, 3 removed), which the allowlist does not carry (lint edits limited to R-HH6).
+Prior art (also in the report): scope guards/RAII (Stroustrup; Alexandrescu and Marginean, 2000) for the kept
+R-HG1 restore; exception safety (Abrahams, 1998); R-HH1's min rule: no prior art known to me; R-HH2's
+construction-time edge activity: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;
+unverified -- lead to check); R-HH6: unified-diff hunk header line counts (GNU diffutils); mutation testing
+(DeMillo, Lipton and Sayward, 1978); LD_PRELOAD call tracing (ltrace-style) and CUDA's __cudaRegisterFunction
+registration (unverified -- lead to check "__cudaRegisterFunction hostFun deviceName"); one-factor input sweeps
+(all-pairs test design; unverified -- lead to check "all-pairs testing").
+17:15  GHH7 first run FAIL: scripts/__pycache__/{eng8hf2_rows,eng8h_probe}.cpython-312.pyc (git-ignored), written at
+       15:22:24 by my one-off listing of F2's rows run without -B. L56(a): removed (Python caches are exempt from the
+       no-deletes rule; the directory was created by that same command), GHH7 re-run.
+17:15  GHH7_SCOPE.json PASS (224 files written since the order commit, all in the writable set; earlier rounds' /tmp
+       trees unchanged; HEAD is the order commit; no stash). Final verdicts: GHH0 PASS, GHH1 PASS, GHH2 FAIL (one
+       unregistered lint row on H's own tree), GHH3 FAIL (the cross_entropy empty-onehot class), GHH4 PASS (both
+       lanes), GHH5 STAGED (8 lines, dry runs 78), GHH6 PASS (3/3 killed), GHH7 PASS. The seat's part does not pass.
+Writes: only the writable set (plus /tmp/eng8hf3_*). No GPU use, no git writes, nothing deleted outside /tmp
+(two git-ignored .pyc files of mine removed under the Python-cache exemption).
+
+Amendment 1 (orders/ENG8H_F3_A1_LINT_XENT.md at 1f0955ac3), resumed 17:18.
+17:21  A1_2_MESSAGE_CHOICE.json (keep G's message "reduce: out must be a CUDA tensor (got host storage)") and
+       GHH2_EXPECTED_A1.json (no lint row differs from G) registered (17:21:49) before any A1 after-run.
+17:21-17:25  ops.cpp cross_entropy (A1-2): when the logits are CUDA and the onehot is an empty host tensor whose product
+       with the logits passes ew_binary's own validation (run as a probe on the empty onehot: no CUDA call), a
+       DeferredStorageCheck on a one-element host reduction output refuses at the path's first require_cuda_storage
+       call with G's message; a probe failure leaves G's path (and G's error) unchanged. Tree /tmp/eng8hf3_src_H2;
+       Build H2 (own scope): module cbcc2b7f6364f86a96f412273ce41eb7779a683d388dfc6af182523829f5f42c; pkg assembled.
+17:26-17:31  A1-2 rows added to scripts/eng8hf3_rows.py (4 class rows, 6 controls); all F3 rows on G
+       (repro/ROWS_G_A1.json) and H2 (ROWS_H2.json). G refuses the class after 3 launches; H2 with no work call.
+       eng8hf3_gates.py ghh1 extended with A1-2's rows.
+17:32-17:35  A1-1: lint sha256 before 587a34c2..., after 2510b529... (21 F3 rows: R-HH1 1, R-HH2 8, A1-2 12; F2's
+       from_op row removed). GH0_LINT_H2.json PASS (statement rule unchanged: 145 guarded, 201 launches).
+17:35-17:38  GHH2 on H2: GHG1's 51 engine rows equal G's (25 volatile fields); F2's 4 lint cases on H2's own tree
+       equal G's verdicts and failure lists exactly; F3's R-HH6 tree rows on H2's tree as ruled. GHH2_COMPARE_H2.json
+       PASS. GHH1_ROWS_H2.json PASS.
+17:29  MUTANTS_H2.json registered (17:29:15) before any H2 mutant: mHH1-mHH3 as before, plus mHH4 (A1-2's check
+       never armed). scripts/eng8hf3_mutants.py takes ENG8HF3_ARM=H2.
+17:29-17:41  H2 mutants built in their own scopes (mHH1 232b46ae..., mHH2 f72880c1..., mHH4 96a84cb2...), sources
+       restored and sha-checked; mHH1, mHH2, mHH3, mHH4 KILLED with markers (MUTANT_RESULTS_H2.json).
+17:41-17:45  Census on H2: SEQ_H2.json (catalogue, equal to G), sweep with 13 more cross_entropy configurations
+       (L/onehot shape pairs and a dtype mismatch) on H2 and G (SWEEP_H2.json, SWEEP_G_A1.json).
+       MULTI_CALL_CENSUS_H2.json PASS: no storage refusal after a work call. G vs H2: no outcome or message differs
+       in any of 723 rows; sequences differ only in the 10 A1-2 class rows (no work before the refusal) and the
+       R-HH2 op-edge row (SWEEP_G_A1_vs_H2.json).
+17:46  A1-2 test rows added to test_eng8h_host_guard.py (4 IDs); quick run lane 99: H2 10 passed 2 skipped;
+       G 7 failed 3 passed. scripts/eng8hf3_suite.py takes arm H2.
+17:45-18:01  GHH4 on H2: lane 99 one part (3147 passed / 2451 failed / 782 skipped, 6380 IDs); lane empty 3 parts
+       (3460 / 2247 / 673, 6380 IDs); 12 differences per lane (H's 8 plus the 4 A1-2 IDs). INTENDED_CHANGES.json
+       gained the A1 entries (18:01:47, H's registration kept byte for byte as INTENDED_CHANGES_H.json) before the
+       gate; GHH4_CPU{99,EMPTY}_COMPARE_H2.json PASS, 0 unexpected, no tree writes.
+18:02-18:32  GHH5 restaged for H2: scripts/eng8hf3_h2_{gpu_step,gpu_line,gpu_verdict,lease_side,host_proof}.py (diffs
+       in copied/). GPU_LINES_H2.json (gh5_H2, cost_FH2, gpu_H2_01..06); HOST_PROOF_H2.json all rows as for H;
+       dry runs 8 x exit 78, budget >= min, no governor or lease record (gpu_dry_H2/); LEASE_SIDE_H2.json 8 x exit 0
+       (each in its own scope, outer timeout 590 s; no orphan this time).
+18:33  A1_1_allowlist.diff (lint 587a34c2 -> 2510b529), A1_2_ops.diff, source_H2.diff, test_change_H2.diff,
+       lint_change_H2.diff; OPERAND_CENSUS_F3_H2.json adds cross_entropy (package: __init__.py, nn.py, bindings.cpp,
+       ops.cpp; Project-Voice and GRM core: none; GRAPA-Native-LLM: 46 text matches, its own loss modules).
+18:35  GHH7_SCOPE_H2.json PASS (cut = base order commit; HEAD = 1f0955ac3, the lead's amendment commit, whose order
+       file is the only lead write; the writable set gains build-eng8h/H2 per A1-4). L56(a): the scope script's first
+       two H2 runs flagged the H2 build dir and the lead's order file; both added as named above, re-run.
+Final A1 verdicts on H2: GHH0 PASS (on G, unchanged), GHH1 PASS, GHH2 PASS, GHH3 PASS, GHH4 PASS (both lanes), GHH5
+STAGED, GHH6 PASS (4/4), GHH7 PASS.
+Prior art (A1): A1-2 reuses DeferredStorageCheck (scope guards; Alexandrescu and Marginean, 2000) with ew_binary's own
+validation run as a side-effect-free probe on the empty onehot; no other prior art known to me for the class.

@@ -1,0 +1,39 @@
+--- scripts/eng8h_gh0_lint.py (Build H, 587a34c2)	2026-12-15 13:32:03.625770761 -0500
++++ scripts/eng8h_gh0_lint.py	2026-12-15 12:27:11.493772807 -0500
+@@ -590,8 +590,6 @@
+      'DeferredStorageCheck pending("accumulate_grad", {{"grad", &grad}, {"g", &g}},'): (1, 'ENG8H-F2_R-HG4_deferred_check', None),
+     ('tensor_cuda/src/autograd.cpp', 'Variable::accumulate_grad',
+      'grad.defined() && grad.numel() > 0);'): (1, 'ENG8H-F2_R-HG4_deferred_check', None),
+-    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op',
+-     'if (p.v) v->parents.push_back(p.v);'): (1, 'ENG8H-F2_R-HG5_parents', 'if (p.v && p.v->requires_grad) v->parents.push_back(p.v);'),
+     ('tensor_cuda/src/autograd.cpp', 'Tensor::backward_impl',
+      '// ENG8H-F2 R-HG5. Prior art: exception safety, the strong guarantee (Abrahams, 1998); snapshot and restore on'): (1, 'ENG8H-F2_R-HG5_prior_art', None),
+     ('tensor_cuda/src/autograd.cpp', 'Tensor::backward_impl',
+@@ -620,6 +618,27 @@
+      '}'): (2, 'ENG8H-F2_R-HG5_snapshot', None),
+     ('tensor_cuda/src/autograd.cpp', 'Tensor::backward_impl',
+      'for (auto& s : saved_grads) s.first->grad = s.second;'): (1, 'ENG8H-F2_R-HG5_restore', None),
++    # ENG8H-F3 A1-1
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', "// ENG8H-F3 R-HH2. Prior art: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;"): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', '// unverified -- lead to check).'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', 'if (p.v) {'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', 'v->parents.push_back(p.v);'): (1, 'ENG8H-F3_R-HH2_edge_flag', 'if (p.v && p.v->requires_grad) v->parents.push_back(p.v);'),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', 'v->parent_active.push_back(p.v->requires_grad); // ENG8H-F3 R-HH2'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', '}'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
++    ('tensor_cuda/src/autograd.cpp', 'Tensor::backward_impl', 'if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {'): (1, 'ENG8H-F3_R-HH2_edge_flag', 'if (p && p->requires_grad && !visited.count(p)) {'),
++    ('tensor_cuda/src/kernels.cu', 'apa_selective_attention_int4_profile', 'workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows); // ENG8H-F3 R-HH1; prior art: none known to me'): (1, 'ENG8H-F3_R-HH1_rewind', 'workspace->valid_rows = k.shape[2] - profile_append_rows;'),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '// ENG8H-F3 A1-2. Prior art: scope guards (Alexandrescu and Marginean, 2000), as DeferredStorageCheck. Ours: the class.'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'const NDArray& oh = onehot.data();'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'bool host_reduce_out = false;'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'if (lg.device.is_cuda() && !oh.device.is_cuda() && oh.numel() == 0) {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'try {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '(void)ew_binary(oh, lg, 2);'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'host_reduce_out = true;'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '} catch (const std::exception&) {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '}'): (2, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'NDArray reduce_out = host_reduce_out ? NDArray(Shape{1}, lg.dtype, oh.device) : NDArray();'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'tc::DeferredStorageCheck late_out("reduce", {{"out", &reduce_out}}, host_reduce_out);'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
++    ('tensor_cuda/include/tc/autograd.h', '<type Variable>', 'std::vector<bool> parent_active; // ENG8H-F3 R-HH2'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
+ }
+ 
+ 

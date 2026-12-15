@@ -1,0 +1,29 @@
+--- scripts/eng8hf2_seqprobe.py	2026-12-15 08:42:58.599520398 -0500
++++ scripts/eng8hf3_seqprobe.py	2026-12-15 11:15:32.383350541 -0500
+@@ -1,4 +1,4 @@
+-"""ENG8H-F2 sequence probe (R-HG6): every catalogued entry (scripts/eng8h_catalogue.py) called in a child interpreter on
++"""ENG8H-F3 sequence probe (R-HH5; a copy of scripts/eng8hf2_seqprobe.py on scripts/eng8hf3_rows.py's shim, literals in artifacts/eng8h_f3/copied/eng8hf3_seqprobe.py.diff). ENG8H-F2 text: sequence probe (R-HG6): every catalogued entry (scripts/eng8h_catalogue.py) called in a child interpreter on
+ the sequence-logging stand-in (scripts/eng8hf2_rows.py's copy of tests/support/eng8h_fakert.c), GPU hidden (99),
+ recording the ordered CUDA runtime and cuBLAS calls of the counted window (after the last operand is made).
+ 
+@@ -18,9 +18,9 @@
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ sys.path.insert(0, os.path.join(ROOT, "scripts"))
+-os.environ.setdefault("ENG8H_SCRATCH", "/tmp/eng8hf2")
++os.environ["ENG8H_SCRATCH"] = "/tmp/eng8hf3"
+ import eng8h_probe as probe  # noqa: E402
+-import eng8hf2_rows as rows  # noqa: E402
++import eng8hf3_rows as rows  # noqa: E402
+ 
+ CHILD = r'''
+ import ctypes, json, sys
+@@ -107,7 +107,7 @@
+             if d.get("start"):
+                 started = d["key"]
+             else:
+-                out.append(rows.shorten({"r": d})["r"])
++                out.append(rows.f2.shorten({"r": d})["r"])
+                 done.add(d["key"])
+                 started = None
+         if started is not None:

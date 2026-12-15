@@ -1,0 +1,156 @@
+{
+ "written_utc": "2026-12-15T16:41:13.464743+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8hf3_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng8hf3_gpu_verdict.py   (GH5 and the cost summary -> artifacts/eng8h_f3/GPU_VERDICT.json)",
+  "python3 -B -P scripts/eng8hf3_compare.py artifacts/eng8h_f1/suite/gpu_F artifacts/eng8h_f3/suite/gpu_H artifacts/eng8h_f3/GHH5_GPU_COMPARE.json --gate --lane gpu"
+ ],
+ "order": "gh5_H and cost_FH first; then gpu_H_01.. until series gpu_H is complete (F's gpu_F took 3 parts); later lines print 'already complete'",
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8h_f3/gpu/<line>/ to artifacts/eng8h_f3/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "mutants": "none staged: no mutant build runs on a GPU",
+ "lines": {
+  "gh5_H": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GHH5 GH5 on H",
+   "expect": "Build H only: each of the 21 rows (scripts/eng8hf3_gpu_step.py GH5_ROWS) raises exactly its registered message with 0 launch, configuration-push, fill, copy, cuBLAS and cudaFuncSetAttribute calls; every CUDA operand's bytes and revision unchanged",
+   "estimate_s": "30 (F's gh5_F in T22, 21 rows)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8hf3-gh5_H -- timeout 300s python3 -B -P scripts/eng8hf3_gpu_step.py gh5_H",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gh5_H/",
+    "/tmp/eng8hf3_gpu_shim/, /tmp/eng8hf3_gpu_tmp/ (probe scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gh5_H",
+   "post_device_steps": [
+    "eng8h_probe.py child summary (outcome, message, per-function counts, operand states) and eng8hf3_gpu_verdict.py GH5 checks, driven on the stand-in rows and on constructed pass/fail results (HOST_PROOF.json)"
+   ]
+  },
+  "cost_FH": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GHH5 cost line, F and H (report only, no bar)",
+   "expect": "interleaved F, H, F, H, F, H children: decode-cell (apa_selective_attention L=1, S=4096, bf16) and GEMV-cell (int4_linear_fused M=1, N=K=4096) forward medians, and the two backward cells' median Tensor.backward() wall time",
+   "estimate_s": "40 (F1's cost_BEF: 6 s for 6 children of two forward cells; the backward cells add 70 backward calls per child)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8hf3-cost_FH -- timeout 300s python3 -B -P scripts/eng8hf3_gpu_step.py cost_FH",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/cost_FH/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight cost_FH",
+   "post_device_steps": [
+    "COST_CHILD timing loops and medians (forward and backward cells), driven under the stand-in on F and H (HOST_PROOF.json), and eng8hf3_gpu_verdict.gh9 on a constructed result"
+   ]
+  },
+  "gpu_H_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_01 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_01",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_01/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_01",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  },
+  "gpu_H_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_02 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_02",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_02/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_02",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  },
+  "gpu_H_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_03 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_03",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_03/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_03",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  },
+  "gpu_H_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_04 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_04",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_04/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_04",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  },
+  "gpu_H_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_05 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_05",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_05/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_05",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  },
+  "gpu_H_06": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GHH5 suite per test ID, F (T22) against H",
+   "expect": "one budgeted part (200 s) of series gpu_H; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's 470 s runner timeout; 3 parts completed the series)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8hf3-gpu_H_06 -- timeout 500s python3 -B -P scripts/eng8hf3_gpu_step.py gpu_H_06",
+   "write_once": [
+    "artifacts/eng8h_f3/gpu/gpu_H_06/",
+    "artifacts/eng8h_f3/suite/gpu_H/part_<n>/",
+    "/tmp/eng8hf3_pt/gpu_H_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8hf3_gpu_line.py preflight gpu_H_06",
+   "post_device_steps": [
+    "eng8hf3_suite.py per-ID plugin and merge (driven on CPU by the cpu99_H / cpuempty_H series) and eng8hf3_compare.py --gate --lane gpu, driven on a constructed gpu_H series (HOST_PROOF.json)"
+   ]
+  }
+ }
+}

@@ -385,7 +385,7 @@ def test_f1_accumulation_rank_error_first(stand_in):
 
 def test_f1_refused_profile_keeps_the_workspace(stand_in):
     rec = run_row_f1(stand_in, "profile_rewind")
-    refused_no_work(rec["call"], "apa_int4_profile", "q")
+    assert rec["call"]["outcome"] == "raised", rec  # ENG8H-F3 R-HH7
     assert rec["rows_after"] == rec["rows_before"] == rec["fresh_rows_at_entry"] == 0, rec
     nxt, fresh = rec["next"], rec["fresh"]
     assert nxt["outcome"] == fresh["outcome"] == "ok", rec
@@ -616,3 +616,192 @@ def test_f2_successful_accumulation_is_out_of_place(stand_in):
     assert rec["call"]["outcome"] == "ok", rec
     assert rec["call_grads_after"]["a"]["data_ptr"] != rec["held_before"]["data_ptr"], rec
     assert rec["held_after"] == rec["held_before"], rec
+
+
+CHILD_F3 = r'''
+import ctypes, hashlib, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import tensor_cuda as tc
+L = ctypes.CDLL(None)
+KINDS = ("eng8h_blas_calls", "eng8h_memset_calls", "eng8h_copy_calls", "eng8h_attr_calls")
+for n in ("eng8_launch",) + KINDS:
+    getattr(L, n).restype = ctypes.c_ulong
+row = sys.argv[2]
+rec = {"row": row}
+def A(values, device="cpu", rg=False):
+    t = tc._C.tensor(np.asarray(values, dtype=np.float32), "cpu", rg and device == "cpu")
+    t = tc._C._core_to(t, "cuda") if device == "cuda" else t
+    if rg and device == "cuda":
+        t.requires_grad = True
+    return t
+def work():
+    return {"launches": L.eng8_launch(0) + L.eng8_launch(1), **{k[6:]: getattr(L, k)() for k in KINDS}}
+def step(name, fn):
+    w0 = work()
+    try:
+        r = fn()
+        out = {"outcome": "ok", "result": r if isinstance(r, list) else None}
+    except Exception as e:
+        out = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+    w1 = work()
+    out.update({k: w1[k] - w0[k] for k in w1})
+    rec[name] = out
+def grads(**kw):
+    return {k: (None if t.grad is None else int(t.grad.data_ptr())) for k, t in kw.items()}
+def leaf():
+    return A([1.0], rg=True)
+def attach(a, b, second):
+    return tc.attach_vjp(A([1.0]), [a, b], lambda dy, m: (dy, dy if second else None))
+if row in ("profile_reset_zero_rows", "profile_uptodate"):
+    K0, K1 = A([[[[1, 0], [3, 0]]]], "cuda"), A([[[[2, 0], [3, 0]]]], "cuda")
+    ws = tc._C.apa_int4_workspace(K0, 0)
+    if row == "profile_reset_zero_rows":
+        ws.reset()
+        q, k, v = A(np.zeros((1, 1, 0, 2))), A([[[[2, 0], [3, 0]]]]), A([[[[1], [0]]]])
+        warmup, repeats = 0, 1
+    else:
+        K1 = K0
+        q, k, v = A([[[[1, 0]]]], "cuda"), K0, A([[[[1], [0]]]], "cuda")
+        warmup, repeats = 1, 2
+    rec["rows_before"] = int(ws.valid_rows)
+    step("call", lambda: list(tc._C._apa_int4_profile_stages(q, k, v, 1.0, 0.0, False, warmup, repeats, 1, ws)))
+    rec["rows_after"] = int(ws.valid_rows)
+    qc, vc = A([[[[1, 0]]]], "cuda"), A([[[[1], [0]]]], "cuda")
+    step("next", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, vc, ws, 1.0, 0.0, False))
+    ws2 = tc._C.apa_int4_workspace(K0, 0)
+    ws2.reset()
+    step("fresh", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, vc, ws2, 1.0, 0.0, False))
+elif row in ("thaw_frozen_parent", "consumed_vjp_inactive_edge"):
+    x = leaf()
+    if row == "thaw_frozen_parent":
+        p = x.reshape([1])
+        y = attach(leaf(), p, True)
+        p.requires_grad = False
+        step("first", lambda: y.backward())
+    else:
+        p = tc.attach_vjp(A([1.0]), [x], lambda d, m: (d,), name="eng8hf3_old")
+        step("first", lambda: p.backward())
+        p.requires_grad = False
+    a = leaf()
+    z = attach(a, p, False)
+    p.requires_grad = True
+    rec["grads_before"] = grads(x=x, p=p, a=a)
+    step("call", lambda: z.backward())
+    rec["grads_after"] = grads(x=x, p=p, a=a)
+elif row == "op_edge_frozen_at_forward":
+    x = A([1.0], "cuda", rg=True)
+    p = x.reshape([1])
+    p.requires_grad = False
+    b = A([2.0], "cuda", rg=True)
+    y = p * b
+    p.requires_grad = True
+    step("call", lambda: y.backward())
+    rec["grads_after"] = grads(x=x, p=p, b=b)
+elif row.startswith("xent_"):
+    _, lshape, oshape, dt = row.split("_")
+    shp = lambda t: tuple(int(v) for v in t.split("x"))
+    lg = tc._C._core_to(A(np.ones(shp(lshape))), "cuda")
+    oh = A(np.ones(shp(oshape)))
+    lg, oh = (lg, oh) if dt == "fp32" else (lg.astype("float16"), oh.astype("float16"))
+    step("call", lambda: tc._C.cross_entropy(lg, oh))
+print(json.dumps(rec))
+'''
+
+
+def run_row_f3(stand_in, row):
+    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F3, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    assert p.returncode == 0, (row, p.returncode, p.stderr[-2000:])
+    rec = json.loads(p.stdout.strip().splitlines()[-1])
+    out = os.environ.get("ENG8H_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "f3_" + row + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    return rec
+
+
+def test_f3_reset_zero_row_profile_never_advances(stand_in):
+    rec = run_row_f3(stand_in, "profile_reset_zero_rows")
+    assert rec["call"]["outcome"] == "ok" and rec["call"]["result"] == [0.0, 0.0, 0.0, 0.0], rec
+    assert no_work(rec["call"]) and rec["rows_before"] == rec["rows_after"] == 0, rec
+    nxt, fresh = rec["next"], rec["fresh"]
+    assert nxt["outcome"] == fresh["outcome"] == "ok", rec
+    assert {k: nxt[k] for k in ("launches", "memset_calls", "copy_calls")} == \
+        {k: fresh[k] for k in ("launches", "memset_calls", "copy_calls")}, rec
+
+
+def test_f3_up_to_date_profile_keeps_its_rows(stand_in):
+    rec = run_row_f3(stand_in, "profile_uptodate")
+    assert rec["call"]["outcome"] == "ok" and rec["call"]["result"] == [0.0, 0.0, 0.0, 0.0], rec
+    assert rec["call"]["launches"] == 6 and rec["rows_before"] == rec["rows_after"] == 2, rec
+
+
+@pytest.mark.parametrize("row", ["thaw_frozen_parent", "consumed_vjp_inactive_edge"])
+def test_f3_edge_inactive_at_attachment_passes_nothing(stand_in, row):
+    rec = run_row_f3(stand_in, row)
+    assert rec["first"]["outcome"] == "ok" and rec["call"]["outcome"] == "ok", rec
+    before, after = rec["grads_before"], rec["grads_after"]
+    assert after["x"] == before["x"] and after["p"] == before["p"], rec
+    assert before["a"] is None and after["a"] is not None, rec
+
+
+def test_f3_op_edge_inactive_at_forward_passes_nothing(stand_in):
+    rec = run_row_f3(stand_in, "op_edge_frozen_at_forward")
+    assert rec["call"]["outcome"] == "ok", rec
+    g = rec["grads_after"]
+    assert g["x"] is None and g["p"] is not None and g["b"] is not None, rec
+
+
+def _f3_gpu_case(mode):
+    import numpy as np
+    rng = np.random.default_rng(20261215)
+    k1 = rng.standard_normal((1, 1, 4, 4)).astype(np.float32) * 2.0
+    k0 = k1.copy()
+    k0[:, :, :3, :] = -k1[:, :, :3, :]
+    v = rng.standard_normal((1, 1, 4, 3)).astype(np.float32)
+    q = rng.standard_normal((1, 1, 2, 4)).astype(np.float32)
+    dev = lambda a: tc._C.tensor(a, "cuda", False)
+    K0, K1, V, Q = dev(k0), dev(k1), dev(v), dev(q)
+    run = lambda ws: tc._C._core_to(tc._C.apa_selective_attention_int4_workspace(Q, K1, V, ws, 0.5, 100.0, False),
+                                    "cpu").numpy()
+    ws = tc._C.apa_int4_workspace(K0, 0)
+    ws.reset()
+    if mode == "zero_rows":
+        hq = tc._C.tensor(np.zeros((1, 1, 0, 4), np.float32), "cpu", False)
+        tc._C._apa_int4_profile_stages(hq, tc._C.tensor(k1, "cpu", False), tc._C.tensor(v, "cpu", False), 0.5, 100.0,
+                                       False, 0, 1, 1, ws)
+    else:
+        tc._C._apa_int4_profile_stages(Q, K1, V, 0.5, 100.0, False, 0, 1, 1, ws)
+    rows_after = int(ws.valid_rows)
+    out = run(ws)
+    fresh = [run(tc._C.apa_int4_workspace(K1, 0)) for _ in range(2)]
+    stale_ws = tc._C.apa_int4_workspace(K0, 0)
+    stale_ws._rewind(3)
+    return rows_after, out, fresh, run(stale_ws)
+
+
+@pytest.mark.skipif(HIDDEN, reason="GPU-lane row: needs a visible GPU")
+@pytest.mark.parametrize("mode", ["zero_rows", "with_rows"])
+def test_f3_gpu_reset_profile_then_call_matches_a_fresh_workspace(mode):
+    import numpy as np
+    rows_after, out, fresh, stale = _f3_gpu_case(mode)
+    assert rows_after == (0 if mode == "zero_rows" else 4), rows_after
+    for a in (out, fresh[0], stale):
+        assert a.shape == (1, 1, 2, 3) and np.count_nonzero(a) == a.size and np.unique(a).size > 1, a
+    assert np.array_equal(fresh[0], fresh[1]), fresh
+    assert not np.array_equal(stale, fresh[0]), (stale, fresh[0])
+    assert np.array_equal(out, fresh[0]), (out, fresh[0])
+
+
+@pytest.mark.parametrize("row", ["xent_2x0_2x0_fp32", "xent_2x0_2x0_fp16", "xent_2x1_1x0_fp32"])
+def test_f3_cross_entropy_empty_host_onehot_refused_before_any_call(stand_in, row):
+    call = run_row_f3(stand_in, row)["call"]
+    assert call["outcome"] == "raised" and call["message"] == REFUSAL.format("reduce", "out") and no_work(call), call
+
+
+def test_f3_cross_entropy_empty_host_onehot_broadcast_error_kept(stand_in):
+    call = run_row_f3(stand_in, "xent_2x3_2x0_fp32")["call"]
+    assert call["outcome"] == "raised" and call["message"].startswith("shapes not broadcastable: [2, 0] and [2, 3]"), call

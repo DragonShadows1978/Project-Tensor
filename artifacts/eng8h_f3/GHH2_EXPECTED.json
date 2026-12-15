@@ -1,0 +1,28 @@
+{
+ "order": "orders/ENG8H_F3_REV3_FIXES.md GHH2",
+ "registered_utc": "2026-12-15T15:22:36.922137+00:00",
+ "rows": "GHG1's rows: scripts/eng8hf2_rows.py's 51 rows (run by scripts/eng8hf3_rows.py --set f2 on the F3 shim, row bodies unchanged) and scripts/eng8hf2_lint_rows.py's 4 lint cases (run by scripts/eng8hf3_lint_rows.py --set f2, case edits unchanged)",
+ "method": {
+  "engine_rows": "Build G twice (G, G_rep) and Build H once, same driver and shim. A field that differs between G and G_rep is volatile (data_ptr values, hashes of bytes the stand-in never writes) and is excluded, listed with its G/G_rep values. Every other field of every row must be equal between G and H. Separately, F2's GHG1 verdict function (scripts/eng8hf2_gates.py ghg1, F2's B and E reference rows) must give G's per-row verdict on H.",
+  "lint_rows": "F2's 4 cases on H's own tree (/tmp/eng8hf3_src_H) with H's lint; also on G's tree with H's lint."
+ },
+ "expected_changes": [
+  {
+   "row": "R2-11 control_unchanged (lint on H's own tree)",
+   "G": "PASS",
+   "H": "FAIL",
+   "rulings": "R-HH1 and R-HH2 add or change non-guard product lines (kernels.cu apa_selective_attention_int4_profile; autograd.cpp Tensor::from_op and Tensor::backward_impl; autograd.h Variable). The lint's allowlist is outside this round's writable set (order line 19: scripts/eng8h_gh0_lint.py, R-HH6 only), so those lines are unclassified. Observed before registration in LINT_ROWS_H_on_H_tree.json (F3's own lint rows, not GHG1's). For the lead: the allowlist rows these lines need."
+  },
+  {
+   "row": "R2-11 stray_throw_backward and allowlisted_line_count_exceeded on H's own tree",
+   "G": "FAIL",
+   "H": "FAIL",
+   "rulings": "verdict unchanged; their failure lists also carry the F3 lines above"
+  }
+ ],
+ "engine_rows_expected_changes": [],
+ "engine_rows_reasoning": {
+  "R-HH1": "the rewind changes only when the call's entry valid_rows is below S - append_rows. GHG1's profiler rows: r2_01 and r2_01b enter at 0 and raise (restored to 0 either way); r2_01c and v_profile_ws_cuda enter at S (min gives S - append_rows, as G); r2_02 enters at 1 = S - append_rows. No row changes.",
+  "R-HH2": "traversal changes only for an edge inactive at construction whose parent is trainable at backward. GHG1's backward rows: r2_08a and r2_08c freeze an active-at-construction parent (skipped by both); r2_08b's parent is frozen at construction and at backward (skipped by both); the rest have every parent trainable throughout. No row changes."
+ }
+}

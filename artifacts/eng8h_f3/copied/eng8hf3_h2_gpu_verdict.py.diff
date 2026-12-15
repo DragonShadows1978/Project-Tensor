@@ -1,0 +1,47 @@
+--- scripts/eng8hf3_gpu_verdict.py	2026-12-15 11:39:36.029116970 -0500
++++ scripts/eng8hf3_h2_gpu_verdict.py	2026-12-15 13:02:11.698546512 -0500
+@@ -1,16 +1,16 @@
+-"""ENG8H-F3 GPU verdicts (copy of scripts/eng8hf2_gpu_verdict.py, lines and arms changed; ENG8H-F2 text: copy of scripts/eng8hf1_gpu_verdict.py, lines and arms changed) from the staged lines'
+-RESULT.json files -> artifacts/eng8h_f3/GPU_VERDICT.json.
++"""ENG8H-F3 A1-4 (Build H2; scripts/eng8hf3_gpu_verdict.py with lines, arms and receipt names changed to H2). ENG8H-F3 text: GPU verdicts (copy of scripts/eng8hf2_gpu_verdict.py, lines and arms changed; ENG8H-F2 text: copy of scripts/eng8hf1_gpu_verdict.py, lines and arms changed) from the staged lines'
++RESULT.json files -> artifacts/eng8h_f3/GPU_VERDICT_H2.json.
+ 
+-  python3 -B -P scripts/eng8hf3_gpu_verdict.py
++  python3 -B -P scripts/eng8hf3_h2_gpu_verdict.py
+ 
+-GH5 (gh5_H): PASS when every one of the 21 registered rows ran (probe exit 0, a row record), raised RuntimeError with
++GH5 (gh5_H2): PASS when every one of the 21 registered rows ran (probe exit 0, a row record), raised RuntimeError with
+ exactly its registered message, made 0 calls of eng8hf1_gates.WORK_F (launch, configuration push, fill, copy, cuBLAS,
+ cudaFuncSetAttribute) in the counted window, and every CUDA operand's bytes sha256 and revision equal their values at
+ creation, each first checked nonzero and non-constant at full width (L19; a one-element operand needs only to be
+ nonzero). A missing line or row is NOT RUN.
+-GH9 and R-HG5 (cost_FH): report only -- per arm the decode and GEMV forward medians and the two backward cells'
++GH9 and R-HG5 (cost_FH2): report only -- per arm the decode and GEMV forward medians and the two backward cells'
+ medians, the H/F ratios of the per-arm means, and H - F in ms on the backward cells (F2's snapshot plus F3's edge flags, host time
+-plus noise). The suite compare is scripts/eng8hf3_compare.py artifacts/eng8h_f1/suite/gpu_F artifacts/eng8h_f3/suite/gpu_H
++plus noise). The suite compare is scripts/eng8hf3_compare.py artifacts/eng8h_f1/suite/gpu_F artifacts/eng8h_f3/suite/gpu_H2
+ ... --gate --lane gpu.
+ 
+ Prior art: no prior art known to me beyond receipt checks (ENG8-A/ENG8-H/ENG8H-F1 GPU verdict scripts, this repo).
+@@ -64,8 +64,8 @@
+     keys = ("decode_ms", "gemv_ms", "bwd_decode_ms", "bwd_gemv_ms")
+     try:
+         mean = {a: {k: sum(x[k] for x in v) / len(v) for k in keys} for a, v in per.items()}
+-        out.update(mean_ms=mean, H_over_F={k: mean["H"][k] / mean["F"][k] for k in keys},
+-                   backward_ms_H_minus_F={k: mean["H"][k] - mean["F"][k] for k in ("bwd_decode_ms", "bwd_gemv_ms")})
++        out.update(mean_ms=mean, H2_over_F={k: mean["H2"][k] / mean["F"][k] for k in keys},
++                   backward_ms_H2_minus_F={k: mean["H2"][k] - mean["F"][k] for k in ("bwd_decode_ms", "bwd_gemv_ms")})
+     except (KeyError, ZeroDivisionError, TypeError):
+         out["incomplete"] = True
+     return out
+@@ -77,8 +77,8 @@
+ 
+ 
+ def main():
+-    res = {"GH5": gh5(load("gh5_H")), "GH9": gh9(load("cost_FH"))}
+-    with open(os.path.join(ROOT, "artifacts/eng8h_f3/GPU_VERDICT.json"), "w") as f:
++    res = {"GH5": gh5(load("gh5_H2")), "GH9": gh9(load("cost_FH2"))}
++    with open(os.path.join(ROOT, "artifacts/eng8h_f3/GPU_VERDICT_H2.json"), "w") as f:
+         json.dump(res, f, indent=1)
+     print("GH5", res["GH5"]["verdict"], "GH9", "report" if "mean_ms" in res["GH9"] else res["GH9"].get("verdict"))
+ 

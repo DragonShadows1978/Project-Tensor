@@ -1,0 +1,5135 @@
+{
+ "tree": "/tmp/eng8hf3_src_H",
+ "base_tree": "/tmp/eng8hf1_src_B",
+ "rule": "ENG8-H GH0 lint: every launch, cuBLAS (GEMM/Matmul), cub device-library and tensor-copy statement in the engine\nsources of a tree is directly preceded by a require_cuda_storage guard whose operand list covers every tensor whose\nstorage the statement receives (X.data_ptr(), X->data_ptr(), data_ptr() of this, and the hand-mapped computed\npointers in MAP); no guard sits inside a launch argument list; and every added or changed product line against the\nbase commit is a guard statement, the helper, or a listed declaration change.\n\nUsage (worktree root): python3 -B -P scripts/eng8h_gh0_lint.py <tree root holding tensor_cuda/> <base tree root> <out.json>\n\n\"Directly preceded\": the statement before it (comments and blank lines skipped) is the guard call, or a guard call\nwhose `if (<cond>)` prefix repeats the guarded statement's own `if (<cond>)` prefix, or (an if / else-if chain whose\nevery branch is one launch) the guard directly precedes the chain. A launch in a macro body is checked inside the macro.\nStatements in the files the order excludes (survey 1.4: packed .cuh under apa_spo/, paint, terrain, dda) are rows with\nstatus excluded_by_order.\n\nPrior art: grep-style call-site inventories (ENG3/ENG5/S0 censuses, this repo); lint-by-form checks such as\nclang-tidy's AST matchers (unverified for this use -- lead to check); no prior art known to me for the guard-adjacency\nrule itself.\n",
+ "statement_rows": 246,
+ "status_counts": {
+  "guarded": 145,
+  "excluded_by_order": 92,
+  "internal_buffer_no_tensor": 7,
+  "hand_mapped": 2
+ },
+ "launch_statements": 201,
+ "diff_line_classes": {
+  "guard_statement": 120,
+  "allowed_ENG8H-F2_R-HG4_deferred_check": 2,
+  "FAIL_unclassified": 9,
+  "allowed_ENG8H-F2_R-HG5_prior_art": 2,
+  "allowed_ENG8H-F2_R-HG5_snapshot": 12,
+  "allowed_ENG8H-F2_R-HG5_restore": 1,
+  "FAIL_removed_without_counterpart": 3,
+  "guard_inserted_in_existing_line": 19,
+  "allowed_ENG8H-F2_R-HG1_include": 1,
+  "allowed_ENG8H-F2_R-HG3_R-HG4_helper_prior_art": 2,
+  "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition": 17,
+  "allowed_ENG8-H_R-H1_helper_prior_art": 3,
+  "allowed_ENG8-H_R-H1_helper_definition": 2,
+  "allowed_ENG8-H_R-H1_and_ENG8H-F2_helper_definition": 4,
+  "allowed_ENG8H-F1_R-HF4_helper_definition": 1,
+  "tagged_guard_statement": 6,
+  "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check": 5,
+  "allowed_ENG8-H_declaration_change_listed": 3,
+  "allowed_ENG8H-F1_R-HF2_R-HF3_hoisted_guard": 1,
+  "allowed_ENG8H-F1_R-HF2_R-HF3_hoist_condition": 1,
+  "allowed_ENG8H-F1_R-HF2_R-HF3_dispatch_wrapped_guard": 1,
+  "allowed_ENG8H-F1_R-HF2_hoist_condition": 1,
+  "allowed_ENG8H-F1_R-HF2_dispatch_wrapped_guard": 1,
+  "allowed_ENG8H-F2_R-HG1_prior_art": 2,
+  "allowed_ENG8H-F2_R-HG1_restore": 8,
+  "allowed_ENG8H-F1_R-HF3_hoist_condition": 3,
+  "allowed_ENG8H-F1_R-HF3_hoisted_guard": 1,
+  "allowed_ENG8H-F1_R-HF4_helper_declaration": 4,
+  "allowed_ENG8-H_R-H1_helper_declaration": 1,
+  "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration": 12
+ },
+ "verdict": "FAIL",
+ "failures": [
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "    // ENG8H-F3 R-HH2. Prior art: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "    // unverified -- lead to check).",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "      if (p.v) {",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "        v->parents.push_back(p.v);  // ENG8H-F2 R-HG5",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "        v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "      }",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "removed": "      if (p.v && p.v->requires_grad) v->parents.push_back(p.v);",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "removed": "      if (p && p->requires_grad && !visited.count(p)) {",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "      workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows);  // ENG8H-F3 R-HH1; prior art: none known to me",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "removed": "      workspace->valid_rows = k.shape[2] - profile_append_rows;",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "function": "<type Variable>",
+   "line": "  std::vector<bool> parent_active;  // ENG8H-F3 R-HH2",
+   "class": "FAIL_unclassified"
+  }
+ ],
+ "computed_pointer_map": {
+  "kernels.cu:ip": [
+   "idx"
+  ],
+  "kernels.cu:bad": [],
+  "kernels.cu:frac_ptr": [],
+  "kernels.cu:rec->dev": [],
+  "kernels.cu:rec.dev": [],
+  "kernels.cu:rec.host": [],
+  "kernels.cu:qtile::g_refine_dev": [],
+  "kernels.cu:blocks_ptr": [
+   "blocks"
+  ],
+  "kernels.cu:scales_ptr": [
+   "scales"
+  ],
+  "kernels.cu:src": [],
+  "kernels.cu:dst": [],
+  "gemm_apa.cu:row_ends": [
+   "ends"
+  ],
+  "gemm_apa.cu:total": [
+   "ends"
+  ],
+  "gemm_apa.cu:counts": [
+   "x.counts"
+  ],
+  "gemm_apa.cu:host_counters": [],
+  "matmul.cu:ap": [
+   "a"
+  ],
+  "matmul.cu:bp": [
+   "b"
+  ],
+  "matmul.cu:cp": [
+   "out"
+  ],
+  "matmul.cu:host.data": []
+ },
+ "hand_mapped": {
+  "ops.cpp:cublasGemmEx\\(": [
+   "ops.cpp",
+   "require_cuda_storage\\(\"matmul backward\"",
+   "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b and out directly before backward_gemm(device).run(...)"
+  ],
+  "ops.cpp:cublasGemmStridedBatchedEx\\(": [
+   "ops.cpp",
+   "require_cuda_storage\\(\"matmul backward\"",
+   "as cublasGemmEx (same run(), batched branch)"
+  ]
+ },
+ "rows": [
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:164",
+   "kind": "launch",
+   "statement_line": 164,
+   "statement": "apa_selective_sp_splitk_kernel<T,CAP,WCOOP,DIAG><<<grid,128>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), selected ? static_cast<uint8_t*>(selected->data_ptr",
+   "operands": [
+    "k",
+    "kq",
+    "pa",
+    "pl",
+    "pm",
+    "q",
+    "selected",
+    "v"
+   ],
+   "guard_line": 163,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "selected",
+    "pm",
+    "pl",
+    "pa"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:172",
+   "kind": "launch",
+   "statement_line": 172,
+   "statement": "apa_selective_merge_kernel<T,CAP><<<rows,128>>>( static_cast<float*>(pm.data_ptr()), static_cast<float*>(pl.data_ptr()), static_cast<float*>(pa.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast<T*>(out.data_ptr(",
+   "operands": [
+    "out",
+    "pa",
+    "pl",
+    "pm",
+    "sinks"
+   ],
+   "guard_line": 171,
+   "guard_operands": [
+    "sinks",
+    "out",
+    "pm",
+    "pl",
+    "pa"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:213",
+   "kind": "launch",
+   "statement_line": 213,
+   "statement": "apa_selective_stats_kernel<float,64,true><<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), 1,4,2048,2048,64,0.125f,1.0364333894937898f,1,4,1)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "guard_line": 212,
+   "guard_operands": [
+    "q",
+    "kq",
+    "thr"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:218",
+   "kind": "launch",
+   "statement_line": 218,
+   "statement": "apa_sp1_1_baseline_mask_kernel<<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), static_cast<uint8_t*>(mask.data_ptr()))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "guard_line": 217,
+   "guard_operands": [
+    "q",
+    "kq",
+    "thr",
+    "mask"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:86",
+   "kind": "launch",
+   "statement_line": 86,
+   "statement": "apa_selective_sp_scores_kernel<decltype(tag)::value><<<B*H*count,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(k.data_ptr()), static_cast<float*>(kq.data_ptr()),static_cast<float*>(bulk.data_ptr()), static_cast<float*>(exact",
+   "operands": [
+    "bulk",
+    "exact",
+    "k",
+    "kq",
+    "q"
+   ],
+   "guard_line": 85,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "bulk",
+    "exact"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:107",
+   "kind": "launch",
+   "statement_line": 107,
+   "statement": "apa_selective_stats_kernel<float,decltype(cap)::value,decltype(coop)::value><<<rows,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()), static_cast<float*>(thr.data_ptr()),B,H,L,S,D,scale,zthr,causal,KVH,H/KVH)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "guard_line": 106,
+   "guard_operands": [
+    "q",
+    "kq",
+    "thr"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:178",
+   "kind": "launch",
+   "statement_line": 178,
+   "statement": "im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "guard_line": 178,
+   "guard_operands": [
+    "x",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:185",
+   "kind": "launch",
+   "statement_line": 185,
+   "statement": "col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "cols",
+    "xgf"
+   ],
+   "guard_line": 185,
+   "guard_operands": [
+    "cols",
+    "xgf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:192",
+   "kind": "launch",
+   "statement_line": 192,
+   "statement": "avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "guard_line": 192,
+   "guard_operands": [
+    "x",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:199",
+   "kind": "launch",
+   "statement_line": 199,
+   "statement": "avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "g",
+    "xgf"
+   ],
+   "guard_line": 199,
+   "guard_operands": [
+    "g",
+    "xgf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:208",
+   "kind": "launch",
+   "statement_line": 208,
+   "statement": "maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n)",
+   "operands": [
+    "argmax_out",
+    "out",
+    "x"
+   ],
+   "guard_line": 208,
+   "guard_operands": [
+    "x",
+    "argmax_out",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n)",
+   "operands": [
+    "argmax",
+    "g",
+    "xgf"
+   ],
+   "guard_line": 214,
+   "guard_operands": [
+    "g",
+    "argmax",
+    "xgf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/dda.cu:249",
+   "kind": "launch",
+   "statement_line": 249,
+   "statement": "dda_raycast_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(grid.data_ptr()), grid.shape[0], grid.shape[1], grid.shape[2], static_cast<const float*>(origins.data_ptr()), static_cast<const float*>(directions.data_ptr()), ray_count, ",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:160",
+   "kind": "launch",
+   "statement_line": 160,
+   "statement": "quantize_bf16_rows<<<rows, kThreads>>>( static_cast<const __nv_bfloat16*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(scales.data_ptr()), rows, D)",
+   "operands": [
+    "codes",
+    "scales",
+    "x"
+   ],
+   "guard_line": 159,
+   "guard_operands": [
+    "x",
+    "codes",
+    "scales"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:566",
+   "kind": "launch",
+   "statement_line": 566,
+   "statement": "scale_stats_count<<<s.rows, kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.qscales.data_ptr()), static_cast<const float*>(x.kscales.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cas",
+   "operands": [
+    "x.accum",
+    "x.counts",
+    "x.kscales",
+    "x.qscales",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "guard_line": 565,
+   "guard_operands": [
+    "x.accum",
+    "x.qscales",
+    "x.kscales",
+    "x.scores",
+    "x.thresholds",
+    "x.counts"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:667",
+   "kind": "launch",
+   "statement_line": 667,
+   "statement": "copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(q.data_ptr()), static_cast<__nv_bfloat16*>(qchunk.data_ptr()), s.B, s.H, s.L, lc, s.D, q0)",
+   "operands": [
+    "q",
+    "qchunk"
+   ],
+   "guard_line": 666,
+   "guard_operands": [
+    "q",
+    "qchunk"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:702",
+   "kind": "launch",
+   "statement_line": 702,
+   "statement": "compact_row_keys<<<cs.rows, kThreads>>>( static_cast<const __nv_bfloat16*>(qchunk.data_ptr()), static_cast<const __nv_bfloat16*>(k.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), ro",
+   "operands": [
+    "ends",
+    "k",
+    "qchunk",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "guard_line": 701,
+   "guard_operands": [
+    "k",
+    "qchunk",
+    "x.scores",
+    "x.thresholds",
+    "ends",
+    "x.accum"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:711",
+   "kind": "launch",
+   "statement_line": 711,
+   "statement": "count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()))",
+   "operands": [
+    "counters",
+    "ends"
+   ],
+   "guard_line": 710,
+   "guard_operands": [
+    "ends",
+    "counters"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:721",
+   "kind": "launch",
+   "statement_line": 721,
+   "statement": "compact_pairs_bounded<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<int*>(pair_rows.data_ptr()), static_",
+   "operands": [
+    "counters",
+    "pair_keys",
+    "pair_rows",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "guard_line": 720,
+   "guard_operands": [
+    "x.scores",
+    "x.thresholds",
+    "pair_rows",
+    "pair_keys",
+    "counters"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:733",
+   "kind": "launch",
+   "statement_line": 733,
+   "statement": "blend_dense_exact<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(exact.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), cs, is_causal",
+   "operands": [
+    "exact",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "guard_line": 732,
+   "guard_operands": [
+    "x.scores",
+    "exact",
+    "x.thresholds"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:745",
+   "kind": "launch",
+   "statement_line": 745,
+   "statement": "fp32_score_softmax_bf16<<<cs.rows, kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<__nv_bfloat16*>(probs.data_ptr()), cs, is_causal ? 1 : 0, chunk_row0, window)",
+   "operands": [
+    "probs",
+    "x.scores"
+   ],
+   "guard_line": 744,
+   "guard_operands": [
+    "x.scores",
+    "probs"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:756",
+   "kind": "launch",
+   "statement_line": 756,
+   "statement": "copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(outchunk.data_ptr()), static_cast<__nv_bfloat16*>(out.data_ptr()), s.B, s.H, s.L, lc, s.VD, q0)",
+   "operands": [
+    "out",
+    "outchunk"
+   ],
+   "guard_line": 755,
+   "guard_operands": [
+    "outchunk",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:801",
+   "kind": "launch",
+   "statement_line": 801,
+   "statement": "widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads), kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<",
+   "operands": [
+    "selected",
+    "wide",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "guard_line": 800,
+   "guard_operands": [
+    "x.accum",
+    "x.scores",
+    "x.thresholds",
+    "wide",
+    "selected"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:239",
+   "kind": "cublas",
+   "statement_line": 239,
+   "statement": "check_blas(cublasLtMatmul( lt_handle(), op, &alpha, qcodes.data_ptr(), ad, kcodes.data_ptr(), bd, &beta, accum.data_ptr(), cd, accum.data_ptr(), cd, &heur[pick].algo, workspace.data_ptr(), workspace_bytes, 0), \"SB1 cublasLtMatmul INT8->INT3",
+   "operands": [
+    "accum",
+    "kcodes",
+    "qcodes",
+    "workspace"
+   ],
+   "guard_line": 238,
+   "guard_operands": [
+    "qcodes",
+    "kcodes",
+    "accum",
+    "workspace"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:446",
+   "kind": "cublas",
+   "statement_line": 446,
+   "statement": "check_blas(cublasGemmStridedBatchedEx( blas_handle(), CUBLAS_OP_T, CUBLAS_OP_N, s.S, s.M, s.D, &scale, k.data_ptr(), CUDA_R_16BF, s.D, stride_k, q.data_ptr(), CUDA_R_16BF, s.D, stride_q, &beta, exact.data_ptr(), CUDA_R_32F, s.S, stride_c, s",
+   "operands": [
+    "exact",
+    "k",
+    "q"
+   ],
+   "guard_line": 445,
+   "guard_operands": [
+    "q",
+    "k",
+    "exact"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:695",
+   "kind": "cub",
+   "statement_line": 695,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, counts, row_ends, cs.rows), \"SB2 size row scan\")",
+   "operands": [
+    "ends",
+    "x.counts"
+   ],
+   "guard_line": 694,
+   "guard_operands": [
+    "x.counts",
+    "ends"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:699",
+   "kind": "cub",
+   "statement_line": 699,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(scratch.data_ptr(), bytes, counts, row_ends, cs.rows), \"SB2 scan row counts\")",
+   "operands": [
+    "ends",
+    "scratch",
+    "x.counts"
+   ],
+   "guard_line": 698,
+   "guard_operands": [
+    "x.counts",
+    "ends",
+    "scratch"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:657",
+   "kind": "copy",
+   "statement_line": 657,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0), \"SB2 initialize call counters\")",
+   "operands": [
+    "counters"
+   ],
+   "guard_line": 656,
+   "guard_operands": [
+    "counters"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:718",
+   "kind": "copy",
+   "statement_line": 718,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0), \"SB2 reset chunk append cursor\")",
+   "operands": [
+    "counters"
+   ],
+   "guard_line": 717,
+   "guard_operands": [
+    "counters"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:766",
+   "kind": "copy",
+   "statement_line": 766,
+   "statement": "check_cuda(cudaMemcpy(host_counters, counters.data_ptr(), sizeof(host_counters), cudaMemcpyDeviceToHost), \"SB2 call stats readback\")",
+   "operands": [
+    "counters"
+   ],
+   "guard_line": 765,
+   "guard_operands": [
+    "counters"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:939",
+   "kind": "launch",
+   "statement_line": 939,
+   "statement": "fill_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "guard_line": 938,
+   "guard_operands": [
+    "a"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1015",
+   "kind": "launch",
+   "statement_line": 1015,
+   "statement": "fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "guard_line": 1014,
+   "guard_operands": [
+    "a"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1118",
+   "kind": "launch",
+   "statement_line": 1118,
+   "statement": "cast_to_u8_kernel<ST><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<uint8_t*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "guard_line": 1117,
+   "guard_operands": [
+    "self",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1127",
+   "kind": "launch",
+   "statement_line": 1127,
+   "statement": "cast_from_u8_kernel<DT><<<nblk(n), kT>>>(static_cast<uint8_t*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "guard_line": 1126,
+   "guard_operands": [
+    "self",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1136",
+   "kind": "launch",
+   "statement_line": 1136,
+   "statement": "cast_kernel<ST, DT><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "guard_line": 1135,
+   "guard_operands": [
+    "self",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1415",
+   "kind": "launch",
+   "statement_line": 1415,
+   "statement": "binary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "guard_line": 1414,
+   "guard_operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1427",
+   "kind": "launch",
+   "statement_line": 1427,
+   "statement": "scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)scalar, op, scalar_lhs ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1426,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1439",
+   "kind": "launch",
+   "statement_line": 1439,
+   "statement": "unary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1438,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1452",
+   "kind": "launch",
+   "statement_line": 1452,
+   "statement": "clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1452,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1458",
+   "kind": "launch",
+   "statement_line": 1458,
+   "statement": "nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1458,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1467",
+   "kind": "launch",
+   "statement_line": 1467,
+   "statement": "ge_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sval)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1466,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1645",
+   "kind": "launch",
+   "statement_line": 1645,
+   "statement": "if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1644,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1646",
+   "kind": "launch",
+   "statement_line": 1646,
+   "statement": "else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1644,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1647",
+   "kind": "launch",
+   "statement_line": 1647,
+   "statement": "else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1644,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1648",
+   "kind": "launch",
+   "statement_line": 1648,
+   "statement": "else reduce_lastdim_kernel<T, 0><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1644,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1654",
+   "kind": "launch",
+   "statement_line": 1654,
+   "statement": "if (mode == 1) reduce_kernel<T, 1><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1653,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1655",
+   "kind": "launch",
+   "statement_line": 1655,
+   "statement": "else if (mode == 2) reduce_kernel<T, 2><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1653,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1656",
+   "kind": "launch",
+   "statement_line": 1656,
+   "statement": "else if (mode == 3) reduce_kernel<T, 3><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1653,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1657",
+   "kind": "launch",
+   "statement_line": 1657,
+   "statement": "else reduce_kernel<T, 0><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1653,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1728",
+   "kind": "launch",
+   "statement_line": 1728,
+   "statement": "permute_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1727,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1790",
+   "kind": "launch",
+   "statement_line": 1790,
+   "statement": "pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1790,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1806",
+   "kind": "launch",
+   "statement_line": 1806,
+   "statement": "compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "guard_line": 1806,
+   "guard_operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1813",
+   "kind": "launch",
+   "statement_line": 1813,
+   "statement": "compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1813,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1843",
+   "kind": "launch",
+   "statement_line": 1843,
+   "statement": "where_kernel<T, CT><<<nblk(n), kT>>>(static_cast<const CT*>(c.data_ptr()), static_cast<T*>(x.data_ptr()), \\ static_cast<T*>(y.data_ptr()), static_cast<T*>(out.data_ptr()), s, n) DISPATCH_FLOAT(x.dtype, T, { switch (c.dtype) { // BWD-F2 R5: ",
+   "operands": [
+    "c",
+    "out",
+    "x",
+    "y"
+   ],
+   "guard_line": 1842,
+   "guard_operands": [
+    "c",
+    "x",
+    "y",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1988",
+   "kind": "launch",
+   "statement_line": 1988,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 1988,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2124",
+   "kind": "launch",
+   "statement_line": 2124,
+   "statement": "lion_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)wd)",
+   "operands": [
+    "grad",
+    "m",
+    "param"
+   ],
+   "guard_line": 2123,
+   "guard_operands": [
+    "param",
+    "grad",
+    "m"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2139",
+   "kind": "launch",
+   "statement_line": 2139,
+   "statement": "radam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, (float)bc1, (float)bc2, (flo",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "guard_line": 2138,
+   "guard_operands": [
+    "param",
+    "grad",
+    "m",
+    "v"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2155",
+   "kind": "launch",
+   "statement_line": 2155,
+   "statement": "rmsprop_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(sq.data_ptr()), n, (float)lr, (float)alpha, (float)eps, (float)wd)",
+   "operands": [
+    "grad",
+    "param",
+    "sq"
+   ],
+   "guard_line": 2154,
+   "guard_operands": [
+    "param",
+    "grad",
+    "sq"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2169",
+   "kind": "launch",
+   "statement_line": 2169,
+   "statement": "adagrad_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(acc.data_ptr()), n, (float)lr, (float)eps, (float)wd)",
+   "operands": [
+    "acc",
+    "grad",
+    "param"
+   ],
+   "guard_line": 2168,
+   "guard_operands": [
+    "param",
+    "grad",
+    "acc"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2182",
+   "kind": "launch",
+   "statement_line": 2182,
+   "statement": "scale_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), n, (float)s)",
+   "operands": [
+    "param"
+   ],
+   "guard_line": 2181,
+   "guard_operands": [
+    "param"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2225",
+   "kind": "launch",
+   "statement_line": 2225,
+   "statement": "apa_qg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(rotated.data_ptr()), static_cast<T*>(boundaries.data_ptr()), static_cast<T*>(codebook.data_ptr()), static_cast<T*>(out.data_ptr()), nb, n)",
+   "operands": [
+    "boundaries",
+    "codebook",
+    "out",
+    "rotated"
+   ],
+   "guard_line": 2224,
+   "guard_operands": [
+    "rotated",
+    "boundaries",
+    "codebook",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3122",
+   "kind": "launch",
+   "statement_line": 3122,
+   "statement": "apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), B, H, L, S, D, scale, zthr, is_causal ? 1 : 0, KVH, group)",
+   "operands": [
+    "kq",
+    "q",
+    "thr_ws"
+   ],
+   "guard_line": 3121,
+   "guard_operands": [
+    "q",
+    "kq",
+    "thr_ws"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3130",
+   "kind": "launch",
+   "statement_line": 3130,
+   "statement": "apa_selective_split_kernel<T, DMAX, WCOOP><<<grid2, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "guard_line": 3129,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "thr_ws",
+    "part_m",
+    "part_l",
+    "part_acc"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3140",
+   "kind": "launch",
+   "statement_line": 3140,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_c",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "sinks"
+   ],
+   "guard_line": 3139,
+   "guard_operands": [
+    "sinks",
+    "part_m",
+    "part_l",
+    "part_acc",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3216",
+   "kind": "launch",
+   "statement_line": 3216,
+   "statement": "apa_selective_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), B, H, L, S, D, VD, scale,",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 3215,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3528",
+   "kind": "launch",
+   "statement_line": 3528,
+   "statement": "apa_selective_sink_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(ou",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "sinks",
+    "v"
+   ],
+   "guard_line": 3527,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "sinks",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3880",
+   "kind": "launch",
+   "statement_line": 3880,
+   "statement": "apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<float*>(",
+   "operands": [
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "guard_line": 3879,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "out",
+    "lse",
+    "thr"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3931",
+   "kind": "launch",
+   "statement_line": 3931,
+   "statement": "apa_selective_bwd_kernel<T,DMAX><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_cast<float*>(lse.data_ptr(",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "thr",
+    "v"
+   ],
+   "guard_line": 3930,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "dO",
+    "lse",
+    "thr",
+    "dq",
+    "dk",
+    "dv"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4095",
+   "kind": "launch",
+   "statement_line": 4095,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,WRITE_KV,OUTPUT_DOT><<<rows,threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "guard_line": 4094,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "dO",
+    "lse",
+    "thr",
+    "out",
+    "dq",
+    "dk",
+    "dv"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4219",
+   "kind": "launch",
+   "statement_line": 4219,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,false,DOT><<<B*H*L,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse",
+   "operands": [
+    "dO",
+    "dq",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "guard_line": 4218,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "dO",
+    "lse",
+    "thr",
+    "out",
+    "dq",
+    "rowdot"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4228",
+   "kind": "launch",
+   "statement_line": 4228,
+   "statement": "apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse.data",
+   "operands": [
+    "dO",
+    "dk",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "guard_line": 4227,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "dO",
+    "lse",
+    "thr",
+    "rowdot",
+    "dk",
+    "dv"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4439",
+   "kind": "launch",
+   "statement_line": 4439,
+   "statement": "bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>( (bk3::BF*)q.data_ptr(),(bk3::BF*)k.data_ptr(),(bk3::BF*)kq.data_ptr(),(bk3::BF*)v.data_ptr(), (bk3::BF*)dO.data_ptr(),(bk3::BF*)out.data_ptr(),(float*)ls",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "guard_line": 4438,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "dO",
+    "out",
+    "lse",
+    "thr",
+    "dq",
+    "dk",
+    "dv"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4578",
+   "kind": "launch",
+   "statement_line": 4578,
+   "statement": "apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "guard_line": 4577,
+   "guard_operands": [
+    "bulk",
+    "rank",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4584",
+   "kind": "launch",
+   "statement_line": 4584,
+   "statement": "apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "guard_line": 4583,
+   "guard_operands": [
+    "bulk",
+    "rank",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4737",
+   "kind": "launch",
+   "statement_line": 4737,
+   "statement": "apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, wind",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "guard_line": 4736,
+   "guard_operands": [
+    "bulk",
+    "rank",
+    "sinks",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4743",
+   "kind": "launch",
+   "statement_line": 4743,
+   "statement": "apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, win",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "guard_line": 4742,
+   "guard_operands": [
+    "bulk",
+    "rank",
+    "sinks",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4846",
+   "kind": "launch",
+   "statement_line": 4846,
+   "statement": "int4_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, group_siz",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "guard_line": 4845,
+   "guard_operands": [
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5013",
+   "kind": "launch",
+   "statement_line": 5013,
+   "statement": "int4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "guard_line": 5012,
+   "guard_operands": [
+    "x",
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5035",
+   "kind": "launch",
+   "statement_line": 5035,
+   "statement": "int4_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "guard_line": 5034,
+   "guard_operands": [
+    "x",
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5227",
+   "kind": "launch",
+   "statement_line": 5227,
+   "statement": "w8a16_gemm_kernel<<<grid, threads>>>( static_cast<__half*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<__half*>(scales.data_ptr()), static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)(K / kW8Group))",
+   "operands": [
+    "codes",
+    "out",
+    "scales",
+    "x"
+   ],
+   "guard_line": 5226,
+   "guard_operands": [
+    "x",
+    "codes",
+    "scales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5339",
+   "kind": "launch",
+   "statement_line": 5339,
+   "statement": "intn_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, bytes, bi",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "guard_line": 5338,
+   "guard_operands": [
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5472",
+   "kind": "launch",
+   "statement_line": 5472,
+   "statement": "intn_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "guard_line": 5471,
+   "guard_operands": [
+    "x",
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5494",
+   "kind": "launch",
+   "statement_line": 5494,
+   "statement": "intn_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "guard_line": 5493,
+   "guard_operands": [
+    "x",
+    "packed",
+    "scales",
+    "zeros",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5732",
+   "kind": "launch",
+   "statement_line": 5732,
+   "statement": "mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "guard_line": 5731,
+   "guard_operands": [
+    "x",
+    "blocks",
+    "scales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5753",
+   "kind": "launch",
+   "statement_line": 5753,
+   "statement": "mxfp4_gemm_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "guard_line": 5752,
+   "guard_operands": [
+    "x",
+    "blocks",
+    "scales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5898",
+   "kind": "launch",
+   "statement_line": 5898,
+   "statement": "kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(scales_out.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), D, group, G, nbytes)",
+   "operands": [
+    "packed",
+    "scales_out",
+    "x"
+   ],
+   "guard_line": 5897,
+   "guard_operands": [
+    "x",
+    "scales_out",
+    "packed"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5926",
+   "kind": "launch",
+   "statement_line": 5926,
+   "statement": "kv_int4_unpack_kernel<T><<<nblk(total), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<T*>(scales.data_ptr()), static_cast<T*>(out.data_ptr()), B * KV, S, D, group, G, lo, n, total)",
+   "operands": [
+    "out",
+    "packed",
+    "scales"
+   ],
+   "guard_line": 5925,
+   "guard_operands": [
+    "packed",
+    "scales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6070",
+   "kind": "launch",
+   "statement_line": 6070,
+   "statement": "embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "guard_line": 6069,
+   "guard_operands": [
+    "idx"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6074",
+   "kind": "launch",
+   "statement_line": 6074,
+   "statement": "embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip, static_cast<T*>(out.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "idx",
+    "out",
+    "weight"
+   ],
+   "guard_line": 6073,
+   "guard_operands": [
+    "weight",
+    "idx",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6101",
+   "kind": "launch",
+   "statement_line": 6101,
+   "statement": "embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "guard_line": 6100,
+   "guard_operands": [
+    "idx"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6105",
+   "kind": "launch",
+   "statement_line": 6105,
+   "statement": "embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip, static_cast<float*>(gWf.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "gWf",
+    "grad",
+    "idx"
+   ],
+   "guard_line": 6104,
+   "guard_operands": [
+    "grad",
+    "idx",
+    "gWf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6167",
+   "kind": "launch",
+   "statement_line": 6167,
+   "statement": "sgd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(buf.data_ptr()), n, (float)lr, (float)momentum, (float)wd)",
+   "operands": [
+    "buf",
+    "grad",
+    "param"
+   ],
+   "guard_line": 6166,
+   "guard_operands": [
+    "param",
+    "grad",
+    "buf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6184",
+   "kind": "launch",
+   "statement_line": 6184,
+   "statement": "adam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, bc1, bc2, (float)wd, decouple",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "guard_line": 6183,
+   "guard_operands": [
+    "param",
+    "grad",
+    "m",
+    "v"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6223",
+   "kind": "launch",
+   "statement_line": 6223,
+   "statement": "dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 6223,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6312",
+   "kind": "launch",
+   "statement_line": 6312,
+   "statement": "arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 6312,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6319",
+   "kind": "launch",
+   "statement_line": 6319,
+   "statement": "cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 6319,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6332",
+   "kind": "launch",
+   "statement_line": 6332,
+   "statement": "gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "index",
+    "out"
+   ],
+   "guard_line": 6332,
+   "guard_operands": [
+    "a",
+    "index",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6345",
+   "kind": "launch",
+   "statement_line": 6345,
+   "statement": "scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n)",
+   "operands": [
+    "index",
+    "outf",
+    "src"
+   ],
+   "guard_line": 6345,
+   "guard_operands": [
+    "src",
+    "index",
+    "outf"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6396",
+   "kind": "launch",
+   "statement_line": 6396,
+   "statement": "topk_kernel<T><<<nblk(outer), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(vals.data_ptr()), static_cast<int64_t*>(idxs.data_ptr()), outer, S, k, largest ? 1 : 0)",
+   "operands": [
+    "a",
+    "idxs",
+    "vals"
+   ],
+   "guard_line": 6395,
+   "guard_operands": [
+    "a",
+    "vals",
+    "idxs"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6482",
+   "kind": "launch",
+   "statement_line": 6482,
+   "statement": "argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>( static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), N)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 6481,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6499",
+   "kind": "launch",
+   "statement_line": 6499,
+   "statement": "flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "guard_line": 6499,
+   "guard_operands": [
+    "a",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6533",
+   "kind": "launch",
+   "statement_line": 6533,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n)",
+   "operands": [
+    "big",
+    "small"
+   ],
+   "guard_line": 6533,
+   "guard_operands": [
+    "small",
+    "big"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6707",
+   "kind": "launch",
+   "statement_line": 6707,
+   "statement": "fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 6706,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6713",
+   "kind": "launch",
+   "statement_line": 6713,
+   "statement": "fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 6712,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7538",
+   "kind": "launch",
+   "statement_line": 7537,
+   "statement": "apa_selective_int4_stats_splitk_kernel<T, DMAX, WCOOP> <<<stats_grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(stats_sum_ws.data_ptr()),",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "stats_sum_ws",
+    "stats_sumsq_ws"
+   ],
+   "guard_line": 7536,
+   "guard_operands": [
+    "q",
+    "codes",
+    "kscales",
+    "stats_sum_ws",
+    "stats_sumsq_ws",
+    "bulk_ws"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7549",
+   "kind": "launch",
+   "statement_line": 7549,
+   "statement": "apa_selective_int4_stats_reduce_kernel<<<rows, threads>>>( static_cast<float*>(stats_sum_ws.data_ptr()), static_cast<float*>(stats_sumsq_ws.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), L, S, zthr, is_causal ? 1 : 0, layout.stats_par",
+   "operands": [
+    "stats_sum_ws",
+    "stats_sumsq_ws",
+    "thr_ws"
+   ],
+   "guard_line": 7548,
+   "guard_operands": [
+    "stats_sum_ws",
+    "stats_sumsq_ws",
+    "thr_ws"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7557",
+   "kind": "launch",
+   "statement_line": 7557,
+   "statement": "apa_selective_int4_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), cache_bulk ? static",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "thr_ws"
+   ],
+   "guard_line": 7556,
+   "guard_operands": [
+    "q",
+    "codes",
+    "kscales",
+    "thr_ws",
+    "bulk_ws"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7571",
+   "kind": "launch",
+   "statement_line": 7571,
+   "statement": "apa_selective_int4_split_kernel<T, DMAX, WCOOP><<<grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.data_ptr()",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "k",
+    "kscales",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "guard_line": 7570,
+   "guard_operands": [
+    "q",
+    "k",
+    "codes",
+    "kscales",
+    "v",
+    "thr_ws",
+    "bulk_ws",
+    "part_m",
+    "part_l",
+    "part_acc"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7586",
+   "kind": "launch",
+   "statement_line": 7586,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), nullptr, static_cast<T*>(out.data_ptr()), H, VD, layout.split_",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m"
+   ],
+   "guard_line": 7585,
+   "guard_operands": [
+    "part_m",
+    "part_l",
+    "part_acc",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8287",
+   "kind": "launch",
+   "statement_line": 8286,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8285,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8312",
+   "kind": "launch",
+   "statement_line": 8312,
+   "statement": "apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(workspace.codes.data_ptr()), static_cast<float*>(workspace.scales.data_ptr()), batch_kv, (int)S64, (int)workspace.capacity, ",
+   "operands": [
+    "k",
+    "workspace.codes",
+    "workspace.scales"
+   ],
+   "guard_line": 8311,
+   "guard_operands": [
+    "k",
+    "workspace.codes",
+    "workspace.scales"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8412",
+   "kind": "launch",
+   "statement_line": 8412,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "guard_line": 8411,
+   "guard_operands": [
+    "k",
+    "codes",
+    "kscales"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8437",
+   "kind": "launch",
+   "statement_line": 8437,
+   "statement": "apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8436,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "codes",
+    "kscales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8642",
+   "kind": "launch",
+   "statement_line": 8642,
+   "statement": "apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>( static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "guard_line": 8641,
+   "guard_operands": [
+    "k",
+    "codes",
+    "kscales"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8656",
+   "kind": "launch",
+   "statement_line": 8655,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8654,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8682",
+   "kind": "launch",
+   "statement_line": 8681,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, true> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), ",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8680,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "codes",
+    "kscales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8693",
+   "kind": "launch",
+   "statement_line": 8692,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()),",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8691,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "codes",
+    "kscales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8712",
+   "kind": "launch",
+   "statement_line": 8712,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "guard_line": 8711,
+   "guard_operands": [
+    "k",
+    "codes",
+    "kscales"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8720",
+   "kind": "launch",
+   "statement_line": 8720,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8719,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "codes",
+    "kscales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8728",
+   "kind": "launch",
+   "statement_line": 8728,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.d",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "guard_line": 8727,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "codes",
+    "kscales",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8845",
+   "kind": "launch",
+   "statement_line": 8845,
+   "statement": "causal_softmax_kernel<T><<<(int)rows, kT>>>( static_cast<T*>(scores.data_ptr()), static_cast<T*>(out.data_ptr()), L, S)",
+   "operands": [
+    "out",
+    "scores"
+   ],
+   "guard_line": 8844,
+   "guard_operands": [
+    "scores",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8868",
+   "kind": "launch",
+   "statement_line": 8868,
+   "statement": "rms_norm_kernel<XT, OT><<<(int)rows, kT>>>( static_cast<XT*>(x.data_ptr()), static_cast<float*>(w.data_ptr()), static_cast<OT*>(out.data_ptr()), D, 1.0f / (float)D, (float)eps)",
+   "operands": [
+    "out",
+    "w",
+    "x"
+   ],
+   "guard_line": 8867,
+   "guard_operands": [
+    "x",
+    "w",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8953",
+   "kind": "launch",
+   "statement_line": 8953,
+   "statement": "write_rows_kernel<uint8_t><<<nblk(n), kT>>>( static_cast<uint8_t*>(buf.data_ptr()), static_cast<uint8_t*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "guard_line": 8952,
+   "guard_operands": [
+    "buf",
+    "src"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8960",
+   "kind": "launch",
+   "statement_line": 8960,
+   "statement": "write_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(buf.data_ptr()), static_cast<T*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "guard_line": 8959,
+   "guard_operands": [
+    "buf",
+    "src"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9125",
+   "kind": "launch",
+   "statement_line": 9125,
+   "statement": "export_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(cache.data_ptr()), old_seq, len, row_bytes, start, nbytes)",
+   "operands": [
+    "cache",
+    "out"
+   ],
+   "guard_line": 9124,
+   "guard_operands": [
+    "cache",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9182",
+   "kind": "launch",
+   "statement_line": 9182,
+   "statement": "splice_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(old_cache.data_ptr()), static_cast<const uint8_t*>(insert.data_ptr()), old_seq, insert_seq, out_shape[d], row_bytes, head_tok",
+   "operands": [
+    "insert",
+    "old_cache",
+    "out"
+   ],
+   "guard_line": 9181,
+   "guard_operands": [
+    "old_cache",
+    "insert",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9332",
+   "kind": "launch",
+   "statement_line": 9332,
+   "statement": "rope_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), pos0, L, D, n, inverse ? -1.0F : 1.0F, pair_swap ? 1 : 0)",
+   "operands": [
+    "cs",
+    "out",
+    "sn",
+    "x"
+   ],
+   "guard_line": 9331,
+   "guard_operands": [
+    "x",
+    "cs",
+    "sn",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9412",
+   "kind": "launch",
+   "statement_line": 9412,
+   "statement": "export_rope_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(cache.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), old_seq, len, D, start, pos0, n, inverse ? -1.0F : 1.0F, pair_s",
+   "operands": [
+    "cache",
+    "cs",
+    "out",
+    "sn"
+   ],
+   "guard_line": 9411,
+   "guard_operands": [
+    "cache",
+    "cs",
+    "sn",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9713",
+   "kind": "launch",
+   "statement_line": 9713,
+   "statement": "gated_delta_step_kernel<<<grid, block>>>( static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()), static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()), static_cast<float*>(b.data_ptr()), static_cast<float*>(A_n",
+   "operands": [
+    "A_neg",
+    "a",
+    "b",
+    "dt_bias",
+    "k",
+    "new_state",
+    "out",
+    "q",
+    "state",
+    "v"
+   ],
+   "guard_line": 9712,
+   "guard_operands": [
+    "q",
+    "k",
+    "v",
+    "a",
+    "b",
+    "A_neg",
+    "dt_bias",
+    "state",
+    "new_state",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9860",
+   "kind": "launch",
+   "statement_line": 9860,
+   "statement": "apa_selective_sp_kernel<T,CAP,DIAG><<<rows,32>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "selected",
+    "sinks",
+    "v"
+   ],
+   "guard_line": 9859,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "sinks",
+    "selected",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:10056",
+   "kind": "launch",
+   "statement_line": 10056,
+   "statement": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H*L,L)))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "guard_line": 10055,
+   "guard_operands": [
+    "q",
+    "kq",
+    "thr",
+    "mask"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:10061",
+   "kind": "launch",
+   "statement_line": 10061,
+   "statement": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(unsigned char*)mask.da",
+   "operands": [
+    "cycles",
+    "k",
+    "kq",
+    "lse",
+    "mask",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "guard_line": 10060,
+   "guard_operands": [
+    "q",
+    "k",
+    "kq",
+    "v",
+    "out",
+    "lse",
+    "thr",
+    "mask",
+    "cycles"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:920",
+   "kind": "copy",
+   "statement_line": 919,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), \"NDArray::zeros\", \"cudaMemset\")",
+   "operands": [
+    "a"
+   ],
+   "guard_line": 918,
+   "guard_operands": [
+    "a"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1043",
+   "kind": "copy",
+   "statement_line": 1043,
+   "statement": "check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), \"NDArray::from_host\", \"cudaMemcpy\")",
+   "operands": [
+    "a"
+   ],
+   "guard_line": 1042,
+   "guard_operands": [
+    "a"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1058",
+   "kind": "copy",
+   "statement_line": 1058,
+   "statement": "check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), \"NDArray::to_host\", \"cudaMemcpy\")",
+   "operands": [
+    "this"
+   ],
+   "guard_line": 1057,
+   "guard_operands": [
+    "self"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1072",
+   "kind": "copy",
+   "statement_line": 1071,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"NDArray::clone\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "guard_line": 1070,
+   "guard_operands": [
+    "self",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1085",
+   "kind": "copy",
+   "statement_line": 1085,
+   "statement": "if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), \"NDArray::to\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "guard_line": 1084,
+   "guard_operands": [
+    "self",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6020",
+   "kind": "copy",
+   "statement_line": 6020,
+   "statement": "check_cuda_status(cudaMemsetAsync(rec->dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry, \"cudaMemsetAsync (index record)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6028",
+   "kind": "copy",
+   "statement_line": 6028,
+   "statement": "check_cuda_status(cudaMemcpy(rec.host, rec.dev, sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry, \"cudaMemcpy (index check readback)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6034",
+   "kind": "copy",
+   "statement_line": 6034,
+   "statement": "check_cuda_status(cudaMemcpy(rec.host + 2, rec.dev + 2, 2 * sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry, \"cudaMemcpy (offending index record)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6037",
+   "kind": "copy",
+   "statement_line": 6037,
+   "statement": "check_cuda_status(cudaMemsetAsync(rec.dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry, \"cudaMemsetAsync (index record reset)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6157",
+   "kind": "copy",
+   "statement_line": 6157,
+   "statement": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+   "operands": [
+    "param",
+    "upd"
+   ],
+   "guard_line": 6156,
+   "guard_operands": [
+    "param",
+    "upd"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8569",
+   "kind": "copy",
+   "statement_line": 8569,
+   "statement": "if (cudaMemcpy(&refined, qtile::g_refine_dev, sizeof(refined), cudaMemcpyDeviceToHost) != cudaSuccess) throw_after_consuming(\"apa_refine_stats: counter copy failed\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8573",
+   "kind": "copy",
+   "statement_line": 8572,
+   "statement": "if (reset && cudaMemset(qtile::g_refine_dev, 0, sizeof(refined)) != cudaSuccess) throw_after_consuming(\"apa_refine_stats: counter reset failed\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8670",
+   "kind": "copy",
+   "statement_line": 8668,
+   "statement": "if (cudaMalloc(&qtile::g_refine_dev, sizeof(unsigned long long)) != cudaSuccess || cudaMemset(qtile::g_refine_dev, 0, sizeof(unsigned long long)) != cudaSuccess) throw_after_consuming( \"apa_int4_sdpa_noncausal: TC_APA_FRAC counter alloc fai",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:298",
+   "kind": "launch",
+   "statement_line": 298,
+   "statement": "mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()), static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent)",
+   "operands": [
+    "flags",
+    "value"
+   ],
+   "guard_line": 297,
+   "guard_operands": [
+    "value",
+    "flags"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:336",
+   "kind": "launch",
+   "statement_line": 336,
+   "statement": "select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()), value.numel(), cols, keys, range.first, range.second, exponent)",
+   "operands": [
+    "filtered",
+    "value"
+   ],
+   "guard_line": 335,
+   "guard_operands": [
+    "value",
+    "filtered"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:229",
+   "kind": "cublas",
+   "statement_line": 229,
+   "statement": "status = cublasSgemmStridedBatched( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, reinterpret_cast<const float*>(bp), ldb, sB, reinterpret_cast<const float*>(ap), (int)K, strideA, &beta, reinterpret_cast<float*>(cp), (int)N, s",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "guard_line": 227,
+   "guard_operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:235",
+   "kind": "cublas",
+   "statement_line": 235,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16F, ldb, sB, ap, CUDA_R_16F, (int)K, strideA, &beta, cp, CUDA_R_16F, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_D",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "guard_line": 227,
+   "guard_operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:241",
+   "kind": "cublas",
+   "statement_line": 241,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16BF, ldb, sB, ap, CUDA_R_16BF, (int)K, strideA, &beta, cp, CUDA_R_16BF, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEM",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "guard_line": 227,
+   "guard_operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:80",
+   "kind": "copy",
+   "statement_line": 80,
+   "statement": "const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes)",
+   "operands": [
+    "out"
+   ],
+   "guard_line": 79,
+   "guard_operands": [
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:303",
+   "kind": "copy",
+   "statement_line": 303,
+   "statement": "pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key, host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost))",
+   "operands": [
+    "flags"
+   ],
+   "guard_line": 302,
+   "guard_operands": [
+    "flags"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:347",
+   "kind": "copy",
+   "statement_line": 347,
+   "statement": "pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte, static_cast<const char*>(group.data_ptr()) + byte, width, cudaMemcpyDeviceToDevice))",
+   "operands": [
+    "group",
+    "out"
+   ],
+   "guard_line": 346,
+   "guard_operands": [
+    "group",
+    "out"
+   ],
+   "status": "guarded"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:736",
+   "kind": "cublas",
+   "statement_line": 736,
+   "statement": "check_backward_blas(cublasGemmEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, a, CUDA_R_32F, k, &beta, out, CUDA_R_32F, n, compute_, algo_), \"cublasGemmEx\")",
+   "operands": [],
+   "status": "hand_mapped",
+   "guard_line": 839,
+   "reason": "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b and out directly before backward_gemm(device).run(...)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:743",
+   "kind": "cublas",
+   "statement_line": 743,
+   "statement": "check_backward_blas(cublasGemmStridedBatchedEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, stride_b, a, CUDA_R_32F, k, stride_a, &beta, out, CUDA_R_32F, n, stride_c, batches, compute_, algo_), \"cublasGemmStridedBatchedE",
+   "operands": [],
+   "status": "hand_mapped",
+   "guard_line": 839,
+   "reason": "as cublasGemmEx (same run(), batched branch)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:369",
+   "kind": "launch",
+   "statement_line": 369,
+   "statement": "bake_back_project_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const float*>(atlas_positions_h.data_ptr()), sample_count, static_cast<const float*>(view.data_ptr()), static_cast<int>(view.shape[0]), channels, static_cas",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:462",
+   "kind": "launch",
+   "statement_line": 461,
+   "statement": "case 1: bake_cosine_blend_fixed_kernel<1><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:468",
+   "kind": "launch",
+   "statement_line": 467,
+   "statement": "case 2: bake_cosine_blend_fixed_kernel<2><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:474",
+   "kind": "launch",
+   "statement_line": 473,
+   "statement": "case 3: bake_cosine_blend_fixed_kernel<3><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:480",
+   "kind": "launch",
+   "statement_line": 479,
+   "statement": "case 4: bake_cosine_blend_fixed_kernel<4><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:486",
+   "kind": "launch",
+   "statement_line": 485,
+   "statement": "default: bake_cosine_blend_dynamic_kernel<<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, channels, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:198",
+   "kind": "launch",
+   "statement_line": 198,
+   "statement": "inpaint_island_passes_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const float*>(positions.data_ptr()), static_cast<float*>(colors.data_ptr()), static_cast<float*>(mask.data_ptr()), static_cast<const int64_t*>(neighbor_",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:348",
+   "kind": "launch",
+   "statement_line": 348,
+   "statement": "unpack_winners_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const uint64_t*>(packed.data_ptr()), pixel_count, static_cast<int64_t*>(depth.data_ptr()), static_cast<int64_t*>(face.data_ptr()))",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:396",
+   "kind": "launch",
+   "statement_line": 396,
+   "statement": "packed_winner_scatter_min_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const int64_t*>(pixel_indices.data_ptr()), static_cast<const int64_t*>(depth_keys.data_ptr()), static_cast<const int64_t*>(face_ids.data_ptr()), can",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:423",
+   "kind": "launch",
+   "statement_line": 423,
+   "statement": "triangle_winner_kernel<<<static_cast<unsigned>(blocks64), face_threads>>>( static_cast<const float*>(clip_positions.data_ptr()), static_cast<const int64_t*>(faces.data_ptr()), face_count, height, width, static_cast<uint64_t*>(packed.data_pt",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:464",
+   "kind": "launch",
+   "statement_line": 464,
+   "statement": "winner_resolve_kernel<<<static_cast<unsigned>(blocks64), pixel_threads>>>( static_cast<const float*>(clip_positions.data_ptr()), static_cast<const int64_t*>(faces.data_ptr()), faces.shape[0], static_cast<const int64_t*>(winner_face_ids.data",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:389",
+   "kind": "copy",
+   "statement_line": 388,
+   "statement": "validate_cuda_memset( cudaMemset(packed.data_ptr(), 0xff, static_cast<size_t>(pixel_count) * sizeof(uint64_t)), \"raster_winner_scatter_min(init)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:417",
+   "kind": "copy",
+   "statement_line": 416,
+   "statement": "validate_cuda_memset( cudaMemset(packed.data_ptr(), 0xff, static_cast<size_t>(pixel_count) * sizeof(uint64_t)), \"raster_triangle_winners(init)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2098",
+   "kind": "launch",
+   "statement_line": 2098,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<uint8_t*>(filtered.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 0, density_filter, true)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2103",
+   "kind": "launch",
+   "statement_line": 2103,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(filtered.data_ptr()), static_cast<uint8_t*>(scratch.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 1, density_filter, false)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2108",
+   "kind": "launch",
+   "statement_line": 2108,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(scratch.data_ptr()), static_cast<uint8_t*>(filtered.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 2, density_filter, false)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2211",
+   "kind": "launch",
+   "statement_line": 2211,
+   "statement": "terrain_render_detail_kernel<true, true><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<const uint8_t*>(filtered_density->data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera,",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2220",
+   "kind": "launch",
+   "statement_line": 2220,
+   "statement": "terrain_render_detail_kernel<true, false><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), nullptr, materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2228",
+   "kind": "launch",
+   "statement_line": 2228,
+   "statement": "terrain_render_detail_kernel<false, false><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), nullptr, materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2237",
+   "kind": "launch",
+   "statement_line": 2237,
+   "statement": "terrain_render_cached_smooth_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<const uint8_t*>(filtered_density->data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, ligh",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2246",
+   "kind": "launch",
+   "statement_line": 2246,
+   "statement": "terrain_render_smooth_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_ptr()), palette.shape[",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2253",
+   "kind": "launch",
+   "statement_line": 2253,
+   "statement": "terrain_render_blocky_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_ptr()), palette.shape[",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2262",
+   "kind": "launch",
+   "statement_line": 2262,
+   "statement": "terrain_render_grounding_kernel<<<blocks, threads>>>( materials.shape[0], materials.shape[1], materials.shape[2], camera, light, constants.z_horizon, constants.fog_start, constants.fog_full, static_cast<uint8_t*>(rgb.data_ptr()), static_cas",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain_objects.cu:432",
+   "kind": "launch",
+   "statement_line": 432,
+   "statement": "terrain_render_objects_overlay_kernel<<<blocks, threads>>>( camera, light, kernel_objects, max_steps, static_cast<uint8_t*>(rgb.data_ptr()), static_cast<float*>(depth.data_ptr()))",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:119",
+   "kind": "launch",
+   "statement_line": 119,
+   "statement": "eb2b::values_dump<<<(total+127)/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)vs.data_ptr(),(uint8_t*)flags.data_ptr(),(eb2b::bf16*)out.data_ptr(),v.shape[2],total)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:133",
+   "kind": "launch",
+   "statement_line": 133,
+   "statement": "eb2b::quantize<<<v.numel()/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)scales.data_ptr(),v.numel()/128)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "spq6::bulk_mma_tq<128,2><<<grid,128>>>((float*)pq.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),(float*)cb.data_ptr(),BS,CM,H,KVH,S,NC,codes.shape[2],scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:216",
+   "kind": "launch",
+   "statement_line": 216,
+   "statement": "eb2b::statistics<<<dim3(rows,NC),128>>>(BS,CM,CZ,BL,S,NC,NB)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:218",
+   "kind": "launch",
+   "statement_line": 218,
+   "statement": "eb2b::choose<<<B*KVH,256>>>(CM,CZ,BL,F,diag?(float*)scores.data_ptr():nullptr,diag?(float*)logz.data_ptr():nullptr,H,KVH,NC,NB,fraction,force_bf16)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:221",
+   "kind": "launch",
+   "statement_line": 221,
+   "statement": "spq4::select_pv<128,128,DG,true,PR><<<grid,128>>>(Q,K,V,BS,CM,(uint8_t*)mask.data_ptr(),diag?(float*)prefix.data_ptr():nullptr,(float*)pm.data_ptr(),(float*)pl.data_ptr(),(float*)pa.data_ptr(),H,KVH,S,NC,pk,scale,delta,(int8_t*)vi.data_ptr(",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:226",
+   "kind": "launch",
+   "statement_line": 226,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>((float*)pm.data_ptr(),(float*)pl.data_ptr(),(float*)pa.data_ptr(),nullptr,(spq4::bf16*)out.data_ptr(),H,128,NC)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1055",
+   "kind": "launch",
+   "statement_line": 1055,
+   "statement": "eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1057",
+   "kind": "launch",
+   "statement_line": 1057,
+   "statement": "spq1::rotate<spq4::bf16><<<rows,128>>>(Q,(float*)rot.data_ptr(),PQ,(int)H,(int)KVH,128,true)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1065",
+   "kind": "launch",
+   "statement_line": 1065,
+   "statement": "case 0: spq6::bulk_mma_tq<128,2><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1067",
+   "kind": "launch",
+   "statement_line": 1066,
+   "statement": "case 1: if(timeline)eb3::bulk_copy<128,1,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,TLB)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1068",
+   "kind": "launch",
+   "statement_line": 1068,
+   "statement": "else eb3::bulk_copy<128,1,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1072",
+   "kind": "launch",
+   "statement_line": 1072,
+   "statement": "if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1073",
+   "kind": "launch",
+   "statement_line": 1073,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1075",
+   "kind": "launch",
+   "statement_line": 1075,
+   "statement": "if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1076",
+   "kind": "launch",
+   "statement_line": 1076,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1080",
+   "kind": "launch",
+   "statement_line": 1079,
+   "statement": "case 3: if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1081",
+   "kind": "launch",
+   "statement_line": 1081,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1098",
+   "kind": "launch",
+   "statement_line": 1097,
+   "statement": "#endif eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr,k_row_stride,v_row_stride #if TC_APA_P1_TEST_HOOKS ,test_hook #endif )",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1125",
+   "kind": "launch",
+   "statement_line": 1125,
+   "statement": "spq4::select_pv<128,128,false><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1148",
+   "kind": "launch",
+   "statement_line": 1148,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,SNK,OUT,(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:133",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:134",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:135",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:136",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:158",
+   "kind": "copy",
+   "statement_line": 158,
+   "statement": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw_after_consuming(\"APA P1 early-counter completion\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:160",
+   "kind": "copy",
+   "statement_line": 160,
+   "statement": "if(ctr && slots>0 && (cudaMemset(ctr,0,sizeof(unsigned)*(size_t)slots)!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess)) throw_after_consuming(\"APA P1 early-counter poll timed out; merge ticket reset FAILED\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:844",
+   "kind": "copy",
+   "statement_line": 844,
+   "statement": "if(cudaMemset(next,0,sizeof(unsigned)*(size_t)want)!=cudaSuccess){ std::runtime_error report(\"apa tickets: zero\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:883",
+   "kind": "copy",
+   "statement_line": 883,
+   "statement": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(out.data(),p,sizeof(unsigned)*(size_t)n,cudaMemcpyDeviceToHost)!=cudaSuccess) throw_after_consuming(\"APA P1 test: merge ticket read\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "kind": "copy",
+   "statement_line": 1010,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb3: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "kind": "copy",
+   "statement_line": 1010,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb3: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:802",
+   "kind": "launch",
+   "statement_line": 802,
+   "statement": "eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:810",
+   "kind": "launch",
+   "statement_line": 810,
+   "statement": "case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:811",
+   "kind": "launch",
+   "statement_line": 811,
+   "statement": "case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:812",
+   "kind": "launch",
+   "statement_line": 812,
+   "statement": "default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:830",
+   "kind": "launch",
+   "statement_line": 829,
+   "statement": "#endif eb4::select_mixed<128,128,GT,DG,SCH><<<grid,128>>>(Q,K,V,VI,VS,FL,US,CZ,BL,SCH?FL:nullptr,SCH?SCO:nullptr,SCH?LZ:nullptr,INJ,fraction,force_bf16,svpf, BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,k_row_stride,v_row_str",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "kind": "copy",
+   "statement_line": 764,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb4: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "kind": "copy",
+   "statement_line": 764,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb4: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:254",
+   "kind": "launch",
+   "statement_line": 254,
+   "statement": "apa_spo2_baseline_dump_kernel<T,CAP,W,true><<<dim3(rows,np),128>>>(Q,K,KQ,V,M,BS,PS,PM,PL,PA,H,S,D,VD,scale,delta,KVH,H/KVH,np,pk)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:271",
+   "kind": "launch",
+   "statement_line": 271,
+   "statement": "spq1::bulk_shared<DD,G,TQ><<<chunk_grid,128>>>((float*)pq->data_ptr(),(uint8_t*)packed->data_ptr(),(float*)pscale->data_ptr(),(float*)cb->data_ptr(),BS,(float*)cm.data_ptr(),H,KVH,S,nc,packed->shape[2],scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:278",
+   "kind": "launch",
+   "statement_line": 278,
+   "statement": "else spq1::bulk<CAP,W><<<chunk_grid,128>>>((float*)pq->data_ptr(),(uint8_t*)packed->data_ptr(),(float*)pscale->data_ptr(),(float*)cb->data_ptr(),BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,packed->shape[2],scale,tq)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:290",
+   "kind": "launch",
+   "statement_line": 290,
+   "statement": "spo5::bulk_kernel<T,MG><<<tg,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:292",
+   "kind": "launch",
+   "statement_line": 292,
+   "statement": "spo5::select_kernel<T,CAP,DIAG,MG><<<tg,128>>>(Q,APA_SPO5_MUTANT==5?KQ:K,V,BS,(float*)cm.data_ptr(),M,PS,PM,PL,PA,H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:306",
+   "kind": "launch",
+   "statement_line": 306,
+   "statement": "if(!packed) spo4::bulk_kernel<T,CAP,W><<<heads_grid,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:308",
+   "kind": "launch",
+   "statement_line": 308,
+   "statement": "spo4::select_kernel<T,CAP,W,DIAG><<<heads_grid,128>>>(Q,K,V,BS,(float*)cm.data_ptr(),M,PS,PM,PL,PA,H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:310",
+   "kind": "launch",
+   "statement_line": 310,
+   "statement": "if(!packed) spo2::bulk_kernel<T,CAP,W><<<chunk_grid,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:312",
+   "kind": "launch",
+   "statement_line": 312,
+   "statement": "spo2::select_kernel<T,CAP,W,DIAG><<<chunk_grid,128>>>(Q,K,V,BS,(float*)cm.data_ptr(),(float*)scores.data_ptr(),M,PS,PM,PL,PA,wide.data_ptr(),H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:320",
+   "kind": "launch",
+   "statement_line": 320,
+   "statement": "if(baseline)apa_selective_merge_kernel<T,CAP><<<rows,128>>>(PM,PL,PA,sinks?(T*)sinks->data_ptr():nullptr,(T*)out.data_ptr(),H,VD,parts,sinks?1:0)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:321",
+   "kind": "launch",
+   "statement_line": 321,
+   "statement": "else spo2::merge_kernel<T><<<rows,128>>>(PM,PL,PA,sinks?(T*)sinks->data_ptr():nullptr,(T*)out.data_ptr(),H,VD,parts)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:163",
+   "kind": "launch",
+   "statement_line": 163,
+   "statement": "spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:189",
+   "kind": "launch",
+   "statement_line": 189,
+   "statement": "spq1::prepare<T><<<B*H*N,128>>>((T*)k.data_ptr(),(float*)r.data_ptr(),(float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,int64_t(S)*D)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:219",
+   "kind": "launch",
+   "statement_line": 219,
+   "statement": "spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(), (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:254",
+   "kind": "launch",
+   "statement_line": 254,
+   "statement": "spq1::pack_tq<<<(int64_t(BH)*N*(D/2)+127)/128,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,N,D,codes.shape[2],start)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:261",
+   "kind": "launch",
+   "statement_line": 261,
+   "statement": "spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:338",
+   "kind": "launch",
+   "statement_line": 338,
+   "statement": "spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(), (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:402",
+   "kind": "launch",
+   "statement_line": 402,
+   "statement": "apa_selective_int4_stats_kernel<T,CAP,W><<<B*H,128>>>((T*)q.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)scales.data_ptr(),(float*)thr.data_ptr(),(float*)bulk.data_ptr(),B,H,1,S,D,scale,zthr,0,KVH,H/KVH,D/2,codes.shape[2])",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:122",
+   "kind": "copy",
+   "statement_line": 121,
+   "statement": "if(table.storage->nbytes) check_cuda_status(cudaMemcpy(table.data_ptr(),source.data_ptr(),table.storage->nbytes,cudaMemcpyHostToDevice), \"ApaDecodeSession\",\"cudaMemcpy\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:330",
+   "kind": "copy",
+   "statement_line": 330,
+   "statement": "check_cuda_status(cudaMemcpy2DAsync(target,apa_ds1::mul(dst.shape[2],D*sizeof(uint16_t)), src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),\"apa_spq1_pack_pitched\",\"cudaMemcpy2DAsync\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_prefill.cuh:251",
+   "kind": "launch",
+   "statement_line": 251,
+   "statement": "spq_pf::prefill<TT,CAP,DG,SQ><<<rows,32>>>((const TT*)q.data_ptr(),(const TT*)k.data_ptr(),(const TT*)v.data_ptr(), sinks?(const TT*)sinks->data_ptr():nullptr,(const uint8_t*)codes.data_ptr(),(const float*)sc.data_ptr(), (const float*)r.dat",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_prefill.cuh:246",
+   "kind": "copy",
+   "statement_line": 246,
+   "statement": "check_cuda_status(cudaMemset(bulk.data_ptr(),0xff,bulk.numel()*sizeof(float)),\"apa_spq_packed_prefill\", \"cudaMemset (bulk NaN fill)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:423",
+   "kind": "launch",
+   "statement_line": 423,
+   "statement": "if(D==128)spq4::bulk_mma<128><<<grid,128>>>(Q,(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:424",
+   "kind": "launch",
+   "statement_line": 424,
+   "statement": "else spq4::bulk_mma<64><<<grid,128>>>(Q,(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:428",
+   "kind": "launch",
+   "statement_line": 428,
+   "statement": "spq4::select_pv<DD,VV,DG><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,(int)H,(int)KVH,(int)S,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:434",
+   "kind": "launch",
+   "statement_line": 434,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,sinks?(spq4::bf16*)sinks->data_ptr():nullptr,(spq4::bf16*)out.data_ptr(),(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:274",
+   "kind": "launch",
+   "statement_line": 274,
+   "statement": "spq6::bulk_mma_tq<DD,VV><<<grid,128>>>((float*)pq.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),(float*)cb.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:287",
+   "kind": "launch",
+   "statement_line": 287,
+   "statement": "spq4::select_pv<DD,VV,DG><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,(int)H,(int)KVH,(int)S,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:293",
+   "kind": "launch",
+   "statement_line": 293,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,sinks?(spq4::bf16*)sinks->data_ptr():nullptr,(spq4::bf16*)out.data_ptr(),(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  }
+ ],
+ "diff_lines": [
+  {
+   "file": "tensor_cuda/src/apa_sp1_1.cuh",
+   "function": "apa_selective_sp_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_sp_splitk\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"selected\", selected}, {\"pm\", &pm}, {\"pl\", &pl}, {\"pa\", &pa}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/apa_sp1_1.cuh",
+   "function": "apa_selective_sp_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_sp_splitk_merge\", {{\"sinks\", sinks}, {\"out\", &out}, {\"pm\", &pm}, {\"pl\", &pl}, {\"pa\", &pa}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/apa_sp1_1.cuh",
+   "function": "apa_sp1_1_baseline_diagnostics",
+   "line": "  require_cuda_storage(\"apa_sp1_1_baseline_stats_diagnostic\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr\", &thr}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/apa_sp1_1.cuh",
+   "function": "apa_sp1_1_baseline_diagnostics",
+   "line": "  require_cuda_storage(\"apa_sp1_1_baseline_mask_diagnostic\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr\", &thr}, {\"mask\", &mask}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/apa_sp2.cuh",
+   "function": "apa_sp2_scores",
+   "line": "    require_cuda_storage(\"apa_sp2_scores\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"bulk\", &bulk}, {\"exact\", &exact}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/apa_sp2.cuh",
+   "function": "apa_sp2_baseline_thresholds",
+   "line": "    require_cuda_storage(\"apa_sp2_baseline_thresholds\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr\", &thr}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Variable::accumulate_grad",
+   "line": "  DeferredStorageCheck pending(\"accumulate_grad\", {{\"grad\", &grad}, {\"g\", &g}},  // ENG8H-F2 R-HG4",
+   "class": "allowed_ENG8H-F2_R-HG4_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Variable::accumulate_grad",
+   "line": "                               grad.defined() && grad.numel() > 0);",
+   "class": "allowed_ENG8H-F2_R-HG4_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "    // ENG8H-F3 R-HH2. Prior art: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "    // unverified -- lead to check).",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "      if (p.v) {",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "        v->parents.push_back(p.v);  // ENG8H-F2 R-HG5",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "        v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::from_op",
+   "line": "      }",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "  // ENG8H-F2 R-HG5. Prior art: exception safety, the strong guarantee (Abrahams, 1998); snapshot and restore on",
+   "class": "allowed_ENG8H-F2_R-HG5_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "  // unwind. Ours: the snapshot set.",
+   "class": "allowed_ENG8H-F2_R-HG5_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "  std::vector<std::pair<Variable*, NDArray>> saved_grads;",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "  {",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "    std::unordered_set<Variable*> reached{v.get()};",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "    std::vector<Variable*> todo{v.get()};",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "    while (!todo.empty()) {",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      Variable* node = todo.back();",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      todo.pop_back();",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      if (!node->grad_fn || !visited.count(node)) saved_grads.emplace_back(node, node->grad);",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "      for (const auto& p : node->parents)",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "        if (p && reached.insert(p.get()).second) todo.push_back(p.get());",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "    }",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "  }",
+   "class": "allowed_ENG8H-F2_R-HG5_snapshot"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "function": "Tensor::backward_impl",
+   "line": "    for (auto& s : saved_grads) s.first->grad = s.second;",
+   "class": "allowed_ENG8H-F2_R-HG5_restore"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "removed": "      if (p.v && p.v->requires_grad) v->parents.push_back(p.v);",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "removed": "      if (p && p->requires_grad && !visited.count(p)) {",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "im2col",
+   "line": "  if (n) { DISP(x.dtype, T, { require_cuda_storage(\"im2col\", {{\"x\", &x}, {\"out\", &out}}); im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); c",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "col2im",
+   "line": "  if (n) { DISP(cols.dtype, T, { require_cuda_storage(\"col2im\", {{\"cols\", &cols}, {\"xgf\", &xgf}}); col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr(",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "avgpool2d",
+   "line": "  if (n) { DISP(x.dtype, T, { require_cuda_storage(\"avgpool\", {{\"x\", &x}, {\"out\", &out}}); avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); });",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "avgpool2d_bwd",
+   "line": "  if (n) { DISP(g.dtype, T, { require_cuda_storage(\"avgpool_bwd\", {{\"g\", &g}, {\"xgf\", &xgf}}); avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr())",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "maxpool2d",
+   "line": "  if (n) { DISP(x.dtype, T, { require_cuda_storage(\"maxpool\", {{\"x\", &x}, {\"argmax_out\", &argmax_out}, {\"out\", &out}}); maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/conv.cu",
+   "function": "maxpool2d_bwd",
+   "line": "  if (n) { DISP(g.dtype, T, { require_cuda_storage(\"maxpool_bwd\", {{\"g\", &g}, {\"argmax\", &argmax}, {\"xgf\", &xgf}}); maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<in",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "quantize",
+   "line": "  require_cuda_storage(\"apa_gemm_selective quantize\", {{\"x\", &x}, {\"codes\", &codes}, {\"scales\", &scales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "lt_int8_bulk",
+   "line": "  require_cuda_storage(\"SB1 cublasLtMatmul INT8->INT32\", {{\"qcodes\", &qcodes}, {\"kcodes\", &kcodes}, {\"accum\", &accum}, {\"workspace\", &workspace}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "bf16_exact_scores",
+   "line": "  require_cuda_storage(\"SB2 dense exact BF16->FP32 GEMM\", {{\"q\", &q}, {\"k\", &k}, {\"exact\", &exact}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "make_bulk",
+   "line": "  require_cuda_storage(\"SB1 scale/stats/select-count\", {{\"x.accum\", &x.accum}, {\"x.qscales\", &x.qscales}, {\"x.kscales\", &x.kscales}, {\"x.scores\", &x.scores}, {\"x.thresholds\", &x.thresholds}, {\"x.count",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "  require_cuda_storage(\"SB2 initialize call counters\", {{\"counters\", &counters}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "    require_cuda_storage(\"SB2 copy query sub-chunk\", {{\"q\", &q}, {\"qchunk\", &qchunk}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 size row scan\", {{\"x.counts\", &x.counts}, {\"ends\", &ends}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 scan row counts\", {{\"x.counts\", &x.counts}, {\"ends\", &ends}, {\"scratch\", &scratch}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 compact and refine row keys\", {{\"k\", &k}, {\"qchunk\", &qchunk}, {\"x.scores\", &x.scores}, {\"x.thresholds\", &x.thresholds}, {\"ends\", &ends}, {\"x.accum\", &x.accum}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 count refinements\", {{\"ends\", &ends}, {\"counters\", &counters}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 reset chunk append cursor\", {{\"counters\", &counters}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 bounded compact selected pairs\", {{\"x.scores\", &x.scores}, {\"x.thresholds\", &x.thresholds}, {\"pair_rows\", &pair_rows}, {\"pair_keys\", &pair_keys}, {\"counters\", &counters",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "      require_cuda_storage(\"SB2 blend dense exact selected scores\", {{\"x.scores\", &x.scores}, {\"exact\", &exact}, {\"x.thresholds\", &x.thresholds}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "    require_cuda_storage(\"SB2 fp32-score softmax\", {{\"x.scores\", &x.scores}, {\"probs\", &probs}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "    require_cuda_storage(\"SB2 copy output sub-chunk\", {{\"outchunk\", &outchunk}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_attention",
+   "line": "  require_cuda_storage(\"SB2 call stats readback\", {{\"counters\", &counters}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "function": "apa_gemm_selective_debug",
+   "line": "  require_cuda_storage(\"SB1 debug widen/mask\", {{\"x.accum\", &x.accum}, {\"x.scores\", &x.scores}, {\"x.thresholds\", &x.thresholds}, {\"wide\", &wide}, {\"selected\", &selected}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "#include <exception>",
+   "class": "allowed_ENG8H-F2_R-HG1_include"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "// ENG8H-F2 R-HG3 R-HG4. Prior art: scope guards / RAII (Stroustrup; Alexandrescu and Marginean, 2000) for the",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "// thread-local arm and disarm. Ours: running a check at the scope's first guarded CUDA call.",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "static thread_local DeferredStorageCheck* t_deferred_storage_check = nullptr;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "DeferredStorageCheck::DeferredStorageCheck(const char* primitive_,",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "                                           std::initializer_list<std::pair<const char*, const NDArray*>> operands_,",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "                                           bool armed)",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "    : primitive(primitive_), operands(operands_) {",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::DeferredStorageCheck",
+   "line": "  if (armed) {",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::DeferredStorageCheck",
+   "line": "    previous = t_deferred_storage_check;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::DeferredStorageCheck",
+   "line": "    t_deferred_storage_check = this;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::DeferredStorageCheck",
+   "line": "  }",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::DeferredStorageCheck",
+   "line": "}",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "DeferredStorageCheck::~DeferredStorageCheck() {",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::~DeferredStorageCheck",
+   "line": "  if (t_deferred_storage_check == this) t_deferred_storage_check = previous;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "DeferredStorageCheck::~DeferredStorageCheck",
+   "line": "}",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "// ENG8-H R-H1. Prior art: PyTorch ATen device checks (TensorIterator, check_same_device; unverified -- lead to check),",
+   "class": "allowed_ENG8-H_R-H1_helper_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "// refuse before the device step and name the operand. Ours: the placement directly before each CUDA call that receives",
+   "class": "allowed_ENG8-H_R-H1_helper_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "// tensor storage, with empty operands unchecked.",
+   "class": "allowed_ENG8-H_R-H1_helper_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {",
+   "class": "allowed_ENG8-H_R-H1_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "  while (DeferredStorageCheck* d = t_deferred_storage_check) {",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "    t_deferred_storage_check = d->previous;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "    for (const auto& op : d->operands)",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "      if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())",
+   "class": "allowed_ENG8-H_R-H1_and_ENG8H-F2_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "        throw HostStorageRefusal(std::string(d->primitive) + \": \" + op.first + \" must be a CUDA tensor (got host storage)\");",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "  }",
+   "class": "allowed_ENG8-H_R-H1_and_ENG8H-F2_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "  for (const auto& op : operands)",
+   "class": "allowed_ENG8-H_R-H1_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "    if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())",
+   "class": "allowed_ENG8-H_R-H1_and_ENG8H-F2_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "      throw HostStorageRefusal(std::string(primitive) + \": \" + op.first + \" must be a CUDA tensor (got host storage)\");",
+   "class": "allowed_ENG8H-F1_R-HF4_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "require_cuda_storage",
+   "line": "}",
+   "class": "allowed_ENG8-H_R-H1_and_ENG8H-F2_helper_definition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::zeros",
+   "line": "    if (device.is_cuda()) require_cuda_storage(\"NDArray::zeros\", {{\"a\", &a}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::full",
+   "line": "    require_cuda_storage(\"full\", {{\"a\", &a}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "fill_",
+   "line": "    require_cuda_storage(\"fill_\", {{\"a\", &a}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::from_host",
+   "line": "    require_cuda_storage(\"NDArray::from_host\", {{\"a\", &a}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::to_host",
+   "line": "    require_cuda_storage(\"NDArray::to_host\", {{\"self\", this}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::clone",
+   "line": "    if (device.is_cuda()) require_cuda_storage(\"NDArray::clone\", {{\"self\", this}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::to",
+   "line": "  if (bytes) require_cuda_storage(\"NDArray::to\", {{\"self\", device.is_cuda() ? this : nullptr}, {\"out\", dev.is_cuda() ? &out : nullptr}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::astype",
+   "line": "      require_cuda_storage(\"astype_u8\", {{\"self\", this}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::astype",
+   "line": "      require_cuda_storage(\"astype_from_u8\", {{\"self\", this}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "NDArray::astype",
+   "line": "      require_cuda_storage(\"astype\", {{\"self\", this}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_binary",
+   "line": "    require_cuda_storage(\"ew_binary\", {{\"a\", &a}, {\"b\", &b}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_scalar",
+   "line": "    require_cuda_storage(\"ew_scalar\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_unary",
+   "line": "    require_cuda_storage(\"ew_unary\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_clamp",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"clamp\", {{\"a\", &a}, {\"out\", &out}}); clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_nan_to_num",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"nan_to_num\", {{\"a\", &a}, {\"out\", &out}}); nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_pt",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ge_scalar",
+   "line": "    require_cuda_storage(\"ge_scalar\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "reduce_impl",
+   "line": "      require_cuda_storage(\"reduce_lastdim\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "reduce_impl",
+   "line": "      require_cuda_storage(\"reduce\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "permute",
+   "line": "      require_cuda_storage(\"permute\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "ew_pow",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"pow\", {{\"a\", &a}, {\"out\", &out}}); pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (floa",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "compare",
+   "line": "  DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"compare\", {{\"a\", &a}, {\"b\", &b}, {\"out\", &out}}); compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), ",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "compare_scalar",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"compare_scalar\", {{\"a\", &a}, {\"out\", &out}}); compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "where_nd",
+   "line": "  require_cuda_storage(\"where\", {{\"c\", &c}, {\"x\", &x}, {\"y\", &y}, {\"out\", &out}});                              \\",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "cat_nd",
+   "line": "    if (n) { DISPATCH_FLOAT(out.dtype, T, { require_cuda_storage(\"cat\", {{\"a\", &a}, {\"out\", &out}}); dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "lion_step",
+   "line": "    require_cuda_storage(\"lion_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"m\", &m}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "radam_step",
+   "line": "    require_cuda_storage(\"radam_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"m\", &m}, {\"v\", &v}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "rmsprop_step",
+   "line": "    require_cuda_storage(\"rmsprop_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"sq\", &sq}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "adagrad_step",
+   "line": "    require_cuda_storage(\"adagrad_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"acc\", &acc}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "scale_",
+   "line": "    require_cuda_storage(\"scale_\", {{\"param\", &param}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_quantize_gather",
+   "line": "      require_cuda_storage(\"apa_quantize_gather\", {{\"rotated\", &rotated}, {\"boundaries\", &boundaries}, {\"codebook\", &codebook}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_stats\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr_ws\", &thr_ws}});  // ENG8H-F1 R-HF3",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_split\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"thr_ws\", &thr_ws}, {\"part_m\", &part_m}, {\"part_l\", &part_l}, {\"part_acc\", &part_acc}});  // ENG8",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_merge\", {{\"sinks\", sinks}, {\"part_m\", &part_m}, {\"part_l\", &part_l}, {\"part_acc\", &part_acc}, {\"out\", &out}});  // ENG8H-F1 R-HF3",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_stats\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr_ws\", &thr_ws}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_split\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"thr_ws\", &thr_ws}, {\"part_m\", &part_m}, {\"part_l\", &part_l}, {\"part_acc\", &part_acc}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_splitk_merge\", {{\"sinks\", sinks}, {\"part_m\", &part_m}, {\"part_l\", &part_l}, {\"part_acc\", &part_acc}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention",
+   "line": "        require_cuda_storage(\"apa_selective_attention\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_sink",
+   "line": "        require_cuda_storage(\"apa_selective_attention_sink\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"sinks\", &sinks}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_fwd_train",
+   "line": "        require_cuda_storage(\"apa_selective_fwd_train\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"out\", &out}, {\"lse\", &lse}, {\"thr\", &thr}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd",
+   "line": "  DeferredStorageCheck pending(\"apa_selective_bwd\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"lse\", &lse}, {\"thr\", &thr}},  // ENG8H-F2 R-HG2 R-HG3",
+   "class": "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd",
+   "line": "                               saturating_extent_product({B, H, L}) > 0);",
+   "class": "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd",
+   "line": "        require_cuda_storage(\"apa_selective_bwd\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"lse\", &lse}, {\"thr\", &thr}, {\"dq\", &dq}, {\"dk\", &dk}, {\"dv\", &dv}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd_bk1_cuda",
+   "line": "      require_cuda_storage(\"apa_selective_bwd_bk1_cuda\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"lse\", &lse}, {\"thr\", &thr}, {\"out\", &out}, {\"dq\", &dq}, {\"dk\", WRITE_KV ? &dk : n",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd_bk2_cuda",
+   "line": "      require_cuda_storage(\"apa_selective_bwd_bk2_cuda\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"lse\", &lse}, {\"thr\", &thr}, {\"out\", &out}, {\"dq\", &dq}, {\"rowdot\", &rowdot}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd_bk2_cuda",
+   "line": "      require_cuda_storage(\"apa_selective_bwd_bk2_cuda\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"lse\", &lse}, {\"thr\", &thr}, {\"rowdot\", &rowdot}, {\"dk\", &dk}, {\"dv\", &dv}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_bwd_bk3_cuda",
+   "line": "        require_cuda_storage(\"apa_selective_bwd_bk3\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"dO\", &dO}, {\"out\", &out}, {\"lse\", &lse}, {\"thr\", &thr}, {\"dq\", &dq}, {\"dk\", &dk}, {\"dv\", &dv}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_blend_softmax",
+   "line": "        require_cuda_storage(\"apa_blend_softmax\", {{\"bulk\", &bulk}, {\"rank\", &rank}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_blend_softmax",
+   "line": "        require_cuda_storage(\"apa_blend_softmax\", {{\"bulk\", &bulk}, {\"rank\", &rank}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_blend_softmax_sink",
+   "line": "        require_cuda_storage(\"apa_blend_softmax_sink\", {{\"bulk\", &bulk}, {\"rank\", &rank}, {\"sinks\", &sinks}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_blend_softmax_sink",
+   "line": "        require_cuda_storage(\"apa_blend_softmax_sink\", {{\"bulk\", &bulk}, {\"rank\", &rank}, {\"sinks\", &sinks}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "int4_dequant",
+   "line": "      require_cuda_storage(\"int4_dequant\", {{\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "int4_linear_fused",
+   "line": "        require_cuda_storage(\"int4_gemv\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});  // ENG8H-F1 R-HF3",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "int4_linear_fused",
+   "line": "        require_cuda_storage(\"int4_gemv\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "int4_linear_fused",
+   "line": "    require_cuda_storage(\"int4_linear_fused\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "w8a16_matmul",
+   "line": "  require_cuda_storage(\"w8a16_matmul\", {{\"x\", &x}, {\"codes\", &codes}, {\"scales\", &scales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "intn_dequant",
+   "line": "      require_cuda_storage(\"intn_dequant\", {{\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "intn_linear_fused",
+   "line": "        require_cuda_storage(\"intn_gemv\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});  // ENG8H-F1 R-HF3",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "intn_linear_fused",
+   "line": "        require_cuda_storage(\"intn_gemv\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "intn_linear_fused",
+   "line": "    require_cuda_storage(\"intn_linear_fused\", {{\"x\", &x}, {\"packed\", &packed}, {\"scales\", &scales}, {\"zeros\", zeros.numel() ? &zeros : nullptr}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "<file scope>",
+   "line": "                                   const char* where, const NDArray& blocks, const NDArray& scales) {",
+   "class": "allowed_ENG8-H_declaration_change_listed"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "mxfp4_linear_launch",
+   "line": "        require_cuda_storage(where, {{\"x\", &x}, {\"blocks\", &blocks}, {\"scales\", &scales}, {\"out\", &out}});  // ENG8H-F1 R-HF3",
+   "class": "tagged_guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "mxfp4_linear_launch",
+   "line": "        require_cuda_storage(where, {{\"x\", &x}, {\"blocks\", &blocks}, {\"scales\", &scales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "mxfp4_linear_launch",
+   "line": "    require_cuda_storage(where, {{\"x\", &x}, {\"blocks\", &blocks}, {\"scales\", &scales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "mxfp4_linear",
+   "line": "      \"mxfp4_linear\", blocks, scales);",
+   "class": "allowed_ENG8-H_declaration_change_listed"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "mxfp4_linear_expert",
+   "line": "      \"mxfp4_linear_expert\", blocks, scales);",
+   "class": "allowed_ENG8-H_declaration_change_listed"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "kv_int4_pack",
+   "line": "      require_cuda_storage(\"kv_int4_pack\", {{\"x\", &x}, {\"scales_out\", &scales_out}, {\"packed\", &packed}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "kv_int4_unpack",
+   "line": "      require_cuda_storage(\"kv_int4_unpack\", {{\"packed\", &packed}, {\"scales\", &scales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_forward",
+   "line": "  if (dev_idx && row == 0) require_cuda_storage(\"embedding_fwd\", {{\"idx\", &idx}});  // ENG8H-F1 R-HF2 R-HF3",
+   "class": "allowed_ENG8H-F1_R-HF2_R-HF3_hoisted_guard"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_forward",
+   "line": "  if (dev_idx && row != 0)  // ENG8H-F1 R-HF2 R-HF3",
+   "class": "allowed_ENG8H-F1_R-HF2_R-HF3_hoist_condition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_forward",
+   "line": "    DISPATCH_FLOAT(weight.dtype, T, { require_cuda_storage(\"embedding_fwd\", {{\"weight\", &weight}, {\"idx\", &idx}, {\"out\", &out}}); });",
+   "class": "allowed_ENG8H-F1_R-HF2_R-HF3_dispatch_wrapped_guard"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_forward",
+   "line": "    require_cuda_storage(\"embedding_fwd\", {{\"idx\", &idx}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_forward",
+   "line": "      require_cuda_storage(\"embedding_fwd\", {{\"weight\", &weight}, {\"idx\", &idx}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_backward",
+   "line": "        require_cuda_storage(\"embedding_bwd\", {{\"idx\", &idx}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "embedding_backward",
+   "line": "          require_cuda_storage(\"embedding_bwd\", {{\"grad\", &grad}, {\"idx\", &idx}, {\"gWf\", &gWf}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "axpy_",
+   "line": "  if (other.numel() > 0)  // ENG8H-F1 R-HF2",
+   "class": "allowed_ENG8H-F1_R-HF2_hoist_condition"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "axpy_",
+   "line": "    DISPATCH_FLOAT(other.dtype, T, { require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"other\", &other}}); });",
+   "class": "allowed_ENG8H-F1_R-HF2_dispatch_wrapped_guard"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "axpy_",
+   "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "sgd_step",
+   "line": "    require_cuda_storage(\"sgd_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"buf\", &buf}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "adam_step",
+   "line": "    require_cuda_storage(\"adam_step\", {{\"param\", &param}, {\"grad\", &grad}, {\"m\", &m}, {\"v\", &v}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "slice_nd",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"slice\", {{\"a\", &a}, {\"out\", &out}}); dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.dat",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "reduce_arg",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"arg\", {{\"a\", &a}, {\"out\", &out}}); arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), ou",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "cumsum_nd",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"cumsum\", {{\"a\", &a}, {\"out\", &out}}); cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), ou",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "gather_nd",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"gather\", {{\"a\", &a}, {\"index\", &index}, {\"out\", &out}}); gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int6",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "scatter_add_nd",
+   "line": "  if (n) { DISPATCH_FLOAT(src.dtype, T, { require_cuda_storage(\"scatter_add\", {{\"src\", &src}, {\"index\", &index}, {\"outf\", &outf}}); scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr(",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "topk_nd",
+   "line": "      require_cuda_storage(\"topk\", {{\"a\", &a}, {\"vals\", &vals}, {\"idxs\", &idxs}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "argmax_last_axis",
+   "line": "      require_cuda_storage(\"argmax_last_axis\", {{\"a\", &a}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "flip_nd",
+   "line": "  if (n) { DISPATCH_FLOAT(a.dtype, T, { require_cuda_storage(\"flip\", {{\"a\", &a}, {\"out\", &out}}); flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n);",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "pad_into",
+   "line": "  if (n) { DISPATCH_FLOAT(small.dtype, T, { require_cuda_storage(\"pad_into\", {{\"small\", &small}, {\"big\", &big}}); dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, null",
+   "class": "guard_inserted_in_existing_line"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "fused_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"fused_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "fused_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"fused_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_int4_splitk_dispatch",
+   "line": "      require_cuda_storage(\"apa_selective_int4_splitk_stats_partials\", {{\"q\", &q}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"stats_sum_ws\", &stats_sum_ws}, {\"stats_sumsq_ws\", &stats_sumsq_ws}, {\"bul",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_int4_splitk_dispatch",
+   "line": "      require_cuda_storage(\"apa_selective_int4_splitk_stats_reduce\", {{\"stats_sum_ws\", &stats_sum_ws}, {\"stats_sumsq_ws\", &stats_sumsq_ws}, {\"thr_ws\", &thr_ws}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_int4_splitk_dispatch",
+   "line": "      require_cuda_storage(\"apa_selective_int4_monolithic_stats\", {{\"q\", &q}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"thr_ws\", &thr_ws}, {\"bulk_ws\", cache_bulk ? &bulk_ws : nullptr}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_int4_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_int4_splitk_split\", {{\"q\", &q}, {\"k\", &k}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"v\", &v}, {\"thr_ws\", &thr_ws}, {\"bulk_ws\", cache_bulk ? &bulk_ws : nullptr",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_int4_splitk_dispatch",
+   "line": "    require_cuda_storage(\"apa_selective_int4_splitk_merge\", {{\"part_m\", &part_m}, {\"part_l\", &part_l}, {\"part_acc\", &part_acc}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "qtile_launch_sdpa",
+   "line": "  require_cuda_storage(\"fused_sdpa_noncausal[qtile]\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_append_workspace",
+   "line": "    require_cuda_storage(\"apa_int4_workspace_append_pack\", {{\"k\", &k}, {\"workspace.codes\", &workspace.codes}, {\"workspace.scales\", &workspace.scales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_impl",
+   "line": "    require_cuda_storage(\"apa_selective_attention_int4_workspace\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"workspace.codes\", &workspace->codes}, {\"workspace.scales\", &workspace->scales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_impl",
+   "line": "      require_cuda_storage(\"apa_selective_int4_pack\", {{\"k\", &k}, {\"codes\", codes}, {\"kscales\", kscales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_impl",
+   "line": "        require_cuda_storage(\"apa_selective_attention_int4_impl\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"codes\", codes}, {\"kscales\", kscales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "  // ENG8H-F2 R-HG1. Prior art: scope guards (Alexandrescu and Marginean, 2000); exception safety, the strong",
+   "class": "allowed_ENG8H-F2_R-HG1_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "  // guarantee for the rewound field (Abrahams, 1998). Ours: which field is restored.",
+   "class": "allowed_ENG8H-F2_R-HG1_prior_art"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "  struct ValidRowsRestore {",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "    ApaInt4Workspace* workspace;",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "    int64_t saved;",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "    int uncaught = std::uncaught_exceptions();",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "    ~ValidRowsRestore() {",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "      if (workspace && std::uncaught_exceptions() > uncaught) workspace->valid_rows = saved;",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "    }",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "  } restore{workspace, workspace ? workspace->valid_rows : 0};",
+   "class": "allowed_ENG8H-F2_R-HG1_restore"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_int4_profile",
+   "line": "      workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows);  // ENG8H-F3 R-HH1; prior art: none known to me",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"apa_int4_pack\", {{\"k\", &k}, {\"codes\", &codes}, {\"kscales\", &kscales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"apa_int4_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "        require_cuda_storage(\"apa_int4_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "        require_cuda_storage(\"apa_int4_sdpa_noncausal[qtile]\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"apa_int4_pack\", {{\"k\", &k}, {\"codes\", &codes}, {\"kscales\", &kscales}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"apa_int4_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_int4_sdpa_noncausal",
+   "line": "      require_cuda_storage(\"apa_int4_sdpa_noncausal\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"codes\", &codes}, {\"kscales\", &kscales}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "causal_softmax",
+   "line": "    require_cuda_storage(\"causal_softmax\", {{\"scores\", &scores}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "rms_norm",
+   "line": "      require_cuda_storage(\"rms_norm\", {{\"x\", &x}, {\"w\", &w}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "write_rows",
+   "line": "      require_cuda_storage(\"write_rows\", {{\"buf\", &buf}, {\"src\", &src}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "write_rows",
+   "line": "        require_cuda_storage(\"write_rows\", {{\"buf\", &buf}, {\"src\", &src}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "export_rows",
+   "line": "    require_cuda_storage(\"export_rows\", {{\"cache\", &cache}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "splice_rows",
+   "line": "    require_cuda_storage(\"splice_rows\", {{\"old_cache\", &old_cache}, {\"insert\", &insert}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "rope_apply",
+   "line": "      require_cuda_storage(\"rope_apply\", {{\"x\", &x}, {\"cs\", &cs}, {\"sn\", &sn}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "export_rope_rows",
+   "line": "      require_cuda_storage(\"export_rope_rows\", {{\"cache\", &cache}, {\"cs\", &cs}, {\"sn\", &sn}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "gated_delta_step",
+   "line": "  require_cuda_storage(\"gated_delta_step\", {{\"q\", &q}, {\"k\", &k}, {\"v\", &v}, {\"a\", &a}, {\"b\", &b}, {\"A_neg\", &A_neg}, {\"dt_bias\", &dt_bias}, {\"state\", &state}, {\"new_state\", &new_state}, {\"out\", &out}",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_attention_sp",
+   "line": "      require_cuda_storage(\"apa_selective_attention_sp\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"sinks\", sinks}, {\"selected\", selected}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_fwd_bk4",
+   "line": "    if(diagnostic)require_cuda_storage(\"apa_selective_fwd_bk4\", {{\"q\", &q}, {\"kq\", &kq}, {\"thr\", &thr}, {\"mask\", &mask}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "function": "apa_selective_fwd_bk4",
+   "line": "      require_cuda_storage(\"apa_selective_fwd_bk4\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"out\", &out}, {\"lse\", &lse}, {\"thr\", &thr}, {\"mask\", DIAG ? &mask : nullptr}, {\"cycles\", DIAG ? &cyc",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "removed": "      workspace->valid_rows = k.shape[2] - profile_append_rows;",
+   "class": "FAIL_removed_without_counterpart"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "zeros_checked",
+   "line": "    require_cuda_storage(where, {{\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "matmul",
+   "line": "  require_cuda_storage(\"matmul\", {{\"a\", &a}, {\"b\", &b}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "nonfinite_keys",
+   "line": "  require_cuda_storage(\"causal PV mark keys\", {{\"value\", &value}, {\"flags\", &flags}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "nonfinite_keys",
+   "line": "  require_cuda_storage(\"causal PV key flags\", {{\"flags\", &flags}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "causal_pv_typed",
+   "line": "      require_cuda_storage(\"causal PV select\", {{\"value\", &value}, {\"filtered\", &filtered}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/matmul.cu",
+   "function": "causal_pv_typed",
+   "line": "      require_cuda_storage(\"causal PV\", {{\"group\", &group}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "matmul_backward",
+   "line": "  require_cuda_storage(\"matmul backward\", {{\"a\", &a}, {\"b\", &b}, {\"out\", &out}});",
+   "class": "guard_statement"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "masked_fill",
+   "line": "  if (a.device().is_cuda() && a.data().numel() > 0 &&  // ENG8H-F1 R-HF3",
+   "class": "allowed_ENG8H-F1_R-HF3_hoist_condition"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "masked_fill",
+   "line": "      (a.dtype() == DType::Float32 || a.dtype() == DType::Float16 || a.dtype() == DType::BFloat16))",
+   "class": "allowed_ENG8H-F1_R-HF3_hoist_condition"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "masked_fill",
+   "line": "    tc::require_cuda_storage(\"where\", {{\"c\", &mask.data()}});",
+   "class": "allowed_ENG8H-F1_R-HF3_hoisted_guard"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "cross_entropy",
+   "line": "  const NDArray& lg = logits.data();",
+   "class": "allowed_ENG8H-F1_R-HF3_hoist_condition"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "cross_entropy",
+   "line": "  tc::DeferredStorageCheck pending(\"ew_binary\", {{\"a\", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3",
+   "class": "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "cross_entropy",
+   "line": "                                   lg.device.is_cuda() && lg.ndim() >= 1 &&",
+   "class": "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "function": "cross_entropy",
+   "line": "                                       std::find(lg.shape.begin(), lg.shape.end() - 1, 0) == lg.shape.end() - 1);",
+   "class": "allowed_ENG8H-F2_R-HG2_R-HG3_deferred_check"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "function": "<type Variable>",
+   "line": "  std::vector<bool> parent_active;  // ENG8H-F3 R-HH2",
+   "class": "FAIL_unclassified"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<file scope>",
+   "line": "#include <stdexcept>",
+   "class": "allowed_ENG8H-F1_R-HF4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<file scope>",
+   "line": "struct HostStorageRefusal : std::runtime_error {",
+   "class": "allowed_ENG8H-F1_R-HF4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type HostStorageRefusal>",
+   "line": "  using std::runtime_error::runtime_error;",
+   "class": "allowed_ENG8H-F1_R-HF4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type HostStorageRefusal>",
+   "line": "};",
+   "class": "allowed_ENG8H-F1_R-HF4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<file scope>",
+   "line": "void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands);",
+   "class": "allowed_ENG8-H_R-H1_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<file scope>",
+   "line": "// Runs require_cuda_storage(primitive, operands) at the scope's first require_cuda_storage call.",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<file scope>",
+   "line": "class DeferredStorageCheck {",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": " public:",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  DeferredStorageCheck(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands,",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "                       bool armed);",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  ~DeferredStorageCheck();",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  DeferredStorageCheck(const DeferredStorageCheck&) = delete;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  DeferredStorageCheck& operator=(const DeferredStorageCheck&) = delete;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  const char* primitive;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  std::vector<std::pair<const char*, const NDArray*>> operands;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "  DeferredStorageCheck* previous = nullptr;",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  },
+  {
+   "file": "tensor_cuda/include/tc/core.h",
+   "function": "<type DeferredStorageCheck>",
+   "line": "};",
+   "class": "allowed_ENG8H-F2_R-HG3_R-HG4_helper_declaration"
+  }
+ ]
+}

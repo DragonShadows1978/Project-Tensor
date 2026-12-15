@@ -8527,7 +8527,7 @@ std::vector<float> apa_selective_attention_int4_profile(
   } restore{workspace, workspace ? workspace->valid_rows : 0};
   auto rewind_append = [&]() {
     if (workspace && profile_append_rows > 0)
-      workspace->valid_rows = k.shape[2] - profile_append_rows;
+      workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows);  // ENG8H-F3 R-HH1; prior art: none known to me
   };
   for (int i = 0; i < warmup; ++i) {
     rewind_append();

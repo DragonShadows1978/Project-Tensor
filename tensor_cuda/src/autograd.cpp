@@ -113,8 +113,13 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
   v->requires_grad = req;
   v->op = op;
   if (req) {
+    // ENG8H-F3 R-HH2. Prior art: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;
+    // unverified -- lead to check).
     for (auto& p : parents)
-      if (p.v) v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
+      if (p.v) {
+        v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
+        v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2
+      }
     v->grad_fn = std::move(grad_fn);
   }
   return Tensor(v);
@@ -220,7 +225,7 @@ void Tensor::backward_impl(const NDArray* seed) {
     if (top.second < top.first->parents.size()) {
       Variable* p = top.first->parents[top.second].get();
       top.second++;
-      if (p && p->requires_grad && !visited.count(p)) {
+      if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {
         visited.insert(p);
         stack.push_back({p, 0});
       }

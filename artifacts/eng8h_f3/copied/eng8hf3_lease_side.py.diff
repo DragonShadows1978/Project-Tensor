@@ -1,0 +1,49 @@
+--- scripts/eng8hf2_lease_side.py	2026-12-15 09:44:08.684532996 -0500
++++ scripts/eng8hf3_lease_side.py	2026-12-15 11:39:29.818647879 -0500
+@@ -1,11 +1,11 @@
+-"""ENG8H-F2 L79 lease side (scripts/eng8hf1_lease_side.py with the literals in artifacts/eng8h_f2/copied/eng8hf2_lease_side.py.diff changed; ENG8H-F1 text: scripts/eng8h_lease_side.py with literals changed): run a staged line's sealed argv (the part after `forge-gpu-run --`) from the worktree root
++"""ENG8H-F3 L79 lease side (scripts/eng8hf2_lease_side.py with the literals in artifacts/eng8h_f3/copied/eng8hf3_lease_side.py.diff changed; ENG8H-F2 text: scripts/eng8hf1_lease_side.py with literals changed; ENG8H-F1 text: scripts/eng8h_lease_side.py with literals changed): run a staged line's sealed argv (the part after `forge-gpu-run --`) from the worktree root
+ under `bwrap --dev-bind / / --dev /dev` (no NVIDIA device nodes), with a host-only forge-gpu-lease-check stand-in first
+ on PATH (exit 0 only when no /dev/nvidia* node is visible, else 1), and tmpfs mounts over the line's sealed output
+ folders so nothing lands in the worktree. CUDA_VISIBLE_DEVICES stays 99 (L58), so pytest GPU rows skip and engine
+ CUDA calls fail with no device; the run shows the step's own plumbing (lease check, write-once dir, L103 module check,
+ row children, RESULT.json) end to end.
+ 
+-  python3 -B -P scripts/eng8hf2_lease_side.py <line> [<line> ...]     -> artifacts/eng8h_f2/LEASE_SIDE.json (merged)
++  python3 -B -P scripts/eng8hf3_lease_side.py <line> [<line> ...]     -> artifacts/eng8h_f3/LEASE_SIDE.json (merged)
+ 
+ Prior art: bubblewrap (bwrap) namespaces; ENG5/ENG6 lease-side runs (this repo). No other prior art known to me.
+ """
+@@ -16,7 +16,7 @@
+ import sys
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-BIN = "/tmp/eng8hf2_tmp/leasebin"
++BIN = "/tmp/eng8hf3_tmp/leasebin"
+ CHECK = "#!/bin/sh\nfor n in /dev/nvidia*; do [ -e \"$n\" ] && { echo 'GPU visible: refusing' >&2; exit 1; }; done\nexit 0\n"
+ 
+ 
+@@ -25,19 +25,19 @@
+     with open(os.path.join(BIN, "forge-gpu-lease-check"), "w") as f:
+         f.write(CHECK)
+     os.chmod(os.path.join(BIN, "forge-gpu-lease-check"), 0o755)
+-    lines = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f2/GPU_LINES.json")))["lines"]
+-    out_path = os.path.join(ROOT, "artifacts/eng8h_f2/LEASE_SIDE.json")
++    lines = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f3/GPU_LINES.json")))["lines"]
++    out_path = os.path.join(ROOT, "artifacts/eng8h_f3/LEASE_SIDE.json")
+     res = json.load(open(out_path)) if os.path.exists(out_path) else {"method": __doc__, "rows": {}}
+     for name in sys.argv[1:]:
+         argv = lines[name]["command"].split(" -- ", 1)[1]
+-        sealed = ["artifacts/eng8h_f2/gpu"] + (["artifacts/eng8h_f2/suite/gpu_G"]
++        sealed = ["artifacts/eng8h_f3/gpu"] + (["artifacts/eng8h_f3/suite/gpu_H"]
+                                            if name.startswith("gpu_") else [])
+         for s in sealed:
+             os.makedirs(os.path.join(ROOT, s), exist_ok=True)
+         cmd = ["bwrap", "--dev-bind", "/", "/", "--dev", "/dev", "--chdir", ROOT]
+         for s in sealed:
+             cmd += ["--tmpfs", os.path.join(ROOT, s)]
+-        shell = f"{argv}; rc=$?; cat artifacts/eng8h_f2/gpu/{name}/RESULT.json 2>/dev/null; exit $rc"
++        shell = f"{argv}; rc=$?; cat artifacts/eng8h_f3/gpu/{name}/RESULT.json 2>/dev/null; exit $rc"
+         env = dict(os.environ, PATH=BIN + os.pathsep + os.environ["PATH"], CUDA_VISIBLE_DEVICES="99",
+                    PYTHONDONTWRITEBYTECODE="1")
+         t0 = datetime.datetime.now(datetime.timezone.utc).isoformat()
