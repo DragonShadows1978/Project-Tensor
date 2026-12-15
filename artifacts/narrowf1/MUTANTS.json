@@ -1,0 +1,93 @@
+{
+ "written": "2026-12-15T02:03:41.933882+00:00",
+ "order": "orders/NARROW_F1_REV1B_FIXES.md (F7, L41, L47, L77)",
+ "base_tree": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/build-narrowf1/F/src_root/tensor_cuda",
+ "base_sources": {
+  "src/kernels.cu": "34bac07de105b2b983aee28272c11fc686fc7e07cbddb0d394ff1d2ed440f6fc",
+  "src/bindings.cpp": "c1810f59e1740d58a5702d3a6a2d87eb7f52b9cd8cdaa29685863cdb5145a3c4"
+ },
+ "verdict_rule": "killed: the named killing test fails AND the killing row's record carries 'NARROWF1 <id>' (cpu: the row's captured stderr; model: the matched source line in the site's record)",
+ "f7_split": "the order's f7 ('each R-6(b) device comparison dropped') is f7a and f7b; R-F8 allows a CPU row, built from zero-element tensors labelled cuda:0 (no GPU), so neither is a GPU line",
+ "mutants": [
+  {
+   "id": "f1",
+   "file": "src/bindings.cpp",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_refusals.py::test_f1_row[RF1_sort_rank0]",
+   "killing_row": "RF1_sort_rank0",
+   "find": "        if (t.shape().empty())  // NARROW-F1 R-F1\n          throw std::runtime_error(\"Tensor.sort: t must have rank >= 1 (got a rank-0 tensor); refused\");\n",
+   "replace": "        fprintf(stderr, \"NARROWF1 f1\\n\");\n",
+   "expected_failure": "the rank-0 sort reaches t.shape().back() on an empty shape (REV1B B1's out-of-range read): the child does not report the expected refusal (it raises another error, returns or dies)"
+  },
+  {
+   "id": "f2",
+   "file": "src/kernels.cu",
+   "kill": "model",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_models.py::test_f2_site_in_range[apa_qg_kernel:mid]",
+   "killing_row": "apa_qg_kernel:mid",
+   "find": "  while (lo < hi) { int mid = lo + (hi - lo) / 2; if (ld<T>(boundaries, mid) < x) lo = mid + 1; else hi = mid; }\n",
+   "replace": "  while (lo < hi) { int mid = (lo + hi) >> 1; if (ld<T>(boundaries, mid) < x) lo = mid + 1; else hi = mid; }  // NARROWF1 f2\n",
+   "expected_failure": "assert not bad fails: the site's rows report a signed overflow at REV1B's operands and the sample (lo + hi = 2415919105 at nb = 1610612736)"
+  },
+  {
+   "id": "f3",
+   "file": "src/kernels.cu",
+   "kill": "model",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_models.py::test_f2_site_in_range[apa_blend_softmax_kernel2#0]",
+   "killing_row": "apa_blend_softmax_kernel2#0",
+   "find": "    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n",
+   "replace": "    for (int j = lo + tid; j < hi; j += nt) {  // NARROWF1 f3\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n",
+   "expected_failure": "assert not bad fails: the site's rows report a signed overflow at REV1B's operands and the sample (lo + tid = 2147483648 at S = INT_MAX, lo = S - 1, tid = 2)"
+  },
+  {
+   "id": "f4",
+   "file": "src/kernels.cu",
+   "kill": "model",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_models.py::test_f2_site_in_range[int4_gemm_fused_kernel:k0]",
+   "killing_row": "int4_gemm_fused_kernel:k0",
+   "find": "  for (int64_t k0 = 0; k0 < K; k0 += TC_I4_TILE) {\n    // load x[row, k0+tx]\n",
+   "replace": "  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {  // NARROWF1 f4\n    // load x[row, k0+tx]\n",
+   "expected_failure": "assert not bad fails: the site's rows report a signed overflow at REV1B's operands and the sample (k0 = 2147483632 + 16 at K = 2147483646)"
+  },
+  {
+   "id": "f5",
+   "file": "src/kernels.cu",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_refusals.py::test_f1_row[RF5_blend_f32_f16]",
+   "killing_row": "RF5_blend_f32_f16",
+   "find": "  if (rank.dtype != bulk.dtype)  // NARROW-F1 R-F5\n    throw std::runtime_error(\"apa_blend_softmax: dtype mismatch\");\n",
+   "replace": "  fprintf(stderr, \"NARROWF1 f5\\n\");\n",
+   "expected_failure": "assert rec['message'] == exp[1] (or the RuntimeError / 0-call assertion before it) fails: the row is no longer refused with this ruling's message (the call reaches the kernel launch: CUDA calls > 0)"
+  },
+  {
+   "id": "f6",
+   "file": "src/kernels.cu",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_refusals.py::test_f1_row[RF6_int4_k0_N]",
+   "killing_row": "RF6_int4_k0_N",
+   "find": "  check_int_value(\"int4_linear_fused\", \"M (rows of x)\", M);\n  check_int_value(\"int4_linear_fused\", \"N = packed.shape[0]\", N);\n  if (K == 0) return zeros_checked(os, x.dtype, x.device, \"int4_linear_fused zero fill\");  // NARROW-F1 R-F6\n",
+   "replace": "  fprintf(stderr, \"NARROWF1 f6\\n\");\n  if (K == 0) return zeros_checked(os, x.dtype, x.device, \"int4_linear_fused zero fill\");\n  check_int_value(\"int4_linear_fused\", \"M (rows of x)\", M);\n  check_int_value(\"int4_linear_fused\", \"N = packed.shape[0]\", N);\n",
+   "expected_failure": "assert rec['outcome'] == 'raised' fails: the call returns the (0, 2147483648) zero fill (REV1B M1)"
+  },
+  {
+   "id": "f7a",
+   "file": "src/kernels.cu",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_refusals.py::test_i1_catalogue[R6b_device_boundaries]",
+   "killing_row": "R6b_device_boundaries",
+   "find": "  if (boundaries.device.type != rotated.device.type || boundaries.device.index != rotated.device.index ||\n      codebook.device.type != rotated.device.type || codebook.device.index != rotated.device.index)\n",
+   "replace": "  fprintf(stderr, \"NARROWF1 f7a\\n\");\n  if (codebook.device.type != rotated.device.type || codebook.device.index != rotated.device.index)\n",
+   "expected_failure": "assert rec['message'] == exp[1] (or the RuntimeError / 0-call assertion before it) fails: the row is no longer refused with this ruling's message (the codebook-size refusal fires instead of the device refusal)"
+  },
+  {
+   "id": "f7b",
+   "file": "src/kernels.cu",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_f1_refusals.py::test_i1_catalogue[R6b_device_codebook]",
+   "killing_row": "R6b_device_codebook",
+   "find": "  if (boundaries.device.type != rotated.device.type || boundaries.device.index != rotated.device.index ||\n      codebook.device.type != rotated.device.type || codebook.device.index != rotated.device.index)\n",
+   "replace": "  fprintf(stderr, \"NARROWF1 f7b\\n\");\n  if (boundaries.device.type != rotated.device.type || boundaries.device.index != rotated.device.index)\n",
+   "expected_failure": "assert rec['message'] == exp[1] (or the RuntimeError / 0-call assertion before it) fails: the row is no longer refused with this ruling's message (the codebook-size refusal fires instead of the device refusal)"
+  }
+ ]
+}

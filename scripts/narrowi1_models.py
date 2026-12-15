@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INT_MAX = (1 << 31) - 1
 SAMPLE = [INT_MAX, 1 << 31, (1 << 32) - 1, 1 << 32, (1 << 32) + 5]
 TILE = 16
+GRID_Y_MAX = 65535  # NARROW-F1 R-F7: CUDA grid y-dimension limit (CUDA C++ Programming Guide; kernels.cu kMaxGridY)
 
 
 def i32(v):
@@ -50,13 +51,24 @@ def helper_bound(src):
     return lambda v: v < 0 or v > INT_MAX
 
 
-def checks(src, signature, entry_arg):
+def unconditional(b, pos):
+    line_start = b.rfind("\n", 0, pos) + 1
+    if b[line_start:pos].strip():
+        return False
+    if b[:pos].count("{") - b[:pos].count("}") != 1:
+        return False
+    prev = [re.sub(r"\s*//.*$", "", ln).strip() for ln in b[:line_start].split("\n")]
+    prev = [ln for ln in prev if ln]
+    return not prev or prev[-1].endswith((";", "{", "}"))
+
+
+def checks(src, signature, entry_arg, with_pos=False):
     b = body(src, signature)
     cut = b.find("NDArray out(")
     b = b[:cut] if cut >= 0 else b
     out = []
     for m in re.finditer(r'check_int_value\(' + re.escape(entry_arg) + r', "([^"]+)", ([^;]+)\);', b):
-        out.append((m.group(1), m.group(2).strip()))
+        out.append((m.group(1), m.group(2).strip()) + ((unconditional(b, m.start()),) if with_pos else ()))
     return out
 
 
@@ -66,6 +78,11 @@ def pyexpr(expr, ops):
 
 
 def tile_effect(M, N, K, G, gs):
+    gy, gx = (M + TILE - 1) // TILE, (N + TILE - 1) // TILE
+    if gy > INT_MAX or gx > INT_MAX:
+        return "refused (launch grid)"
+    if gy > GRID_Y_MAX:
+        return "invalid launch"
     rows = min(M, max(i32(M), 0)) if i32(M) != M else M
     cols = min(N, max(i32(N), 0)) if i32(N) != N else N
     if rows == 0 or cols == 0:
@@ -121,6 +138,16 @@ def k_for_bytes3(v):
     return k
 
 
+def intn_bytes3_ops(v):
+    for k in range(k_for_bytes3(v), k_for_bytes3(v) + 3):
+        if (3 * k + 7) // 8 != v:
+            continue
+        for gs in range(max(1, -(-k // INT_MAX)), 1 << 21):
+            if k % gs == 0:
+                return intn_ops(K=k, gs=gs, bits=3)
+    raise ValueError(f"no divisible K with bytes {v}")
+
+
 I4 = ("NDArray int4_linear_fused(", '"int4_linear_fused"')
 IN = ("NDArray intn_linear_fused(", '"intn_linear_fused"')
 MXL = ("static NDArray mxfp4_linear_launch(", "where")
@@ -140,7 +167,7 @@ MODELS = {
     "D8b": (*IN, "N", lambda v: intn_ops(M=2, N=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
     "D8c": (*IN, "K", lambda v: intn_ops(K=v, gs=1 << 30) if v % (1 << 30) == 0 else intn_ops(K=v, gs=1),
             lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], o["group_size"])),
-    "D8d": (*IN, "bytes", lambda v: intn_ops(K=k_for_bytes3(v), gs=4, bits=3),
+    "D8d": (*IN, "bytes", intn_bytes3_ops,
             lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
     "D8e": (*IN, "G", lambda v: intn_ops(K=v, gs=1), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
     "D9": (*MXL, "N", lambda v: mx_ops(N=v), lambda o: gemv_effect(o["N"], o["K"], o["G"])),
@@ -151,49 +178,57 @@ MODELS = {
     "D10d": (*MXL, "G", lambda v: mx_ops(G=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 32)),
 }
 REGISTERED = ["D2", "D3", "D4", "D5", "D6a", "D8b", "D8d", "D8e", "D9", "D10a", "D10b", "D10d"]
+REACH_REQUIRED = {"D8d"}
 GPU_FIT = {"D6c": ("D6c", 1 << 31), "D8c": ("D8c", 1 << 31), "D10c": ("D10c", 1 << 31), "D6b": ("D6b", 1 << 31),
            "D7": ("D7", 1 << 31), "D8a": ("D8a", 1 << 31)}
 def label_for(chks, operand):
-    for lab, expr in chks:
+    for lab, expr, unc in chks:
         if lab.split()[0] == operand:
-            return lab, expr
-    return None, None
+            return lab, expr, unc
+    return None, None, None
 
 
 def run_model(src, mid):
     sig, entry_arg, operand, mkops, effect = MODELS[mid]
     refuses = helper_bound(src)
-    chks = checks(src, sig, entry_arg)
-    lab, expr = label_for(chks, operand)
-    rows, ok = [], lab is not None
+    chks = checks(src, sig, entry_arg, with_pos=True)
+    lab, expr, unc = label_for(chks, operand)
+    rows, ok = [], lab is not None and bool(unc)
     for v in SAMPLE:
         ops = mkops(v)
         if ops is None:
             rows.append({"value": v, "skipped": "operand not representable (K = 32 * G)"})
             continue
-        evaluated = [(l, pyexpr(e, ops)) for l, e in chks]
+        evaluated = [(l, pyexpr(e, ops)) for l, e, _ in chks]
         first = next(((l, x) for l, x in evaluated if refuses(x)), None)
         own = pyexpr(expr, ops) if expr else None
         differs = i32(v) != v
+        earlier = [l for l, x in evaluated[:[l for l, _ in evaluated].index(lab)] if refuses(x)] if lab else []
+        divisible = ops["K"] % ops["group_size"] == 0 if "group_size" in ops else True
         r = {"value": v, "int32": i32(v), "differs": differs, "refused": first is not None,
              "refused_by": first[0] if first else None, "own_check_value": own,
-             "own_check_refuses": refuses(own) if own is not None else None, "effect_on_B": effect(ops)}
-        if differs and first is None:
+             "own_check_refuses": refuses(own) if own is not None else None, "effect_on_B": effect(ops),
+             "own_check_unconditional": unc, "reaches_own_check": not earlier and divisible,
+             "operands": {k: ops[k] for k in sorted(ops)}}
+        if differs and not (own is not None and refuses(own) and unc):
             ok = False
-            r["violation"] = "int32 differs but the fixed entry does not refuse"
+            r["violation"] = "int32 differs but the target check itself does not refuse unconditionally"
+        if mid in REACH_REQUIRED and not r["reaches_own_check"]:
+            ok = False
+            r["violation"] = "the modelled input does not reach the target check (an earlier check or divisibility)"
         if v == INT_MAX and (own is None or refuses(own)):
             ok = False
             r["violation"] = "the operand's own check refuses INT_MAX"
         rows.append(r)
     return {"model": mid, "entry_signature": sig, "operand": operand, "check_label": lab, "check_expr": expr,
-            "checks_in_order": chks, "rows": rows, "i_pass": ok}
+            "check_unconditional": unc, "checks_in_order": chks, "rows": rows, "i_pass": ok}
 
 
 def gpu_compare(mid):
     line, v = GPU_FIT[mid]
     _, _, _, mkops, effect = MODELS[mid]
     pred = effect(mkops(v))
-    vp = os.path.join(ROOT, "artifacts/narrowi1/gpu", line.lower(), "VERDICT.json")
+    vp = os.path.join(ROOT, "artifacts/narrowf1/gpu", line.lower(), "VERDICT.json")
     if not os.path.exists(vp):
         return {"model": mid, "line": line, "value": v, "predicted_B_effect": pred, "status": "provisional"}
     got = json.load(open(vp)).get("B_effect")

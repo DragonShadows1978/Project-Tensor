@@ -2052,6 +2052,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
         return py::make_tuple(std::get<0>(pr), std::get<1>(pr));
       }, py::arg("k"), py::arg("largest") = true)
       .def("sort", [](Tensor& t, bool descending) {
+        if (t.shape().empty())  // NARROW-F1 R-F1
+          throw std::runtime_error("Tensor.sort: t must have rank >= 1 (got a rank-0 tensor); refused");
         check_int_arg("Tensor.sort", "t.shape[-1]", t.shape().back(), 0);
         auto pr = ops::topk(t, t.shape().back(), descending);
         return py::make_tuple(std::get<0>(pr), std::get<1>(pr));

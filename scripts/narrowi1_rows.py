@@ -72,6 +72,24 @@ row("R6b_dtype_codebook", "G2", QG, f, s, ("refuse", "apa_quantize_gather: bound
                                                      "rotated's dtype float32 (got float32 and float16); refused"))
 
 
+def qg_dev(dev_b, dev_c):
+    def f(tc, E, T):
+        def z(dev):
+            return tc._C.tensor(np.zeros(0, np.float32), dev, False)
+        return tc._C.apa_quantize_gather(z("cuda"), z(dev_b), z(dev_c))
+    return f, [([0], "float32")] * 3
+
+
+f, s = qg_dev("cpu", "cuda")
+row("R6b_device_boundaries", "G2", QG, f, s, ("refuse", "apa_quantize_gather: boundaries and codebook must be on "
+                                                        "rotated's device cuda:0 (got cpu and cuda:0); refused"),
+    "NARROW-F1 R-F8: zero-element tensors labelled cuda:0 hold no memory, so no GPU is needed")
+f, s = qg_dev("cuda", "cpu")
+row("R6b_device_codebook", "G2", QG, f, s, ("refuse", "apa_quantize_gather: boundaries and codebook must be on "
+                                                      "rotated's device cuda:0 (got cuda:0 and cpu); refused"),
+    "NARROW-F1 R-F8: as R6b_device_boundaries, with the codebook on the host")
+
+
 # ---- D2 / D3 / R-6 (a): blend softmax
 def blend(bshape, rshape=None, Lq=0, window=0):
     def f(tc, E, T):
@@ -242,7 +260,8 @@ def gsa(Lq=0, window=0, cached=False, debug=False):
             return tc.apa_gemm_selective_attention(q, k, v, 0.125, 1.0, True, Lq=Lq, row0=0, window=window,
                                                    k_codes=E([1, 1, 8, 64], U8), k_scales=E([1, 1, 8], "float32"))
         return tc.apa_gemm_selective_attention(q, k, v, 0.125, 1.0, True, Lq=Lq, row0=0, window=window)
-    return f, [([1, 2, 4, 64], "bfloat16"), ([1, 1, 8, 64], "bfloat16"), ([1, 1, 8, 64], "bfloat16")]
+    return f, [([1, 2, 4, 64], "bfloat16"), ([1, 1, 8, 64], "bfloat16"), ([1, 1, 8, 64], "bfloat16")] + (
+        [([1, 1, 8, 64], U8), ([1, 1, 8], "float32")] if cached else [])
 
 
 SCALAR_NEXT = {"gsa": "apa_gemm_selective_attention requires one CUDA device",

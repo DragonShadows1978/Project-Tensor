@@ -1,0 +1,1547 @@
+{
+ "tree": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda",
+ "entries": [
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray apa_quantize_gather(",
+   "first_line": 2139,
+   "last_line": 2167,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2166,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray apa_blend_softmax(const NDArray& bulk",
+   "first_line": 4468,
+   "last_line": 4510,
+   "shape_reads": [
+    {
+     "operand": "bulk",
+     "index": "nd-1",
+     "line": 4474,
+     "text": "int64_t S = bulk.shape[nd-1];",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "bulk",
+     "index": "nd-2",
+     "line": 4480,
+     "text": "int64_t Lchunk = (nd >= 2) ? bulk.shape[nd-2] : (bulk.numel() / (S > 0 ? S : 1));",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "bulk",
+     "index": "-1",
+     "line": 4482,
+     "text": "check_int_value(\"apa_blend_softmax\", \"S = bulk.shape[-1]\", S);",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 4487,
+     "text": "if (S == 0 || bulk.numel() == 0) return out;"
+    },
+    {
+     "line": 4509,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray apa_blend_softmax_sink(",
+   "first_line": 4630,
+   "last_line": 4667,
+   "shape_reads": [
+    {
+     "operand": "bulk",
+     "index": "0",
+     "line": 4639,
+     "text": "int64_t B = bulk.shape[0], H = bulk.shape[1], L = bulk.shape[2], S = bulk.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "bulk",
+       "line": 4633,
+       "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+      }
+     ]
+    },
+    {
+     "operand": "bulk",
+     "index": "1",
+     "line": 4639,
+     "text": "int64_t B = bulk.shape[0], H = bulk.shape[1], L = bulk.shape[2], S = bulk.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "bulk",
+       "line": 4633,
+       "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+      }
+     ]
+    },
+    {
+     "operand": "bulk",
+     "index": "2",
+     "line": 4639,
+     "text": "int64_t B = bulk.shape[0], H = bulk.shape[1], L = bulk.shape[2], S = bulk.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "bulk",
+       "line": 4633,
+       "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+      }
+     ]
+    },
+    {
+     "operand": "bulk",
+     "index": "3",
+     "line": 4639,
+     "text": "int64_t B = bulk.shape[0], H = bulk.shape[1], L = bulk.shape[2], S = bulk.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "bulk",
+       "line": 4633,
+       "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+      }
+     ]
+    },
+    {
+     "operand": "sinks",
+     "index": "0",
+     "line": 4640,
+     "text": "if (sinks.ndim() != 1 || sinks.shape[0] != H)",
+     "rank_guard_before": [
+      {
+       "operand": "sinks",
+       "line": 4640,
+       "text": "if (sinks.ndim() != 1 || sinks.shape[0] != H)"
+      }
+     ]
+    },
+    {
+     "operand": "bulk",
+     "index": "3",
+     "line": 4643,
+     "text": "check_int_value(\"apa_blend_softmax_sink\", \"S = bulk.shape[3]\", S);",
+     "rank_guard_before": [
+      {
+       "operand": "bulk",
+       "line": 4633,
+       "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "bulk",
+     "line": 4633,
+     "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+    },
+    {
+     "operand": "rank",
+     "line": 4633,
+     "text": "if (bulk.ndim() != 4 || rank.ndim() != 4)"
+    },
+    {
+     "operand": "sinks",
+     "line": 4640,
+     "text": "if (sinks.ndim() != 1 || sinks.shape[0] != H)"
+    }
+   ],
+   "returns": [
+    {
+     "line": 4646,
+     "text": "if (rows > std::numeric_limits<int>::max() && bulk.numel() == 0) return out;"
+    },
+    {
+     "line": 4666,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static int64_t validate_int4_weight(",
+   "first_line": 4711,
+   "last_line": 4741,
+   "shape_reads": [
+    {
+     "operand": "packed",
+     "index": "1",
+     "line": 4725,
+     "text": "const int64_t K = checked_extent_mul(where, \"K (2 * packed.shape[1])\", packed.shape[1], 2);",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 4714,
+       "text": "if (packed.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "1",
+     "line": 4725,
+     "text": "const int64_t K = checked_extent_mul(where, \"K (2 * packed.shape[1])\", packed.shape[1], 2);",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 4714,
+       "text": "if (packed.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "1",
+     "line": 4727,
+     "text": "throw std::runtime_error(w + \": in_features K = \" + std::to_string(K) + \" (2 * packed.shape[1]) must be divisible \"",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 4714,
+       "text": "if (packed.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 4729,
+     "text": "const Shape want{packed.shape[0], K / group_size};",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 4714,
+       "text": "if (packed.ndim() != 2)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "packed",
+     "line": 4714,
+     "text": "if (packed.ndim() != 2)"
+    },
+    {
+     "operand": "scales",
+     "line": 4718,
+     "text": "if (scales.ndim() != 2)"
+    }
+   ],
+   "returns": [
+    {
+     "line": 4740,
+     "text": "return K;"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static void validate_int4_x(",
+   "first_line": 4743,
+   "last_line": 4748,
+   "shape_reads": [
+    {
+     "operand": "x",
+     "index": "x.ndim() - 1",
+     "line": 4745,
+     "text": "if (x.shape[x.ndim() - 1] != K)",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 4744,
+       "text": "if (x.ndim() == 0) throw std::runtime_error(std::string(where) + \": x must have rank >= 1 (got a rank-0 tensor)\");"
+      }
+     ]
+    },
+    {
+     "operand": "x",
+     "index": "-1",
+     "line": 4746,
+     "text": "throw std::runtime_error(std::string(where) + \": x.shape[-1] = \" + std::to_string(x.shape[x.ndim() - 1]) +",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 4744,
+       "text": "if (x.ndim() == 0) throw std::runtime_error(std::string(where) + \": x must have rank >= 1 (got a rank-0 tensor)\");"
+      }
+     ]
+    },
+    {
+     "operand": "x",
+     "index": "x.ndim() - 1",
+     "line": 4746,
+     "text": "throw std::runtime_error(std::string(where) + \": x.shape[-1] = \" + std::to_string(x.shape[x.ndim() - 1]) +",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 4744,
+       "text": "if (x.ndim() == 0) throw std::runtime_error(std::string(where) + \": x must have rank >= 1 (got a rank-0 tensor)\");"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "1",
+     "line": 4747,
+     "text": "\" must equal K = \" + std::to_string(K) + \" (2 * packed.shape[1])\");",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "x",
+     "line": 4744,
+     "text": "if (x.ndim() == 0) throw std::runtime_error(std::string(where) + \": x must have rank >= 1 (got a rank-0 tensor)\");"
+    }
+   ],
+   "returns": [],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray int4_linear_fused(",
+   "first_line": 4883,
+   "last_line": 4953,
+   "shape_reads": [
+    {
+     "operand": "x",
+     "index": "nd - 1",
+     "line": 4889,
+     "text": "int64_t K = x.shape[nd - 1];",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 4890,
+     "text": "int64_t N = packed.shape[0];",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "x",
+     "index": "d",
+     "line": 4892,
+     "text": "for (int d = 0; d < nd - 1; ++d) os.push_back(x.shape[d]);",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 4898,
+     "text": "check_int_value(\"int4_linear_fused\", \"N = packed.shape[0]\", N);",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "x",
+     "index": "-1",
+     "line": 4900,
+     "text": "check_int_value(\"int4_linear_fused\", \"K = x.shape[-1]\", K);",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 4894,
+     "text": "if (K == 0) return zeros_checked(os, x.dtype, x.device, \"int4_linear_fused zero fill\");"
+    },
+    {
+     "line": 4903,
+     "text": "if (M == 0 || N == 0) return out;"
+    },
+    {
+     "line": 4936,
+     "text": "return out;"
+    },
+    {
+     "line": 4952,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [
+    4897,
+    4898
+   ],
+   "returns_before_mn_checks": [
+    {
+     "line": 4894,
+     "text": "if (K == 0) return zeros_checked(os, x.dtype, x.device, \"int4_linear_fused zero fill\");"
+    }
+   ]
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static inline void validate_intn_weight(",
+   "first_line": 5166,
+   "last_line": 5198,
+   "shape_reads": [
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 5188,
+     "text": "int64_t N = packed.shape[0];",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 5185,
+       "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "1",
+     "line": 5191,
+     "text": "if (packed.shape[1] != bytes)",
+     "rank_guard_before": [
+      {
+       "operand": "packed",
+       "line": 5185,
+       "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "0",
+     "line": 5193,
+     "text": "if (scales.shape[0] != N || scales.shape[1] != G)",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5185,
+       "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "1",
+     "line": 5193,
+     "text": "if (scales.shape[0] != N || scales.shape[1] != G)",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5185,
+       "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "zeros",
+     "index": "0",
+     "line": 5196,
+     "text": "(zeros.ndim() != 2 || zeros.shape[0] != N || zeros.shape[1] != G))",
+     "rank_guard_before": [
+      {
+       "operand": "zeros",
+       "line": 5196,
+       "text": "(zeros.ndim() != 2 || zeros.shape[0] != N || zeros.shape[1] != G))"
+      }
+     ]
+    },
+    {
+     "operand": "zeros",
+     "index": "1",
+     "line": 5196,
+     "text": "(zeros.ndim() != 2 || zeros.shape[0] != N || zeros.shape[1] != G))",
+     "rank_guard_before": [
+      {
+       "operand": "zeros",
+       "line": 5196,
+       "text": "(zeros.ndim() != 2 || zeros.shape[0] != N || zeros.shape[1] != G))"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "packed",
+     "line": 5185,
+     "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+    },
+    {
+     "operand": "scales",
+     "line": 5185,
+     "text": "if (packed.ndim() != 2 || scales.ndim() != 2)"
+    },
+    {
+     "operand": "zeros",
+     "line": 5196,
+     "text": "(zeros.ndim() != 2 || zeros.shape[0] != N || zeros.shape[1] != G))"
+    }
+   ],
+   "returns": [],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray intn_linear_fused(",
+   "first_line": 5338,
+   "last_line": 5407,
+   "shape_reads": [
+    {
+     "operand": "x",
+     "index": "x.ndim() - 1",
+     "line": 5345,
+     "text": "if (x.shape[x.ndim() - 1] != K)",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 5341,
+       "text": "if (x.ndim() < 1)"
+      }
+     ]
+    },
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 5350,
+     "text": "int64_t N = packed.shape[0];",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "packed",
+     "index": "0",
+     "line": 5355,
+     "text": "check_int_value(\"intn_linear_fused\", \"N = packed.shape[0]\", N);",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "x",
+     "index": "d",
+     "line": 5360,
+     "text": "for (int d = 0; d < x.ndim() - 1; ++d) os.push_back(x.shape[d]);",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 5341,
+       "text": "if (x.ndim() < 1)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "x",
+     "line": 5341,
+     "text": "if (x.ndim() < 1)"
+    }
+   ],
+   "returns": [
+    {
+     "line": 5363,
+     "text": "if (M == 0 || N == 0) return out;"
+    },
+    {
+     "line": 5389,
+     "text": "return out;"
+    },
+    {
+     "line": 5406,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [
+    5354,
+    5355
+   ],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static inline void validate_mxfp4_weight(",
+   "first_line": 5555,
+   "last_line": 5570,
+   "shape_reads": [
+    {
+     "operand": "blocks",
+     "index": "2",
+     "line": 5564,
+     "text": "if (blocks.shape[2] != 16)",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5561,
+       "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "0",
+     "line": 5567,
+     "text": "if (blocks.shape[0] != scales.shape[0] ||",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5561,
+       "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "0",
+     "line": 5567,
+     "text": "if (blocks.shape[0] != scales.shape[0] ||",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5561,
+       "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "1",
+     "line": 5568,
+     "text": "blocks.shape[1] != scales.shape[1])",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5561,
+       "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "1",
+     "line": 5568,
+     "text": "blocks.shape[1] != scales.shape[1])",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5561,
+       "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "blocks",
+     "line": 5561,
+     "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+    },
+    {
+     "operand": "scales",
+     "line": 5561,
+     "text": "if (blocks.ndim() != 3 || scales.ndim() != 2)"
+    }
+   ],
+   "returns": [],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static inline void validate_mxfp4_expert_weight(",
+   "first_line": 5572,
+   "last_line": 5591,
+   "shape_reads": [
+    {
+     "operand": "blocks",
+     "index": "3",
+     "line": 5582,
+     "text": "if (blocks.shape[3] != 16)",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "0",
+     "line": 5585,
+     "text": "if (blocks.shape[0] != scales.shape[0] ||",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "0",
+     "line": 5585,
+     "text": "if (blocks.shape[0] != scales.shape[0] ||",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "1",
+     "line": 5586,
+     "text": "blocks.shape[1] != scales.shape[1] ||",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "1",
+     "line": 5586,
+     "text": "blocks.shape[1] != scales.shape[1] ||",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "2",
+     "line": 5587,
+     "text": "blocks.shape[2] != scales.shape[2])",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "scales",
+     "index": "2",
+     "line": 5587,
+     "text": "blocks.shape[2] != scales.shape[2])",
+     "rank_guard_before": [
+      {
+       "operand": "scales",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "0",
+     "line": 5589,
+     "text": "if (expert_idx < 0 || expert_idx >= blocks.shape[0])",
+     "rank_guard_before": [
+      {
+       "operand": "blocks",
+       "line": 5579,
+       "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "blocks",
+     "line": 5579,
+     "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+    },
+    {
+     "operand": "scales",
+     "line": 5579,
+     "text": "if (blocks.ndim() != 4 || scales.ndim() != 3)"
+    }
+   ],
+   "returns": [],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "static NDArray mxfp4_linear_launch(",
+   "first_line": 5593,
+   "last_line": 5661,
+   "shape_reads": [
+    {
+     "operand": "x",
+     "index": "x.ndim() - 1",
+     "line": 5608,
+     "text": "if (x.shape[x.ndim() - 1] != K)",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 5598,
+       "text": "if (x.ndim() < 1)"
+      }
+     ]
+    },
+    {
+     "operand": "blocks",
+     "index": "-2",
+     "line": 5612,
+     "text": "throw std::runtime_error(std::string(where) + \": blocks has 0 groups (blocks.shape[-2] = 0, so K = 0) for a \"",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "x",
+     "index": "d",
+     "line": 5615,
+     "text": "for (int d = 0; d < x.ndim() - 1; ++d) os.push_back(x.shape[d]);",
+     "rank_guard_before": [
+      {
+       "operand": "x",
+       "line": 5598,
+       "text": "if (x.ndim() < 1)"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "x",
+     "line": 5598,
+     "text": "if (x.ndim() < 1)"
+    }
+   ],
+   "returns": [
+    {
+     "line": 5618,
+     "text": "if (M == 0 || N == 0) return out;"
+    },
+    {
+     "line": 5643,
+     "text": "return out;"
+    },
+    {
+     "line": 5660,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [
+    5604,
+    5605
+   ],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray mxfp4_linear(const NDArray& x",
+   "first_line": 5663,
+   "last_line": 5673,
+   "shape_reads": [
+    {
+     "operand": "blocks",
+     "index": "0",
+     "line": 5670,
+     "text": "blocks.shape[0],",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "blocks",
+     "index": "1",
+     "line": 5671,
+     "text": "blocks.shape[1],",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 5666,
+     "text": "return mxfp4_linear_launch("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/kernels.cu",
+   "signature": "NDArray mxfp4_linear_expert(const NDArray& x",
+   "first_line": 5675,
+   "last_line": 5692,
+   "shape_reads": [
+    {
+     "operand": "blocks",
+     "index": "1",
+     "line": 5679,
+     "text": "int64_t N = blocks.shape[1];",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "blocks",
+     "index": "2",
+     "line": 5680,
+     "text": "int64_t G = blocks.shape[2];",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 5685,
+     "text": "return mxfp4_linear_launch("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/gemm_apa.cu",
+   "signature": "SbShape validate(const NDArray& q",
+   "first_line": 74,
+   "last_line": 121,
+   "shape_reads": [
+    {
+     "operand": "q",
+     "index": "0",
+     "line": 87,
+     "text": "const int64_t B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "q",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "q",
+     "index": "1",
+     "line": 87,
+     "text": "const int64_t B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "q",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "q",
+     "index": "2",
+     "line": 87,
+     "text": "const int64_t B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "q",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "q",
+     "index": "3",
+     "line": 87,
+     "text": "const int64_t B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+     "rank_guard_before": [
+      {
+       "operand": "q",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "k",
+     "index": "1",
+     "line": 88,
+     "text": "const int64_t KVH = k.shape[1], S = k.shape[2];",
+     "rank_guard_before": [
+      {
+       "operand": "k",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "k",
+     "index": "2",
+     "line": 88,
+     "text": "const int64_t KVH = k.shape[1], S = k.shape[2];",
+     "rank_guard_before": [
+      {
+       "operand": "k",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "k",
+     "index": "0",
+     "line": 91,
+     "text": "VD <= 0 || k.shape[0] != B || k.shape[3] != D || H % KVH != 0)",
+     "rank_guard_before": [
+      {
+       "operand": "k",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    },
+    {
+     "operand": "k",
+     "index": "3",
+     "line": 91,
+     "text": "VD <= 0 || k.shape[0] != B || k.shape[3] != D || H % KVH != 0)",
+     "rank_guard_before": [
+      {
+       "operand": "k",
+       "line": 77,
+       "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+      }
+     ]
+    }
+   ],
+   "rank_guards": [
+    {
+     "operand": "q",
+     "line": 77,
+     "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+    },
+    {
+     "operand": "k",
+     "line": 77,
+     "text": "if (q.ndim() != 4 || k.ndim() != 4 || (v && v->ndim() != 4))"
+    }
+   ],
+   "returns": [
+    {
+     "line": 118,
+     "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/gemm_apa.cu",
+   "signature": "void validate_cached_k(const NDArray& k",
+   "first_line": 161,
+   "last_line": 170,
+   "shape_reads": [
+    {
+     "operand": "k",
+     "index": "0",
+     "line": 163,
+     "text": "Shape scale_shape{k.shape[0], k.shape[1], k.shape[2]};",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "k",
+     "index": "1",
+     "line": 163,
+     "text": "Shape scale_shape{k.shape[0], k.shape[1], k.shape[2]};",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "k",
+     "index": "2",
+     "line": 163,
+     "text": "Shape scale_shape{k.shape[0], k.shape[1], k.shape[2]};",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/gemm_apa.cu",
+   "signature": "NDArray apa_gemm_selective_attention(",
+   "first_line": 622,
+   "last_line": 756,
+   "shape_reads": [
+    {
+     "operand": "k",
+     "index": "0",
+     "line": 637,
+     "text": "owned_kscales = NDArray({k.shape[0], k.shape[1], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "k",
+     "index": "1",
+     "line": 637,
+     "text": "owned_kscales = NDArray({k.shape[0], k.shape[1], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "k",
+     "index": "2",
+     "line": 637,
+     "text": "owned_kscales = NDArray({k.shape[0], k.shape[1], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "q",
+     "index": "0",
+     "line": 644,
+     "text": "NDArray out({q.shape[0], q.shape[1], q.shape[2], v.shape[3]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "q",
+     "index": "1",
+     "line": 644,
+     "text": "NDArray out({q.shape[0], q.shape[1], q.shape[2], v.shape[3]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "q",
+     "index": "2",
+     "line": 644,
+     "text": "NDArray out({q.shape[0], q.shape[1], q.shape[2], v.shape[3]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "v",
+     "index": "3",
+     "line": 644,
+     "text": "NDArray out({q.shape[0], q.shape[1], q.shape[2], v.shape[3]},",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 755,
+     "text": "return out;"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/gemm_apa.cu",
+   "signature": "apa_gemm_selective_debug(const NDArray& q",
+   "first_line": 768,
+   "last_line": 790,
+   "shape_reads": [
+    {
+     "operand": "q",
+     "index": "0",
+     "line": 775,
+     "text": "NDArray wide({q.shape[0], q.shape[1], q.shape[2], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "q",
+     "index": "1",
+     "line": 775,
+     "text": "NDArray wide({q.shape[0], q.shape[1], q.shape[2], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "q",
+     "index": "2",
+     "line": 775,
+     "text": "NDArray wide({q.shape[0], q.shape[1], q.shape[2], k.shape[2]},",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "k",
+     "index": "2",
+     "line": 775,
+     "text": "NDArray wide({q.shape[0], q.shape[1], q.shape[2], k.shape[2]},",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 788,
+     "text": "return {x.qcodes, x.qscales, x.kcodes, x.kscales,"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": ".def(\"sort\", [](Tensor& t, bool descending)",
+   "first_line": 2054,
+   "last_line": 2058,
+   "shape_reads": [
+    {
+     "operand": "t",
+     "index": "-1",
+     "line": 2055,
+     "text": "check_int_arg(\"Tensor.sort\", \"t.shape[-1]\", t.shape().back(), 0);",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "t",
+     "index": "back()",
+     "line": 2055,
+     "text": "check_int_arg(\"Tensor.sort\", \"t.shape[-1]\", t.shape().back(), 0);",
+     "rank_guard_before": []
+    },
+    {
+     "operand": "t",
+     "index": "back()",
+     "line": 2056,
+     "text": "auto pr = ops::topk(t, t.shape().back(), descending);",
+     "rank_guard_before": []
+    }
+   ],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2057,
+     "text": "return py::make_tuple(std::get<0>(pr), std::get<1>(pr));"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_quantize_gather\", [](Tensor& r",
+   "first_line": 2363,
+   "last_line": 2365,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2364,
+     "text": "return Tensor::make(tc::apa_quantize_gather(r.data(), b.data(), c.data()), false);"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_blend_softmax\", [](Tensor& bulk",
+   "first_line": 2656,
+   "last_line": 2664,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2660,
+     "text": "return Tensor::make(tc::apa_blend_softmax(bulk.data(), rank.data(),"
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_blend_softmax_sink\", [](Tensor& bulk",
+   "first_line": 2666,
+   "last_line": 2675,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2671,
+     "text": "return Tensor::make("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_gemm_selective_attention\",",
+   "first_line": 2544,
+   "last_line": 2554,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2549,
+     "text": "return Tensor::make("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_gemm_selective_attention_cached\",",
+   "first_line": 2557,
+   "last_line": 2569,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2563,
+     "text": "return Tensor::make("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  },
+  {
+   "file": "src/bindings.cpp",
+   "signature": "m.def(\"apa_gemm_selective_debug\",",
+   "first_line": 2583,
+   "last_line": 2599,
+   "shape_reads": [],
+   "rank_guards": [],
+   "returns": [
+    {
+     "line": 2591,
+     "text": "return py::make_tuple("
+    }
+   ],
+   "mn_check_lines": [],
+   "returns_before_mn_checks": []
+  }
+ ],
+ "index_loops": [
+  {
+   "kernel": "apa_qg_kernel",
+   "line": 2132,
+   "text": "int mid = (lo + hi) >> 1;"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4403,
+   "text": "for (int j = lo + tid; j < hi; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4407,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4427,
+   "text": "for (int j = lo + tid; j < hi; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4435,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4452,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_kernel2",
+   "line": 4459,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4538,
+   "text": "for (int j = lo + tid; j < hi; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4543,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4576,
+   "text": "for (int j = lo + tid; j < hi; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4584,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4614,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "apa_blend_softmax_sink_kernel",
+   "line": 4621,
+   "text": "for (int j = tid; j < S; j += nt)"
+  },
+  {
+   "kernel": "int4_gemm_fused_kernel",
+   "line": 4800,
+   "text": "for (int k0 = 0; k0 < K; k0 += TC_I4_TILE)"
+  },
+  {
+   "kernel": "int4_gemm_fused_kernel",
+   "line": 4802,
+   "text": "int kx = k0 + threadIdx.x;"
+  },
+  {
+   "kernel": "int4_gemm_fused_kernel",
+   "line": 4806,
+   "text": "int kw = k0 + threadIdx.y;"
+  },
+  {
+   "kernel": "intn_gemm_fused_kernel",
+   "line": 5280,
+   "text": "for (int k0 = 0; k0 < K; k0 += TC_I4_TILE)"
+  },
+  {
+   "kernel": "intn_gemm_fused_kernel",
+   "line": 5281,
+   "text": "int kx = k0 + threadIdx.x;"
+  },
+  {
+   "kernel": "intn_gemm_fused_kernel",
+   "line": 5284,
+   "text": "int kw = k0 + threadIdx.y;"
+  },
+  {
+   "kernel": "mxfp4_gemm_kernel",
+   "line": 5509,
+   "text": "for (int k0 = 0; k0 < K; k0 += TC_I4_TILE)"
+  },
+  {
+   "kernel": "mxfp4_gemm_kernel",
+   "line": 5510,
+   "text": "int kx = k0 + threadIdx.x;"
+  },
+  {
+   "kernel": "mxfp4_gemm_kernel",
+   "line": 5513,
+   "text": "int kw = k0 + threadIdx.y;"
+  }
+ ],
+ "l82_grep": {
+  "rc": 0,
+  "hits": [
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:2132:  while (lo < hi) { int mid = (lo + hi) >> 1; if (ld<T>(boundaries, mid) < x) lo = mid + 1; else hi = mid; }",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:4474:  int64_t S = bulk.shape[nd-1];",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:4800:  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:4802:    int kx = k0 + threadIdx.x;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:4806:    int kw = k0 + threadIdx.y;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:4894:  if (K == 0) return zeros_checked(os, x.dtype, x.device, \"int4_linear_fused zero fill\");",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5019:  for (int k0 = 0; k0 < K; k0 += kW8TileK) {",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5028:      if (m < M && k0 + lk < K) {",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5029:        value = *reinterpret_cast<const uint4*>(x + (int64_t)m * K + k0 + lk);",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5044:      const bool valid = n < N && k0 + lk < K;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5047:        scale = __half2float(scales[(int64_t)n * G + ((k0 + lk) >> 5)]);",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5054:        cv = *reinterpret_cast<const uchar4*>(codes + (int64_t)n * K + k0 + lk);",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5280:  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5281:    int kx = k0 + threadIdx.x;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5284:    int kw = k0 + threadIdx.y;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5509:  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5510:    int kx = k0 + threadIdx.x;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5513:    int kw = k0 + threadIdx.y;",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/kernels.cu:5611:  if (K == 0 && M > 0 && N > 0)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/bindings.cpp:2055:        check_int_arg(\"Tensor.sort\", \"t.shape[-1]\", t.shape().back(), 0);",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/src/bindings.cpp:2056:        auto pr = ops::topk(t, t.shape().back(), descending);"
+  ]
+ },
+ "package_callers": {
+  "rc": 0,
+  "hits": [
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1104:def int4_linear_fused(x, packed, scales, zeros, group_size=128):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1109:    return _C.int4_linear_fused(x, packed, scales, zeros, group_size)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1150:def intn_linear_fused(x, packed, scales, zeros, bits, in_features, group_size=128):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1152:    return _C.intn_linear_fused(",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1166:def mxfp4_linear(x, blocks, scales):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1173:    return _C.mxfp4_linear(x, blocks, scales)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1176:def mxfp4_linear_expert(x, blocks, scales, expert_idx):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1182:    return _C.mxfp4_linear_expert(x, blocks, scales, expert_idx)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1269:def apa_gemm_selective_attention(",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1294:        return _C.apa_gemm_selective_attention(*args)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1297:    return _C.apa_gemm_selective_attention_cached(",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1322:def apa_gemm_selective_debug(",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1326:    return _C.apa_gemm_selective_debug(",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1342:def apa_blend_softmax(bulk, rank, zthr, Lq=0, row0=0, window=0):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1359:    return _C.apa_blend_softmax(bulk, rank, zthr, Lq, row0, window)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1362:def apa_blend_softmax_sink(bulk, rank, sinks, zthr, Lq=0, row0=0, window=0):",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1370:    Bounds conventions identical to `apa_blend_softmax` above: `Lq=0` is the",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1375:    return _C.apa_blend_softmax_sink(bulk, rank, sinks, zthr, Lq, row0, window)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1569:    \"weight_tie\", \"checkpoint\", \"einsum\", \"int4_linear\", \"int4_linear_fused\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1571:    \"intn_linear\", \"intn_linear_fused\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1572:    \"mxfp4_linear\", \"mxfp4_linear_expert\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1576:    \"apa_selective_attention_int4\", \"apa_gemm_selective_attention\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1578:    \"apa_gemm_selective_debug\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/__init__.py:1581:    \"apa_blend_softmax_sink\", \"argmax_last_axis\",",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/quant.py:41:    centroids = np.clip(np.sort(centroids), -1, 1)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/quant.py:51:        centroids = np.clip(np.sort(centroids), -1, 1)",
+   "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/tensor_cuda/quant.py:126:    centroids = tc._C.apa_quantize_gather(rotated, BND.float(), CB.float())"
+  ]
+ },
+ "consumer_sites": {
+  "/mnt/ForgeRealm/GraftRepository/core": {
+   "grep_rc": 0,
+   "hits": [
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:463:        convention via bounds passed straight to `apa_blend_softmax_sink`.",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:466:    if not hasattr(tc, \"apa_blend_softmax_sink\"):",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:469:            \"tc.apa_blend_softmax_sink\"",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:492:        weights = tc.apa_blend_softmax_sink(",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:759:                # inside apa_blend_softmax_sink's kernel).",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:902:        if expert_mode == \"packed_mxfp4\" and not hasattr(tc, \"mxfp4_linear\"):",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:904:                \"packed_mxfp4 expert mode requires Project-Tensor tc.mxfp4_linear\"",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:907:            tc, \"mxfp4_linear_expert\"",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:911:                \"Project-Tensor tc.mxfp4_linear_expert\"",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:1020:                tc.mxfp4_linear_expert(",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:1027:                tc.mxfp4_linear_expert(act, self.down_blocks_tc, self.down_scales_tc, e),",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:1042:        gate_up = self._bias_add(tc.mxfp4_linear(xt, gate_blocks, gate_scales), gate_b)",
+    "/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:1044:        y = self._bias_add(tc.mxfp4_linear(act, down_blocks, down_scales), down_b)",
+    "/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:87:            and hasattr(tc, \"apa_gemm_selective_attention\"))",
+    "/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:123:        # ALWAYS the fused path: int4_linear_fused dequantizes inside",
+    "/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:129:        return tc.int4_linear_fused(x, self.packed, self.scales,",
+    "/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:591:                    attn = tc.apa_gemm_selective_attention(",
+    "/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:676:                    attn = tc.apa_gemm_selective_attention(",
+    "/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:950:            # Deliberately never select intn_linear_fused here: the canonical",
+    "/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:1353:            fused = tc.intn_linear_fused(",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:137:            return tc.int4_linear_fused(x, self.packed, self.scales, self.zeros, self.group_size)",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:141:            return tc.intn_linear_fused(",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:250:    \"\"\"Selective APA via cuBLAS matmuls + the fused apa_blend_softmax kernel,",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:256:    index-arithmetic inside apa_blend_softmax (Phase 3.1, board item 4a): no",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:283:            w = tc.apa_blend_softmax(bulk, rank, z,",
+    "/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:298:        w = tc.apa_blend_softmax(bulk, rank, z,"
+   ],
+   "sort_hits_count": 6
+  },
+  "/mnt/ForgeRealm/GRAPA-Native-LLM": {
+   "grep_rc": 0,
+   "hits": [
+    "/mnt/ForgeRealm/GRAPA-Native-LLM/tests/cc41_engine_double.py:437:        apa_quantize_gather=_apa_quantize_gather, scale_=_scale_,",
+    "/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1_cpu.py:133:        apa_quantize_gather=lambda x, bnd, cb: Tensor(",
+    "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:16:    tc.apa_blend_softmax) cut the autograd graph SILENTLY \u2014 this module",
+    "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/codebooks.py:80:            q = tc._C.apa_quantize_gather("
+   ],
+   "sort_hits_count": 28
+  },
+  "/mnt/ForgeRealm/Project-Voice/engine": {
+   "grep_rc": 0,
+   "hits": [],
+   "sort_hits_count": 4
+  }
+ }
+}
