@@ -226,8 +226,19 @@ def gather_rows(src):
     return rows
 
 
-BLEND_LOOP = r"for \((int|int64_t) j = ([^;]+); j < ([^;]+); j \+= nt\)"
+BLEND_LOOP = r"for \((int|int64_t|unsigned) j = ([^;]+); j < ([^;]+); j \+= nt\)"
 BLEND_INTERVALS = [("lo", "hi"), ("0", "S"), ("lo", "hi"), ("0", "S"), ("0", "S"), ("0", "S")]
+# NARROW-F3 A1-1
+REV2_SUBS_U = {
+    "gm4_blend_lo_minus_tid": ("for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = "
+                               "fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+                               "for (unsigned j = (unsigned)lo - tid; j < (unsigned)hi; j += nt) {  // NARROWF2 gm4\n"
+                               "      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;"),
+    "gm5_blend_bound_lo": ("for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = "
+                           "fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+                           "for (unsigned j = (unsigned)lo + tid; j < (unsigned)lo; j += nt) {  // NARROWF2 gm5\n"
+                           "      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;"),
+}
 
 
 def eval_or_none(expr, env):

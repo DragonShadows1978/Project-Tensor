@@ -1,0 +1,96 @@
+{
+ "A1_MODELS_U": {
+  "counts": {
+   "passed": 156,
+   "failed": 2
+  },
+  "failures": {
+   "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm4_blend_lo_minus_tid]": "AssertionError: ('gm4_blend_lo_minus_tid', 0)\nassert 0 == 1\n +  where 0 = <built-in method count of str object at 0x7bf2876b5010>('for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {\\n      float a",
+   "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm5_blend_bound_lo]": "AssertionError: ('gm5_blend_bound_lo', 0)\nassert 0 == 1\n +  where 0 = <built-in method count of str object at 0x7bf2876b5010>('for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {\\n      float a = f"
+  }
+ },
+ "A1_MODELS_G": {
+  "counts": {
+   "passed": 158
+  },
+  "failures": {}
+ },
+ "A1_F3_MODELS": {
+  "counts": {
+   "passed": 78
+  },
+  "failures": {}
+ },
+ "gm4_gm5_both_forms": {
+  "a1_sub_G_gm4_blend_lo_minus_tid": {
+   "markers": [
+    "NARROWF2 gm4"
+   ],
+   "substituted_line": "for (int64_t j = (int64_t)lo - tid; j < hi; j += nt) {  // NARROWF2 gm4",
+   "failing_rows": 3,
+   "first_event": [
+    {
+     "event": "index outside [0, S)",
+     "j_first": -255,
+     "j_last": 2147483393,
+     "S": 2147483647
+    }
+   ]
+  },
+  "a1_sub_G_gm5_blend_bound_lo": {
+   "markers": [
+    "NARROWF2 gm5"
+   ],
+   "substituted_line": "for (int64_t j = (int64_t)lo + tid; j < lo; j += nt) {  // NARROWF2 gm5",
+   "failing_rows": 3,
+   "first_event": [
+    {
+     "event": "loop interval differs from the registered interval",
+     "expected": [
+      2147483646,
+      2147483647
+     ],
+     "bound_evaluated": 2147483646,
+     "min_start": 2147483646,
+     "max_start": 2147483901
+    }
+   ]
+  },
+  "a1_sub_U_gm4_blend_lo_minus_tid": {
+   "markers": [
+    "NARROWF2 gm4"
+   ],
+   "substituted_line": "for (unsigned j = (unsigned)lo - tid; j < (unsigned)hi; j += nt) {  // NARROWF2 gm4",
+   "failing_rows": 3,
+   "first_event": [
+    {
+     "event": "unsigned wrap",
+     "where": "-",
+     "exact": -255,
+     "type": "unsigned",
+     "wrapped": 4294967041
+    }
+   ]
+  },
+  "a1_sub_U_gm5_blend_bound_lo": {
+   "markers": [
+    "NARROWF2 gm5"
+   ],
+   "substituted_line": "for (unsigned j = (unsigned)lo + tid; j < (unsigned)lo; j += nt) {  // NARROWF2 gm5",
+   "failing_rows": 3,
+   "first_event": [
+    {
+     "event": "loop interval differs from the registered interval",
+     "expected": [
+      2147483646,
+      2147483647
+     ],
+     "bound_evaluated": 2147483646,
+     "min_start": 2147483646,
+     "max_start": 2147483901
+    }
+   ]
+  }
+ },
+ "reading": "A1-1: F2's models (narrowf1_models with the unsigned form, narrowi1_models, row0) pass on G and on U. gm4 and gm5 fail their model on the G form (G source) and on the U form (U source), test_narrow_f3_models.py. The existing test_narrow_f2_models.py gm4/gm5 IDs fail on U's source only at their search assertion src.count(int64 loop text) == 1 (0 on U); that file is not editable under A1."
+}

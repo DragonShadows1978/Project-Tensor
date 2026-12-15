@@ -1,0 +1,38 @@
+{
+ "written_utc": "2026-12-15T06:37:19.724133+00:00",
+ "order": "orders/NARROW_F3_N2_G5_COUNTER_AB.md L5",
+ "mutants": [
+  {
+   "id": "u1",
+   "file": "tensor_cuda/src/kernels.cu",
+   "find": "    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = fabsf(ld<T>(brow, j)); sum += a;",
+   "replace": "    for (int j = lo + tid; j < hi; j += nt) {  // NARROWF3 u1\n      float a = fabsf(ld<T>(brow, j)); sum += a;",
+   "mutation": "U's counter is signed 32-bit again (apa_blend_softmax_kernel2 loop #0)",
+   "killing_row": "tensor_cuda/tests/test_narrow_f3_counter.py::test_l3_kill_row_s_int_max[apa_blend_softmax_kernel2#0]",
+   "killing_assertion": "the exact model at S = INT_MAX (lo = 0, hi = S, and lo = S - 1) records no event and the registered visited set: fails with a signed overflow event",
+   "expected_failure": "signed overflow of j += nt (or lo + tid) in int at S = INT_MAX"
+  },
+  {
+   "id": "u2",
+   "file": "tensor_cuda/src/kernels.cu",
+   "find": "    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = fabsf(ld<T>(brow, j)); sum += a;",
+   "replace": "    for (unsigned j = (unsigned)lo + tid; (int)j < hi; j += nt) {  // NARROWF3 u2\n      float a = fabsf(ld<T>(brow, j)); sum += a;",
+   "mutation": "U's bound compared with signed/unsigned mixing: the unsigned counter converted to int for the comparison (apa_blend_softmax_kernel2 loop #0)",
+   "killing_row": "tensor_cuda/tests/test_narrow_f3_counter.py::test_l3_kill_row_lo0_hiS[apa_blend_softmax_kernel2#0]",
+   "killing_assertion": "the exact model at lo = 0, hi = S = INT_MAX records no event and the registered visited set: fails (the comparison converts 2^31 to int and the loop does not stop at hi)",
+   "expected_failure": "out-of-range conversion (int)j at j = 2^31 and a visited set beyond [lo, hi)"
+  },
+  {
+   "id": "nc",
+   "file": "scripts/narrowf3_gpu_cases.py",
+   "find": "    elif line == \"n2\":\n",
+   "replace": "    elif line == \"n2_nc\":  # NARROWF3 nc\n",
+   "mutation": "a staged line with no case: the cases module's n2 branch renamed, the staged lines unchanged",
+   "killing_row": "scripts/narrowf3_case_check.py check(['n2'], <mutated cases>) row n2 (the L1 host check)",
+   "killing_assertion": "every staged line has a branch in prepare: row n2 has_case false, check ok false",
+   "expected_failure": "the host check reports n2 NO CASE"
+  }
+ ],
+ "kernels_cu_sha256_at_register": "37d8768f60932d6bfbd003ffa8cf0feb6dd4a236ea8f8eb9346dbc772ea2949f",
+ "cases_sha256_at_register": "2e82ff89bbe1e59dc89ef02d5b29631cdafe6c912a78656cbf00251d19bacb5a"
+}

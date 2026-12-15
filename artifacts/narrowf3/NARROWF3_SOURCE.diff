@@ -1,0 +1,52 @@
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index ef915b74e..eb735806a 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -4382 +4382,2 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
+-// NARROW-F1 R-F3. Prior art: CERT C INT32-C. Taken: a 64-bit column counter.
++// NARROW-F3 R-L3 arm U. Prior art: CERT C INT31-C, INT32-C; CUDA C++ Best Practices Guide, "Loop counters signed vs.
++// unsigned". Taken: an unsigned 32-bit column counter with each bound converted exactly before the comparison.
+@@ -4406 +4407 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
++    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {
+@@ -4410 +4411 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
+@@ -4430 +4431 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
++    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {
+@@ -4438 +4439 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
+@@ -4455,2 +4456,2 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = tid; j < S; j += nt) {
+-      if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
++      if (j < (unsigned)lo || j >= (unsigned)hi) { st<T>(orow, j, 0.0f); continue; }
+@@ -4462 +4463 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
+@@ -4525 +4526,2 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
+-// NARROW-F1 R-F3. Prior art: CERT C INT32-C. Taken: a 64-bit column counter.
++// NARROW-F3 R-L3 arm U. Prior art: CERT C INT31-C, INT32-C; CUDA C++ Best Practices Guide, "Loop counters signed vs.
++// unsigned". Taken: an unsigned 32-bit column counter with each bound converted exactly before the comparison.
+@@ -4551 +4553 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
++    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {
+@@ -4556 +4558 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
+@@ -4589 +4591 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
++    for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {
+@@ -4597 +4599 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
+@@ -4627,2 +4629,2 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = tid; j < S; j += nt) {
+-      if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {
++      if (j < (unsigned)lo || j >= (unsigned)hi) { st<T>(orow, j, 0.0f); continue; }
+@@ -4634 +4636 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
+-    for (int64_t j = tid; j < S; j += nt) {
++    for (unsigned j = tid; j < (unsigned)S; j += nt) {

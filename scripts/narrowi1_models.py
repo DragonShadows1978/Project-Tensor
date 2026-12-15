@@ -12,7 +12,7 @@ operands is a FAIL; a throw on tensor metadata the operands satisfy by construct
 (odd K for int4, K not divisible by group_size, no int group_size) are skipped with the reason and never counted as
 reached; each model needs at least one reached refusing row. The K and G models use group_size > 1. (ii) The model's effect class for Build B on
 the GPU-fit cases (D6c, D8c, D10c and the other staged lines) is compared with the lead's GPU line verdicts when
-artifacts/narrowf1/gpu/<line>/VERDICT.json exists; until then the comparison is "provisional".
+artifacts/narrowf2/gpu/<line>/VERDICT.json exists; until then the comparison is "provisional".
 The effect model follows each kernel's int guards: a tile thread writes iff row < (int)M and col < (int)N, its k loop
 runs while k < (int)K; a GEMV warp writes iff n < (int)N; a blend row loops j < (int)S; the gather's binary search
 runs while lo < (int)nb.
@@ -326,7 +326,7 @@ def gpu_compare(mid):
     line, v = GPU_FIT[mid]
     _, _, _, mkops, effect = MODELS[mid]
     pred = effect(mkops(v))
-    vp = os.path.join(ROOT, "artifacts/narrowf1/gpu", line.lower(), "VERDICT.json")
+    vp = os.path.join(ROOT, "artifacts/narrowf2/gpu", line.lower(), "VERDICT.json")
     if not os.path.exists(vp):
         return {"model": mid, "line": line, "value": v, "predicted_B_effect": pred, "status": "provisional"}
     got = json.load(open(vp)).get("B_effect")

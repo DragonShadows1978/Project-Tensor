@@ -5,6 +5,7 @@ NARROWI1_PACKAGE_PARENT names the tree (its src/kernels.cu is read); without it 
 provisional until the lead's lines run.
 Prior art: two's-complement modular narrowing (ISO C++20 [conv.integral]); CERT C INT31-C.
 """
+import json
 import os
 import sys
 
@@ -33,9 +34,14 @@ def test_g5_model_refusal_predicate(mid, src):
 
 
 @pytest.mark.parametrize("mid", sorted(models.GPU_FIT))
+# NARROW-F3 A1-2
 def test_g5_model_gpu_fit(mid):
     g = models.gpu_compare(mid)
-    assert g["status"] in ("provisional", "reproduced"), g
+    with open(os.path.join(ROOT, "artifacts/narrowf3/G5_II.json")) as f:
+        rec = {r["case"]: r for r in json.load(f)["rows"]}[mid]
+    assert g["status"] == rec["status"], (g, rec)
+    assert g.get("observed_B_effect") == rec["observed_effect"], (g, rec)
+    assert g["predicted_B_effect"] == rec["predicted_effect"], (g, rec)
 
 
 T1_MUTATIONS = {
