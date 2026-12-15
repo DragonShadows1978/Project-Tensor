@@ -9,6 +9,11 @@ conversions; truncating division; arithmetic right shift); every signed result o
 and every out-of-range conversion is an event. A row is in range when its evaluation has no event. Reference: exact
 integer arithmetic (L69, the int64 reference model). Sample: 2^31 - 1, 2^31 - 2, INT_MAX - 255, INT_MAX - 16 and
 REV1B's operands. Each row records the matched source line, so a mutant's marker comment is visible in its row.
+NARROW-F2 R-G3: each blend loop's start and bound are parsed from the source and evaluated (an unknown identifier is a
+FAIL); every index must lie in [0, S), and per state the union over the block's 256 threads must equal the loop's
+registered interval (BLEND_INTERVALS). R-G4: the gather's two update expressions are parsed from the source and
+evaluated; every probe must stay in [0, nb), converge within nb.bit_length() steps (the binary-search bound) and end at
+the search's expected index, on three paths (all boundaries below x, none, and a split) and nb in {1, 2, 3} as well.
 Prior art: C17 6.3.1.8 usual arithmetic conversions and 6.5 signed overflow; CERT C INT32-C; Bloch (2006) for the
 midpoint; no prior art known to me for the evaluator itself.
 """
@@ -173,16 +178,20 @@ def find(src, kernel, rx, want):
 def gather_rows(src):
     hits, ok = find(src, "apa_qg_kernel", r"\bint lo = 0, hi = nb;", 1)
     mids, ok2 = find(src, "apa_qg_kernel", r"\bint mid = ([^;]+);", 1)
+    upd, ok3 = find(src, "apa_qg_kernel", r"if \(ld<T>\(boundaries, mid\) < x\) lo = ([^;]+); else hi = ([^;]+);", 1)
     rows = []
-    if not (ok and ok2):
-        return [{"site": "apa_qg_kernel:mid", "match_ok": False, "matches": [h["line"] for h in mids],
+    if not (ok and ok2 and ok3):
+        return [{"site": "apa_qg_kernel:mid", "match_ok": False, "matches": [h["line"] for h in mids + upd],
                  "in_range": False, "events": [{"event": "target expression not matched"}]}]
     expr, ln, text = mids[0]["m"].group(1), mids[0]["line"], mids[0]["source_line"]
-    cases = [(nb, path) for nb in SAMPLE + [1610612736] for path in ("right", "left")]
+    lo_expr, hi_expr = upd[0]["m"].group(1), upd[0]["m"].group(2)
+    cases = [(nb, path) for nb in SAMPLE + [1610612736, 1, 2, 3] for path in ("right", "left", "split")]
     for nb, path in cases:
+        target = {"right": nb, "left": 0, "split": nb // 3 + 1}[path]
+        cap = nb.bit_length()
         lo, hi, events, steps, first = 0, nb, [], 0, None
-        identical = True
-        while lo < hi and steps < 80:
+        identical, probes_ok = True, True
+        while lo < hi and steps <= cap:
             ev = Evaluator({"lo": Val(lo, "int"), "hi": Val(hi, "int")})
             mid = ev.convert(ev.eval(expr), "int", "assignment to int mid")
             ref = (lo + hi) // 2
@@ -191,21 +200,88 @@ def gather_rows(src):
                 first = first or {"lo": lo, "hi": hi, "sum": lo + hi, "mid_evaluated": mid.v, "reference": ref}
                 break
             identical &= mid.v == ref
-            if path == "right":
-                inc = Evaluator({"mid": mid})
-                lo = inc.convert(inc.eval("mid + 1"), "int", "lo = mid + 1").v
-                events.extend(inc.events)
+            probes_ok &= 0 <= mid.v < nb
+            if not 0 <= mid.v < nb:
+                events.append({"event": "probe outside [0, nb)", "mid": mid.v, "nb": nb, "step": steps})
+                break
+            inc = Evaluator({"mid": mid, "lo": Val(lo, "int"), "hi": Val(hi, "int")})
+            if mid.v < target:
+                lo = inc.convert(inc.eval(lo_expr), "int", "lo = " + lo_expr).v
             else:
-                hi = mid.v
+                hi = inc.convert(inc.eval(hi_expr), "int", "hi = " + hi_expr).v
+            events.extend(inc.events)
             steps += 1
+        converged = lo >= hi and steps <= cap
+        if not events and not converged:
+            events.append({"event": "search does not converge within the step cap", "cap": cap, "lo": lo, "hi": hi})
+        if not events and lo != target:
+            events.append({"event": "search ends at the wrong index", "lo": lo, "expected": target})
         rows.append({"site": "apa_qg_kernel:mid", "match_ok": True, "line": ln, "source_line": text,
-                     "expression": expr, "nb": nb, "path": path, "rev1b_operand": nb == 1610612736,
-                     "steps": steps, "events": events, "first_overflow": first,
-                     "equals_reference_where_defined": identical, "in_range": not events and identical})
+                     "update_line": upd[0]["source_line"], "expression": expr, "update_lo": lo_expr,
+                     "update_hi": hi_expr, "nb": nb, "path": path, "expected_index": target, "final_lo": lo,
+                     "step_cap": cap, "rev1b_operand": nb == 1610612736 and path != "split", "steps": steps,
+                     "events": events, "first_overflow": first, "converged": converged,
+                     "equals_reference_where_defined": identical,
+                     "in_range": not events and identical and probes_ok and converged and lo == target})
     return rows
 
 
-BLEND_LOOP = r"for \((int|int64_t) j = ([^;]+); j < (\w+); j \+= nt\)"
+BLEND_LOOP = r"for \((int|int64_t) j = ([^;]+); j < ([^;]+); j \+= nt\)"
+BLEND_INTERVALS = [("lo", "hi"), ("0", "S"), ("lo", "hi"), ("0", "S"), ("0", "S"), ("0", "S")]
+
+
+def eval_or_none(expr, env):
+    ev = Evaluator(dict(env))
+    try:
+        v = ev.eval(expr)
+    except (KeyError, ValueError, IndexError, AssertionError) as e:
+        return None, [{"event": "expression not understood", "expression": expr, "error": str(e)}]
+    return v, ev.events
+
+
+def interval_row(kernel, idx, h, decl, init, bound, S, lo, hi):
+    a, b = {"lo": lo, "hi": hi, "0": 0, "S": S}[BLEND_INTERVALS[idx][0]], \
+        {"lo": lo, "hi": hi, "0": 0, "S": S}[BLEND_INTERVALS[idx][1]]
+    env = {"lo": Val(lo, "int"), "hi": Val(hi, "int"), "S": Val(S, "int"), "nt": Val(BLOCK, "int")}
+    events = []
+    bv, bev = eval_or_none(bound, env)
+    events += bev
+    starts = []
+    for tid in range(BLOCK):
+        ev = Evaluator(dict(env, tid=Val(tid, "int")))
+        try:
+            j0 = ev.convert(ev.eval(init), decl, f"assignment to {decl} j").v
+        except (KeyError, ValueError, IndexError, AssertionError) as e:
+            events.append({"event": "expression not understood", "expression": init, "error": str(e)})
+            break
+        events += ev.events
+        starts.append(j0)
+    lo_seen = hi_seen = None
+    if not events and bv is not None:
+        bnd = bv.v
+        for tid, j0 in enumerate(starts):
+            if j0 >= bnd:
+                continue
+            jl = j0 + (bnd - 1 - j0) // BLOCK * BLOCK
+            lo_seen = j0 if lo_seen is None else min(lo_seen, j0)
+            hi_seen = jl if hi_seen is None else max(hi_seen, jl)
+            if j0 < 0 or jl >= S:
+                events.append({"event": "index outside [0, S)", "tid": tid, "j_first": j0, "j_last": jl, "S": S})
+                break
+        if not events:
+            first_by_res = {}
+            for j0 in starts:
+                if j0 < bnd:
+                    first_by_res[j0 % BLOCK] = min(first_by_res.get(j0 % BLOCK, j0), j0)
+            covered = bnd == b and all(j0 >= a for j0 in starts if j0 < bnd) and all(
+                first_by_res.get(x % BLOCK, b) <= x for x in range(a, min(b, a + BLOCK)))
+            if not covered:
+                events.append({"event": "loop interval differs from the registered interval", "expected": [a, b],
+                               "bound_evaluated": bnd, "min_start": min(starts), "max_start": max(starts)})
+    return {"site": f"{kernel}#{idx}", "match_ok": True, "kind": "interval", "line": h["line"],
+            "source_line": h["source_line"], "declared": decl, "init": init, "bound": bound, "S": S, "hi": hi,
+            "lo": lo, "expected_interval": [a, b], "index_min": lo_seen, "index_max": hi_seen,
+            "rev1b_operand": False, "events": events, "in_range": not events}
 
 
 def blend_rows(src, kernel):
@@ -229,11 +305,14 @@ def blend_rows(src, kernel):
                    "nt": Val(BLOCK, "int")}
             ev = Evaluator(env)
             j0 = ev.convert(ev.eval(init), decl, f"assignment to {decl} j")
-            bnd = hi if bound == "hi" else S
-            events = list(ev.events)
+            bv, bev = eval_or_none(bound, env)
+            events = list(ev.events) + bev
+            bnd = bv.v if bv is not None else None
             jlast = None
             if not events and j0.v < bnd:
                 jlast = j0.v + (bnd - 1 - j0.v) // BLOCK * BLOCK
+                if j0.v < 0 or jlast >= S:
+                    events.append({"event": "index outside [0, S)", "j_first": j0.v, "j_last": jlast, "S": S})
                 inc = Evaluator({"j": Val(jlast, decl), "nt": Val(BLOCK, "int")})
                 nxt = inc.convert(inc.eval("j + nt"), decl, f"j += nt in {decl}")
                 events.extend(inc.events)
@@ -243,6 +322,9 @@ def blend_rows(src, kernel):
                          "declared": decl, "init": init, "bound": bound, "S": S, "hi": hi, "lo": lo, "tid": tid,
                          "rev1b_operand": rev, "j_first": j0.v, "j_last": jlast, "events": events,
                          "in_range": not events})
+        for S in SAMPLE:
+            for lo, hi in ((S - 1, S), (0, S), (0, S // 2), (S // 3, S // 2 + 1), (S, S)):
+                rows.append(interval_row(kernel, idx, h, decl, init, bound, S, lo, hi))
     return rows
 
 

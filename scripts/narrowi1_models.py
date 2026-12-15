@@ -5,9 +5,14 @@
 For each model the refusal predicate is read from the fixed tree's source: the check_int_value calls in the entry's
 body, in order, evaluated in Python, with the helper's bound read from check_int_value itself. (i) For every sampled
 value of the swept operand (2^31 - 1, 2^31, 2^32 - 1, 2^32, 2^32 + 5) whose int32 value differs from its int64 value,
-the predicate refuses; at 2^31 - 1 the swept operand's own check passes. (ii) The model's effect class for Build B on
+the predicate refuses; at 2^31 - 1 the swept operand's own check passes. NARROW-F2 R-G2: every realizable row must
+reach its target check, and where the value differs the target must be the first refusal: no earlier check refuses, and
+no earlier `if (cond) return` / `if (cond) throw` exits (a return whose condition cannot be evaluated on the modelled
+operands is a FAIL; a throw on tensor metadata the operands satisfy by construction is recorded). Impossible inputs
+(odd K for int4, K not divisible by group_size, no int group_size) are skipped with the reason and never counted as
+reached; each model needs at least one reached refusing row. The K and G models use group_size > 1. (ii) The model's effect class for Build B on
 the GPU-fit cases (D6c, D8c, D10c and the other staged lines) is compared with the lead's GPU line verdicts when
-artifacts/narrowi1/gpu/<line>/VERDICT.json exists; until then the comparison is "provisional".
+artifacts/narrowf1/gpu/<line>/VERDICT.json exists; until then the comparison is "provisional".
 The effect model follows each kernel's int guards: a tile thread writes iff row < (int)M and col < (int)N, its k loop
 runs while k < (int)K; a GEMV warp writes iff n < (int)N; a blend row loops j < (int)S; the gather's binary search
 runs while lo < (int)nb.
@@ -62,13 +67,65 @@ def unconditional(b, pos):
     return not prev or prev[-1].endswith((";", "{", "}"))
 
 
-def checks(src, signature, entry_arg, with_pos=False):
+def checks(src, signature, entry_arg, with_pos=False, offsets=False):
     b = body(src, signature)
     cut = b.find("NDArray out(")
     b = b[:cut] if cut >= 0 else b
     out = []
     for m in re.finditer(r'check_int_value\(' + re.escape(entry_arg) + r', "([^"]+)", ([^;]+)\);', b):
-        out.append((m.group(1), m.group(2).strip()) + ((unconditional(b, m.start()),) if with_pos else ()))
+        out.append((m.group(1), m.group(2).strip()) + ((unconditional(b, m.start()),) if with_pos else ())
+                   + ((m.start(),) if offsets else ()))
+    return out
+
+
+def blank(b):
+    b = re.sub(r'"(?:\\.|[^"\\])*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', b)
+    return re.sub(r"//[^\n]*", lambda m: " " * len(m.group(0)), b)
+
+
+def cond_before(t, pos):
+    k = pos - 1
+    while k >= 0 and t[k].isspace():
+        k -= 1
+    if k >= 0 and t[k] == "{":
+        k -= 1
+        while k >= 0 and t[k].isspace():
+            k -= 1
+    if k < 0 or t[k] != ")":
+        return None
+    depth, j = 0, k
+    while j >= 0:
+        depth += t[j] == ")"
+        depth -= t[j] == "("
+        if depth == 0:
+            break
+        j -= 1
+    head = t[:j].rstrip()
+    return t[j + 1:k].strip() if head.endswith("if") and not head[:-2][-1:].isalnum() else None
+
+
+def cond_value(cond, ops):
+    e = cond.replace("std::numeric_limits<int>::max()", "INT_MAX").replace("&&", " and ").replace("||", " or ")
+    e = re.sub(r"!(?!=)", " not ", e)
+    try:
+        return bool(pyexpr(e, dict(ops, INT_MAX=INT_MAX)))
+    except Exception:
+        return None
+
+
+def early_exits(src, signature, target_pos, ops):
+    t = blank(body(src, signature))[:target_pos]
+    out = []
+    for m in re.finditer(r"\b(return|throw)\b", t):
+        cond = cond_before(t, m.start())
+        val = cond_value(cond, ops) if cond is not None else None
+        if cond is None:
+            verdict = "unconditional or unparsed exit"
+        elif val is None:
+            verdict = "precondition on tensor metadata" if m.group(1) == "throw" else "unknown"
+        else:
+            verdict = "taken" if val else "not taken"
+        out.append({"kind": m.group(1), "condition": cond, "verdict": verdict})
     return out
 
 
@@ -120,6 +177,28 @@ def gather_effect(nb):
     return "codebook[0]" if i32(nb) <= 0 else ("search over a prefix" if i32(nb) != nb else "correct")
 
 
+def gs_for_k(k):
+    if k % (1 << 30) == 0:
+        return 1 << 30
+    d = 2
+    while d * d <= k:
+        if k % d == 0 and k // d <= INT_MAX:
+            return d
+        d += 1
+    return k if k <= INT_MAX else None
+
+
+def impossible(sig, ops):
+    gs = ops.get("group_size")
+    if gs is not None and not 1 <= gs <= INT_MAX:
+        return "group_size is an int in [1, INT_MAX]: no such group_size for this K"
+    if sig == I4[0] and ops["K"] % 2:
+        return "odd K is impossible for int4 (K = 2 * packed.shape[1])"
+    if gs is not None and ops["K"] % gs:
+        return "K is not divisible by group_size (the weight validator refuses first)"
+    return None
+
+
 def int4_ops(M=1, N=1, K=2, gs=2):
     return {"M": M, "N": N, "K": K, "group_size": gs, "G": K // gs}
 
@@ -156,20 +235,20 @@ MODELS = {
            lambda v: {"S": v, "rows": 1}, lambda o: blend_effect(o["S"])),
     "D3": ("NDArray apa_blend_softmax_sink(", '"apa_blend_softmax_sink"', "S",
            lambda v: {"S": v, "rows": 1, "B": 1, "H": 1, "L": 1}, lambda o: blend_effect(o["S"])),
-    "D4": (*I4, "G", lambda v: int4_ops(K=v, gs=1), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
+    "D4": (*I4, "G", lambda v: int4_ops(K=2 * v, gs=2), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 2)),
     "D5": (*I4, "N", lambda v: int4_ops(N=v, K=8, gs=8), lambda o: gemv_effect(o["N"], o["K"], o["G"])),
     "D6a": (*I4, "M", lambda v: int4_ops(M=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 2)),
     "D6b": (*I4, "N", lambda v: int4_ops(N=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 2)),
-    "D6c": (*I4, "K", lambda v: int4_ops(K=v, gs=1 << 30) if v % (1 << 30) == 0 else int4_ops(K=v, gs=1),
+    "D6c": (*I4, "K", lambda v: int4_ops(K=v, gs=gs_for_k(v)),
             lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], o["group_size"])),
     "D7": (*IN, "N", lambda v: intn_ops(N=v), lambda o: gemv_effect(o["N"], o["K"], o["G"])),
     "D8a": (*IN, "M", lambda v: intn_ops(M=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
     "D8b": (*IN, "N", lambda v: intn_ops(M=2, N=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
-    "D8c": (*IN, "K", lambda v: intn_ops(K=v, gs=1 << 30) if v % (1 << 30) == 0 else intn_ops(K=v, gs=1),
+    "D8c": (*IN, "K", lambda v: intn_ops(K=v, gs=gs_for_k(v)),
             lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], o["group_size"])),
     "D8d": (*IN, "bytes", intn_bytes3_ops,
             lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
-    "D8e": (*IN, "G", lambda v: intn_ops(K=v, gs=1), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 1)),
+    "D8e": (*IN, "G", lambda v: intn_ops(K=2 * v, gs=2), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 2)),
     "D9": (*MXL, "N", lambda v: mx_ops(N=v), lambda o: gemv_effect(o["N"], o["K"], o["G"])),
     "D10a": (*MXL, "M", lambda v: mx_ops(M=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 32)),
     "D10b": (*MXL, "N", lambda v: mx_ops(M=2, N=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 32)),
@@ -178,7 +257,7 @@ MODELS = {
     "D10d": (*MXL, "G", lambda v: mx_ops(G=v), lambda o: tile_effect(o["M"], o["N"], o["K"], o["G"], 32)),
 }
 REGISTERED = ["D2", "D3", "D4", "D5", "D6a", "D8b", "D8d", "D8e", "D9", "D10a", "D10b", "D10d"]
-REACH_REQUIRED = {"D8d"}
+EXTRA = {"D6c": [INT_MAX - 1], "D10c": [INT_MAX - 31]}
 GPU_FIT = {"D6c": ("D6c", 1 << 31), "D8c": ("D8c", 1 << 31), "D10c": ("D10c", 1 << 31), "D6b": ("D6b", 1 << 31),
            "D7": ("D7", 1 << 31), "D8a": ("D8a", 1 << 31)}
 def label_for(chks, operand):
@@ -188,40 +267,59 @@ def label_for(chks, operand):
     return None, None, None
 
 
-def run_model(src, mid):
-    sig, entry_arg, operand, mkops, effect = MODELS[mid]
+def run_model(src, mid, mkops=None):
+    sig, entry_arg, operand, mk, effect = MODELS[mid]
+    mkops = mkops or mk
     refuses = helper_bound(src)
-    chks = checks(src, sig, entry_arg, with_pos=True)
+    chk_pos = checks(src, sig, entry_arg, with_pos=True, offsets=True)
+    chks = [c[:3] for c in chk_pos]
     lab, expr, unc = label_for(chks, operand)
-    rows, ok = [], lab is not None and bool(unc)
-    for v in SAMPLE:
+    tpos = next(c[3] for c in chk_pos if c[0] == lab) if lab else None
+    rows, ok, reached = [], lab is not None and bool(unc), 0
+    for v in SAMPLE + EXTRA.get(mid, []):
         ops = mkops(v)
         if ops is None:
-            rows.append({"value": v, "skipped": "operand not representable (K = 32 * G)"})
+            rows.append({"value": v, "skipped": "operand not representable (K = 32 * G)", "reaches_own_check": False})
+            continue
+        why = impossible(sig, ops)
+        if why:
+            rows.append({"value": v, "skipped": why, "reaches_own_check": False,
+                         "operands": {k: ops[k] for k in sorted(ops)}})
             continue
         evaluated = [(l, pyexpr(e, ops)) for l, e, _ in chks]
         first = next(((l, x) for l, x in evaluated if refuses(x)), None)
         own = pyexpr(expr, ops) if expr else None
         differs = i32(v) != v
         earlier = [l for l, x in evaluated[:[l for l, _ in evaluated].index(lab)] if refuses(x)] if lab else []
-        divisible = ops["K"] % ops["group_size"] == 0 if "group_size" in ops else True
+        exits = early_exits(src, sig, tpos, ops) if lab else []
+        blocked = [x for x in exits if x["verdict"] in ("taken", "unknown", "unconditional or unparsed exit")]
+        reaches = lab is not None and not earlier and not blocked
         r = {"value": v, "int32": i32(v), "differs": differs, "refused": first is not None,
              "refused_by": first[0] if first else None, "own_check_value": own,
              "own_check_refuses": refuses(own) if own is not None else None, "effect_on_B": effect(ops),
-             "own_check_unconditional": unc, "reaches_own_check": not earlier and divisible,
+             "own_check_unconditional": unc, "reaches_own_check": reaches, "earlier_refusals": earlier,
+             "early_exits": exits, "target_is_first_refusal": reaches and first is not None and first[0] == lab,
              "operands": {k: ops[k] for k in sorted(ops)}}
         if differs and not (own is not None and refuses(own) and unc):
             ok = False
             r["violation"] = "int32 differs but the target check itself does not refuse unconditionally"
-        if mid in REACH_REQUIRED and not r["reaches_own_check"]:
+        elif differs and not r["target_is_first_refusal"]:
             ok = False
-            r["violation"] = "the modelled input does not reach the target check (an earlier check or divisibility)"
-        if v == INT_MAX and (own is None or refuses(own)):
+            r["violation"] = "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+        elif differs:
+            reached += 1
+        if not differs and (own is None or refuses(own)):
             ok = False
-            r["violation"] = "the operand's own check refuses INT_MAX"
+            r["violation"] = "the operand's own check refuses a value that fits int"
+        elif not differs and not reaches:
+            ok = False
+            r["violation"] = "the modelled input does not reach the target check"
         rows.append(r)
+    if not reached:
+        ok = False
     return {"model": mid, "entry_signature": sig, "operand": operand, "check_label": lab, "check_expr": expr,
-            "check_unconditional": unc, "checks_in_order": chks, "rows": rows, "i_pass": ok}
+            "check_unconditional": unc, "checks_in_order": chks, "rows": rows, "reached_refusing_rows": reached,
+            "i_pass": ok}
 
 
 def gpu_compare(mid):

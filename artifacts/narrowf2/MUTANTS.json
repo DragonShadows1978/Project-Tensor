@@ -1,0 +1,137 @@
+{
+ "written": "2026-12-15T04:23:28.739341+00:00",
+ "order": "orders/NARROW_F2_REV2_FIXES.md (K6, L41, L47, L77)",
+ "base_tree": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/build-narrowf2/G/src_root/tensor_cuda",
+ "base_sources": {
+  "src/kernels.cu": "c648f071dd5b13fa7ac4d5cae1ca3c33472a659e76da51743ae2b226b0e47c39",
+  "scripts/narrowi1_models.py": "fcdf55050e6b906c3fb9b2e23e3e2e357536cee11dd080c4e02752bd2c4538ee"
+ },
+ "verdict_rule": "killed: the named killing test fails AND the killing row's record carries 'NARROWF2 <id>' (the mutated line, read by the model, or the entry body text)",
+ "k2_link": "gm1 to gm6 are REV2's six model substitutions; the same substitutions run in memory as K2's test_k2_rev2_substitution_fails_its_model rows",
+ "mutants": [
+  {
+   "id": "g1",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": true,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_row0.py::test_k1_rev2_row0[0-apa_blend_softmax]",
+   "killing_record": "k1_rev2_apa_blend_softmax_0",
+   "edits": [
+    [
+     "  check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);\n  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1\n",
+     "  check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);\n  fprintf(stderr, \"NARROWF2 g1\\n\");\n"
+    ],
+    [
+     "  check_int_value(\"apa_blend_softmax_sink\", \"rows B * H * L (launch grid)\", rows);\n  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1\n",
+     "  check_int_value(\"apa_blend_softmax_sink\", \"rows B * H * L (launch grid)\", rows);\n  fprintf(stderr, \"NARROWF2 g1\\n\");\n"
+    ]
+   ],
+   "expected_failure": "assert ok fails: without the saturation, row0 = INT64_MAX overflows abs_i + S - Lq + 1 (signed overflow event) and the wrapped hi is 0 where exact arithmetic gives 1 (REV2 R2-B1); the staged row0 GPU line runs this build as arm g1"
+  },
+  {
+   "id": "g1b",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_row0.py::test_k1_row0_between_2p31_and_bound[0-apa_blend_softmax]",
+   "killing_record": "k1_between_apa_blend_softmax_0",
+   "edits": [
+    [
+     "  check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);\n  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1\n",
+     "  check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);\n  row0 = std::clamp<int64_t>(row0, -2147483648, 2147483648);  // NARROWF2 g1b\n"
+    ]
+   ],
+   "expected_failure": "assert ok fails: at row0 = -2^31 - 1, i_local = INT_MAX - 1, S = INT_MAX, Lq = 1 exact hi is 2147483644 but the +-2^31 saturation gives 2147483645"
+  },
+  {
+   "id": "gm1",
+   "kind": "models",
+   "file": "scripts/narrowi1_models.py",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_model_target_is_first_refusal[D8c]",
+   "killing_record": "k2_model_D8c",
+   "edits": [
+    [
+     "    \"D8c\": (*IN, \"K\", lambda v: intn_ops(K=v, gs=gs_for_k(v)),\n",
+     "    \"D8c\": (*IN, \"K\", lambda v: intn_ops(K=v, gs=1 << 30) if v % (1 << 30) == 0 else intn_ops(K=v, gs=1),  # NARROWF2 gm1\n"
+    ]
+   ],
+   "expected_failure": "assert m['i_pass'] fails: at K = 4294967295 and 4294967301 with group_size 1, G = in_features / group_size refuses before K (REV2 R2-M1)"
+  },
+  {
+   "id": "gm2",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_model_target_is_first_refusal[D4]",
+   "killing_record": "k2_model_D4",
+   "edits": [
+    [
+     "\"G = K / group_size\", K / group_size);",
+     "\"G = K / group_size\", K);  // NARROWF2 gm2"
+    ]
+   ],
+   "expected_failure": "assert m['i_pass'] fails: with group_size 2 the checked value K = 2 * INT_MAX refuses at G = INT_MAX (REV2 R2-M1)"
+  },
+  {
+   "id": "gm3",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_model_target_is_first_refusal[D2]",
+   "killing_record": "k2_model_D2",
+   "edits": [
+    [
+     "  check_int_value(\"apa_blend_softmax\", \"S",
+     "  if (S > 2147483647) return bulk;  // NARROWF2 gm3\n  check_int_value(\"apa_blend_softmax\", \"S"
+    ]
+   ],
+   "expected_failure": "assert m['i_pass'] fails: the return is taken before the S check for every S > INT_MAX (REV2 R2-M1)"
+  },
+  {
+   "id": "gm4",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_site_interval_and_search[apa_blend_softmax_kernel2#0]",
+   "killing_record": "k2_site_apa_blend_softmax_kernel2_0",
+   "edits": [
+    [
+     "    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n",
+     "    for (int64_t j = (int64_t)lo - tid; j < hi; j += nt) {  // NARROWF2 gm4\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n"
+    ]
+   ],
+   "expected_failure": "assert not bad fails: the site's rows leave their registered interval or index range (j = -255 at lo = 0, tid = 255; REV2 R2-T1)"
+  },
+  {
+   "id": "gm5",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_site_interval_and_search[apa_blend_softmax_kernel2#0]",
+   "killing_record": "k2_site_apa_blend_softmax_kernel2_0",
+   "edits": [
+    [
+     "    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n",
+     "    for (int64_t j = (int64_t)lo + tid; j < lo; j += nt) {  // NARROWF2 gm5\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;\n"
+    ]
+   ],
+   "expected_failure": "assert not bad fails: the site's rows leave their registered interval or index range (bound lo is not the registered hi; REV2 R2-T1)"
+  },
+  {
+   "id": "gm6",
+   "kind": "kernel",
+   "file": "src/kernels.cu",
+   "build": false,
+   "killing_test": "tensor_cuda/tests/test_narrow_f2_models.py::test_k2_site_interval_and_search[apa_qg_kernel:mid]",
+   "killing_record": "k2_site_apa_qg_kernel_mid",
+   "edits": [
+    [
+     "lo = mid + 1; else hi = mid; }\n",
+     "lo = mid; else hi = mid; }  // NARROWF2 gm6\n"
+    ]
+   ],
+   "expected_failure": "assert not bad fails: the site's rows leave their registered interval or index range (lo = mid makes no progress: no convergence within nb.bit_length() steps; REV2 R2-T2)"
+  }
+ ]
+}

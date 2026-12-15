@@ -4468,6 +4468,10 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   }
 }
 
+// NARROW-F2 R-G1. Prior art: CERT C INT32-C; saturating arithmetic (C23 ckd_add, GCC/Clang __builtin_add_overflow).
+// Taken: saturate the operand before the endpoint arithmetic. Ours: the bound 2^33.
+constexpr int64_t kBlendRow0Bound = int64_t(1) << 33;
+
 NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
                           float zthr, const NDArray* /*unused*/,
                           int Lq, int64_t row0, int window) {
@@ -4494,6 +4498,7 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
   if (S == 0 || bulk.numel() == 0) return out;
   int64_t rows = bulk.numel() / S;
   check_int_value("apa_blend_softmax", "rows (launch grid)", rows);
+  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
   if (rows > 0) {
     // Compile-time dispatch (A5 WCOOP pattern): the legacy Lq<=0 sentinel
     // path runs the BOUNDED=false instantiation, codegen-identical to the
@@ -4653,6 +4658,7 @@ NDArray apa_blend_softmax_sink(const NDArray& bulk, const NDArray& rank,
   int64_t rows = B * H * L;
   if (rows > std::numeric_limits<int>::max() && bulk.numel() == 0) return out;
   check_int_value("apa_blend_softmax_sink", "rows B * H * L (launch grid)", rows);
+  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
   if (rows > 0) {
     // Compile-time dispatch (A5 WCOOP pattern): legacy Lq<=0 runs the
     // BOUNDED=false instantiation, codegen-identical to the pre-3.1 kernel.

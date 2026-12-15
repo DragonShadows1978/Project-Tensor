@@ -1,0 +1,68 @@
+$ grep -n "row0" tensor_cuda/src/kernels.cu tensor_cuda/src/bindings.cpp tensor_cuda/tensor_cuda/*.py   (Build G tree)
+tensor_cuda/src/kernels.cu:4386:                                          int Lchunk, int Lq, int64_t row0,
+tensor_cuda/src/kernels.cu:4398:    int64_t abs_i = row0 + i_local;
+tensor_cuda/src/kernels.cu:4477:                          int Lq, int64_t row0, int window) {
+tensor_cuda/src/kernels.cu:4501:  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
+tensor_cuda/src/kernels.cu:4511:            row0, window);
+tensor_cuda/src/kernels.cu:4516:            row0, window);
+tensor_cuda/src/kernels.cu:4531:                                              int Lq, int64_t row0, int window) {
+tensor_cuda/src/kernels.cu:4543:    int64_t abs_i = row0 + i_local;
+tensor_cuda/src/kernels.cu:4645:                               int Lq, int64_t row0, int window) {
+tensor_cuda/src/kernels.cu:4661:  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
+tensor_cuda/src/kernels.cu:4670:            (int)H, (int)L, (int)S, zthr, Lq, row0, window);
+tensor_cuda/src/kernels.cu:4675:            (int)H, (int)L, (int)S, zthr, Lq, row0, window);
+tensor_cuda/src/kernels.cu:6773:// only [row0,row0+nrows) for every batch/KV-head pair.
+tensor_cuda/src/kernels.cu:6778:    int row0, int nrows, int D) {
+tensor_cuda/src/kernels.cu:6786:  const int row = row0 + (int)(logical - kvbh * nrows);
+tensor_cuda/src/bindings.cpp:2548:         bool is_causal, int64_t Lq, int64_t row0, int64_t window) {
+tensor_cuda/src/bindings.cpp:2554:            is_causal, (int)Lq, row0, (int)window),
+tensor_cuda/src/bindings.cpp:2558:     py::arg("Lq") = 0, py::arg("row0") = 0, py::arg("window") = 0);
+tensor_cuda/src/bindings.cpp:2562:         int64_t Lq, int64_t row0, int64_t window) {
+tensor_cuda/src/bindings.cpp:2568:            is_causal, (int)Lq, row0, (int)window,
+tensor_cuda/src/bindings.cpp:2574:     py::arg("row0") = 0, py::arg("window") = 0);
+tensor_cuda/src/bindings.cpp:2587:         bool is_causal, int64_t Lq, int64_t row0, int64_t window) {
+tensor_cuda/src/bindings.cpp:2592:        (int)Lq, row0, (int)window);
+tensor_cuda/src/bindings.cpp:2603:     py::arg("row0") = 0, py::arg("window") = 0);
+tensor_cuda/src/bindings.cpp:2655:  // needed; row0 = absolute query-chunk start, Lq = full query length,
+tensor_cuda/src/bindings.cpp:2659:                                int64_t Lq, int64_t row0, int64_t window) {
+tensor_cuda/src/bindings.cpp:2664:                                              (int)Lq, row0, (int)window),
+tensor_cuda/src/bindings.cpp:2667:     py::arg("Lq") = 0, py::arg("row0") = 0, py::arg("window") = 0);
+tensor_cuda/src/bindings.cpp:2669:                                     double zthr, int64_t Lq, int64_t row0,
+tensor_cuda/src/bindings.cpp:2675:                                   (float)zthr, (int)Lq, row0, (int)window),
+tensor_cuda/src/bindings.cpp:2678:     py::arg("Lq") = 0, py::arg("row0") = 0, py::arg("window") = 0);
+tensor_cuda/tensor_cuda/__init__.py:1270:    q, k, v, scale, zthr, is_causal=False, *, Lq=0, row0=0, window=0,
+tensor_cuda/tensor_cuda/__init__.py:1284:    ``row0`` is this chunk's absolute query start, and ``window=0`` means full
+tensor_cuda/tensor_cuda/__init__.py:1291:        int(Lq), int(row0), int(window),
+tensor_cuda/tensor_cuda/__init__.py:1299:        bool(is_causal), int(Lq), int(row0), int(window),
+tensor_cuda/tensor_cuda/__init__.py:1323:    q, k, scale, zthr, is_causal=False, *, Lq=0, row0=0, window=0,
+tensor_cuda/tensor_cuda/__init__.py:1328:        int(Lq), int(row0), int(window),
+tensor_cuda/tensor_cuda/__init__.py:1342:def apa_blend_softmax(bulk, rank, zthr, Lq=0, row0=0, window=0):
+tensor_cuda/tensor_cuda/__init__.py:1351:        never read. `row0` is the absolute query-chunk start (tiled callers
+tensor_cuda/tensor_cuda/__init__.py:1355:        row i sees keys `0..(S-Lq)+row0+i` inclusive, matching
+tensor_cuda/tensor_cuda/__init__.py:1359:    return _C.apa_blend_softmax(bulk, rank, zthr, Lq, row0, window)
+tensor_cuda/tensor_cuda/__init__.py:1362:def apa_blend_softmax_sink(bulk, rank, sinks, zthr, Lq=0, row0=0, window=0):
+tensor_cuda/tensor_cuda/__init__.py:1372:    `Lq>0` is index-arithmetic (no mask tensor needed; `row0`/`Lq`/`window` as
+tensor_cuda/tensor_cuda/__init__.py:1375:    return _C.apa_blend_softmax_sink(bulk, rank, sinks, zthr, Lq, row0, window)
+rc=0
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GraftRepository/core -g *.py
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:250:    """Selective APA via cuBLAS matmuls + the fused apa_blend_softmax kernel,
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:256:    index-arithmetic inside apa_blend_softmax (Phase 3.1, board item 4a): no
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:283:            w = tc.apa_blend_softmax(bulk, rank, z,
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:298:        w = tc.apa_blend_softmax(bulk, rank, z,
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:463:        convention via bounds passed straight to `apa_blend_softmax_sink`.
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:466:    if not hasattr(tc, "apa_blend_softmax_sink"):
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:469:            "tc.apa_blend_softmax_sink"
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:492:        weights = tc.apa_blend_softmax_sink(
+/mnt/ForgeRealm/GraftRepository/core/gpt_oss20b_tc.py:759:                # inside apa_blend_softmax_sink's kernel).
+rc=0
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GRAPA-Native-LLM/grapa -g *.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:16:    tc.apa_blend_softmax) cut the autograd graph SILENTLY — this module
+rc=0
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GRAPA-Native-LLM/scripts -g *.py
+rc=1
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GRAPA-Native-LLM/tests -g *.py
+rc=1
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GRAPA-Native-LLM/scratch_cc42 -g *.py
+rc=1
+$ rg -n apa_blend_softmax /mnt/ForgeRealm/GRAPA-Native-LLM/scratch_cc57 -g *.py
+rc=1
