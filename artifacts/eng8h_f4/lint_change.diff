@@ -1,0 +1,106 @@
+diff --git a/scripts/eng8h_gh0_lint.py b/scripts/eng8h_gh0_lint.py
+index 3bf370c37..aee27c8e6 100644
+--- a/scripts/eng8h_gh0_lint.py
++++ b/scripts/eng8h_gh0_lint.py
+@@ -361,7 +361,7 @@ def function_of_lines(raw):
+ def diff_body(diff_text):  # ENG8H-F3 R-HH6; prior art: unified-diff hunk header line counts (GNU diffutils)
+     old_left = new_left = 0
+     new_line = None
+-    for ln in diff_text.splitlines():
++    for ln in diff_text.split("\n"):  # ENG8H-F4 R-HI3; prior art: Python's str.splitlines line-boundary set vs split("\n")
+         m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", ln)
+         if m:
+             old_left = int(m.group(1)) if m.group(1) is not None else 1
+@@ -397,14 +397,15 @@ def diff_lint(root, base):
+                 rel = os.path.relpath(os.path.join(dp, n), root)
+                 b = os.path.join(base, rel)
+                 p = subprocess.run(["diff", "-U0", b if os.path.exists(b) else "/dev/null", os.path.join(root, rel)],
+-                                   capture_output=True, text=True)
++                                   capture_output=True)
+                 if p.returncode == 0:
+                     continue
+-                removed = removed_lines(p.stdout)
++                diff_text = p.stdout.decode()  # ENG8H-F4 R-HI3
++                removed = removed_lines(diff_text)
+                 rem_pool = list(removed)
+                 fnmap = function_of_lines(open(os.path.join(root, rel)).read())
+                 used = {}
+-                for lineno, a in added_lines_with_lines(p.stdout):  # ENG8H-F2 R-HG7
++                for lineno, a in added_lines_with_lines(diff_text):  # ENG8H-F2 R-HG7
+                     fn = fnmap.get(lineno, "<file scope>")
+                     key = (rel, fn, norm_line(a))
+                     if key in ALLOW:
+@@ -463,7 +464,7 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+      'DeferredStorageCheck(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands,'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+-     'bool armed);'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
++     'bool armed, bool include_empty = false);'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+      '~DeferredStorageCheck();'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+@@ -474,6 +475,8 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+      'const char* primitive;'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+      'std::vector<std::pair<const char*, const NDArray*>> operands;'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
++    ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
++     'bool include_empty;'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+      'DeferredStorageCheck* previous = nullptr;'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_declaration', None),
+     ('tensor_cuda/include/tc/core.h', '<type DeferredStorageCheck>',
+@@ -497,9 +500,9 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+     ('tensor_cuda/src/kernels.cu', '<file scope>',
+      'std::initializer_list<std::pair<const char*, const NDArray*>> operands_,'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
+     ('tensor_cuda/src/kernels.cu', '<file scope>',
+-     'bool armed)'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
++     'bool armed, bool include_empty_)'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/src/kernels.cu', '<file scope>',
+-     ': primitive(primitive_), operands(operands_) {'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
++     ': primitive(primitive_), operands(operands_), include_empty(include_empty_) {'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/src/kernels.cu', 'DeferredStorageCheck::DeferredStorageCheck',
+      'if (armed) {'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
+     ('tensor_cuda/src/kernels.cu', 'DeferredStorageCheck::DeferredStorageCheck',
+@@ -523,7 +526,13 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+     ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
+      'for (const auto& op : d->operands)'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
+     ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
+-     'if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())'): (2, 'ENG8-H_R-H1_and_ENG8H-F2_helper_definition', None),
++     'if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())'): (1, 'ENG8-H_R-H1_helper_definition', None),
++    ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
++     "// ENG8H-F4 R-HI1. Prior art: PyTorch c10 device checks (TORCH_CHECK on a tensor's device; unverified -- lead to"): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
++    ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
++     '// check). Ours: an empty operand refused by this one deferred check.'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
++    ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
++     'if (op.second && (op.second->numel() > 0 || d->include_empty) && !op.second->device.is_cuda())'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
+      'throw HostStorageRefusal(std::string(d->primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");'): (1, 'ENG8H-F2_R-HG3_R-HG4_helper_definition', None),
+     ('tensor_cuda/src/kernels.cu', 'require_cuda_storage',
+@@ -583,9 +592,7 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+     ('tensor_cuda/src/ops.cpp', 'cross_entropy',
+      'tc::DeferredStorageCheck pending("ew_binary", {{"a", &onehot.data()}},'): (1, 'ENG8H-F2_R-HG2_R-HG3_deferred_check', None),
+     ('tensor_cuda/src/ops.cpp', 'cross_entropy',
+-     'lg.device.is_cuda() && lg.ndim() >= 1 &&'): (1, 'ENG8H-F2_R-HG2_R-HG3_deferred_check', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy',
+-     'std::find(lg.shape.begin(), lg.shape.end() - 1, 0) == lg.shape.end() - 1);'): (1, 'ENG8H-F2_R-HG2_R-HG3_deferred_check', None),
++     'lg.device.is_cuda(), true); // ENG8H-F4 R-HI1'): (1, 'ENG8H-F4_R-HI1_deferred_check_include_empty', None),
+     ('tensor_cuda/src/autograd.cpp', 'Variable::accumulate_grad',
+      'DeferredStorageCheck pending("accumulate_grad", {{"grad", &grad}, {"g", &g}},'): (1, 'ENG8H-F2_R-HG4_deferred_check', None),
+     ('tensor_cuda/src/autograd.cpp', 'Variable::accumulate_grad',
+@@ -627,17 +634,6 @@ ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (co
+     ('tensor_cuda/src/autograd.cpp', 'Tensor::from_op', '}'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
+     ('tensor_cuda/src/autograd.cpp', 'Tensor::backward_impl', 'if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {'): (1, 'ENG8H-F3_R-HH2_edge_flag', 'if (p && p->requires_grad && !visited.count(p)) {'),
+     ('tensor_cuda/src/kernels.cu', 'apa_selective_attention_int4_profile', 'workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows); // ENG8H-F3 R-HH1; prior art: none known to me'): (1, 'ENG8H-F3_R-HH1_rewind', 'workspace->valid_rows = k.shape[2] - profile_append_rows;'),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '// ENG8H-F3 A1-2. Prior art: scope guards (Alexandrescu and Marginean, 2000), as DeferredStorageCheck. Ours: the class.'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'const NDArray& oh = onehot.data();'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'bool host_reduce_out = false;'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'if (lg.device.is_cuda() && !oh.device.is_cuda() && oh.numel() == 0) {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'try {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '(void)ew_binary(oh, lg, 2);'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'host_reduce_out = true;'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '} catch (const std::exception&) {'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', '}'): (2, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'NDArray reduce_out = host_reduce_out ? NDArray(Shape{1}, lg.dtype, oh.device) : NDArray();'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+-    ('tensor_cuda/src/ops.cpp', 'cross_entropy', 'tc::DeferredStorageCheck late_out("reduce", {{"out", &reduce_out}}, host_reduce_out);'): (1, 'ENG8H-F3_A1-2_xent_late_host_out', None),
+     ('tensor_cuda/include/tc/autograd.h', '<type Variable>', 'std::vector<bool> parent_active; // ENG8H-F3 R-HH2'): (1, 'ENG8H-F3_R-HH2_edge_flag', None),
+ }
+ 

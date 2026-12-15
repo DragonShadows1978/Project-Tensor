@@ -177,8 +177,8 @@ void check_cuda_status(int status, const char* entry, const char* call) {
 static thread_local DeferredStorageCheck* t_deferred_storage_check = nullptr;
 DeferredStorageCheck::DeferredStorageCheck(const char* primitive_,
                                            std::initializer_list<std::pair<const char*, const NDArray*>> operands_,
-                                           bool armed)
-    : primitive(primitive_), operands(operands_) {
+                                           bool armed, bool include_empty_)
+    : primitive(primitive_), operands(operands_), include_empty(include_empty_) {
   if (armed) {
     previous = t_deferred_storage_check;
     t_deferred_storage_check = this;
@@ -193,8 +193,10 @@ DeferredStorageCheck::~DeferredStorageCheck() {
 void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
   while (DeferredStorageCheck* d = t_deferred_storage_check) {
     t_deferred_storage_check = d->previous;
+    // ENG8H-F4 R-HI1. Prior art: PyTorch c10 device checks (TORCH_CHECK on a tensor's device; unverified -- lead to
+    // check). Ours: an empty operand refused by this one deferred check.
     for (const auto& op : d->operands)
-      if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
+      if (op.second && (op.second->numel() > 0 || d->include_empty) && !op.second->device.is_cuda())
         throw HostStorageRefusal(std::string(d->primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
   }
   for (const auto& op : operands)

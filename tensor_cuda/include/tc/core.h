@@ -735,12 +735,13 @@ void require_cuda_storage(const char* primitive, std::initializer_list<std::pair
 class DeferredStorageCheck {
  public:
   DeferredStorageCheck(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands,
-                       bool armed);
+                       bool armed, bool include_empty = false);
   ~DeferredStorageCheck();
   DeferredStorageCheck(const DeferredStorageCheck&) = delete;
   DeferredStorageCheck& operator=(const DeferredStorageCheck&) = delete;
   const char* primitive;
   std::vector<std::pair<const char*, const NDArray*>> operands;
+  bool include_empty;
   DeferredStorageCheck* previous = nullptr;
 };
 

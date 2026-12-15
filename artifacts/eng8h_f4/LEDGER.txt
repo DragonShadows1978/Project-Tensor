@@ -1,0 +1,90 @@
+ENG8H-F4 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8H_F4_REV4_FIXES.md at 9761507c5; branch eng8h)
+Times are UTC (date -u), from the command outputs.
+
+18:47-18:50  Read HOUSE_RULES, AGENTS.md, the order, ENG8H-F3 and its Amendment 1 (mechanism doc), REV4 REPORT.md and
+       findings.json, F3's REPORT and LEDGER, F3's scripts. Mechanism doc (A1) matches what this round exercises: H3 vs
+       H2, the stand-in, a reproduction build, staged GPU lines. Worktree sources equal Build H2's source map (49 files,
+       0 differ); H2 module cbcc2b7f... (module/ and pkg/).
+18:51  L01 preflight_L01.txt: python 3.12.3, gcc 13.3.0, nvcc 12.6.85, cmake 3.28.3, bubblewrap 0.9.0,
+       forge-gpu-run --status rc 0 (budget 540; FORGE_GPU_RUN_LOG in scratch); NVMe 40.51 GB free, / 55.59 GB free,
+       MemAvailable 22.2 GB. Stand-in control row on H2: first run errored (L56(a) slip: /tmp/eng8hf4_pt missing as
+       --basetemp parent); re-run 1 passed. L58_CENSUS.txt: 437 lines, 0 in tensor_cuda/tensor_cuda.
+18:52-18:56  scripts/eng8hf4_rows.py (new): F2's sequence-logging stand-in copy under /tmp/eng8hf4_shim plus a host
+       malloc logger (requests >= 2**30 counted, via __libc_malloc). 35 rows (16 class, 7 logits-first, 11 controls, 1
+       repro). On H2 and G before any edit (repro/ROWS_{H2,G}.json). L56(b) repair 1 of eng8hf4_rows.py: int64 rows
+       built through astype (refused by the engine); now built with tc._C.tensor(int64); first outputs moved to
+       /tmp/eng8hf4_scratch/rows_v1/; re-run.
+18:55-18:58  R4-02 reproduction build: /tmp/eng8hf4_repro/src (eng8h_tree.py HEAD = H2 sources) with one test-only
+       line in A1-2's probe (repro/R4_02_injection.diff: an env-gated throw std::bad_alloc()); built in its own scope
+       (module cb055373..., build dir /tmp/eng8hf4_repro/build). repro/ROWS_REPRO.json.
+18:58-19:00  scripts/eng8hf4_lint_rows.py (new); R4-04 on H2's lint (byte copy /tmp/eng8hf4_scratch/lint_H2/,
+       sha256 2510b529...) on the worktree tree (= H2 sources): repro/LINT_ROWS_H2.json.
+19:00  GHI0_REPRO.json: R4-01, R4-02, R4-04 REPRODUCED. GHI1_EXPECTED.json registered (19:00) from H2's rows alone,
+       before any edit: 16 class rows -> the ruled refusal; 7 logits-first and 11 control rows -> H2's outcome.
+19:01-19:03  Product edits (R-HI1): core.h DeferredStorageCheck gains include_empty (constructor argument, default
+       false); kernels.cu stores it and the deferred loop refuses an empty host operand when it is set (prior art at the
+       code site: PyTorch c10 device checks, unverified); ops.cpp cross_entropy: A1-2's probe, swallowed exception and
+       one-element surrogate removed; F2's check is armed whenever the logits are CUDA, with include_empty.
+19:03-19:07  Tree /tmp/eng8hf4_src_H3 (eng8h_tree.py HEAD E: 3 overlaid files); Build H3 in its own scope: module
+       01b4f8cd6c89ac640b2292e0ae4cb85711bc8f4293afd7ebdfd81c2700d65f2a, source map 59924f60...; pkg assembled.
+       ROWS_H3.json.
+19:07-19:10  Lint (R-HI3): diff_body splits on "\n" only; diff_lint decodes diff's bytes (no universal-newline
+       translation of CR). R-HI4: 8 rows for R-HI1's lines (the 5 F2 rows those lines replace are replaced in place, the
+       shared count-2 row becomes count 1), A1-2's 11 keys (12 lines) removed. Lint sha256 2510b529... -> fc936392....
+       GH0_LINT_H3.json PASS (145 guarded, 201 launches; every allowlist key used exactly to its count, 99 keys / 102
+       lines). LINT_ROWS_H3.json. GHI1_ROWS.json PASS.
+19:10-19:12  F4 test rows appended to test_eng8h_host_guard.py (14 IDs: 9 class, 3 validation-first, 1 all-CUDA, 1
+       GPU-lane); no existing line changed (diff: 0 removed lines). L56(a): the logits_overflow row first reshaped a
+       host tensor (constructor overflow before the call); now reshaped after the move to CUDA, as F2's row. Quick run
+       lane 99: H3 13 passed 1 skipped, F3's 4 A1-2 rows fail by ruling; H2 8 failed; G 11 failed.
+19:13  MUTANTS.json registered (19:13:32) before any mutant patch, build or run.
+19:14  L56(b) repair 1 of eng8hf4_mutants.py: build() opened the mutant copy for writing before reading it (truncated
+       /tmp/eng8hf4_mut/src/tensor_cuda/src/kernels.cu to 0 bytes, nothing built); now recopies the file from H3's
+       tree, reads, then writes.
+19:14-19:18  mHI1 built in its own scope (1128aa4c...), source restored and sha-checked; mHI1 KILLED (c01/c02:
+       three launches, then 'reduce: out ...'; marker present); mHI2 KILLED (p_ff_added one line; t_ff tree PASS;
+       marker present). MUTANT_RESULTS.json.
+19:18-19:35  GHI3: scripts/eng8hf4_suite.py and eng8hf4_compare.py (copies, diffs in copied/). Suite tree
+       /tmp/eng8hf4_tree_H3. Lane 99 one part: 3156 passed / 2455 failed / 783 skipped, 6394 IDs. Lane empty two parts:
+       3469 / 2251 / 674, 6394 IDs. Observed: 18 differences per lane, same IDs (4 F3 A1-2 rows passed -> failed by
+       ruling; 13 F4 stand-in IDs passed; 1 F4 GPU-lane ID skipped). INTENDED_CHANGES.json written 19:35:54 before the
+       gate; GHI3_CPU{99,EMPTY}_COMPARE.json PASS, 0 unexpected, collection errors equal, no tree writes. L56(a): the
+       gate command piped to head (BrokenPipe after the receipt was written); verdicts read from the receipts.
+19:37-19:52  GHI2: scripts/eng8hf4_census.py (new; imports eng8hf3_census's CONFIGS and eng8hf3_seqprobe's run(),
+       shim and scratch under /tmp/eng8hf4_*). Group r4 (REV4's three R4-03 sequences + 233 cross_entropy broadcast
+       pairs over 13 shapes, FP16 for rank-2 pairs) on H3 and H2, two parts each; group f3 (F3's 155 configs) on H3,
+       two parts; catalogue SEQ_H3 (689 rows); F2 path rows F2ROWS_H3 (51). Each in its own scope.
+19:52  MULTI_CALL_CENSUS.json PASS: 46 catalogue multi-call entries (689 rows equal H2's), 33 path variants, 391 sweep
+       configurations, 1041 one-operand-on-host rows; no storage refusal after a work call; 58 distinct all-CUDA work
+       sequences, 8 new against F3's census (REV4's three among them). 120 mixed rows differ from H2, all cross_entropy
+       with a host onehot, each now 'ew_binary: a ...' with no work (H2: 81 'reduce: out ...' with no work, 39
+       broadcast/dtype errors after log-softmax launches); every other row's outcome, message and sequence equal H2.
+19:53-20:00  GHI4 staging: scripts/eng8hf4_gpu_{step,line,verdict}.py, eng8hf4_host_proof.py, eng8hf4_lease_side.py
+       (copies of F3's H2 scripts, diffs in copied/ where literal; the step adds xent_H3). HOST_PROOF.json: GH5 21/21
+       stand-in rows PASS on H3 and G; GH5 verdict self-test; XENT_CHILD under the stand-in on H3 and G (exit 0) and
+       hidden (stops at the first _core_to); xent verdict self-test (constructed PASS; 5 variants FAIL; missing NOT
+       RUN); the F4 GPU-lane test row driven (reference PASS; zero, +1 %, wrong message each FAIL); GPU compare
+       self-test PASS/FAIL. L56(b) repair 1 of eng8hf4_gpu_step.py: XENT_CHILD built rank-0 logits through
+       np.ascontiguousarray (returns ndim >= 1, so the row tested [1] logits); now np.array(order="C"); first host
+       proof moved to /tmp/eng8hf4_scratch/HOST_PROOF.v1_rank0_slip.json; re-run.
+20:00  GPU_LINES.json (gh5_H3, xent_H3, gpu_H3_01..06); dry runs 8 x exit 78, budget 540 >= min, no governor or lease
+       record (gpu_dry/).
+20:00-20:24  LEASE_SIDE.json: 8 paths exit 0 under bwrap with no NVIDIA device nodes, each in its own scope, outer
+       timeout 590 s (no orphan).
+20:24-20:26  OPERAND_CENSUS.json (grep only): cross_entropy callers in the package are __init__.py (cross_entropy,
+       both branches) and nn.py (CrossEntropyLoss); tests: test_eng8h_host_guard, test_integration, test_nn_phase3,
+       test_ops_phase2; consumers: GRM core and Project-Voice none; GRAPA-Native-LLM 47 text matches (45 a docstring of
+       its own gather-based NLL, 1 torch cross_entropy, 1 comment), no call of tensor_cuda's cross_entropy.
+       DeferredStorageCheck: kernels.cu, ops.cpp, autograd.cpp only. SOURCE_MAPS.json PASS (repro differs from H2 in
+       ops.cpp only; its build dir is /tmp/eng8hf4_repro/build; it never reaches H3). source.diff, test_change.diff
+       (0 removed lines), lint_change.diff.
+20:26  GHI6 first run FAIL: HEAD had moved to 3a920b9ff (the lead's F3 GPU receipts commit, artifacts/eng8h_f3/ only).
+       L56(a): the scope script now accepts lead commits after the order commit that change only the lead's T25 paths,
+       and lists them; re-run PASS.
+Prior art (also in the report): PyTorch c10 device checks for refusing a host operand (unverified -- lead to check
+"TORCH_CHECK device c10"); Python str.splitlines line-boundary set against str.split("\n") (Python docs); GNU diff
+hunk-header counts; mutation testing (DeMillo, Lipton and Sayward, 1978); LD_PRELOAD call tracing and glibc
+__libc_malloc interposition (unverified -- lead to check "glibc replacing malloc __libc_malloc"); one-factor/all-pairs
+sweeps (unverified -- lead to check "all-pairs testing").
+Final verdicts: GHI0 PASS, GHI1 PASS, GHI2 PASS, GHI3 PASS (both lanes), GHI4 STAGED (8 lines, dry runs 78), GHI5 PASS
+(2/2 killed), GHI6 PASS.

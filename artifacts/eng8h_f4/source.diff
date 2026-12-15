@@ -1,0 +1,72 @@
+diff --git a/tensor_cuda/include/tc/core.h b/tensor_cuda/include/tc/core.h
+index 16a821496..dc33cea17 100644
+--- a/tensor_cuda/include/tc/core.h
++++ b/tensor_cuda/include/tc/core.h
+@@ -735,12 +735,13 @@ void require_cuda_storage(const char* primitive, std::initializer_list<std::pair
+ class DeferredStorageCheck {
+  public:
+   DeferredStorageCheck(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands,
+-                       bool armed);
++                       bool armed, bool include_empty = false);
+   ~DeferredStorageCheck();
+   DeferredStorageCheck(const DeferredStorageCheck&) = delete;
+   DeferredStorageCheck& operator=(const DeferredStorageCheck&) = delete;
+   const char* primitive;
+   std::vector<std::pair<const char*, const NDArray*>> operands;
++  bool include_empty;
+   DeferredStorageCheck* previous = nullptr;
+ };
+ 
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index a706aea1d..f0be0ffe0 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -177,8 +177,8 @@ void check_cuda_status(int status, const char* entry, const char* call) {
+ static thread_local DeferredStorageCheck* t_deferred_storage_check = nullptr;
+ DeferredStorageCheck::DeferredStorageCheck(const char* primitive_,
+                                            std::initializer_list<std::pair<const char*, const NDArray*>> operands_,
+-                                           bool armed)
+-    : primitive(primitive_), operands(operands_) {
++                                           bool armed, bool include_empty_)
++    : primitive(primitive_), operands(operands_), include_empty(include_empty_) {
+   if (armed) {
+     previous = t_deferred_storage_check;
+     t_deferred_storage_check = this;
+@@ -193,8 +193,10 @@ DeferredStorageCheck::~DeferredStorageCheck() {
+ void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
+   while (DeferredStorageCheck* d = t_deferred_storage_check) {
+     t_deferred_storage_check = d->previous;
++    // ENG8H-F4 R-HI1. Prior art: PyTorch c10 device checks (TORCH_CHECK on a tensor's device; unverified -- lead to
++    // check). Ours: an empty operand refused by this one deferred check.
+     for (const auto& op : d->operands)
+-      if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
++      if (op.second && (op.second->numel() > 0 || d->include_empty) && !op.second->device.is_cuda())
+         throw HostStorageRefusal(std::string(d->primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
+   }
+   for (const auto& op : operands)
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index 4f3a2b42c..2cfe022bb 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -1366,20 +1366,7 @@ Tensor log_softmax(const Tensor& a, int axis) {
+ Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
+   const NDArray& lg = logits.data();
+   tc::DeferredStorageCheck pending("ew_binary", {{"a", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3
+-                                   lg.device.is_cuda() && lg.ndim() >= 1 &&
+-                                       std::find(lg.shape.begin(), lg.shape.end() - 1, 0) == lg.shape.end() - 1);
+-  // ENG8H-F3 A1-2. Prior art: scope guards (Alexandrescu and Marginean, 2000), as DeferredStorageCheck. Ours: the class.
+-  const NDArray& oh = onehot.data();
+-  bool host_reduce_out = false;
+-  if (lg.device.is_cuda() && !oh.device.is_cuda() && oh.numel() == 0) {
+-    try {
+-      (void)ew_binary(oh, lg, 2);
+-      host_reduce_out = true;
+-    } catch (const std::exception&) {
+-    }
+-  }
+-  NDArray reduce_out = host_reduce_out ? NDArray(Shape{1}, lg.dtype, oh.device) : NDArray();
+-  tc::DeferredStorageCheck late_out("reduce", {{"out", &reduce_out}}, host_reduce_out);
++                                   lg.device.is_cuda(), true);  // ENG8H-F4 R-HI1
+   Tensor ls = log_softmax(logits, -1);
+   Tensor per = sum(mul(onehot, ls), {-1}, false);
+   return mul_scalar(mean(per, {}, false), -1.0);
