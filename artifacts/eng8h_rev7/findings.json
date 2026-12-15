@@ -1,0 +1,56 @@
+[
+  {
+    "id": "R7-01",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 145,
+    "summary": "Masking character values makes a guard for 'A' cover a copy for 'B'.",
+    "producing_path": "/tmp/eng8hrev7_scratch/edges1/mode_A/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/edges1/mode_A/{F5,F6}.json. F5:13,88 FAIL_no_adjacent_guard. F6:13,76-89 PASS guarded at 3 by 2. Both additions are guard_statement. Lines 145,207,333 erase the difference. At mode B the guard never executes. mode_B passes both. Drop LF line 2 for base. Exact new UTF-8 text follows.\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\nif (mode == 'A') require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\nif (mode == 'B') cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n}\n"
+  },
+  {
+    "id": "R7-02",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 106,
+    "summary": "A continued directive comment exposes a phantom raw opener that hides a tensor copy.",
+    "producing_path": "/tmp/eng8hrev7_scratch/splice1/continued/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/splice1/continued/{F5,F6}.json. F5:85-111 FAIL_operand_not_covered (upd) at 5. F6:11,64-70 PASS with zero statements. C++ splices before recognizing //, so line 2 is comment text. Lines 105-108 stop at physical LF and 115-122 consume through line 7. Siblings split and outside also PASS. In outside the fake block keeps directive true at 138, admitting an outside splice at line 3 and hiding the copy at 7. Joined controls reject. edges1/miss_{block,str,char,raw} also PASS without refusal. Drop LF line 4 for base. Exact new UTF-8 text follows.\n#define NOTE 1 // \\\nR\"(\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}});\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n}\n// )\"\n"
+  },
+  {
+    "id": "R7-03",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 135,
+    "summary": "A backslash, space and LF continue a GCC line comment but expose a phantom raw opener to F6.",
+    "producing_path": "/tmp/eng8hrev7_scratch/splice1/gnu/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/splice1/gnu/{F5,F6}.json. GCC initial processing accepts horizontal whitespace before the newline with a warning. Line 135 sees only the space. Lines 106 and 115-122 expose R on line 2 and mask the copy. F5:85-111 FAIL_operand_not_covered (upd) at 5. F6:11,64-70 PASS with zero statements. joined_gnu rejects in both. GCC interpretation by reasoning, no compiler run. Drop LF line 4 for base. Exact new UTF-8 text follows.\n// \\ \nR\"(\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}});\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n}\n// )\"\n"
+  },
+  {
+    "id": "R7-04",
+    "severity": "BLOCKING",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 73,
+    "summary": "An identifier ending in R can be split at a combining mark or GNU dollar sign, hiding a copy as raw text.",
+    "producing_path": "/tmp/eng8hrev7_scratch/matrix1/combining/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/matrix1/combining/{F5,F6}.json. The macro identifier q + U+0301 + R ends before an ordinary string. Python word matching splits at U+0301 and line 72 takes R as a raw opener. F5:85-111 FAIL_operand_not_covered (upd) at 5. F6:11,64-70 PASS with zero statements. Sibling dollar uses z$R under GNU identifier rules. ASCII qR rejects in both. Drop LF line 4 for base. Exact new UTF-8 text follows.\n#define q\u0301R\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes) {\nauto text = q\u0301R\"(x\";\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}});\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n// )\"\n}\n"
+  },
+  {
+    "id": "R7-05",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 138,
+    "summary": "LF inside a multiline raw token clears directive state and causes a valid continuation to fail.",
+    "producing_path": "/tmp/eng8hrev7_scratch/edges1/raw_directive/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/edges1/raw_directive/{F5,F6}.json. The line 2 backslash continues the define after one raw preprocessing token. F5:13,76-89 PASS guarded at 6. F6:13-26 FAIL_lexical_refusal on both paths at 2 for backslash-LF splice outside a preprocessor directive. Drop LF line 5 for base. Exact new UTF-8 text follows.\n#define NOTE R\"(a\nb)\" \\\n \"c\"\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n}\n"
+  },
+  {
+    "id": "R7-06",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 127,
+    "summary": "A leading UTF-8 BOM prevents recognition of the first continued directive.",
+    "producing_path": "/tmp/eng8hrev7_scratch/edges1/bom/new/tensor_cuda/src/kernels.cu",
+    "evidence": "CPU lint main, lint_file and diff_lint. /tmp/eng8hrev7_scratch/edges1/bom/{F5,F6}.json. The initial EF BB BF is consumed by GCC as a signature. F6 treats U+FEFF as a token before # at 127-129. F5:13,76-89 PASS guarded at 5. F6:13-26 FAIL_lexical_refusal on both paths at 1 for backslash-LF splice outside a preprocessor directive. Drop LF line 4 for base. Exact new UTF-8 text follows.\n\ufeff#define NOTE \\\n 1\nvoid axpy_(NDArray& param, NDArray& upd, size_t bytes, char mode) {\nrequire_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\ncudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice);\n}\n"
+  }
+]
