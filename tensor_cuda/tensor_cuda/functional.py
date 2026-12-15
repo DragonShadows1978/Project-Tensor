@@ -249,19 +249,26 @@ def _int_text(value):
     return f"a {'negative' if value < 0 else 'positive'} integer of {value.bit_length()} bits"
 
 
+# ENG8A-F4 R-L2. Prior art: CPython's type.__name__ getset descriptor (Objects/typeobject.c); no other prior art
+# known to me.
+def _type_name(arg):
+    """The name stored in type(arg)'s own __name__ slot, as an exact str."""
+    return str.__str__(type.__dict__["__name__"].__get__(type(arg)))
+
+
 # ENG8A-F2 R-G1, ENG8A-F3 R-K2. Prior art: Python's operator.index protocol (PEP 357).
 def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
     """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
     named = (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window))
     for name, arg in named:
         if isinstance(arg, (bool, np.timedelta64)) or not isinstance(arg, (int, np.integer)):
-            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+            raise TypeError(f"causal_pv: {name} must be an int (got {_type_name(arg)})")
     converted = []
     for name, arg in named:
         try:
             converted.append(operator.index(arg))
         except Exception as exc:
-            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})") from exc
+            raise TypeError(f"causal_pv: {name} must be an int (got {_type_name(arg)})") from exc
     chunk_rows, first_query, window = converted
     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")

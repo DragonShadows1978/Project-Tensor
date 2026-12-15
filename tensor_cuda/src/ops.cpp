@@ -248,13 +248,16 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
 Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
 Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
 Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
-// ENG8A-F3 R-K1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+// ENG8A-F3 R-K1, ENG8A-F4 R-L1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml),
+// which saves self under a version counter; here the mask is taken at forward time instead (no prior art known to me).
 Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
-  NDArray ad = a.data();
-  return Tensor::from_op(out, {a}, "nan_to_num", [a, ad](const NDArray& g) {
-    NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
-    a.v->accumulate_grad(where_nd(ew_unary(ad, U_ISFINITE), g, z));
+  NDArray finite;
+  if (tc::grad_enabled() && a.v && a.v->requires_grad) finite = ew_unary(a.data(), U_ISFINITE);
+  return Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
+    const Shape flat{g.numel()};
+    NDArray z = NDArray::zeros(flat, g.dtype, g.device);
+    a.v->accumulate_grad(where_nd(finite.reshape({finite.numel()}), g.reshape(flat), z).reshape(g.shape));
   });
 }
 Tensor reciprocal(const Tensor& a) {

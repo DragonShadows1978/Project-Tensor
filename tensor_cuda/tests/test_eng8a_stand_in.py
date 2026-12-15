@@ -1104,3 +1104,113 @@ def test_gk1_bp_drop_live_child(stand_in, f3_aux, row):
     assert rec["bp_rows_final"][-3:] == ["eng8af3_later0", "eng8af3_later1", "eng8af3_later2"], rec["bp_rows_final"]
     assert rec["configure_off"]["outcome"] == "ok", rec["configure_off"]
     assert rec["after_upload_add"]["outcome"] == "ok" and rec["after_upload_add"]["slot_after"] == 0, rec
+
+
+# ENG8A-F4 GL1 (REV4-F02, REV4-F03). Prior art: PyTorch's nan_to_num derivative (derivatives.yaml); CPython's
+# type.__name__ getset descriptor; LD_PRELOAD interposition (this file's stand-in).
+CHILD_F4 = r'''
+import ctypes, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import tensor_cuda as tc
+L = ctypes.CDLL(None)
+for n in ("eng8_calls", "eng8_launch"):
+    getattr(L, n).restype = ctypes.c_ulong
+L.cudaPeekAtLastError.restype = ctypes.c_int
+row = sys.argv[2]
+rec = {"row": row, "module": os.path.realpath(tc._C.__file__)}
+
+def step(name, fn):
+    L.eng8_reset()
+    try:
+        fn(); rec[name] = {"outcome": "ok"}
+    except Exception as e:
+        rec[name] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)[:400],
+                     "cause": None if e.__cause__ is None else type(e.__cause__).__name__}
+    rec[name]["slot_after"] = L.cudaPeekAtLastError()
+    rec[name]["counts"] = {"calls": L.eng8_calls(), "launch_dev0": L.eng8_launch(0)}
+
+if row.startswith("gl1_rank_"):
+    device, rank, numel = row[len("gl1_rank_"):].split(":")
+    shape = [int(numel)] + [1] * (int(rank) - 1)
+    x = tc.tensor(np.full(shape, 2.0, np.float32), device=device, requires_grad=True)
+    y = x.nan_to_num()
+    rec["x_shape"], rec["y_shape"] = list(x.shape), list(y.shape)
+    step("backward", lambda: y.backward())
+    g = x.grad
+    rec["grad_shape"] = None if g is None else list(g.shape)
+    rec["grad_dtype"] = None if g is None else str(g.numpy().dtype)
+elif row.startswith("gl1_meta_"):
+    arg, case = row[len("gl1_meta_"):].split(":")
+    class Meta(type):
+        @property
+        def __name__(cls):
+            raise RuntimeError("eng8af4 name lookup")
+    class Weird(str):
+        def __format__(self, spec):
+            raise RuntimeError("eng8af4 name format")
+        def __str__(self):
+            raise RuntimeError("eng8af4 name str")
+    if case == "index":
+        class BadName(np.int64, metaclass=Meta):
+            __index__ = None
+        bad = BadName(4)
+    elif case == "gate":
+        class BadGate(metaclass=Meta):
+            pass
+        bad = BadGate()
+    else:
+        class Plain(np.int64):
+            __index__ = None
+        type.__dict__["__name__"].__set__(Plain, Weird("Renamed"))
+        bad = Plain(4)
+    w = tc._C.tensor(np.ones((1, 1, 8, 6), np.float32), "cuda", False)
+    v = tc._C.tensor(np.ones((1, 1, 6, 4), np.float32), "cuda", False)
+    kw = dict(chunk_rows=4, first_query=0, window=0)
+    kw[arg] = bad
+    step("call", lambda: tc.causal_pv(w, v, **kw))
+print("ENG8AF4ROW " + json.dumps(rec), flush=True)
+'''
+
+
+def run_row_f4(stand_in, row):
+    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F4, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF4ROW ")]
+    rec = json.loads(lines[-1][11:]) if lines else {"row": row, "child_error": p.returncode,
+                                                    "stderr_tail": p.stderr[-2000:]}
+    rec["child_exit"] = p.returncode
+    rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
+    out = os.environ.get("ENG8A_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, row.replace(":", "__") + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    assert "child_error" not in rec, rec
+    return rec
+
+
+@pytest.mark.parametrize("case", ["cpu:9:0", "cuda:9:0", "cuda:9:1", "cuda:10:1", "cuda:8:1"])
+def test_gl1_nan_to_num_rank_served(stand_in, case):
+    rec = run_row_f4(stand_in, "gl1_rank_" + case)
+    assert rec["child_exit"] == 0, rec
+    b = rec["backward"]
+    assert b["outcome"] == "ok" and b["slot_after"] == 0, b
+    assert rec["y_shape"] == rec["x_shape"] and rec["grad_shape"] == rec["x_shape"], rec
+    assert rec["grad_dtype"] == "float32", rec
+
+
+GL1_META = {"index": ("BadName", "TypeError"), "gate": ("BadGate", None), "strsub": ("Renamed", "TypeError")}
+
+
+@pytest.mark.parametrize("case", sorted(GL1_META))
+@pytest.mark.parametrize("arg", GG1_ARGS)
+def test_gl1_type_name_refusal(stand_in, arg, case):
+    rec = run_row_f4(stand_in, f"gl1_meta_{arg}:{case}")
+    c = rec["call"]
+    name, cause = GL1_META[case]
+    assert c["outcome"] == "raised" and c["exc_type"] == "TypeError", c
+    assert c["message"] == f"causal_pv: {arg} must be an int (got {name})", c
+    assert c["cause"] == cause, c
+    assert c["counts"]["calls"] == 0 and c["slot_after"] == 0, c

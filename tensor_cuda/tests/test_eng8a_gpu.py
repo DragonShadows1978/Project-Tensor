@@ -456,3 +456,59 @@ def test_gk3_nan_to_num_grad(dtype):
     informative(up[~nonfinite])
     assert np.array_equal(bits(got)[~nonfinite], bits(up)[~nonfinite]), dtype
     assert np.all(bits(got)[nonfinite] == 0), (dtype, got[nonfinite])
+
+
+# ENG8A-F4 GL3 (R-L1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
+@pytest.mark.parametrize("write", ["to_inf", "to_finite"])
+def test_gl3_nan_to_num_grad_after_inplace_write(write, dtype):
+    rng = np.random.default_rng(SEED + 37)
+    x0 = np.array([2.0, np.inf, np.nan, -0.75, -np.inf, 1.25, 0.5, np.nan], np.float32)
+    up = (np.array([0.25, 0.5, -0.75, 1.5, 1.25, -0.5, 0.875, 2.0]) * rng.choice([1, -1], 8)).astype(np.float32)
+    finite = np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", dtype=dtype, requires_grad=True)
+    y = x.nan_to_num()
+    alias = x.detach()
+    alias.fill_(np.inf if write == "to_inf" else 3.0)
+    written = x.numpy()
+    assert np.all(written == (np.inf if write == "to_inf" else 3.0)), written
+    (y * dev(up, dtype)).sum().backward()
+    g = x.grad
+    assert g is not None
+    got = g.numpy()
+    assert got.shape == x0.shape, got.shape
+    save(f"gl3_inplace_{write}_{dtype}_grad", g)
+    informative(up[finite])
+    assert np.array_equal(bits(got)[finite], bits(up)[finite]), (write, dtype, got)
+    assert np.all(bits(got)[~finite] == 0), (write, dtype, got)
+
+
+@pytest.mark.parametrize("case", ["rank9_one", "rank9", "rank10"])
+def test_gl3_nan_to_num_grad_high_rank(case):
+    if case == "rank9_one":
+        x0 = np.full([1] * 9, 2.0, np.float32)
+        x = tc.tensor(x0, device="cuda", requires_grad=True)
+        y = x.nan_to_num()
+        y.backward()
+        assert list(x.grad.shape) == [1] * 9
+        assert np.array_equal(bits(x.grad), bits(np.ones([1] * 9, np.float32)))
+        return
+    rng = np.random.default_rng(SEED + 41)
+    shape = [2] + [1] * (7 if case == "rank9" else 8) + [3]
+    x0 = dyadic(rng, shape, 4)
+    flat = x0.reshape(-1)
+    flat[1], flat[4] = np.nan, np.inf
+    up = dyadic(rng, shape, 8)
+    up.reshape(-1)[[0, 2, 3, 5]] = [0.25, -0.5, 0.75, 1.125]
+    finite = np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", requires_grad=True)
+    y = x.nan_to_num(1.5, 2.0, -3.0)
+    (y.reshape([up.size]) * dev(up.reshape(-1), "float32")).sum().backward()
+    want_y = np.where(np.isnan(x0), 1.5, np.where(np.isposinf(x0), 2.0, x0)).astype(np.float32)
+    assert np.array_equal(bits(y), bits(want_y)), case
+    got = x.grad.numpy()
+    assert list(got.shape) == shape, got.shape
+    save(f"gl3_rank_{case}_grad", x.grad)
+    informative(up[finite])
+    assert np.array_equal(bits(got)[finite], bits(up)[finite]), (case, got)
+    assert np.all(bits(got)[~finite] == 0), (case, got)
