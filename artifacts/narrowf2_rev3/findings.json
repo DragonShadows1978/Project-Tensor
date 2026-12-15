@@ -1,0 +1,47 @@
+[
+  {
+    "id": "R3-M1",
+    "severity": "MAJOR",
+    "file": "scripts/narrowi1_models.py",
+    "line": 125,
+    "summary": "An unparsed throw can hide the first refusal.",
+    "producing_path": "Before kernels.cu:4493 insert `if (S > 2147483647LL) throw std::runtime_error(\"early\");`. D2 with S=2147483648 takes that throw before the S check. The model credits the S check anyway.",
+    "evidence": "P4. Lines 107–113 return None for the C++ LL suffix. Lines 124–125 classify every such throw as a metadata precondition. Lines 294–306 exclude it from blocked exits. Both i_pass and target_is_first_refusal are True. Removing LL makes i_pass False. test_narrow_f2_models.py:66–76 accepts the false result."
+  },
+  {
+    "id": "R3-T1",
+    "severity": "MINOR",
+    "file": "scripts/narrowf2_row0_model.py",
+    "line": 86,
+    "summary": "A conditional clamp can count as unconditional.",
+    "producing_path": "Insert `if (Lq <= 0)` on the line immediately before kernels.cu:4501 without braces. The bounded launch skips the clamp. With S=Lq=1, row0=INT64_MAX and r=0 the final +1 at :4399 overflows.",
+    "evidence": "P5 conditional. Lines 76–96 check text and brace depth. Lines 123–124 apply the clamp to every operand. All 12415 plain rows, four proof rows and four REV2 cases pass. test_narrow_f2_row0.py:39–61 uses the same result. The shipped clamp is unconditional."
+  },
+  {
+    "id": "R3-T2",
+    "severity": "MINOR",
+    "file": "scripts/narrowf2_row0_model.py",
+    "line": 108,
+    "summary": "The parsed local-row divisor is ignored.",
+    "producing_path": "Change `r % Lchunk` at kernels.cu:4397 to `r % S`. With plain shape [2,1], r=1, Lq=2, row0=window=0, the correct i_local=1 gives hi=1. The substituted i_local=0 gives hi=0 and masks the only column at :4456.",
+    "evidence": "P5 divisor. Lines 105–111 accept S as a nonempty match. Lines 121–128 inject the sample i directly. The model passes with zero failed rows. This limits what K1 says about deriving i_local, even though its endpoint arithmetic for a supplied i is correct."
+  },
+  {
+    "id": "R3-T3",
+    "severity": "MINOR",
+    "file": "scripts/narrowf2_row0_model.py",
+    "line": 160,
+    "summary": "The upper saturation proof overstates its margin by one.",
+    "producing_path": "Use upper bound INT_MAX-2 with lower bound -2^33. At S=1, Lq=INT_MAX, i=0 and row0=INT_MAX-1, hi changes from 1 to 0. The first proof still reports margin 0 and holds=True.",
+    "evidence": "P1 and P5 tight. Lines 160,163–164 compute upper+2-INT_MAX for the stated upper+1-INT_MAX. All four proof predicates pass but 270 sampled rows fail. At 2^33 the true margin is 6442450946 and the reported value is 6442450947. No overall false pass for this mutation."
+  },
+  {
+    "id": "R3-T4",
+    "severity": "MINOR",
+    "file": "scripts/narrowf1_models.py",
+    "line": 229,
+    "summary": "The blend parser can change C++ comparison precedence.",
+    "producing_path": "At kernels.cu:4551 substitute `j < hi | hi` in the first sink loop. For [1,1,1,1], Lq=1, row0=window=0, hi=S=1. C++ evaluates `(j < hi) | hi`, true even at j=256. The mutant would read outside the row at :4552. The model evaluates `j < (hi | hi)` and stops.",
+    "evidence": "P4 and P6. Lines 229,247,260–277,308–315 evaluate the entire suffix as a bound. All 28 affected rows including 20 intervals pass, as do all 402 gated rows. The analogous & variant omits all iterations for even hi. test_narrow_f2_models.py:86–97 accepts these rows. This concerns substituted source only."
+  }
+]
