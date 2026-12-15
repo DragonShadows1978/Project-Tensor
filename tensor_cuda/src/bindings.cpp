@@ -74,6 +74,15 @@ using namespace tc;
 
 namespace {
 
+// NARROW-I1 F2 (D11), F3 (D12). Prior art: CERT C INT31-C; ENG6's check_int_value (kernels.cu), whose message form
+// this copies. Taken: both. Ours: the lower bound as a parameter.
+void check_int_arg(const char* entry, const char* what, int64_t v, int64_t lo) {
+  if (v < lo || v > std::numeric_limits<int>::max())
+    throw std::runtime_error(std::string(entry) + ": " + what + " = " + std::to_string(v) + " is outside [" +
+                             std::to_string(lo) + ", 2147483647], the range this entry computes in int; refused");
+}
+constexpr int64_t kIntMin = std::numeric_limits<int>::min();
+
 DType numpy_dtype(const py::array& a) {
   auto dt = a.dtype();
   // ENG4-F1 X3 (ENG4R1-F03): kind and itemsize alone also matched a non-native byte order of a listed dtype (for
@@ -2043,6 +2052,7 @@ PYBIND11_MODULE(_tensor_cuda, m) {
         return py::make_tuple(std::get<0>(pr), std::get<1>(pr));
       }, py::arg("k"), py::arg("largest") = true)
       .def("sort", [](Tensor& t, bool descending) {
+        check_int_arg("Tensor.sort", "t.shape[-1]", t.shape().back(), 0);
         auto pr = ops::topk(t, t.shape().back(), descending);
         return py::make_tuple(std::get<0>(pr), std::get<1>(pr));
       }, py::arg("descending") = false)
@@ -2537,6 +2547,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
   m.def("apa_gemm_selective_attention",
       [](Tensor& q, Tensor& k, Tensor& v, double scale, double zthr,
          bool is_causal, int64_t Lq, int64_t row0, int64_t window) {
+    check_int_arg("apa_gemm_selective_attention", "Lq", Lq, kIntMin);
+    check_int_arg("apa_gemm_selective_attention", "window", window, kIntMin);
     return Tensor::make(
         tc::apa_gemm_selective_attention(
             q.data(), k.data(), v.data(), (float)scale, (float)zthr,
@@ -2549,6 +2561,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
       [](Tensor& q, Tensor& k, Tensor& v, Tensor& k_codes,
          Tensor& k_scales, double scale, double zthr, bool is_causal,
          int64_t Lq, int64_t row0, int64_t window) {
+    check_int_arg("apa_gemm_selective_attention_cached", "Lq", Lq, kIntMin);
+    check_int_arg("apa_gemm_selective_attention_cached", "window", window, kIntMin);
     return Tensor::make(
         tc::apa_gemm_selective_attention(
             q.data(), k.data(), v.data(), (float)scale, (float)zthr,
@@ -2572,6 +2586,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
   m.def("apa_gemm_selective_debug",
       [](Tensor& q, Tensor& k, double scale, double zthr,
          bool is_causal, int64_t Lq, int64_t row0, int64_t window) {
+    check_int_arg("apa_gemm_selective_debug", "Lq", Lq, kIntMin);
+    check_int_arg("apa_gemm_selective_debug", "window", window, kIntMin);
     auto r = tc::apa_gemm_selective_debug(
         q.data(), k.data(), (float)scale, (float)zthr, is_causal,
         (int)Lq, row0, (int)window);
@@ -2642,6 +2658,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
   // convention.
   m.def("apa_blend_softmax", [](Tensor& bulk, Tensor& rank, double zthr,
                                 int64_t Lq, int64_t row0, int64_t window) {
+    check_int_arg("apa_blend_softmax", "Lq", Lq, kIntMin);
+    check_int_arg("apa_blend_softmax", "window", window, kIntMin);
     return Tensor::make(tc::apa_blend_softmax(bulk.data(), rank.data(),
                                               (float)zthr, nullptr,
                                               (int)Lq, row0, (int)window),
@@ -2651,6 +2669,8 @@ PYBIND11_MODULE(_tensor_cuda, m) {
   m.def("apa_blend_softmax_sink", [](Tensor& bulk, Tensor& rank, Tensor& sinks,
                                      double zthr, int64_t Lq, int64_t row0,
                                      int64_t window) {
+    check_int_arg("apa_blend_softmax_sink", "Lq", Lq, kIntMin);
+    check_int_arg("apa_blend_softmax_sink", "window", window, kIntMin);
     return Tensor::make(
         tc::apa_blend_softmax_sink(bulk.data(), rank.data(), sinks.data(),
                                    (float)zthr, (int)Lq, row0, (int)window),

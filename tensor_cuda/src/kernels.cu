@@ -2145,8 +2145,24 @@ __global__ void apa_qg_kernel(const T* rotated, const T* boundaries, const T* co
 }
 }  // namespace
 
+// NARROW-I1 F1 (D1), F4 (R-6 b). Prior art: CERT C INT31-C (range check before a narrowing conversion); ENG6's
+// check_int_value. Taken: both. Ours: the operand list of this entry.
 NDArray apa_quantize_gather(const NDArray& rotated, const NDArray& boundaries,
                             const NDArray& codebook) {
+  if (boundaries.dtype != rotated.dtype || codebook.dtype != rotated.dtype)
+    throw std::runtime_error(std::string("apa_quantize_gather: boundaries and codebook must have rotated's dtype ") +
+                             dtype_name(rotated.dtype) + " (got " + dtype_name(boundaries.dtype) + " and " +
+                             dtype_name(codebook.dtype) + "); refused");
+  if (boundaries.device.type != rotated.device.type || boundaries.device.index != rotated.device.index ||
+      codebook.device.type != rotated.device.type || codebook.device.index != rotated.device.index)
+    throw std::runtime_error("apa_quantize_gather: boundaries and codebook must be on rotated's device " +
+                             rotated.device.str() + " (got " + boundaries.device.str() + " and " +
+                             codebook.device.str() + "); refused");
+  check_int_value("apa_quantize_gather", "boundaries.numel()", boundaries.numel());
+  if (codebook.numel() <= boundaries.numel())
+    throw std::runtime_error("apa_quantize_gather: codebook.numel() = " + std::to_string(codebook.numel()) +
+                             " is below boundaries.numel() + 1 = " + std::to_string(boundaries.numel()) +
+                             " + 1, the entries the kernel reads; refused");
   NDArray out(rotated.shape, rotated.dtype, rotated.device);
   int64_t n = rotated.numel();
   int nb = (int)boundaries.numel();
@@ -4463,6 +4479,8 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
 NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
                           float zthr, const NDArray* /*unused*/,
                           int Lq, int64_t row0, int window) {
+  if (rank.shape != bulk.shape)  // NARROW-I1 F4 (R-6 a)
+    throw std::runtime_error("apa_blend_softmax: rank shape mismatch");
   int nd = bulk.ndim();
   int64_t S = bulk.shape[nd-1];
   // Lchunk = this call's query-row count (bulk's second-to-last dim, e.g.
@@ -4471,6 +4489,8 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
   // itself for the (rare, non-4D) case nd<2 so BOUNDED still degrades
   // safely rather than dividing by zero.
   int64_t Lchunk = (nd >= 2) ? bulk.shape[nd-2] : (bulk.numel() / (S > 0 ? S : 1));
+  // NARROW-I1 F1 (D2). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the site.
+  check_int_value("apa_blend_softmax", "S = bulk.shape[-1]", S);
   NDArray out(bulk.shape, bulk.dtype, bulk.device);
   // ENG1 E4 (DIV0-LAST1): a zero last extent or zero rows returns the empty result before the division below and
   // with no launch (it was a host division by zero, undefined behaviour). Prior art: PyTorch softmax on an empty
@@ -4630,6 +4650,8 @@ NDArray apa_blend_softmax_sink(const NDArray& bulk, const NDArray& rank,
   int64_t B = bulk.shape[0], H = bulk.shape[1], L = bulk.shape[2], S = bulk.shape[3];
   if (sinks.ndim() != 1 || sinks.shape[0] != H)
     throw std::runtime_error("apa_blend_softmax_sink: sinks shape mismatch");
+  // NARROW-I1 F1 (D3). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the site.
+  check_int_value("apa_blend_softmax_sink", "S = bulk.shape[3]", S);
   NDArray out(bulk.shape, bulk.dtype, bulk.device);
   int64_t rows = B * H * L;
   if (rows > std::numeric_limits<int>::max() && bulk.numel() == 0) return out;
@@ -4882,6 +4904,11 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
   os.push_back(N);
   if (K == 0) return zeros_checked(os, x.dtype, x.device, "int4_linear_fused zero fill");
   int64_t M = extent_product(x.shape, 0, nd - 1);
+  // NARROW-I1 F1 (D4-D6). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the operand order.
+  check_int_value("int4_linear_fused", "M (rows of x)", M);
+  check_int_value("int4_linear_fused", "N = packed.shape[0]", N);
+  check_int_value("int4_linear_fused", "G = K / group_size", K / group_size);
+  check_int_value("int4_linear_fused", "K = x.shape[-1]", K);
   int G = (int)(K / group_size);
   NDArray out(os, x.dtype, x.device);
   if (M == 0 || N == 0) return out;
@@ -5335,6 +5362,12 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
   int64_t N = packed.shape[0];
   int64_t G = K / group_size;
   int64_t bytes = intn_packed_bytes("intn_linear_fused", K, bits);
+  // NARROW-I1 F1 (D7, D8). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the operand order.
+  check_int_value("intn_linear_fused", "M (rows of x)", M);
+  check_int_value("intn_linear_fused", "N = packed.shape[0]", N);
+  check_int_value("intn_linear_fused", "G = in_features / group_size", G);
+  check_int_value("intn_linear_fused", "bytes = ceil(in_features * bits / 8)", bytes);
+  check_int_value("intn_linear_fused", "K = in_features", K);
   Shape os;
   for (int d = 0; d < x.ndim() - 1; ++d) os.push_back(x.shape[d]);
   os.push_back(N);
@@ -5579,10 +5612,15 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
     throw std::runtime_error(std::string(where) +
                              ": x must have at least one dimension");
   const int64_t K = checked_extent_mul(where, "K (32 * blocks' group count G)", G, 32);
+  int64_t M = extent_product(x.shape, 0, x.ndim() - 1);
+  // NARROW-I1 F1 (D9, D10). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the operand order.
+  check_int_value(where, "M (rows of x)", M);
+  check_int_value(where, "N (blocks' output rows)", N);
+  check_int_value(where, "G (blocks' group count)", G);
+  check_int_value(where, "K = 32 * G", K);
   if (x.shape[x.ndim() - 1] != K)
     throw std::runtime_error(std::string(where) +
                              ": x last dimension mismatches K");
-  int64_t M = extent_product(x.shape, 0, x.ndim() - 1);
   if (K == 0 && M > 0 && N > 0)
     throw std::runtime_error(std::string(where) + ": blocks has 0 groups (blocks.shape[-2] = 0, so K = 0) for a "
                              "non-empty output; refused");
