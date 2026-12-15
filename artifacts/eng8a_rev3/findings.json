@@ -1,0 +1,56 @@
+[
+  {
+    "id": "ENG8AREV3-F01",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tests/test_eng8a_gpu.py",
+    "line": 417,
+    "summary": "The new GG4 row gives hidden infinities positive weights. Even correct pattern selection predicts a failing value.grad comparison at line 431.",
+    "producing_path": "Use the row as written. For sum backward, each selected row contributes W[r,j] to every output component of dV[j]. The cleaned slices still propagate this contribution through nan_to_num. The reference substitutes a disconnected zero for each hidden key.",
+    "evidence": "Host arithmetic at seed 20261243 predicts key 2 values 1.75 vs 0.25 and key 6 values 2.125 vs 1.5. See test_eng8a_gpu.py:306-315,408-431, functional.py:192-212, bindings.cpp:2014 and ops.cpp:251-255,897-902. This is a new test failure prediction, not a newly introduced product gradient or a GPU observation."
+  },
+  {
+    "id": "ENG8AREV3-F02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 258,
+    "summary": "The new index conversion can bypass the named refusal contract for all three arguments.",
+    "producing_path": "Define class Scalar(np.int64) with __index__ = None. Pass Scalar(4) in any integer position with CPU tensors [8,6] and [6,1]. It is an np.integer and int(x) is 4. operator.index raises before the next validation. A non-integer proxy advertising __class__ = int and returning 4 from __index__ also passes the type gate, reaching the window check with chunk_rows=proxy and window=-1.",
+    "evidence": "Build G edges.py returned TypeError 'NoneType' object is not callable three times and ValueError causal_pv: window must be >= 0 (got -1) for the proxy. F used int(first_query) and would reach the named negative-window refusal. R-G1 at ENG8A_F2_REV2_FIXES.md:52-60 and R-F4 at ENG8A_F1_REV1_FIXES.md:87-94."
+  },
+  {
+    "id": "ENG8AREV3-F03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 271,
+    "summary": "Normalizing small integer enum members changes existing window and chunk_rows messages outside R-G5's exceptions.",
+    "producing_path": "Define class Size(int, enum.Enum) with NEG=-1 and THREE=3. Use window=Size.NEG or chunk_rows=Size.THREE on eight rows. Both are real int subclasses, and both original refusal predicates fire.",
+    "evidence": "The removed F expressions render (got Size.NEG) and (got Size.THREE). G edges.py returns (got -1) and (got 3) at functional.py:271,275. Neither input is large, a duration or a non-integer. ENG8A_F2_REV2_FIXES.md:81-84."
+  },
+  {
+    "id": "ENG8AREV3-F04",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8a_f2/CLEANUP_CENSUS.json",
+    "line": 15,
+    "summary": "The census covers the eight requested sites but misses the attached VJP custom deleter's indirect Storage release on unwind.",
+    "producing_path": "Attach a one-shot callable whose only remaining owner is the attached callback and whose instance holds the last reference to a CUDA scratch tensor. A stale saved revision throws after take_callback, before Python invocation. Releasing the local callback runs the shared_ptr deleter, drops the callable and its tensor, and can free the last Storage.",
+    "evidence": "bindings.cpp:2743-2749, autograd.cpp:150-167, include/tc/autograd.h:34-45,56-58 and kernels.cu:588-591,629-633. The pattern at census line 15 stops at the inner closing parenthesis before the deleter comma. Rows 201-209 and 494-502 count other indirect releases. Receipt only. The underlying free is covered at 354-364 and consumes failures."
+  },
+  {
+    "id": "ENG8AREV3-F05",
+    "severity": "MINOR",
+    "file": "tensor_cuda/include/tc/bp_op_timing.h",
+    "line": 97,
+    "summary": "An unwinding callback can lose both events of a live manual child timer and leave its numeric handle reusable.",
+    "producing_path": "With timing enabled, a checkpoint replay callback calls bp_begin and raises before calling bp_end. The enclosing Scope drops the manual child above it. Both events were created, but only the enclosing index is destroyed. An external copy of the child index can later match a different newly opened timer in the same session.",
+    "evidence": "bindings.cpp:209-213,2710-2713 and bp_op_timing.h:21-26,66-79,92-102. The child is erased without a destroy. Row has raw handles and no owning destructor. No failed normal end is involved. Source reasoning only."
+  },
+  {
+    "id": "ENG8AREV3-F06",
+    "severity": "NIT",
+    "file": "artifacts/eng8a_f2/CLEANUP_CENSUS.json",
+    "line": 591,
+    "summary": "fixed_this_round credits five carried F1 sites to F2.",
+    "producing_path": "Reading fixed_this_round as the round's edit list counts the timer, backward GEMM and three self-test rows again.",
+    "evidence": "Census lines 285-341 label these carried R-F3 rows, but lines 591-595 include them in fixed_this_round. The F2 product changes are confined to functional.py and bp_op_timing.h."
+  }
+]
