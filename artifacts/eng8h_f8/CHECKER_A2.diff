@@ -1,0 +1,262 @@
+diff --git a/scripts/eng8h_gh0_lint.py b/scripts/eng8h_gh0_lint.py
+index c28c29842..9f69ff4d8 100644
+--- a/scripts/eng8h_gh0_lint.py
++++ b/scripts/eng8h_gh0_lint.py
+@@ -31,8 +31,6 @@ STMT_RES = [
+     ("cub", re.compile(r"\bcub::Device\w+::\w+\s*\(")),
+     ("copy", re.compile(r"\bcuda(?:Memcpy|Memset)\w*\s*\(")),
+ ]
+-# Computed pointers mapped by hand to the tensors whose storage they point into (file, pointer) -> tensors;
+-# an empty list means an engine-internal buffer that is not tensor storage.
+ MAP = {
+     ("kernels.cu", "ip"): ["idx"],
+     ("kernels.cu", "bad"): [],
+@@ -47,8 +45,6 @@ MAP = {
+     ("matmul.cu", "ap"): ["a"], ("matmul.cu", "bp"): ["b"], ("matmul.cu", "cp"): ["out"],
+     ("matmul.cu", "host.data"): [],
+ }
+-# Statements whose guard is not adjacent, mapped by hand: (file, statement head regex) -> (guard file, guard line
+-# regex, reason).
+ HAND = {
+     ("ops.cpp", r"cublasGemmEx\("): ("ops.cpp", r'require_cuda_storage\("matmul backward"',
+                                     "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b "
+@@ -56,7 +52,7 @@ HAND = {
+     ("ops.cpp", r"cublasGemmStridedBatchedEx\("): ("ops.cpp", r'require_cuda_storage\("matmul backward"',
+                                                  "as cublasGemmEx (same run(), batched branch)"),
+ }
+-INTERNAL_COPY = {  # copies of engine-internal device buffers or of host buffers into a tensor (no tensor storage)
++INTERNAL_COPY = {
+     "kernels.cu": [r"cudaMemsetAsync\(rec->dev", r"cudaMemcpy\(rec\.host", r"cudaMemcpy\(rec\.host \+ 2",
+                    r"cudaMemsetAsync\(rec\.dev", r"cudaMemcpy\(&refined", r"cudaMemset\(qtile::g_refine_dev"],
+ }
+@@ -96,6 +92,38 @@ CONSTRUCT = {
+     '"': "string literal", "'": "character literal",
+ }
+ 
++# ENG8H-F8B R-HM1. ISO C++17 [lex.phases], [cpp.pre], [cpp.include], GNU CPP 14 (2024).
++CONTROL_BYTE = re.compile(r"[\x00\v\f]")
++CONTROL_REASON = {"\0": "NUL byte", "\v": "vertical tab byte", "\f": "form feed byte"}
++JOINED_SPLICE = re.compile(r"(?<![ \t])\\\n")
++PP_SPACE = re.compile(r"(?:[ \t]|/\*.*?\*/)*", re.S)
++PP_NAME = re.compile(r"[A-Za-z_]\w*", re.ASCII)
++DIRECTIVES = frozenset((
++    "if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif",
++    "include", "include_next", "define", "undef", "line", "error", "warning", "pragma",
++))
++LITERAL_PREFIXES = frozenset(("R", "u8", "u", "U", "L", "u8R", "uR", "UR", "LR"))
++ANGLE_HEADER = re.compile(r"<[^>\n]*>")
++
++
++def directive_problem(text, hash_pos):
++    start = PP_SPACE.match(text, hash_pos + 1).end()
++    if start == len(text) or text[start] == "\n" or text.startswith("//", start):
++        return None
++    name = PP_NAME.match(text, start)
++    if not name or name[0] not in DIRECTIVES:
++        return "invalid preprocessor directive"
++    operand = PP_SPACE.match(text, name.end()).end()
++    if name[0] in ("include", "include_next"):
++        header = ANGLE_HEADER.match(text, operand)
++        if header and ("//" in header[0] or "/*" in header[0]):
++            return "comment opener in angle-bracket include header"
++    if name[0] in ("define", "undef"):
++        prefix = PP_NAME.match(text, operand)
++        if prefix and prefix[0] in LITERAL_PREFIXES:
++            return f"literal prefix {prefix[0]}"
++    return None
++
+ 
+ def quoted_end(text, opening):
+     quote = text[opening]
+@@ -135,9 +163,18 @@ def source_views(text, keep_conditions=False):
+     if event:
+         refuse("CR byte" if event[0] == "\r" else "backslash-whitespace-LF splice", event.start())
+ 
++    control = CONTROL_BYTE.search(text)
++    if control:
++        refuse(CONTROL_REASON[control[0]], control.start())
++    joined = JOINED_SPLICE.search(text)
++    if joined:
++        refuse("not preceded by space or tab", joined.start())
++
+     logical, splices = spliced_source(text)
+     masked = list(text)
+     condition_chars = ["" if char in " \t\n" else char for char in text] if keep_conditions else None
++    spaced_chars = list(text) if keep_conditions else None
++    directive_offsets = []
+     pos, logical_start = 0, 0
+     at_start, directive = True, False
+     directive_construct = None
+@@ -180,7 +217,13 @@ def source_views(text, keep_conditions=False):
+             if not closed:
+                 problem = f"unterminated {CONSTRUCT[head]}"
+         elif not head.isspace():
+-            directive = directive or (at_start and head == "#")
++            if at_start and head == "#":
++                first = bisect_left(splices, logical_start)
++                if first < len(splices) and splices[first] <= pos:
++                    refuse("splice outside a preprocessor directive", splices[first] + 2 * first)
++                problem = directive_problem(logical, pos)
++                directive = True
++                directive_offsets.append(start)
+             at_start = False
+ 
+         finish = end + 2 * bisect_left(splices, end)
+@@ -216,13 +259,14 @@ def source_views(text, keep_conditions=False):
+             masked[start:finish] = re.sub(r"[^\n]", " ", text[start:finish])
+             if condition_chars is not None:
+                 condition_chars[start:finish] = [""] * (finish - start)
++                spaced_chars[start:finish] = masked[start:finish]
+         elif head == "\n":
+             check_splices(pos)
+             logical_start = end
+             at_start, directive, directive_construct = True, False, None
+         pos = end
+     check_splices(len(logical))
+-    return "".join(masked), condition_chars
++    return "".join(masked), (condition_chars, spaced_chars), directive_offsets
+ 
+ 
+ def stmt_end(t, i):
+@@ -284,10 +328,35 @@ def strip_if(head, condition_chars=None, offset=0):
+     if condition_chars is None:
+         condition = re.sub(r"\s+", "", head[m.start(1):i])
+     else:
+-        condition = "".join(condition_chars[offset + m.start(1):offset + i])
++        compact, spaced = condition_chars
++        condition = ("".join(compact[offset + m.start(1):offset + i]),
++                     " ".join("".join(spaced[offset + m.end():offset + i - 1]).split()),
++                     head[start:i])
+     return condition, head[i:]
+ 
+ 
++# ENG8H-F8B R-HM6/R-HM7. ISO C++17 [stmt.if], [expr.ass], [lex.digraph].
++# No prior art known to me for these restrictions on guard-placement credit.
++CONDITION_WRITE = re.compile(r"\+\+|--|(?:<<|>>)=|(?<![=!<>])=(?!=)|\b(?:and_eq|or_eq|xor_eq)\b")
++
++
++def same_condition(guard, call):
++    if call is None:
++        return False
++    gcompact, gspaced, ghead = guard
++    compact, spaced, head = call
++    return (gcompact == compact
++            and gspaced == spaced
++            and not any(re.match(r"\s*else\b", part) for part in (ghead, head))
++            and not any(CONDITION_WRITE.search(part) for part in (ghead, head)))
++
++
++# ENG8H-F8B R-HM3. ISO C++17 [cpp.cond]. No prior art known to me for this guard barrier.
++def directive_between(offsets, left, right):
++    start, end = sorted((left, right))
++    return bisect_right(offsets, start) < bisect_left(offsets, end)
++
++
+ def chain_start(t, s):
+     """First statement of a block that opens an if / else-if / else branch: the position of the chain's first `if`."""
+     j = s - 1
+@@ -367,7 +436,7 @@ def covers(gops, op):
+ def lint_file(root, rel):
+     raw = open(os.path.join(root, rel), encoding="utf-8", errors="surrogateescape", newline="").read()  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+     try:
+-        t, condition_chars = source_views(raw, keep_conditions=True)
++        t, condition_chars, directive_offsets = source_views(raw, keep_conditions=True)
+     except LexicalRefusal as exc:
+         return [{"site": f"{rel}:{exc.line}", "kind": "file", "status": LEXICAL_FAILURE, "reason": str(exc)}]
+     fname = os.path.basename(rel)
+@@ -402,7 +471,10 @@ def lint_file(root, rel):
+             if hand:
+                 gm = re.search(hand[1], raw)
+                 gline = raw.count("\n", 0, gm.start()) + 1 if gm else None
+-                row.update(status="hand_mapped" if gm else "FAIL_hand_map_missing", guard_line=gline, reason=hand[2])
++                status = "hand_mapped" if gm else "FAIL_hand_map_missing"
++                if gm and directive_between(directive_offsets, gm.start(), p):
++                    status = "FAIL_no_adjacent_guard"
++                row.update(status=status, guard_line=gline, reason=hand[2])
+                 rows.append(row)
+                 continue
+             cond, rest = strip_if(stmt, condition_chars, s)
+@@ -411,7 +483,7 @@ def lint_file(root, rel):
+             gtxt = gstart = None
+             if guard_text is not None:
+                 gcond, grest = strip_if(guard_text, condition_chars, gpos)
+-                if GUARD in grest.split("(")[0] + "(" and grest.strip().startswith(GUARD) and (gcond is None or gcond == cond):
++                if grest.strip().startswith(GUARD) and (gcond is None or same_condition(gcond, cond)):
+                     ok_place, gtxt, gstart = True, raw[gpos:gpos + len(guard_text)], gpos
+             if not ok_place and cond is not None:
+                 k = s
+@@ -451,12 +523,15 @@ def lint_file(root, rel):
+                         pc, pr = strip_if(pt)
+                         if pr.strip().startswith(GUARD) and pc is None:
+                             ok_place, gtxt, gstart = True, raw[pk:pk + len(pt)], pk
++            if ok_place:
++                guard_pos = gstart + t[gstart:gstart + len(gtxt)].index(GUARD)
++                ok_place = not directive_between(directive_offsets, guard_pos, p)
+             if not ok_place:
+                 row["status"] = "FAIL_no_adjacent_guard"
+                 rows.append(row)
+                 continue
+             gops = guard_ops(gtxt)
+-            row["guard_line"] = raw.count("\n", 0, gstart + t[gstart:gstart + len(gtxt)].index(GUARD)) + 1  # ENG8H-F1 R-HF6
++            row["guard_line"] = raw.count("\n", 0, guard_pos) + 1  # ENG8H-F1 R-HF6
+             row["guard_operands"] = [n for n, _ in gops]
+             missing = [o for o in ops if not covers(gops, o)]
+             row["status"] = "guarded" if not missing else "FAIL_operand_not_covered"
+@@ -527,11 +602,15 @@ def function_of_lines(raw):
+     return names
+ 
+ 
+-def diff_body(diff_text):  # ENG8H-F3 R-HH6; prior art: unified-diff hunk header line counts (GNU diffutils)
++# ENG8H-F3 R-HH6 / ENG8H-F8B R-HM2. GNU diffutils 3.10 (2023), unified hunk headers and binary detection.
++HUNK_HEADER = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
++
++
++def diff_body(diff_text):
+     old_left = new_left = 0
+     new_line = None
+     for ln in diff_text.split("\n"):  # ENG8H-F4 R-HI3; prior art: Python's str.splitlines line-boundary set vs split("\n")
+-        m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", ln)
++        m = HUNK_HEADER.match(ln)
+         if m:
+             old_left = int(m.group(1)) if m.group(1) is not None else 1
+             new_line = int(m.group(2))
+@@ -564,18 +643,24 @@ def diff_lint(root, base):
+         for dp, _, names in os.walk(os.path.join(root, d)):
+             for n in sorted(names):
+                 rel = os.path.relpath(os.path.join(dp, n), root)
+-                b = os.path.join(base, rel)
+-                p = subprocess.run(["diff", "-U0", b if os.path.exists(b) else "/dev/null", os.path.join(root, rel)],
+-                                   capture_output=True)
+-                if p.returncode == 0:
+-                    continue
++                b, current = os.path.join(base, rel), os.path.join(root, rel)
++                b = b if os.path.exists(b) else "/dev/null"
++                p = subprocess.run(["diff", "-U0", b, current], capture_output=True)
++                diff_text = p.stdout.decode(errors="surrogateescape")  # ENG8H-F4 R-HI3
++                has_hunk = HUNK_HEADER.search(diff_text)
++                if not has_hunk:
++                    with open(b, "rb") as before, open(current, "rb") as after:
++                        if before.read() == after.read():
++                            continue
+                 try:
+                     fnmap = function_of_lines(open(os.path.join(root, rel), encoding="utf-8", errors="surrogateescape", newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+                 except LexicalRefusal as exc:
+                     out.append({"file": rel, "function": "<file scope>", "line_number": exc.line,
+                                 "class": LEXICAL_FAILURE, "reason": str(exc)})
+                     continue
+-                diff_text = p.stdout.decode(errors="surrogateescape")  # ENG8H-F4 R-HI3
++                if not has_hunk:
++                    out.append({"file": rel, "function": "<file scope>", "class": "FAIL_no_unified_diff"})
++                    continue
+                 removed = removed_lines(diff_text)
+                 rem_pool = list(removed)
+                 used = {}
+@@ -618,7 +703,7 @@ def diff_lint(root, base):
+     return out
+ 
+ 
+-ALLOW = {  # ENG8H-F2 R-HG7: (file, function, line without its order tag) -> (count, ruling, removed line it replaces)
++ALLOW = {  # ENG8H-F2 R-HG7
+     ('tensor_cuda/include/tc/core.h', '<file scope>',
+      '#include <stdexcept>'): (1, 'ENG8H-F1_R-HF4_helper_declaration', None),
+     ('tensor_cuda/include/tc/core.h', '<file scope>',

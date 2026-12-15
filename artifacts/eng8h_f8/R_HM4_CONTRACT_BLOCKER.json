@@ -1,0 +1,77 @@
+{
+  "verdict": "FAIL",
+  "baseline_sha256": "5806a3b905167ccf034e7817e75ca57a5ccab87d946e996e123bb8bc40c6d304",
+  "case": "edges/else_if",
+  "review_receipt": "/tmp/eng8hrev8_scratch/edges/else_if/F7.json",
+  "actual": {
+    "run": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-P",
+        "/tmp/eng8hf8_setup/baseline.py",
+        "/tmp/eng8hrev8_scratch/edges/else_if/new",
+        "/tmp/eng8hrev8_scratch/edges/else_if/base",
+        "/tmp/eng8hf8_setup/runs/contract/edges/else_if.json"
+      ],
+      "exit": 0,
+      "stdout": "PASS {\"guarded\": 1} {\"guard_statement\": 1} launch rows 0\n",
+      "stderr": "",
+      "receipt": "/tmp/eng8hf8_setup/runs/contract/edges/else_if.json"
+    },
+    "sha256": {
+      "base": "0df5b9d14f9c5c1fd9a66819027b356bd7ffbea64c670e64178ecf43223f0c26",
+      "new": "248488b452e2a6e0144b19dc57b3db470124e195d4d9df0ca056a9bc995bd9be"
+    },
+    "verdict": "PASS",
+    "rows": [
+      {
+        "site": "tensor_cuda/src/kernels.cu:3",
+        "kind": "copy",
+        "statement_line": 3,
+        "statement": "if (mode) cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+        "operands": [
+          "param",
+          "upd"
+        ],
+        "guard_line": 2,
+        "guard_operands": [
+          "param",
+          "upd"
+        ],
+        "status": "guarded"
+      }
+    ],
+    "diff_lines": [
+      {
+        "file": "tensor_cuda/src/kernels.cu",
+        "function": "axpy_",
+        "line": "if (bytes) {} else if (mode) require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+        "class": "guard_statement"
+      }
+    ]
+  },
+  "same_as_review": true,
+  "layout": {
+    "base": {
+      "forbidden_byte_counts": {
+        "nul": 0,
+        "vt": 0,
+        "ff": 0
+      },
+      "splice_count": 0,
+      "directive_lines": []
+    },
+    "new": {
+      "forbidden_byte_counts": {
+        "nul": 0,
+        "vt": 0,
+        "ff": 0
+      },
+      "splice_count": 0,
+      "directive_lines": []
+    }
+  },
+  "reasoning": "With bytes and mode both nonzero, the if (bytes) branch is taken, the else-if guard is skipped, and the standalone if (mode) reaches the copy.",
+  "order_conflict": "The layout triggers none of R-HM1 to R-HM3. R-HM4 requires a checker refusal for this remaining wrong PASS, while R-HM5 bars a further checker rule."
+}

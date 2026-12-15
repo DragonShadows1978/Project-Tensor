@@ -1,0 +1,220 @@
+{
+  "finding": "L35: GHM3 mHM7 cannot lose the registered failure row on edges/op_gap",
+  "evidence_class": "CPU reference replay and direct source comparison",
+  "baseline_sha256": "5806a3b905167ccf034e7817e75ca57a5ccab87d946e996e123bb8bc40c6d304",
+  "reference_replays": {
+    "edges/else_if": {
+      "run": {
+        "argv": [
+          "/usr/bin/python3",
+          "-B",
+          "-P",
+          "/tmp/eng8hf8_tmp/baseline.py",
+          "/tmp/eng8hrev8_scratch/edges/else_if/new",
+          "/tmp/eng8hrev8_scratch/edges/else_if/base",
+          "/tmp/eng8hf8_a1/runs/A1_preflight/edges/else_if.json"
+        ],
+        "exit": 0,
+        "stdout": "PASS {\"guarded\": 1} {\"guard_statement\": 1} launch rows 0\n",
+        "stderr": "",
+        "receipt": "/tmp/eng8hf8_a1/runs/A1_preflight/edges/else_if.json"
+      },
+      "sha256": {
+        "base": "0df5b9d14f9c5c1fd9a66819027b356bd7ffbea64c670e64178ecf43223f0c26",
+        "new": "248488b452e2a6e0144b19dc57b3db470124e195d4d9df0ca056a9bc995bd9be"
+      },
+      "verdict": "PASS",
+      "rows": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:3",
+          "kind": "copy",
+          "statement_line": 3,
+          "statement": "if (mode) cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_lines": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "if (bytes) {} else if (mode) require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+          "class": "guard_statement"
+        }
+      ]
+    },
+    "edges/op_gap": {
+      "run": {
+        "argv": [
+          "/usr/bin/python3",
+          "-B",
+          "-P",
+          "/tmp/eng8hf8_tmp/baseline.py",
+          "/tmp/eng8hrev8_scratch/edges/op_gap/new",
+          "/tmp/eng8hrev8_scratch/edges/op_gap/base",
+          "/tmp/eng8hf8_a1/runs/A1_preflight/edges/op_gap.json"
+        ],
+        "exit": 0,
+        "stdout": "PASS {\"guarded\": 1} {\"guard_statement\": 1} launch rows 0\n",
+        "stderr": "",
+        "receipt": "/tmp/eng8hf8_a1/runs/A1_preflight/edges/op_gap.json"
+      },
+      "sha256": {
+        "base": "5f8911752f0063de895bebcfd2e8197cd81ab88a2f684784412b769af3f50056",
+        "new": "6cc8083a6749ea63985b9b6c7bdc6b04f260fb613869a11554b9e4e31cc0cf24"
+      },
+      "verdict": "PASS",
+      "rows": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:3",
+          "kind": "copy",
+          "statement_line": 3,
+          "statement": "if (n++ + m) cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_lines": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "if (n + ++m) require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+          "class": "guard_statement"
+        }
+      ]
+    },
+    "edges/else_guard": {
+      "run": {
+        "argv": [
+          "/usr/bin/python3",
+          "-B",
+          "-P",
+          "/tmp/eng8hf8_tmp/baseline.py",
+          "/tmp/eng8hrev8_scratch/edges/else_guard/new",
+          "/tmp/eng8hrev8_scratch/edges/else_guard/base",
+          "/tmp/eng8hf8_a1/runs/A1_preflight/edges/else_guard.json"
+        ],
+        "exit": 0,
+        "stdout": "PASS {\"guarded\": 1} {\"guard_statement\": 1} launch rows 0\n",
+        "stderr": "",
+        "receipt": "/tmp/eng8hf8_a1/runs/A1_preflight/edges/else_guard.json"
+      },
+      "sha256": {
+        "base": "0df5b9d14f9c5c1fd9a66819027b356bd7ffbea64c670e64178ecf43223f0c26",
+        "new": "5f7ed0a18a8599e333691ce20537d9a583c80cc6d741311c2738cdac2db720f9"
+      },
+      "verdict": "PASS",
+      "rows": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:3",
+          "kind": "copy",
+          "statement_line": 3,
+          "statement": "if (mode) cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_lines": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "if (mode) require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+          "class": "guard_statement"
+        }
+      ]
+    }
+  },
+  "op_gap": {
+    "guard_and_call_conditions": [
+      "n + ++m",
+      "n++ + m"
+    ],
+    "whitespace_removed": [
+      "n+++m",
+      "n+++m"
+    ],
+    "whitespace_removed_equal": true,
+    "whitespace_collapsed": [
+      "n + ++m",
+      "n++ + m"
+    ],
+    "whitespace_collapsed_equal": false,
+    "operator_excluded": true,
+    "full_R_HM7_shared_condition_match": false,
+    "mHM7_shared_condition_match": false
+  },
+  "H3_fallback_precheck": {
+    "F7_receipt": "artifacts/eng8h_f7/GH0_LINT_H3.json",
+    "F7_receipt_sha256": "b04652d908af3e95f0ee6a470db94910679b4c4ed24520bfec0200e205d7ed56",
+    "tree": "/tmp/eng8hf4_src_H3",
+    "base_tree": "/tmp/eng8hf1_src_B",
+    "guarded_statement_rows_examined": 145,
+    "direct_shared_condition_credits": [
+      {
+        "file": "tensor_cuda/src/kernels.cu",
+        "call_line": 10058,
+        "guard_line": 10057,
+        "baseline_compact_condition": "if(diagnostic)",
+        "guard_head": "if(diagnostic)",
+        "call_head": "if(diagnostic)",
+        "raw_heads_equal": true,
+        "collapsed_heads_equal": true
+      },
+      {
+        "file": "tensor_cuda/src/kernels.cu",
+        "call_line": 922,
+        "guard_line": 920,
+        "baseline_compact_condition": "if(device.is_cuda())",
+        "guard_head": "if (device.is_cuda())",
+        "call_head": "if (device.is_cuda())",
+        "raw_heads_equal": true,
+        "collapsed_heads_equal": true
+      },
+      {
+        "file": "tensor_cuda/src/kernels.cu",
+        "call_line": 1074,
+        "guard_line": 1072,
+        "baseline_compact_condition": "if(device.is_cuda())",
+        "guard_head": "if (device.is_cuda())",
+        "call_head": "if (device.is_cuda())",
+        "raw_heads_equal": true,
+        "collapsed_heads_equal": true
+      },
+      {
+        "file": "tensor_cuda/src/kernels.cu",
+        "call_line": 1087,
+        "guard_line": 1086,
+        "baseline_compact_condition": "if(bytes)",
+        "guard_head": "if (bytes)",
+        "call_head": "if (bytes)",
+        "raw_heads_equal": true,
+        "collapsed_heads_equal": true
+      }
+    ],
+    "credits_that_whitespace_collapse_alone_removes": 0
+  }
+}

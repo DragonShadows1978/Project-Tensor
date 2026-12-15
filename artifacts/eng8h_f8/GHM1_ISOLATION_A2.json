@@ -1,0 +1,99 @@
+{
+  "verdict": "PASS",
+  "cases": {
+    "directive/if_else_isolated": {
+      "baseline": {
+        "run": {
+          "argv": [
+            "/usr/bin/python3",
+            "-B",
+            "-P",
+            "/tmp/eng8hf8_a2/retry/baseline.py",
+            "/tmp/eng8hf8_a2/retry/fixtures/directive/if_else_isolated/new",
+            "/tmp/eng8hf8_a2/retry/fixtures/directive/if_else_isolated/base",
+            "/tmp/eng8hf8_a2/retry/runs/GHM1_isolation_baseline/directive/if_else_isolated.json"
+          ],
+          "exit": 0,
+          "stdout": "PASS {\"guarded\": 1} {\"guard_statement\": 1} launch rows 0\n",
+          "stderr": "",
+          "receipt": "/tmp/eng8hf8_a2/retry/runs/GHM1_isolation_baseline/directive/if_else_isolated.json"
+        },
+        "sha256": {
+          "base": "adb99caea10b6dc2e4f3251c72685a7221d3f5161a8372ff5882eaeba5f9c573",
+          "new": "2b8f8ec26fc1fc96e714df6e27fa96b0e1462e5746e5a16ef80152d046318f1b"
+        },
+        "verdict": "PASS",
+        "rows": [
+          {
+            "site": "tensor_cuda/src/kernels.cu:6",
+            "kind": "copy",
+            "statement_line": 5,
+            "statement": "#else cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+            "operands": [
+              "param",
+              "upd"
+            ],
+            "guard_line": 4,
+            "guard_operands": [
+              "param",
+              "upd"
+            ],
+            "status": "guarded"
+          }
+        ],
+        "diff_lines": [
+          {
+            "file": "tensor_cuda/src/kernels.cu",
+            "function": "axpy_",
+            "line": "require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+            "class": "guard_statement"
+          }
+        ]
+      },
+      "actual": {
+        "run": {
+          "argv": [
+            "/usr/bin/python3",
+            "-B",
+            "-P",
+            "scripts/eng8h_gh0_lint.py",
+            "/tmp/eng8hf8_a2/retry/fixtures/directive/if_else_isolated/new",
+            "/tmp/eng8hf8_a2/retry/fixtures/directive/if_else_isolated/base",
+            "/tmp/eng8hf8_a2/retry/runs/GHM1_isolation/directive/if_else_isolated.json"
+          ],
+          "exit": 0,
+          "stdout": "FAIL {\"FAIL_no_adjacent_guard\": 1} {\"guard_statement\": 1} launch rows 0\n  {\"site\": \"tensor_cuda/src/kernels.cu:6\", \"kind\": \"copy\", \"statement_line\": 5, \"statement\": \"#else cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)\", \"operands\": [\"param\", \"upd\"], \"status\": \"FAIL_no_adjacent_guard\"}\n",
+          "stderr": "",
+          "receipt": "/tmp/eng8hf8_a2/retry/runs/GHM1_isolation/directive/if_else_isolated.json"
+        },
+        "sha256": {
+          "base": "adb99caea10b6dc2e4f3251c72685a7221d3f5161a8372ff5882eaeba5f9c573",
+          "new": "2b8f8ec26fc1fc96e714df6e27fa96b0e1462e5746e5a16ef80152d046318f1b"
+        },
+        "verdict": "FAIL",
+        "rows": [
+          {
+            "site": "tensor_cuda/src/kernels.cu:6",
+            "kind": "copy",
+            "statement_line": 5,
+            "statement": "#else cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+            "operands": [
+              "param",
+              "upd"
+            ],
+            "status": "FAIL_no_adjacent_guard"
+          }
+        ],
+        "diff_lines": [
+          {
+            "file": "tensor_cuda/src/kernels.cu",
+            "function": "axpy_",
+            "line": "require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+            "class": "guard_statement"
+          }
+        ]
+      },
+      "passed": true
+    }
+  }
+}
