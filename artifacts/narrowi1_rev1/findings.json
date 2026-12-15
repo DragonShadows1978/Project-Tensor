@@ -1,0 +1,101 @@
+[
+  {
+    "id": "B1",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/bindings.cpp",
+    "line": 2055,
+    "summary": "Scalar sort and blend index an empty shape (inherited).",
+    "producing_path": "_C.empty([], 'float16', 'cpu').sort() evaluates shape().back() before check_int_arg. Two such scalars passed to apa_blend_softmax pass shape equality, then read bulk.shape[-1].",
+    "evidence": "P1 confirms shape (). core.h:47 uses std::vector. bindings.cpp:1314-1325 permits rank zero. The new :2055 repeats the invalid access at :2056 (base :2046). kernels.cu:4471-4474 has the parallel case. Both are out of range before any device work. No crash was induced."
+  },
+  {
+    "id": "B2",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 2132,
+    "summary": "Gather can overflow its search midpoint (inherited).",
+    "producing_path": "Use contiguous fp16 CUDA rotated=[1], 1610612736 zero boundaries and 1610612737 codebook elements. First comparison advances lo to 805306369, hi stays 1610612736.",
+    "evidence": "kernels.cu:2141-2157 accepts the same-device, same-type 6 GiB tables plus one half. At :2132 the second sum is 2415919105. Signed overflow is undefined. With 32-bit wrap and arithmetic shift the next index is -939524096 (P4). :678 reads at that offset."
+  },
+  {
+    "id": "B3",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 4403,
+    "summary": "Both blend kernels can overflow column indices (inherited).",
+    "producing_path": "Use fp16 bulk=rank [1,2147483647] or [1,1,1,2147483647] with one fp16 sink, Lq=1, row0=0, window=1. Use a device with room for the output.",
+    "evidence": "kernels.cu:4394-4404,4529-4539 give hi=2147483647 and lo=2147483646. Thread 2 forms 2147483648 immediately. With signed wrap a negative j passes j<hi and indexes before the row. The unbounded loops at :4407,4543 also step from 2147483392 by 256 (P4). Signed overflow is undefined."
+  },
+  {
+    "id": "B4",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 4800,
+    "summary": "Int4 and intn tile counters can overflow (inherited).",
+    "producing_path": "Use M=N=1, fp16 x, empty zeros, one fp16 scale and group_size=K. Int4 K=2147483646 uses packed [1,1073741823]. Intn K=2147483647, bits=2 uses [1,536870912].",
+    "evidence": "kernels.cu:4790,4800-4813,4910,4945 and :5280-5290,5370-5372,5398. Neither uses GEMV. Last k0=2147483632, then +16 exceeds signed int (P4). With wrap the negative kx and kw pass the upper bounds and index before row zero. MXFP4 K is a multiple of 32 so its final increment fits. This is signed arithmetic UB, not a cast miss."
+  },
+  {
+    "id": "B5",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 4497,
+    "summary": "Equal shapes still permit a wrong-width rank read (inherited).",
+    "producing_path": "Use CUDA bulk fp32 [[1,1]], rank fp16 [[2,3]], zthr=0 and default bounds. Both scores meet the threshold. Reading rank[1] as fp32 starts at byte 4 of a four-byte tensor.",
+    "evidence": "bindings.cpp:2656-2663 passes both tensors directly. kernels.cu:4471 tests shape alone. :4494-4503 chooses T from bulk and treats rank as T. :4422-4423,4435-4438 select rank. Compare sink's dtype guard at :4635. R-6(a) required shape only."
+  },
+  {
+    "id": "M1",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 4894,
+    "summary": "Int4 skips unconditional M and N refusals at K=0.",
+    "producing_path": "Call int4_linear_fused with x=[M,0] fp16, packed=[N,0] uint8, scales=[N,0] fp16, empty zeros and group_size=1. Try (M,N)=(0,2147483648) and the reverse.",
+    "evidence": "P1 returned (0, 2147483648) and (2147483648, 0). kernels.cu:4711-4747 accepts these inputs and :4894 returns via matmul.cu:73-76 before :4897-4898. With a positive other extent :74 allocates and :79 can zero device memory. This violates the later ruling for D6a/b operands. This branch does no narrowing."
+  },
+  {
+    "id": "T1",
+    "severity": "MINOR",
+    "file": "scripts/narrowi1_models.py",
+    "line": 181,
+    "summary": "The model can pass a disabled or ineffective guard.",
+    "producing_path": "In memory only, replace the D8d checked value with 0, or put if (false) before the D2 S check. Both models still report i_pass=True.",
+    "evidence": "P4. scripts/narrowi1_models.py:46-60 matches text, :174-186 accepts any earlier or later refusal for changed values. K catches every oversized byte sample. test_narrow_i1_models.py:27-32 never requires the target check to fire. Other refusal tests may detect these changes."
+  },
+  {
+    "id": "T2",
+    "severity": "MINOR",
+    "file": "scripts/narrowi1_models.py",
+    "line": 143,
+    "summary": "All five modeled D8d inputs fail divisibility first.",
+    "producing_path": "The model constructs K from bytes with group_size=4. The five K values have remainders 1,3,2,1,2. None reaches the bytes guard in the real entry.",
+    "evidence": "P4 and kernels.cu:5176-5178,5347-5357. scripts/narrowi1_models.py:68-81 does not use bytes or a packed stride. The actual catalogue at narrowi1_rows.py:165-174 uses divisible K and reaches the intended checks (P3 with zero rows, P6 arithmetic)."
+  },
+  {
+    "id": "T3",
+    "severity": "MINOR",
+    "file": "scripts/narrowi1_models.py",
+    "line": 139,
+    "summary": "The D8a prediction ignores the CUDA grid limit.",
+    "producing_path": "D8a has M=2147483648, K=N=1. The tile launch requests grid.y=134217728. The model predicts an unwritten output as though the kernel could run.",
+    "evidence": "DEFECTS.json:352-381, kernels.cu:2550,4790,5393-5405. The hardware limit is 65535. The base checks the ceiling against INT_MAX only. Expect an invalid launch, not evidence of a successful return with unwritten rows. Same issue for D6a and D10a. No GPU verdict inspected."
+  },
+  {
+    "id": "T4",
+    "severity": "MINOR",
+    "file": "scripts/narrowi1_rows.py",
+    "line": 51,
+    "summary": "The row catalogue misses R-6(b) device mismatches.",
+    "producing_path": "Removing either device comparison at kernels.cu:2145-2146 leaves every gather row here unchanged. All three arguments are always made by the same CPU factory.",
+    "evidence": "narrowi1_rows.py:3-5,51-72 covers codebook length and both dtype mismatches. The implementation order:71-75 asks for one row per refusal. No claim about excluded or staged tests."
+  },
+  {
+    "id": "N1",
+    "severity": "NIT",
+    "file": "scripts/narrowi1_rows.py",
+    "line": 245,
+    "summary": "Cached scalar rows omit 544 input bytes.",
+    "producing_path": "Every gsac row builds 512 uint8 codes and eight fp32 scales besides q, k and v. The shapes returned to row() omit both cache tensors.",
+    "evidence": "narrowi1_rows.py:45-47,238-245. P6 measured 3616 input bytes by shape versus 3072 listed for each of ten rows. No effect on the refusal itself."
+  }
+]
