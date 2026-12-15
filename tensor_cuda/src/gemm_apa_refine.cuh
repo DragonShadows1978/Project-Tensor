@@ -8,7 +8,9 @@
 namespace tc::sb2 {
 
 // He / Thinking Machines Lab (2025), batch-invariant kernels. SB2 uses a
-// fixed warp reduction per pair from the row's compacted slice.
+// fixed warp reduction per pair from the row's compacted slice. The warp-shuffle
+// tree reduction: Harris, "Optimizing Parallel Reduction in CUDA" (NVIDIA, 2007);
+// Luitjens, "Faster Parallel Reductions on Kepler" (NVIDIA blog, 2014).
 __device__ __forceinline__ void refine_pairs(
     const __nv_bfloat16* q, const __nv_bfloat16* k, float* scores,
     const int* indices, const int* row_ends, int S, int M, int D, float scale) {

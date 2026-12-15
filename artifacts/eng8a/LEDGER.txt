@@ -1,0 +1,65 @@
+ENG8-A ledger (seat Claude Opus 5.5; order orders/ENG8A_DEVICE_SLOT_MASK_FIXES.md at 5be43944d; branch eng8a; base 5be43944d = 6b5c257a5 engine)
+
+2026-12-14 16:09 EST  Read HOUSE_RULES, AGENTS.md, the order, docs/ENG8_S0_SURVEY.md, artifacts/eng8_s0/* (REPORT, LEDGER, stand-in,
+                      probes, census scripts) and ENG5's REPORT/suite/compare scripts (read-only). Mechanism doc matches the order.
+16:11  L01 preflight (artifacts/eng8a/preflight_L01.txt): python 3.12.3, gcc 13.3.0, nvcc 12.6.85 (/usr/local/cuda-12.6; /usr/bin/nvcc is 12.0,
+       unused), cmake 3.28.3, strace 6.8, forge-gpu-run --status (state halted, budget 540). NVMe 31.6 GB free, / 74.2 GB, MemAvailable 25.7 GB.
+16:13  Build B: git archive 5be43944d tensor_cuda -> /tmp/eng8a_src_B; scripts/eng8a_build.py (copy of eng5_build.py, COPIED_SCRIPTS.json);
+       configure+build exit 0; module ac10632b...b8b4; source map 1dc5b2f5...a22c (equal to S0's Build B map).
+16:20  GA0: SLOT_CENSUS re-taken at base with scripts/eng8a_slot_census.py (copy; output path argv) -> identical 136 rows to S0's
+       (85 raises_slot_kept, 12 ignored, 21 assigned, 9 raises_consumes, 9 consumes_no_raise). scripts/eng8a_ga0.py: 59 survey cites;
+       first run 56 found / 2 moved / 1 missing = three needle-wording slips in my own script (eb3/eb4 use the TicketDeviceGuard alias at
+       the cited lines; check_cuda_status's cite is the range 161-170): L56(a), corrected, re-run 59/59 found (GA0_RELOCATE.json).
+       L58 census: 336 lines (L58_CENSUS.txt); the package has none; tests only ever set CUDA_VISIBLE_DEVICES to "".
+16:25-16:33  Product edits (items 2-7), see the report's diff summary. Prior-art citations at the code sites.
+16:33  Build E: scripts/eng8a_tree.py (archive + overlay of 15 changed engine files) -> /tmp/eng8a_src_E; build exit 0; module
+       fa7a84ee...a4; source map 0260b399...e0. Packages assembled at tensor_cuda/build-eng8a/{B,E}/pkg.
+16:40-16:50  Stand-in tensor_cuda/tests/support/eng8_fakert.c (copy of S0's with slot-setting injection; diff in copied/).
+       tensor_cuda/tests/test_eng8a_stand_in.py written; trial runs on B and E. L56(b) repair 1/3 of my test harness: the packed_append
+       rows built their rot/norms operands inside the counted window on device 1 (counted as allocations); moved before the switch.
+       Repair 2/3: intn row used bits=4 (the native path takes 2 or 3); bits=2 with K/4 packed bytes. Added the eb3 ticket-free row
+       (R-A3 site eb3.cuh:845) after a probe showed it reachable under the stand-in.
+16:52  W1b probe artifacts/eng8a/w1b/eng8a_w1b_probe.cu compiled on CPU (nvcc 12.6, sm_89, -ffp-contract=off host) -> .so 648ff3e8...
+16:54:37 UTC 21:54:37  INTENDED_CHANGES.json and MUTANTS.json written (before any after-run of the suite and before any mutant ran).
+17:00  Suite trees /tmp/eng8a_tree_{B,E} (git archive 5be43944d: tensor_cuda tests scripts tc_signal pyproject.toml + 28 artifacts dirs
+       named by test files; E overlays this round's files); TREE_{B,E}.json manifests.
+17:01-17:12  GA8 cpu99_B: 6135 IDs, 3018 passed / 2451 failed / 666 skipped / 1 collection error (test_selector_accuracy.py), 695 s.
+17:13-17:22  GA8 cpu99_E: 6199 IDs, 3063 / 2451 / 685, same collection error, 515 s. Compare: first run FAIL with 64 'unexpected' = my
+       compare script's ID normalisation bug (it stripped 'tensor_cuda/'); L56(b) repair 1/3 of eng8a_compare.py; re-run PASS:
+       64 differences, all new IDs in test_eng8a_*.py (45 passed, 19 skipped), 0 unexpected, no tree writes by tests.
+17:23  GA1/GA2/GA5 CPU rows (scripts/eng8a_cpu_rows.py): B 43 failed / 2 passed (controls), E 45 passed; every GA2 message equal to B's.
+17:25-17:36  GA6 B: first attempt killed by my own 590 s outer timeout (strace slows the 152-row probe to about 10 min); L56(a), re-run as B_r2
+       with a 1800 s bound. A relaunch under the same label refused (write-once dir); re-labelled.
+17:38  GPU lines staged (42: 10 single lines + 16 suite shards per arm); all 42 dry runs exit 78, budget >= min, no governor/lease record.
+17:38-17:50  GA6 B_r2 (strace -f, CUDA_VISIBLE_DEVICES empty, the ENG6 module's lane): 154 passed; write-mode opens outside --basetemp
+       and TMPDIR on disk: /tmp/eng6_shim/cudart_count.so (the control). Also /proc/self/task/<tid>/comm (thread names); the audit
+       separates /proc and /dev (kernel interfaces) from disk paths, decided after this first run (Deviations); B's verdict is
+       unchanged by it. Reparsed from the same strace log.
+17:45  Operand census (OPERAND_CENSUS.txt) taken after GA8's after-run (L118 asked before; Deviations). Same callers as S0.
+17:50-18:01  GA6 E: 154 passed, CONFINED (0 disk writes outside). GA6 E_direct (probe without --shim-dir, 2 rows): CONFINED.
+18:01-18:31  Mutant builds in /tmp/eng8a_mut (one configured build dir, E sources patched then restored; each restore sha-checked):
+       mA1, mA2, mA3, mA4, mA5, mA11 build exit 0; mA10 build exit 2 with the static_assert text, but its marker (#pragma message)
+       is not printed by nvcc's front end before the error: L56(b) repair 1/3 of eng8a_mutants.py, marker changed to #warning
+       (same mutation); rebuilt: exit 2, static_assert text and 'warning: #warning ENG8_MUTANT_LINE mA10' both in the log. First
+       attempt kept in MUTANT_RESULTS.json as build_attempt1.
+18:31  CPU kills: mA1, mA2, mA3, mA4, mA5, mA11 KILLED with marker. mA2: the survey's current_device_after row did NOT fail
+       (predicted before the run: ~CheckedDeviceGuard restores); the added restore-failure row killed it.
+18:32-18:42  mA9 GA6 (mutant tree copy of E's tensor_cuda/, scripts/, artifacts/eng6/ with the patched probe): WRITES_OUTSIDE
+       /tmp/eng6_shim/.cudart_count.<rand>.so and /tmp/eng6_shim/cudart_count.so; marker write(2, "ENG8_MUTANT_LINE mA9") in the
+       traced tree: KILLED. A Python cache scripts/__pycache__/eng8a_mutants.cpython-312.pyc made by one of my snippets run
+       without -B was removed (exempt class).
+18:43  HOST_PROOF.json: L56(b) repair 1/3 of eng8a_host_proof.py (numpy int32 in JSON); ga3/ga4/ga5 operand preparation reaches the
+       first GPU-only call (cuBLAS) under the stand-in; W1b host model vs float64 max rel 3.4e-6, warps 0-7 and in-row slots 0-7
+       used; verdict self-test True on constructed passing and failing sets. Re-run 19:08 after the GA3 child hardening: same.
+18:43-19:06  Supplementary lane (CUDA_VISIBLE_DEVICES empty): cpuempty_B 3331/2247/557, cpuempty_E 3376/2247/576; compare PASS,
+       64 differences all new IDs, 0 unexpected, no tree writes.
+19:06-19:09  Lease side (bwrap, no NVIDIA nodes, stand-in lease check first on PATH, tmpfs over sealed outputs): ten single lines exit 0
+       with RESULT.json. GA3's child raised before its try block with no device (record null): harness hardening of
+       eng8a_gpu_step.py (x creation inside the try) and of the verdict (record None -> NOT RUN); GA3 lease side re-run.
+19:09-19:24  Suite shard lease side gpu_E_01 (474 s with budget 420) and gpu_B_01 (449 s): exit 0, RESULT.json, tree writes 0.
+       The 474 s left 26 s under the 500 s inner timeout, so the suite budget is lowered to 360 s (constant only).
+19:25  R-A8 cost line cost_BE added (interleaved B,E,B,E children, masked SDPA median ms; E causal_pv vs matmul).
+19:27-19:30  Final staging (43 lines); lease side re-run for the 11 single lines on the final step script: all exit 0 with
+       RESULT.json; final dry runs: 43/43 exit 78, budget >= min, no governor/lease record.
+Prior art for every script, the stand-in, the tests and each product change: see the report's "Prior art" heading; each script's
+docstring carries its line. No GPU use, no git writes, nothing deleted outside /tmp (one exempt Python cache removed).

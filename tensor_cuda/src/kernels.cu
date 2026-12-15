@@ -161,12 +161,15 @@ void cuda_check_last(const char* where) {
 // own returned status here. Prior art: the CUDA runtime's error model (each API call returns its cudaError_t;
 // cudaGetLastError returns and clears the thread's last error, which can belong to an earlier call -- CUDA Runtime API
 // docs, "Error Handling"); the check-the-return idiom of NVIDIA's samples (checkCudaErrors). Taken: test the returned
-// status at the call. Ours: the message format and never touching the last-error slot here (ENG4-F3).
+// status at the call. Ours: the message format. ENG8-A R-A2: the report is built from the returned status (ENG4-F3),
+// then the slot is consumed, then thrown, as P1T-FIX8 (C10_CUDA_CHECK_WARN, PyTorch: consume after report).
 void check_cuda_status(int status, const char* entry, const char* call) {
   if (status == 0) return;
   const cudaError_t e = static_cast<cudaError_t>(status);
-  throw std::runtime_error(std::string(entry) + ": " + call + " failed: " + cudaGetErrorName(e) + ": " +
-                           cudaGetErrorString(e));
+  std::runtime_error report(std::string(entry) + ": " + call + " failed: " + cudaGetErrorName(e) + ": " +
+                            cudaGetErrorString(e));
+  cudaGetLastError();
+  throw report;
 }
 void cuda_sync() {
   // ENG5-S site 1 (ENG5-F1 P4, ENG5-REV1 F10): the synchronize's own returned status is checked (a later
@@ -199,11 +202,13 @@ void init_default_pool() {
   if (done) return;
   done = true;
   int dev = 0;
-  cudaGetDevice(&dev);
+  if (cudaGetDevice(&dev) != cudaSuccess) cudaGetLastError();
   cudaMemPool_t pool;
   if (cudaDeviceGetDefaultMemPool(&pool, dev) == cudaSuccess) {
     uint64_t thr = kPoolReleaseThreshold;
-    cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &thr);
+    if (cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &thr) != cudaSuccess) cudaGetLastError();
+  } else {
+    cudaGetLastError();
   }
 }
 }  // namespace
@@ -211,10 +216,13 @@ void init_default_pool() {
 void empty_cache() {
   // Return all pooled-but-unused memory to the driver.
   int dev = 0;
-  cudaGetDevice(&dev);
+  if (cudaGetDevice(&dev) != cudaSuccess) cudaGetLastError();
   cudaMemPool_t pool;
-  if (cudaDeviceGetDefaultMemPool(&pool, dev) == cudaSuccess)
-    cudaMemPoolTrimTo(pool, 0);
+  if (cudaDeviceGetDefaultMemPool(&pool, dev) == cudaSuccess) {
+    if (cudaMemPoolTrimTo(pool, 0) != cudaSuccess) cudaGetLastError();
+  } else {
+    cudaGetLastError();
+  }
 }
 
 // LOAD/RUNTIME SPLIT: pooling is gated on a global flag callers enable AFTER
@@ -257,10 +265,13 @@ Storage::Storage(size_t nbytes_, Device device_) : nbytes(nbytes_), device(devic
       empty_cache();
       e = pooled ? cudaMallocAsync(&ptr, nbytes, 0) : cudaMalloc(&ptr, nbytes);
     }
-    if (e != cudaSuccess)
-      throw std::runtime_error(std::string(pooled ? "cudaMallocAsync failed: "
-                                                  : "cudaMalloc failed: ") +
-                               cudaGetErrorString(e));
+    if (e != cudaSuccess) {
+      std::runtime_error report(std::string(pooled ? "cudaMallocAsync failed: "
+                                                   : "cudaMalloc failed: ") +
+                                cudaGetErrorString(e));
+      cudaGetLastError();
+      throw report;
+    }
   } else {
     ptr = std::malloc(nbytes);
     // ENG3-F1 R1. Prior art: ISO C++17 bad_alloc (2017), CWE-252 unchecked
@@ -4109,7 +4120,7 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
   NDArray rowdot(lse.shape,DType::Float32,q.device);
   const int cap=D>VD?D:VD;
   cudaEvent_t events[3]{};
-  auto event_check=[](cudaError_t e) {if(e!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(e));};
+  auto event_check=[](cudaError_t e) {if(e!=cudaSuccess) {std::runtime_error report(cudaGetErrorString(e));cudaGetLastError();throw report;}};
   try {
   if(bk3::profile) {
     for(auto& e:events) event_check(cudaEventCreate(&e));
@@ -4152,8 +4163,8 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd_bk2_cuda(
     bk3::halves.resize(2);
     for(int i=0;i<2;++i) event_check(cudaEventElapsedTime(&bk3::halves[i],events[i],events[i+1]));
   }
-  } catch(...) {for(auto e:events) if(e) cudaEventDestroy(e);throw;}
-  for(auto e:events) if(e) cudaEventDestroy(e);
+  } catch(...) {for(auto e:events) if(e && cudaEventDestroy(e)!=cudaSuccess) cudaGetLastError();throw;}
+  for(auto e:events) if(e && cudaEventDestroy(e)!=cudaSuccess) cudaGetLastError();
   return {dq,dk,dv};
 }
 
@@ -4329,7 +4340,7 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
   int KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];
   NDArray dq(q.shape,q.dtype,q.device),dk(k.shape,k.dtype,k.device),dv(v.shape,v.dtype,v.device);
   cudaEvent_t events[3]{};
-  auto check=[](cudaError_t e) {if(e!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(e));};
+  auto check=[](cudaError_t e) {if(e!=cudaSuccess) {std::runtime_error report(cudaGetErrorString(e));cudaGetLastError();throw report;}};
   try {
     if(bk3::profile) {
       for(auto& e:events) check(cudaEventCreate(&e));
@@ -4355,8 +4366,8 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
       bk3::halves.resize(2);
       for(int i=0;i<2;++i) check(cudaEventElapsedTime(&bk3::halves[i],events[i],events[i+1]));
     }
-  } catch(...) {for(auto e:events) if(e) cudaEventDestroy(e);throw;}
-  for(auto e:events) if(e) cudaEventDestroy(e);
+  } catch(...) {for(auto e:events) if(e && cudaEventDestroy(e)!=cudaSuccess) cudaGetLastError();throw;}
+  for(auto e:events) if(e && cudaEventDestroy(e)!=cudaSuccess) cudaGetLastError();
   return {dq,dk,dv};
 }
 
@@ -4890,9 +4901,10 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
         if (shmem > 48 * 1024) {
-          cudaFuncSetAttribute(int4_gemv_kernel<T>,
-                               cudaFuncAttributeMaxDynamicSharedMemorySize,
-                               96 * 1024);
+          check_cuda_status(cudaFuncSetAttribute(int4_gemv_kernel<T>,
+                                                 cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                 96 * 1024),
+                            "int4_linear_fused", "cudaFuncSetAttribute");
         }
         int4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
@@ -5337,9 +5349,10 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
         if (shmem > 48 * 1024) {
-          cudaFuncSetAttribute(intn_gemv_kernel<T>,
-                               cudaFuncAttributeMaxDynamicSharedMemorySize,
-                               96 * 1024);
+          check_cuda_status(cudaFuncSetAttribute(intn_gemv_kernel<T>,
+                                                 cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                 96 * 1024),
+                            "intn_linear_fused", "cudaFuncSetAttribute");
         }
         intn_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
@@ -5588,9 +5601,10 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
       size_t shmem = (size_t)K * sizeof(T);
       if (shmem <= 96 * 1024) {
         if (shmem > 48 * 1024) {
-          cudaFuncSetAttribute(mxfp4_gemv_kernel<T>,
-                               cudaFuncAttributeMaxDynamicSharedMemorySize,
-                               96 * 1024);
+          check_cuda_status(cudaFuncSetAttribute(mxfp4_gemv_kernel<T>,
+                                                 cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                 96 * 1024),
+                            where, "cudaFuncSetAttribute");
         }
         mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>(
             static_cast<T*>(x.data_ptr()),
@@ -6649,18 +6663,18 @@ class ApaDfStageTimer {
     if (!accumulator_) return;
     if (cudaEventCreate(&start_) != cudaSuccess ||
         cudaEventCreate(&stop_) != cudaSuccess)
-      throw std::runtime_error("APAMQ-DF1 cudaEventCreate failed");
+      throw_after_consuming("APAMQ-DF1 cudaEventCreate failed");
     if (cudaEventRecord(start_) != cudaSuccess)
-      throw std::runtime_error("APAMQ-DF1 cudaEventRecord(start) failed");
+      throw_after_consuming("APAMQ-DF1 cudaEventRecord(start) failed");
   }
   void finish() {
     if (!accumulator_ || finished_) return;
     if (cudaEventRecord(stop_) != cudaSuccess ||
         cudaEventSynchronize(stop_) != cudaSuccess)
-      throw std::runtime_error("APAMQ-DF1 CUDA event completion failed");
+      throw_after_consuming("APAMQ-DF1 CUDA event completion failed");
     float value = 0.f;
     if (cudaEventElapsedTime(&value, start_, stop_) != cudaSuccess)
-      throw std::runtime_error("APAMQ-DF1 cudaEventElapsedTime failed");
+      throw_after_consuming("APAMQ-DF1 cudaEventElapsedTime failed");
     *accumulator_ += value;
     finished_ = true;
   }
@@ -8392,10 +8406,10 @@ std::pair<unsigned long long, unsigned long long> apa_refine_stats(bool reset) {
   if (qtile::g_refine_dev != nullptr) {
     if (cudaMemcpy(&refined, qtile::g_refine_dev, sizeof(refined),
                    cudaMemcpyDeviceToHost) != cudaSuccess)
-      throw std::runtime_error("apa_refine_stats: counter copy failed");
+      throw_after_consuming("apa_refine_stats: counter copy failed");
     if (reset &&
         cudaMemset(qtile::g_refine_dev, 0, sizeof(refined)) != cudaSuccess)
-      throw std::runtime_error("apa_refine_stats: counter reset failed");
+      throw_after_consuming("apa_refine_stats: counter reset failed");
   }
   const unsigned long long total = qtile::g_refine_total;
   if (reset) qtile::g_refine_total = 0;
@@ -8491,7 +8505,7 @@ NDArray apa_int4_sdpa_noncausal(const NDArray& q, const NDArray& k,
                   cudaSuccess ||
               cudaMemset(qtile::g_refine_dev, 0, sizeof(unsigned long long)) !=
                   cudaSuccess)
-            throw std::runtime_error(
+            throw_after_consuming(
                 "apa_int4_sdpa_noncausal: TC_APA_FRAC counter alloc failed");
         }
         frac_ptr = qtile::g_refine_dev;

@@ -1,0 +1,70 @@
+{
+ "rule": "L08: every copied script with its changed literals; diffs beside",
+ "rows": [
+  {
+   "copy": "scripts/eng8a_build.py",
+   "source": "artifacts/eng8_s0/scripts/eng5_build.py (S0 copy of ENG5 scripts/eng5_build.py)",
+   "source_sha256": "14950b524a2779dbd20b041731de4d124d5967510ee431da8aeb01005c03cbff",
+   "changed": [
+    "ROOT = parent of scripts/",
+    "TMPDIR /tmp/eng8s0_tmp -> /tmp/eng8a_tmp",
+    "receipts default artifacts/eng8_s0/build -> artifacts/eng8a/build",
+    "build dir tensor_cuda/build-eng8s0 -> tensor_cuda/build-eng8a (and --build-dir for mutants)",
+    "floors: NVMe 35 GB -> 25 GB, root disk 20 GB added (L67); a floor miss waits 20 min in 60 s steps, then writes artifacts/eng8a/STOPPED.txt (L164)",
+    "a failed step returns its exit instead of raising inside run()",
+    "receipt adds build_dir"
+   ],
+   "diff": "artifacts/eng8a/copied/eng8a_build.py.diff"
+  },
+  {
+   "copy": "scripts/eng8a_slot_census.py",
+   "source": "artifacts/eng8_s0/scripts/eng8s0_slot_census.py",
+   "source_sha256": "52866e4c41d0f5d4ab97e3166d1b9e02fdd855172019e04a6ceb6e39c68ce2ea",
+   "changed": [
+    "output path: argv[2] instead of artifacts/eng8_s0/SLOT_CENSUS.json",
+    "docstring usage line"
+   ],
+   "diff": "artifacts/eng8a/copied/eng8a_slot_census.py.diff"
+  },
+  {
+   "copy": "scripts/eng8a_suite.py",
+   "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_suite.py",
+   "source_sha256": "287dafa104531101f850926fd44fd76f2b86ed797f8b41853dffbbade930469a",
+   "changed": [
+    "runs inside a per-arm suite tree (/tmp/eng8a_tree_<arm>) instead of installing files into the worktree",
+    "tree built from git archive 5be43944d + E overlay, manifest receipted and re-checked",
+    "module copied into the tree's package dir after the L103 check",
+    "excluded list: only test_terrain_render.py (this round's tests are part of the suite)",
+    "output dir artifacts/eng8a/suite/<series>",
+    "tree writes by tests from a manifest diff instead of git status",
+    "budget message text"
+   ],
+   "diff": "artifacts/eng8a/copied/eng8a_suite.py.diff"
+  },
+  {
+   "copy": "scripts/eng8a_compare.py",
+   "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng5/scripts/eng5_g4_compare.py",
+   "source_sha256": "10ba83178fc20a41c9a7444933bc368d5b3cd533bf4354728f3235baa85fed41",
+   "changed": [
+    "paths eng5 -> eng8a",
+    "IDs normalised to repo-relative (each arm runs in its own tree)",
+    "intended rows may be file prefixes (new test files)",
+    "new-test outcome counts reported"
+   ],
+   "diff": "artifacts/eng8a/copied/eng8a_compare.py.diff"
+  },
+  {
+   "copy": "tensor_cuda/tests/support/eng8_fakert.c",
+   "source": "artifacts/eng8_s0/support/eng8s0_fakert.c",
+   "source_sha256": "25840a3e904bc069599eae0b5bb72224b5a59b19f870c434e6118a1fedbe8d53",
+   "changed": [
+    "slot-setting injection: eng8_arm(name, nth, code), eng8_disarm()",
+    "every intercepted call counted (eng8_calls) and injected failures counted (eng8_injected)",
+    "new intercepts: cudaMemcpy2DAsync, cudaFuncGetAttributes, cudaOccupancyMaxActiveBlocksPerMultiprocessor, cudaDeviceGetAttribute, cudaEventCreate(WithFlags), cudaEventRecord, cudaEventSynchronize, cudaEventElapsedTime, cudaEventDestroy",
+    "each existing intercept consults the injector first",
+    "header comment"
+   ],
+   "diff": "artifacts/eng8a/copied/eng8_fakert.c.diff"
+  }
+ ]
+}

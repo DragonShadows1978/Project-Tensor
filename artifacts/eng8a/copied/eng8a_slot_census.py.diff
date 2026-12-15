@@ -1,0 +1,23 @@
+--- artifacts/eng8_s0/scripts/eng8s0_slot_census.py	2026-12-14 15:49:48.256954030 -0500
++++ scripts/eng8a_slot_census.py	2026-12-14 16:24:57.568610640 -0500
+@@ -1,7 +1,8 @@
+ """ENG8 S0 item-3 census: every CUDA runtime call site in the engine sources at 6b5c257a5, classified by what happens
+-to the thread's last-error slot when the call fails. Writes artifacts/eng8_s0/SLOT_CENSUS.json.
++to the thread's last-error slot when the call fails. Writes the JSON named by argv[2].
+ 
+-Usage (worktree root): python3 -B -P artifacts/eng8_s0/scripts/eng8s0_slot_census.py /tmp/eng8s0_src/tensor_cuda
++Usage: python3 -B -P scripts/eng8a_slot_census.py <tree>/tensor_cuda <out.json>
++(ENG8-A copy of artifacts/eng8_s0/scripts/eng8s0_slot_census.py; changed literals: the output path is argv[2].)
+ 
+ Classes (a static text rule over the call's line and the three lines after it; every 'assigned' site is listed for
+ reading):
+@@ -90,8 +91,7 @@
+     res = {"source": src, "method": __doc__, "counts": dict(counts), "kernel_launch_tokens": dict(launches),
+            "kernel_launch_total": sum(launches.values()), "cublas_call_tokens_total": sum(cublas.values()),
+            "rows": out_rows}
+-    json.dump(res, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "SLOT_CENSUS.json"), "w"),
+-              indent=1)
++    json.dump(res, open(sys.argv[2], "w"), indent=1)
+     print(json.dumps(res["counts"]), "launch tokens", res["kernel_launch_total"], "cublas tokens",
+           res["cublas_call_tokens_total"])
+ 

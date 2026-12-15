@@ -663,9 +663,11 @@ void check_backward_blas(cublasStatus_t status, const char* call) {
 }
 
 void check_backward_cuda(cudaError_t status, const char* call) {
-  if (status != cudaSuccess)
-    throw std::runtime_error(std::string("matmul backward: ") + call + ": " +
-                             cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string("matmul backward: ") + call + ": " + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 class BackwardGemm {

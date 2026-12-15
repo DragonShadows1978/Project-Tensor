@@ -28,11 +28,14 @@ namespace tc {
 namespace {
 
 constexpr int kThreads = 256;
+static_assert(kThreads % 32 == 0, "ENG7REV2-F04: gemm_apa_refine.cuh's warp loop needs kThreads to be a multiple of 32");
 constexpr size_t kLtWorkspaceBytes = 32ull * 1024 * 1024;
 // Chunk-owned score/index/probability storage. Call-global K codes/scales,
 // output, and the cuBLASLt workspace leave headroom below the 384 MiB rail.
 constexpr size_t kChunkTransientBudget = 288ull * 1024 * 1024;
-constexpr size_t kSparseGatherBudget = 128ull * 1024 * 1024;
+// ENG7REV2-F02: the dense-branch routing budget. A call whose capacity * (2 * D * bf16 + float) exceeds it takes the
+// dense branch; the sparse branch allocates no buffer of that size (pricing kept from SB2; re-pricing is deferred).
+constexpr size_t kDenseRoutingBudget = 128ull * 1024 * 1024;
 
 #if defined(TC_APA_GEMM_DEBUG_ASSERTS)
 #define SB2_DASSERT(expr) assert(expr)
@@ -46,9 +49,11 @@ struct SbShape {
 };
 
 void check_cuda(cudaError_t status, const char* where) {
-  if (status != cudaSuccess)
-    throw std::runtime_error(std::string(where) + ": " +
-                             cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string(where) + ": " + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 void check_blas(cublasStatus_t status, const char* where) {
@@ -671,9 +676,9 @@ NDArray apa_gemm_selective_attention(
         valid_pairs(cs, is_causal, chunk_row0, window);
     valid_total += chunk_valid;
     const int capacity = compact_capacity(chunk_valid, zthr);
-    const size_t gather_bytes = (size_t)capacity *
+    const size_t routing_bytes = (size_t)capacity *
         ((size_t)2 * cs.D * sizeof(__nv_bfloat16) + sizeof(float));
-    const bool sparse_refine = gather_bytes <= kSparseGatherBudget;
+    const bool sparse_refine = routing_bytes <= kDenseRoutingBudget;
     int64_t matrix_elems = (int64_t)cs.rows * cs.S;
     if (sparse_refine) {
       NDArray ends({cs.rows}, DType::Float32, q.device);

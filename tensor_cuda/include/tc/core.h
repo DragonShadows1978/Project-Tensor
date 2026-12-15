@@ -234,6 +234,7 @@ NDArray pad_into(const NDArray& small, const Shape& big_shape, int dim, int64_t 
 // folded into the GEMM (applied in the fp32 accumulator, before the 16-bit store).
 NDArray matmul(const NDArray& a, const NDArray& b, float alpha = 1.f, bool trans_b = false);
 std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& value);
+std::vector<int> nonfinite_value_keys(const NDArray& weights, const NDArray& value);
 NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
                   int64_t first_query, int window);
 
@@ -574,9 +575,11 @@ std::vector<int64_t> apa_int4_decode_plan(int64_t rows, int64_t sequence,
 // APAMQ-SB1 speed path. Q/K are quantized per vector to signed INT8 with
 // scale=amax/127 and CUDA roundf (nearest, halfway away from zero). The bulk
 // QK^T is one strided-batched cuBLASLt INT8->INT32 matmul. Integer sums are
-// scaled into an fp32 score matrix; only selected (row,key) pairs are gathered
-// into bounded BF16 workspaces and refined by skinny BF16 GEMM batches. Scores
-// remain fp32 through selection/scatter/softmax; only probabilities become
+// scaled into an fp32 score matrix; each row's selected keys are compacted
+// into the reused INT32 accumulator and refined by a fixed warp reduction over
+// BF16 Q/K rows (sparse branch), or the dense branch blends exact scores from
+// one BF16 GEMM. Scores
+// remain fp32 through selection/softmax; only probabilities become
 // BF16 for the final P@V matmul. Cached K codes are optional and use signed
 // bytes stored bitwise in a public uint8 tensor.
 NDArray apa_gemm_selective_attention(

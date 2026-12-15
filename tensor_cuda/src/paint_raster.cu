@@ -50,9 +50,9 @@ void validate_launch_threads(int threads, const char* argument) {
 
 void validate_cuda_memset(cudaError_t status, const char* where) {
   if (status != cudaSuccess) {
-    throw std::runtime_error(
-        std::string("CUDA error at ") + where + ": " +
-        cudaGetErrorString(status));
+    std::runtime_error report(std::string("CUDA error at ") + where + ": " + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
   }
 }
 

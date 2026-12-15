@@ -2102,6 +2102,9 @@ PYBIND11_MODULE(_tensor_cuda, m) {
   m.def("_masked_nonfinite_keys", [](const Tensor& weights, const Tensor& value) {
     return tc::masked_nonfinite_keys(weights.data(), value.data());
   });
+  m.def("_nonfinite_value_keys", [](const Tensor& weights, const Tensor& value) {
+    return tc::nonfinite_value_keys(weights.data(), value.data());
+  });
   m.def("matmul", &ops::matmul, py::arg("a"), py::arg("b"),
         py::arg("alpha") = 1.f, py::arg("trans_b") = false);
   m.def("rms_norm", &ops::rms_norm, py::arg("x"), py::arg("w"), py::arg("eps"));

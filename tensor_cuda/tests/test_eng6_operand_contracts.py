@@ -57,8 +57,10 @@ def e_rows(tmp_path_factory):
             "ENG6_E_RECORD not bound to the expected module", rec.get("module_sha256"), want)
         return {r["key"]: r for r in rec["rows"]}
     out = tmp_path_factory.mktemp("eng6_probe") / "E_rows.json"
+    shim = tmp_path_factory.mktemp("eng6_shim")
     p = subprocess.run([sys.executable, "-B", "-P", os.path.join(SCRIPTS, "eng6_probe.py"),
-                        os.path.abspath(PKG_PARENT), str(out)], capture_output=True, text=True, timeout=1500)
+                        os.path.abspath(PKG_PARENT), str(out), "--shim-dir", str(shim)], capture_output=True,
+                       text=True, timeout=1500)
     assert p.returncode == 0, p.stderr[-3000:]
     with open(out) as f:
         return {r["key"]: r for r in json.load(f)["rows"]}

@@ -77,9 +77,12 @@ NDArray zeros_checked(const Shape& shape, DType dtype, Device device, const char
   const size_t bytes = static_cast<size_t>(n) * dtype_size(dtype);
   if (device.is_cuda()) {
     const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes);
-    if (status != cudaSuccess)
-      throw std::runtime_error(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
-                               cudaGetErrorString(status));
+    if (status != cudaSuccess) {
+      std::runtime_error report(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
+                                cudaGetErrorString(status));
+      cudaGetLastError();
+      throw report;
+    }
   } else {
     std::memset(out.data_ptr(), 0, bytes);
   }
@@ -277,7 +280,11 @@ __global__ void select_values(Word* output, const Word* value, int64_t n, int co
 }
 
 void pv_check(cudaError_t status) {
-  if (status != cudaSuccess) throw std::runtime_error(std::string("causal PV: ") + cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string("causal PV: ") + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 // ENG7 SB2 (2026), IEEE 754 exponent test. A2 shares the scan across causal PV callers.
@@ -350,6 +357,16 @@ std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& va
     return nonfinite_keys(value, plan.k, plan.n, uint32_t(0x7f800000), first_key);
   return nonfinite_keys(value, plan.k, plan.n,
                         uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80), first_key);
+}
+
+// ENG8-A R-A4/R-A5: the same scan from key 0, for a general mask and tc.causal_pv. Prior art: ENG7 SB2 (this repo).
+std::vector<int> nonfinite_value_keys(const NDArray& weights, const NDArray& value) {
+  const auto plan = matmul_operand_plan(weights, value, false);
+  if (plan.issue != MatmulOperandIssue::None || !value.device.is_cuda() || !plan.k || !plan.m || !plan.n ||
+      !plan.batch) return {};
+  if (value.dtype == DType::Float32)
+    return nonfinite_keys(value, plan.k, plan.n, uint32_t(0x7f800000), 0);
+  return nonfinite_keys(value, plan.k, plan.n, uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80), 0);
 }
 
 NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,

@@ -176,6 +176,90 @@ def _causal_pv(weights, value):
     return tc.cat(outputs, dim=-2)
 
 
+# ENG8-A R-A4/R-A5. Prior art: FlashAttention-2 predicate masking (Dao, 2023); PyTorch SDPA float-mask semantics (an
+# -inf entry is excluded, a finite one is visible); ENG7 SB2/A2 grouping (this repo). Grouping rows by their visible
+# set of non-finite keys under a general mask: no prior art known to me.
+def _pv_hiding(weights, value, keys, hidden):
+    """weights @ value, each row's hidden non-finite keys of value zeroed."""
+    lead = tuple(weights.shape[:-2])
+    rows = weights.shape[-2]
+    flat = np.broadcast_to(hidden, lead + (rows, len(keys))).reshape(-1, len(keys))
+    patterns, inverse = np.unique(flat, axis=0, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    if value.ndim != weights.ndim:
+        value = value.reshape(value.shape[-2:])
+    clean = value.nan_to_num(0., 0., 0.)
+    total = value.shape[-2]
+    grad = tc.is_grad_enabled() and weights.requires_grad
+    device = weights.device.split(":")[0]
+    out = None
+    for idx, pattern in enumerate(patterns):
+        operand, start = [], 0
+        for key in (k for k, h in zip(keys, pattern) if h):
+            if key > start:
+                operand.append(value.slice(-2, start, key - start))
+            operand.append(clean.slice(-2, key, 1))
+            start = key + 1
+        if start < total and operand:
+            operand.append(value.slice(-2, start, total - start))
+        operand = tc.cat(operand, dim=-2) if operand else value
+        if len(patterns) == 1:
+            return tc.matmul(weights, operand)
+        select = tc.tensor((inverse == idx).astype(np.float32).reshape(lead + (rows, 1)), device=device)
+        group_weights = tc.where(select, weights, weights.detach()) if grad else weights
+        product = tc.matmul(group_weights, operand)
+        out = product if out is None else tc.where(select, product, out)
+    return out
+
+
+def _masked_pv(weights, value, attn_mask, is_causal):
+    """R-A4: exclude a non-finite V[j] from row i where attn_mask is -inf at (i, j) or j is causally masked."""
+    keys = tc._C._nonfinite_value_keys(weights, value)
+    if not keys:
+        return tc.matmul(weights, value)
+    L, S = weights.shape[-2], weights.shape[-1]
+    if not isinstance(attn_mask, tc.Tensor) or attn_mask.ndim == 0:
+        host = attn_mask.numpy() if isinstance(attn_mask, tc.Tensor) else attn_mask
+        hidden = np.full((1, len(keys)), bool(np.asarray(host, np.float64) == -np.inf))
+    else:
+        width = attn_mask.shape[-1]
+        hidden = np.concatenate([np.asarray(attn_mask.slice(-1, k if width != 1 else 0, 1).numpy())
+                                 for k in keys], axis=-1) == -np.inf
+    if is_causal:
+        hidden = hidden | (np.asarray(keys)[None, :] > (S - L) + np.arange(L)[:, None])
+    return _pv_hiding(weights, value, keys, hidden)
+
+
+def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+    """weights @ value where row r (r = row % chunk_rows) excludes non-finite value keys outside
+    [max(0, hi - window) if window > 0 else 0, hi), hi = clamp(first_query + r + 1, 0, S).
+
+    A blend kernel's (S, Lq, row0) maps to first_query = S - Lq + row0. Keeps autograd. Finite value: tc.matmul.
+    """
+    for name, arg in (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window)):
+        if isinstance(arg, bool) or not isinstance(arg, (int, np.integer)):
+            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+    if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
+        raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
+    if weights.ndim < 2:
+        raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {weights.ndim})")
+    if window < 0:
+        raise ValueError(f"causal_pv: window must be >= 0 (got {window})")
+    rows = weights.shape[-2]
+    if chunk_rows <= 0 or rows % chunk_rows != 0:
+        raise ValueError(f"causal_pv: causal PV row geometry: chunk_rows must be a positive divisor of weights' row "
+                         f"count {rows} (got {chunk_rows})")
+    keys = tc._C._nonfinite_value_keys(weights, value)
+    if not keys:
+        return tc.matmul(weights, value)
+    S = weights.shape[-1]
+    hi = np.clip(int(first_query) + np.arange(rows) % chunk_rows + 1, 0, S)
+    lo = np.maximum(0, hi - window) if window > 0 else np.zeros_like(hi)
+    k = np.asarray(keys)[None, :]
+    hidden = (k < lo[:, None]) | (k >= hi[:, None])
+    return _pv_hiding(weights, value, keys, hidden)
+
+
 def scaled_dot_product_attention(query, key, value, attn_mask=None,
                                  is_causal=False, scale=None):
     """query/key/value: (B, H, L, D). Returns (B, H, L, D)."""
@@ -226,6 +310,8 @@ def scaled_dot_product_attention(query, key, value, attn_mask=None,
             s.reshape([B_, H_ * L, 1, S])).reshape([B_, H_, L, S]))
     else:
         weights = _guarded_softmax(scores, lambda s: s.softmax(-1))
+    if attn_mask is not None:
+        return _masked_pv(weights, value, attn_mask, is_causal)
     return _causal_pv(weights, value) if is_causal and L > 1 else tc.matmul(weights, value)
 
 

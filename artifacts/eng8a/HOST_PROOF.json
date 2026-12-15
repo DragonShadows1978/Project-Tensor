@@ -1,0 +1,118 @@
+{
+ "method": "ENG8-A L79 host proof and L48 post-device drive, GPU hidden (CUDA_VISIBLE_DEVICES=99), Build E.\n\n  python3 -B -P scripts/eng8a_host_proof.py      -> artifacts/eng8a/HOST_PROOF.json\n\nRows:\n- ga3 / ga4 / ga5: each line's operand preparation under the runtime stand-in, run up to the first GPU-only call\n  (the first cuBLAS call fails with no device), asserting the entry preconditions the rows rely on.\n- w1b: the host model (eng8a_w1b_host, CPU only) on the W1b fixture against a float64 dot within 1e-5 relative,\n  and pair coverage (counts 9..64 -> warps beyond the first, in-row slots above 0).\n- verdict: scripts/eng8a_gpu_verdict.py driven on constructed RESULT.json files (one passing set, one failing set).\n\nPrior art: ENG5/ENG6 host proofs (this repo). No other prior art known to me.\n",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99",
+  "stand_in": "/tmp/eng8a_tmp/host_proof_fakert.so",
+  "pkg": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/build-eng8a/E/pkg"
+ },
+ "ga3": {
+  "x": {
+   "shape": [
+    1
+   ],
+   "dtype": "float32",
+   "device": "cuda:0"
+  },
+  "expand_2^38": {
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cudaMalloc failed: out of memory"
+  },
+  "next_upload_add": {
+   "outcome": "ok"
+  }
+ },
+ "ga4": {
+  "mask_neginf_cells": 6,
+  "v_nonfinite_keys": [
+   3
+  ],
+  "sdpa_float32": {
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+  },
+  "sdpa_bfloat16": {
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+  }
+ },
+ "ga5": {
+  "weights": {
+   "shape": [
+    1,
+    2,
+    4,
+    12
+   ],
+   "dtype": "float32"
+  },
+  "first_query": 4,
+  "causal_pv": {
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+  },
+  "refusal_check": {
+   "outcome": "raised",
+   "exc_type": "ValueError",
+   "message": "causal_pv: causal PV row geometry: chunk_rows must be a positive divisor of weights' row count 4 (got 3)"
+  }
+ },
+ "w1b_host_model": {
+  "pairs": 123,
+  "max_rel_vs_float64": 3.4039511134794685e-06,
+  "ok": true,
+  "untouched_all_sentinel": true,
+  "warps_used": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "in_row_slots_used": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ]
+ },
+ "verdict_drive": {
+  "constructed": {
+   "pass": {
+    "GA3": "PASS",
+    "GA4": "PASS",
+    "GA5_GPU": "PASS",
+    "GA7_W1b": "PASS",
+    "GPU_mutants": {
+     "mA6": "KILLED",
+     "mA7": "KILLED",
+     "mA8": "KILLED",
+     "mA12": "KILLED"
+    }
+   },
+   "fail": {
+    "GA3": "FAIL",
+    "GA4": "FAIL",
+    "GA5_GPU": "FAIL",
+    "GA7_W1b": "FAIL",
+    "GPU_mutants": {
+     "mA6": "SURVIVED",
+     "mA7": "SURVIVED",
+     "mA8": "SURVIVED",
+     "mA12": "SURVIVED"
+    }
+   }
+  },
+  "self_test": true
+ }
+}
