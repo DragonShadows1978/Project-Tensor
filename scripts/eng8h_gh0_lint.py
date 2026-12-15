@@ -16,6 +16,7 @@ Prior art: grep-style call-site inventories (ENG3/ENG5/S0 censuses, this repo); 
 clang-tidy's AST matchers (unverified for this use -- lead to check); no prior art known to me for the guard-adjacency
 rule itself.
 """
+from bisect import bisect_left, bisect_right
 import json
 import os
 import re
@@ -73,8 +74,27 @@ LEX_TOKEN = re.compile(
     r"|(?:[0-9]|\.[0-9])(?:[eEpP][+-]|[\w.]|'\w)*|[^\W\d]\w*|[ \t\v\f]+|%:|[\s\S]"
 )
 RAW_DELIMITER = re.compile(r"[\x21-\x27\x2a-\x5b\x5d-\x7e]{0,16}\(")
-LINE_EVENT = re.compile(r"[\r\n]")
 LEXICAL_FAILURE = "FAIL_lexical_refusal"
+
+# ENG8H-F7 R-HL1. ISO C++11 [lex.phases], [lex.charset], [lex.digraph]; trigraphs removed in C++17.
+# GNU CPP 14.2 (2024), Initial processing: whitespace before spliced LF. MISRA C (1998): restricted subset.
+BAD_LINE_END = re.compile(r"\r|\\[ \t]+\n")
+SPLICE = re.compile(r"\\\n")
+TRIGRAPH = re.compile(r"\?(?=\?[=/'()!<>-])")
+BAD_CODE = re.compile(
+    r"(?P<non_ascii>[^\x20-\x7e\t\n])|(?P<dollar>\$)|"
+    r"(?P<digraph>(?=<%|%>|<:(?!:)|:>|%:).)|(?P<backslash>\\)"
+)
+CODE_REASON = {
+    "non_ascii": "non-ASCII or non-printable byte outside a comment or literal",
+    "dollar": "dollar sign outside a comment or literal",
+    "digraph": "digraph outside a comment or literal",
+    "backslash": "backslash not before LF outside a comment or literal",
+}
+CONSTRUCT = {
+    "line": "line comment", "block": "block comment", "raw": "raw string literal",
+    '"': "string literal", "'": "character literal",
+}
 
 
 def quoted_end(text, opening):
@@ -82,9 +102,6 @@ def quoted_end(text, opening):
     end = opening + 1
     escaped = False
     while end < len(text) and text[end] != "\n":
-        if text.startswith("\\\n", end):
-            end += 2
-            continue
         char = text[end]
         if char == quote and not escaped:
             return end + 1, True
@@ -93,61 +110,119 @@ def quoted_end(text, opening):
     return end, False
 
 
+def spliced_source(text):
+    parts, splices = [], []
+    end = 0
+    for match in SPLICE.finditer(text):
+        parts.append(text[end:match.start()])
+        splices.append(match.start() - 2 * len(splices))
+        end = match.end()
+    if not splices:
+        return text, splices
+    parts.append(text[end:])
+    return "".join(parts), splices
+
+
 def strip(text):
+    return source_views(text)[0]
+
+
+def source_views(text, keep_conditions=False):
+    def refuse(construct, offset):
+        raise LexicalRefusal(construct, text.count("\n", 0, offset) + 1)
+
+    event = BAD_LINE_END.search(text)
+    if event:
+        refuse("CR byte" if event[0] == "\r" else "backslash-whitespace-LF splice", event.start())
+
+    logical, splices = spliced_source(text)
     masked = list(text)
-    pos, line = 0, 1
+    condition_chars = ["" if char in " \t\n" else char for char in text] if keep_conditions else None
+    pos, logical_start = 0, 0
     at_start, directive = True, False
-    while pos < len(text):
-        token = LEX_TOKEN.match(text, pos)
+    directive_construct = None
+
+    def check_splices(end):
+        first = bisect_left(splices, logical_start)
+        if first == len(splices) or splices[first] > end:
+            return
+        offset = splices[first] + 2 * first
+        if not directive:
+            refuse("backslash-LF splice outside a preprocessor directive", offset)
+        if directive_construct:
+            refuse(f"backslash-LF splice in a directive containing a {directive_construct}", offset)
+
+    while pos < len(logical):
+        token = LEX_TOKEN.match(logical, pos)
         kind, head, end = token.lastgroup, token[0], token.end()
-        start_line = line
+        start = pos + 2 * bisect_right(splices, pos)
         problem = None
         if kind == "line":
-            end = text.find("\n", end)
+            end = logical.find("\n", end)
             if end == -1:
-                end = len(text)
+                end = len(logical)
         elif kind == "block":
-            closing = text.find("*/", end)
+            closing = logical.find("*/", end)
             if closing == -1:
-                problem, end = "unterminated block comment", len(text)
+                problem, end = "unterminated block comment", len(logical)
             else:
                 end = closing + 2
         elif kind == "raw":
-            delimiter = RAW_DELIMITER.match(text, end)
+            delimiter = RAW_DELIMITER.match(logical, end)
             tail = ")" + delimiter[0][:-1] + '"' if delimiter else None
-            closing = text.find(tail, delimiter.end()) if delimiter else -1
+            closing = logical.find(tail, delimiter.end()) if delimiter else -1
             if closing == -1:
-                problem, end = "unterminated raw string literal", len(text)
+                problem, end = "unterminated raw string literal", len(logical)
             else:
                 end = closing + len(tail)
         elif kind == "quote":
-            end, closed = quoted_end(text, pos)
+            end, closed = quoted_end(logical, pos)
             if not closed:
-                problem = "unterminated string literal" if head == '"' else "unterminated character literal"
+                problem = f"unterminated {CONSTRUCT[head]}"
         elif not head.isspace():
-            directive = directive or (at_start and head in ("#", "%:"))
+            directive = directive or (at_start and head == "#")
             at_start = False
 
-        for event in LINE_EVENT.finditer(text, pos, end):
-            if event[0] == "\r":
-                raise LexicalRefusal("CR byte", line)
-            lf = event.start()
-            if lf and text[lf - 1] == "\\":
-                if not directive:
-                    raise LexicalRefusal("backslash-LF splice outside a preprocessor directive", line)
-            elif kind != "block":
-                at_start, directive = True, False
-            line += 1
+        finish = end + 2 * bisect_left(splices, end)
+        if kind in ("line", "block", "raw"):
+            directive_construct = directive_construct or CONSTRUCT[kind]
+        if kind:
+            first = bisect_right(splices, pos)
+            if first < len(splices) and splices[first] < end + (kind == "line" or bool(problem)):
+                if kind == "quote" or not directive:
+                    refuse(f"backslash-LF splice inside a {CONSTRUCT[head if kind == 'quote' else kind]}",
+                           splices[first] + 2 * first)
+        else:
+            bad = BAD_CODE.search(logical, pos, end + 2)
+            if bad and bad.start() < end:
+                offset = bad.start() + 2 * bisect_right(splices, bad.start())
+                reason = CODE_REASON[bad.lastgroup]
+                if bad[0] == "\ufeff":
+                    reason = "UTF-8 byte order mark outside a comment or literal"
+                refuse(reason, offset)
+            trigraph = TRIGRAPH.search(text, start, finish + 2)
+            if trigraph and trigraph.start() < finish:
+                refuse("trigraph outside a comment or literal", trigraph.start())
         if problem:
-            raise LexicalRefusal(problem, start_line)
+            refuse(problem, start)
 
         if kind in ("raw", "quote"):
-            masked[token.end():end - 1] = re.sub(r"[^\n]", " ", text[token.end():end - 1])
+            opening = token.end() + 2 * bisect_left(splices, token.end())
+            masked[opening:finish - 1] = re.sub(r"[^\n]", " ", text[opening:finish - 1])
+            if condition_chars is not None:
+                condition_chars[start:finish] = text[start:finish]
             at_start = False
         elif kind in ("line", "block"):
-            masked[pos:end] = re.sub(r"[^\n]", " ", text[pos:end])
+            masked[start:finish] = re.sub(r"[^\n]", " ", text[start:finish])
+            if condition_chars is not None:
+                condition_chars[start:finish] = [""] * (finish - start)
+        elif head == "\n":
+            check_splices(pos)
+            logical_start = end
+            at_start, directive, directive_construct = True, False, None
         pos = end
-    return "".join(masked)
+    check_splices(len(logical))
+    return "".join(masked), condition_chars
 
 
 def stmt_end(t, i):
@@ -195,16 +270,22 @@ def prev_stmt(t, s):
     return t[k:end + 1], k
 
 
-def strip_if(head):
-    head = re.sub(r"^\s*#define\s+\w+\([^)]*\)\s*\\?\s*", "", head)
-    m = re.match(r"\s*(?:else\s+)?if\s*\(", head)
+# ENG8H-F7 R-HL2. No prior art known to me for mask-aligned literal-preserving condition equality.
+def strip_if(head, condition_chars=None, offset=0):
+    define = re.match(r"^\s*#define\s+\w+\([^)]*\)\s*\\?\s*", head)
+    start = define.end() if define else 0
+    m = re.compile(r"\s*(?:else\s+)?(if)\s*\(").match(head, start)
     if not m:
-        return None, head
+        return None, head[start:]
     d, i = 1, m.end()
     while i < len(head) and d:
         d += {"(": 1, ")": -1}.get(head[i], 0)
         i += 1
-    return re.sub(r"\s+", "", head[m.start():i]).replace("elseif", "if"), head[i:]
+    if condition_chars is None:
+        condition = re.sub(r"\s+", "", head[m.start(1):i])
+    else:
+        condition = "".join(condition_chars[offset + m.start(1):offset + i])
+    return condition, head[i:]
 
 
 def chain_start(t, s):
@@ -284,9 +365,9 @@ def covers(gops, op):
 
 
 def lint_file(root, rel):
-    raw = open(os.path.join(root, rel), newline="").read()  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+    raw = open(os.path.join(root, rel), encoding="utf-8", errors="surrogateescape", newline="").read()  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
     try:
-        t = strip(raw)
+        t, condition_chars = source_views(raw, keep_conditions=True)
     except LexicalRefusal as exc:
         return [{"site": f"{rel}:{exc.line}", "kind": "file", "status": LEXICAL_FAILURE, "reason": str(exc)}]
     fname = os.path.basename(rel)
@@ -324,12 +405,12 @@ def lint_file(root, rel):
                 row.update(status="hand_mapped" if gm else "FAIL_hand_map_missing", guard_line=gline, reason=hand[2])
                 rows.append(row)
                 continue
-            cond, rest = strip_if(stmt)
+            cond, rest = strip_if(stmt, condition_chars, s)
             guard_text, gpos = prev_stmt(t, s)
             ok_place = False
             gtxt = gstart = None
             if guard_text is not None:
-                gcond, grest = strip_if(guard_text)
+                gcond, grest = strip_if(guard_text, condition_chars, gpos)
                 if GUARD in grest.split("(")[0] + "(" and grest.strip().startswith(GUARD) and (gcond is None or gcond == cond):
                     ok_place, gtxt, gstart = True, raw[gpos:gpos + len(guard_text)], gpos
             if not ok_place and cond is not None:
@@ -488,15 +569,15 @@ def diff_lint(root, base):
                                    capture_output=True)
                 if p.returncode == 0:
                     continue
-                diff_text = p.stdout.decode()  # ENG8H-F4 R-HI3
-                removed = removed_lines(diff_text)
-                rem_pool = list(removed)
                 try:
-                    fnmap = function_of_lines(open(os.path.join(root, rel), newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
+                    fnmap = function_of_lines(open(os.path.join(root, rel), encoding="utf-8", errors="surrogateescape", newline="").read())  # ENG8H-F5 R-HJ1, PEP 278 (2002), GNU diffutils
                 except LexicalRefusal as exc:
                     out.append({"file": rel, "function": "<file scope>", "line_number": exc.line,
                                 "class": LEXICAL_FAILURE, "reason": str(exc)})
                     continue
+                diff_text = p.stdout.decode(errors="surrogateescape")  # ENG8H-F4 R-HI3
+                removed = removed_lines(diff_text)
+                rem_pool = list(removed)
                 used = {}
                 for lineno, a in added_lines_with_lines(diff_text):  # ENG8H-F2 R-HG7
                     fn = fnmap.get(lineno, "<file scope>")
