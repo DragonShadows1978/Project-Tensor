@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -171,10 +172,31 @@ void check_cuda_status(int status, const char* entry, const char* call) {
   cudaGetLastError();
   throw report;
 }
+// ENG8H-F2 R-HG3 R-HG4. Prior art: scope guards / RAII (Stroustrup; Alexandrescu and Marginean, 2000) for the
+// thread-local arm and disarm. Ours: running a check at the scope's first guarded CUDA call.
+static thread_local DeferredStorageCheck* t_deferred_storage_check = nullptr;
+DeferredStorageCheck::DeferredStorageCheck(const char* primitive_,
+                                           std::initializer_list<std::pair<const char*, const NDArray*>> operands_,
+                                           bool armed)
+    : primitive(primitive_), operands(operands_) {
+  if (armed) {
+    previous = t_deferred_storage_check;
+    t_deferred_storage_check = this;
+  }
+}
+DeferredStorageCheck::~DeferredStorageCheck() {
+  if (t_deferred_storage_check == this) t_deferred_storage_check = previous;
+}
 // ENG8-H R-H1. Prior art: PyTorch ATen device checks (TensorIterator, check_same_device; unverified -- lead to check),
 // refuse before the device step and name the operand. Ours: the placement directly before each CUDA call that receives
 // tensor storage, with empty operands unchecked.
 void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
+  while (DeferredStorageCheck* d = t_deferred_storage_check) {
+    t_deferred_storage_check = d->previous;
+    for (const auto& op : d->operands)
+      if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
+        throw HostStorageRefusal(std::string(d->primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
+  }
   for (const auto& op : operands)
     if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
       throw HostStorageRefusal(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
@@ -3890,9 +3912,8 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
   if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_bwd: v shape mismatch");
   if (dO.shape[0] != B || dO.shape[1] != H || dO.shape[2] != L || dO.shape[3] != VD) throw std::runtime_error("apa_selective_bwd: dO shape mismatch");
   NDArray dq({(int64_t)B,(int64_t)H,(int64_t)L,(int64_t)D}, q.dtype, q.device);
-  if (q.device.is_cuda() && (numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}) > 0 ||  // ENG8H-F1 R-HF3
-                             numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}) > 0))
-    require_cuda_storage("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}});
+  DeferredStorageCheck pending("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}},  // ENG8H-F2 R-HG2 R-HG3
+                               saturating_extent_product({B, H, L}) > 0);
   NDArray dk = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}, q.dtype, q.device);
   NDArray dv = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}, q.dtype, q.device);
   const int64_t rows64 = saturating_extent_product({B, H, L});
@@ -8494,8 +8515,16 @@ std::vector<float> apa_selective_attention_int4_profile(
       profile_append_rows >= k.shape[2])
     throw std::runtime_error(
         "apa_int4_profile requires warmup>=0, repeats>0, 0<=append_rows<S");
-  if (workspace && profile_append_rows > 0)  // ENG8H-F1 R-HF1
-    require_cuda_storage("apa_int4_profile", {{"q", &q}, {"k", &k}, {"v", &v}, {"workspace.codes", &workspace->codes}, {"workspace.scales", &workspace->scales}});
+  // ENG8H-F2 R-HG1. Prior art: scope guards (Alexandrescu and Marginean, 2000); exception safety, the strong
+  // guarantee for the rewound field (Abrahams, 1998). Ours: which field is restored.
+  struct ValidRowsRestore {
+    ApaInt4Workspace* workspace;
+    int64_t saved;
+    int uncaught = std::uncaught_exceptions();
+    ~ValidRowsRestore() {
+      if (workspace && std::uncaught_exceptions() > uncaught) workspace->valid_rows = saved;
+    }
+  } restore{workspace, workspace ? workspace->valid_rows : 0};
   auto rewind_append = [&]() {
     if (workspace && profile_append_rows > 0)
       workspace->valid_rows = k.shape[2] - profile_append_rows;

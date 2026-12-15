@@ -1365,11 +1365,9 @@ Tensor log_softmax(const Tensor& a, int axis) {
 }
 Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
   const NDArray& lg = logits.data();
-  if (lg.device.is_cuda() && lg.ndim() >= 1 && lg.ndim() <= TC_MAX_DIMS &&  // ENG8H-F1 R-HF3
-      (lg.dtype == DType::Float32 || lg.dtype == DType::Float16 || lg.dtype == DType::BFloat16)) {
-    const int64_t rows = numel_of(Shape(lg.shape.begin(), lg.shape.end() - 1));
-    if (rows > 0 && (lg.shape.back() <= 1 || rows <= INT_MAX)) tc::require_cuda_storage("ew_binary", {{"a", &onehot.data()}});
-  }
+  tc::DeferredStorageCheck pending("ew_binary", {{"a", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3
+                                   lg.device.is_cuda() && lg.ndim() >= 1 &&
+                                       std::find(lg.shape.begin(), lg.shape.end() - 1, 0) == lg.shape.end() - 1);
   Tensor ls = log_softmax(logits, -1);
   Tensor per = sum(mul(onehot, ls), {-1}, false);
   return mul_scalar(mean(per, {}, false), -1.0);

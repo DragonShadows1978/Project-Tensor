@@ -87,10 +87,8 @@ void Variable::accumulate_grad(const NDArray& g) {
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
-  if (grad.defined() && grad.numel() > 0 && g.numel() > 0 && g.device.is_cuda() &&  // ENG8H-F1 R-HF2 R-HF3
-      (g.shape == data.shape || (g.ndim() <= TC_MAX_DIMS && (g.dtype == DType::Float32 || g.dtype == DType::Float16 ||
-                                                              g.dtype == DType::BFloat16))))
-    require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
+  DeferredStorageCheck pending("accumulate_grad", {{"grad", &grad}, {"g", &g}},  // ENG8H-F2 R-HG4
+                               grad.defined() && grad.numel() > 0);
   NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
   if (!grad.defined()) grad = gr;
   else grad = ew_binary(grad, gr, /*add=*/0);
@@ -116,7 +114,7 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
   v->op = op;
   if (req) {
     for (auto& p : parents)
-      if (p.v && p.v->requires_grad) v->parents.push_back(p.v);
+      if (p.v) v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
     v->grad_fn = std::move(grad_fn);
   }
   return Tensor(v);
@@ -238,9 +236,20 @@ void Tensor::backward_impl(const NDArray* seed) {
     if (node->attached_vjp && !node->attached_vjp->callback)
       throw std::runtime_error(node->attached_vjp->prefix() + "callback already consumed");
 
-  std::vector<std::pair<Variable*, NDArray>> leaf_grads;  // ENG8H-F1 R-HF4
-  for (auto* node : order)
-    if (!node->grad_fn) leaf_grads.emplace_back(node, node->grad);
+  // ENG8H-F2 R-HG5. Prior art: exception safety, the strong guarantee (Abrahams, 1998); snapshot and restore on
+  // unwind. Ours: the snapshot set.
+  std::vector<std::pair<Variable*, NDArray>> saved_grads;
+  {
+    std::unordered_set<Variable*> reached{v.get()};
+    std::vector<Variable*> todo{v.get()};
+    while (!todo.empty()) {
+      Variable* node = todo.back();
+      todo.pop_back();
+      if (!node->grad_fn || !visited.count(node)) saved_grads.emplace_back(node, node->grad);
+      for (const auto& p : node->parents)
+        if (p && reached.insert(p.get()).second) todo.push_back(p.get());
+    }
+  }
   try {
     if (seed) v->accumulate_grad(*seed);
     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));
@@ -258,12 +267,8 @@ void Tensor::backward_impl(const NDArray* seed) {
       // Free the temporary after its last use. Leaves retain their gradients.
       node->grad = NDArray();
     }
-  } catch (const HostStorageRefusal&) {
-    for (auto& leaf : leaf_grads) leaf.first->grad = leaf.second;  // ENG8H-F1 R-HF4
-    for (auto* node : order)
-      if (node->grad_fn) node->grad = NDArray();
-    throw;
   } catch (...) {
+    for (auto& s : saved_grads) s.first->grad = s.second;
     for (auto* node : order)
       if (node->grad_fn) node->grad = NDArray();
     throw;

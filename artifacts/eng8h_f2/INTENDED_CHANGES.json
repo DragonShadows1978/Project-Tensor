@@ -1,0 +1,73 @@
+{
+ "order": "orders/ENG8H_F2_REV2_FIXES.md (00c5ca710), GHG4, L12, L38, L186",
+ "written_utc": "2026-12-15T14:26:12.154047+00:00",
+ "written_before": "the GHG4 gate verdicts (scripts/eng8hf2_compare.py --gate) in both lanes, and before any GPU line",
+ "how_taken": "from the observed after-runs of Build G (series cpu99_G and cpuempty_G, artifacts/eng8h_f2/suite) against Build F's after-runs cpu99_F and cpuempty_F (artifacts/eng8h_f1/suite, ENG8H-F1's GHF7 series, 0 unexpected there): GHG4_CPU99_OBSERVED.json and GHG4_CPUEMPTY_OBSERVED.json, 16 differences in each lane, the same IDs and transitions",
+ "note": "scripts/eng8hf2_compare.py reports Build F under the key 'E' and Build G under the key 'F' (copied field names)",
+ "changes": [
+  {
+   "file": "tensor_cuda/tests/test_eng8h_host_guard.py",
+   "ruling": "R-HG1 to R-HG5 (GHG1's rows as tests): new F2 rows, new IDs absent on F",
+   "lanes": [
+    "99",
+    "empty"
+   ],
+   "ids": [
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_accumulation_refusal_is_build_e_message_before_any_call[accum_empty_cuda_contribution]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_accumulation_refusal_is_build_e_message_before_any_call[accum_host_broadcast]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_all_host_zero_row_profile_is_served",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[bwd_dk_overflow-[33554432, 1, 1073741824, 256]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[bwd_dk_overflow_host_lse-[1, 2147483647, 2147483647, 1]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[xent_reduce_overflow-[2305843009213693952, 1]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[attach_frozen_after]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[existing_grad_raise]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[frozen_after_construction]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[initially_frozen]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[python_vjp_refusal]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_profile_restores_valid_rows[profile_empty_host_q]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_profile_restores_valid_rows[profile_shape_error]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_fills_only_backward_is_served",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_successful_accumulation_is_out_of_place"
+   ],
+   "expected_outcome": "passed (new IDs; on Build F 14 of these 15 fail, the out-of-place control passes)"
+  },
+  {
+   "file": "tensor_cuda/tests/test_eng8h_host_guard.py",
+   "ruling": "R-HG1 (R-HF1's pre-check removed and replaced by the restore; R-HG8: 'R-HF1 and R-HF4 are replaced by R-HG1 and R-HG5')",
+   "lanes": [
+    "99",
+    "empty"
+   ],
+   "ids": [
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f1_refused_profile_keeps_the_workspace"
+   ],
+   "transition": "passed -> failed",
+   "why": "F1's row asserts R-HF1's refusal 'apa_int4_profile: q must be a CUDA tensor (got host storage)'; on G the profile call raises impl's own 'apa_selective_int4 device mismatch' and restores valid_rows (0 -> 0); the row's other assertions (valid_rows, next equals fresh) hold. L38 forbids editing the existing row"
+  },
+  {
+   "file": "tensor_cuda/tests/test_eng8h_host_guard.py",
+   "ruling": "as the first entry, GPU lane (GHG5): the stand-in rows skip when the GPU is visible",
+   "lanes": [
+    "gpu"
+   ],
+   "ids": [
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_accumulation_refusal_is_build_e_message_before_any_call[accum_empty_cuda_contribution]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_accumulation_refusal_is_build_e_message_before_any_call[accum_host_broadcast]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_all_host_zero_row_profile_is_served",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[bwd_dk_overflow-[33554432, 1, 1073741824, 256]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[bwd_dk_overflow_host_lse-[1, 2147483647, 2147483647, 1]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_build_b_constructor_error_first[xent_reduce_overflow-[2305843009213693952, 1]]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[attach_frozen_after]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[existing_grad_raise]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[frozen_after_construction]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[initially_frozen]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_backward_restores_every_leaf_grad[python_vjp_refusal]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_profile_restores_valid_rows[profile_empty_host_q]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_failed_profile_restores_valid_rows[profile_shape_error]",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_fills_only_backward_is_served",
+    "tensor_cuda/tests/test_eng8h_host_guard.py::test_f2_successful_accumulation_is_out_of_place"
+   ],
+   "expected_outcome": "skipped"
+  }
+ ]
+}

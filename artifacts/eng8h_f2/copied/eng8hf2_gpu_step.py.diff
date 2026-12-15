@@ -1,0 +1,111 @@
+1,2c1,2
+< """ENG8H-F1 GPU step (adapted from scripts/eng8h_gpu_step.py): the command each staged line runs inside its
+< forge-gpu-run lease (artifacts/eng8h_f1/GPU_LINES.json).
+---
+> """ENG8H-F2 GPU step (adapted from scripts/eng8hf1_gpu_step.py): the command each staged line runs inside its
+> forge-gpu-run lease (artifacts/eng8h_f2/GPU_LINES.json).
+4c4
+<   python3 -B -P scripts/eng8hf1_gpu_step.py <line>
+---
+>   python3 -B -P scripts/eng8hf2_gpu_step.py <line>
+7c7
+< artifacts/eng8h_f1/gpu/<line>/ exists, creates it, checks each package's module sha256 against its build receipt
+---
+> artifacts/eng8h_f2/gpu/<line>/ exists, creates it, checks each package's module sha256 against its build receipt
+9,13c9,16
+< - gh5_F: Build F only. ENG8-H's 19 GH5 rows plus R-HF5's two mixed matmul rows (a host / b CUDA, a CUDA / b host),
+<   through scripts/eng8h_probe.py's gpu lane, one child per row, ENG3/ENG5 counters forwarding to the real runtime.
+< - cost_BEF: GH9's cost line, report only: interleaved B, E, F, B, E, F children, every operand CUDA.
+< - gpu_F_<nn>: one budgeted part (200 s) of the GPU suite series gpu_F (scripts/eng8hf1_suite.py), compared per test ID
+<   with ENG8-H's Build E series artifacts/eng8h/suite/gpu_E.
+---
+> - gh5_G: Build G only. ENG8H-F1's 21 GH5 rows (ENG8-H's 19 plus R-HF5's two mixed matmul rows), through
+>   scripts/eng8h_probe.py's gpu lane, one child per row, ENG3/ENG5 counters forwarding to the real runtime.
+> - cost_FG: GH9's cost line plus R-HG5's snapshot cost, report only: interleaved F, G, F, G, F, G children, every
+>   operand CUDA; per child the decode-cell and GEMV-cell forward medians and two backward cells on GH9's shapes
+>   (apa_selective_train on the decode cell; int4_linear_fused with a trainable x on the GEMV cell): the median
+>   Tensor.backward() wall time, of which G's added host work is the leaf snapshot.
+> - gpu_G_<nn>: one budgeted part (200 s) of the GPU suite series gpu_G (scripts/eng8hf2_suite.py), compared per test ID
+>   with Build F's series artifacts/eng8h_f1/suite/gpu_F (T22).
+16c19
+< Prior art: ENG5/ENG6/ENG8-A/ENG8-H GPU step scripts (this repo). No other prior art known to me.
+---
+> Prior art: ENG5/ENG6/ENG8-A/ENG8-H/ENG8H-F1 GPU step scripts (this repo). No other prior art known to me.
+29c32
+< GH5_ROWS = [  # ENG8-H's GH5 rows (expectations equal on F: artifacts/eng8h_f1/probe/F_standin.json) + R-HF5's two rows
+---
+> GH5_ROWS = [  # ENG8H-F1's 21 GH5 rows (scripts/eng8hf1_gpu_step.py), expectations unchanged on G
+54,55c57
+< RECEIPTS = {"B": "artifacts/eng8h/build/BUILD_B.json", "E": "artifacts/eng8h/build/BUILD_E.json",
+<             "F": "artifacts/eng8h_f1/build/BUILD_F.json"}
+---
+> RECEIPTS = {"F": "artifacts/eng8h_f1/build/BUILD_F.json", "G": "artifacts/eng8h_f2/build/BUILD_G.json"}
+62c64
+< def dev(a, dt):
+---
+> def dev(a, dt, rg=False):
+64c66,69
+<     return t if dt == "float32" else t.astype(dt)
+---
+>     t = t if dt == "float32" else t.astype(dt)
+>     if rg:
+>         t.requires_grad = True
+>     return t
+84a90,100
+> qg, kg, kqg, vg = (dev(rng.standard_normal(s), "bfloat16", rg=True) for s in ((B, H, 1, D), (B, KVH, S, D),
+>                                                                             (B, KVH, S, D), (B, KVH, S, D)))
+> def bwd_decode():
+>     tc._C.apa_selective_train(qg, kg, kqg, vg, 1.0 / np.sqrt(D), 1.0, False).sum().backward()
+> xg = dev(rng.standard_normal((1, K)), "float16", rg=True)
+> def bwd_gemv():
+>     tc._C.int4_linear_fused(xg, packed, scales, zeros, 128).sum().backward()
+> rec["bwd_decode_cell"] = "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v"
+> rec["bwd_gemv_cell"] = "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x"
+> rec["bwd_decode_ms"] = timed(bwd_decode, reps=20)
+> rec["bwd_gemv_ms"] = timed(bwd_gemv, reps=50)
+104c120
+<     out = os.path.join(ROOT, "artifacts/eng8h_f1/gpu", line)
+---
+>     out = os.path.join(ROOT, "artifacts/eng8h_f2/gpu", line)
+108,111c124,127
+<     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng8hf1_tmp/gpu", ENG8H_FLOOR_ONCE="1",
+<                ENG8H_SCRATCH="/tmp/eng8hf1_gpu")
+<     os.makedirs("/tmp/eng8hf1_tmp/gpu", exist_ok=True)
+<     if line.startswith("gpu_F_"):
+---
+>     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng8hf2_tmp/gpu", ENG8H_FLOOR_ONCE="1",
+>                ENG8H_SCRATCH="/tmp/eng8hf2_gpu")
+>     os.makedirs("/tmp/eng8hf2_tmp/gpu", exist_ok=True)
+>     if line.startswith("gpu_G_"):
+113,114c129,130
+<             rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf1_suite.py"), "run",
+<                                  "gpu_F", "F", "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
+---
+>             rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf2_suite.py"), "run",
+>                                  "gpu_G", "G", "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
+118,121c134,137
+<         res.update(kind="GHF8 GH7 suite part", series="gpu_F", runner_exit=rc, runner_timeout_470s=timed_out)
+<     elif line == "gh5_F":
+<         pkg, got = pkg_for("F")
+<         res.update(kind="GHF8 GH5", pkg=pkg, module_sha256=got, rows=[])
+---
+>         res.update(kind="GHG5 suite part", series="gpu_G", runner_exit=rc, runner_timeout_470s=timed_out)
+>     elif line == "gh5_G":
+>         pkg, got = pkg_for("G")
+>         res.update(kind="GHG5 GH5", pkg=pkg, module_sha256=got, rows=[])
+130c146
+<     elif line == "cost_BEF":
+---
+>     elif line == "cost_FG":
+132c148
+<         for a in ("B", "E", "F", "B", "E", "F"):
+---
+>         for a in ("F", "G", "F", "G", "F", "G"):
+139c155
+<         res.update(kind="GH9 cost (report only)", runs=runs)
+---
+>         res.update(kind="GH9 cost and R-HG5 snapshot cost (report only)", runs=runs)
+145c161
+<     print("ENG8HF1 gpu step", line, "done", flush=True)
+---
+>     print("ENG8HF2 gpu step", line, "done", flush=True)

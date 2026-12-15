@@ -422,3 +422,197 @@ def test_f1_mixed_matmul_refused_before_cublas(stand_in, row, named):
     assert call["outcome"] == "raised" and call["message"].startswith("matmul refused: operands are on different devices"), call
     assert named in call["message"], call
     assert all(call[k] == 0 for k in ("launches", "blas_calls", "memset_calls", "copy_calls", "attr_calls")), call
+
+
+CHILD_F2 = r'''
+import ctypes, hashlib, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import tensor_cuda as tc
+L = ctypes.CDLL(None)
+KINDS = ("eng8h_blas_calls", "eng8h_memset_calls", "eng8h_copy_calls", "eng8h_attr_calls")
+for n in ("eng8_launch",) + KINDS:
+    getattr(L, n).restype = ctypes.c_ulong
+row = sys.argv[2]
+rec = {"row": row}
+def A(values, device="cpu", rg=False):
+    t = tc._C.tensor(np.asarray(values, dtype=np.float32), "cpu", rg and device == "cpu")
+    t = tc._C._core_to(t, "cuda") if device == "cuda" else t
+    if rg and device == "cuda":
+        t.requires_grad = True
+    return t
+def E(shape):
+    return A(np.zeros((0,)), "cuda").reshape(list(shape))
+def state(t):
+    if t is None:
+        return None
+    h = tc._C._core_to(t, "cpu") if t.device != "cpu" else t
+    a = np.ascontiguousarray(h.numpy())
+    return {"device": t.device, "shape": list(t.shape), "data_ptr": int(t.data_ptr()),
+            "sha256": hashlib.sha256(a.tobytes()).hexdigest(), "revision": int(t.revision)}
+def work():
+    return {"launches": L.eng8_launch(0) + L.eng8_launch(1), **{k[6:]: getattr(L, k)() for k in KINDS}}
+def step(name, fn, leaves=None):
+    if leaves is not None:
+        rec[name + "_grads_before"] = {k: state(t.grad) for k, t in leaves.items()}
+    w0 = work()
+    try:
+        r = fn()
+        out = {"outcome": "ok", "result": r if isinstance(r, list) else None}
+    except Exception as e:
+        out = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+    w1 = work()
+    out.update({k: w1[k] - w0[k] for k in w1})
+    rec[name] = out
+    if leaves is not None:
+        rec[name + "_grads_after"] = {k: state(t.grad) for k, t in leaves.items()}
+if row in ("profile_empty_host_q", "profile_shape_error"):
+    K0, K1 = A([[[[1, 0], [3, 0]]]], "cuda"), A([[[[2, 0], [3, 0]]]], "cuda")
+    ws = tc._C.apa_int4_workspace(K0, 0)
+    ws.reset()
+    v, qc = A([[[[1], [0]]]], "cuda"), A([[[[1, 0]]]], "cuda")
+    q = A(np.zeros((1, 1, 0, 2))) if row == "profile_empty_host_q" else A([[[[1, 0, 0]]]], "cuda")
+    rec["rows_before"] = int(ws.valid_rows)
+    step("call", lambda: tc._C._apa_int4_profile_stages(q, K1, v, 1.0, 0.0, False, 0, 1, 1, ws))
+    rec["rows_after"] = int(ws.valid_rows)
+    step("next", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, v, ws, 1.0, 0.0, False))
+    ws2 = tc._C.apa_int4_workspace(K0, 0)
+    ws2.reset()
+    step("fresh", lambda: tc._C.apa_selective_attention_int4_workspace(qc, K1, v, ws2, 1.0, 0.0, False))
+elif row == "profile_all_host_zero_rows":
+    ws = tc._C.apa_int4_workspace(A([[[[1, 0]]]], "cuda"), 2)
+    q, k, v = A(np.zeros((1, 1, 0, 2))), A([[[[2, 0], [3, 0]]]]), A([[[[1], [0]]]])
+    rec["rows_before"] = int(ws.valid_rows)
+    step("call", lambda: list(tc._C._apa_int4_profile_stages(q, k, v, 1.0, 0.0, False, 0, 1, 1, ws)))
+    rec["rows_after"] = int(ws.valid_rows)
+elif row == "bwd_fills_only":
+    q, dO, lse, thr = A(np.ones((1, 1, 0, 1)), "cuda"), A(np.ones((1, 1, 0, 1)), "cuda"), E((1, 1, 0)), E((1, 1, 0))
+    k, kq, v = A([[[[0.5]]]]), A([[[[0.5]]]], "cuda"), A([[[[0.5]]]], "cuda")
+    step("call", lambda: tc._C.apa_selective_bwd(q, k, kq, v, dO, lse, thr, 1.0))
+elif row == "bwd_dk_overflow":
+    q, k, kq = E((33554432, 1, 0, 256)), E((0, 1, 1073741824, 256)), E((0, 1, 1073741824, 256))
+    v, dO, lse, thr = E((33554432, 1, 1073741824, 0)), E((33554432, 1, 0, 0)), E((33554432, 1, 0)), E((33554432, 1, 0))
+    step("call", lambda: tc._C.apa_selective_bwd(q, k, kq, v, dO, lse, thr, 1.0))
+elif row == "bwd_dk_overflow_host_lse":
+    q, k, kq = A([[[[0.5]]]], "cuda"), E((0, 2147483647, 2147483647, 1)), E((0, 2147483647, 2147483647, 1))
+    v, dO, lse, thr = E((1, 2147483647, 2147483647, 0)), E((1, 1, 1, 0)), A([[[0.5]]]), A([[[0.5]]], "cuda")
+    step("call", lambda: tc._C.apa_selective_bwd(q, k, kq, v, dO, lse, thr, 1.0))
+elif row == "xent_reduce_overflow":
+    lg, oh = E((2305843009213693952, 0)), A([[1.0]])
+    step("call", lambda: tc._C.cross_entropy(lg, oh))
+elif row in ("accum_empty_cuda_contribution", "accum_host_broadcast"):
+    b = A([1.0], rg=True)
+    b.backward()
+    a = A(np.zeros((0,)), "cuda" if row == "accum_empty_cuda_contribution" else "cpu", rg=True)
+    step("call", lambda: (a + b).backward(), {"a": a, "b": b})
+elif row in ("frozen_after_construction", "initially_frozen"):
+    a, b = A(np.zeros((0,)), rg=row == "frozen_after_construction"), A([1.0], rg=True)
+    y = a + b
+    a.requires_grad = False
+    step("call", lambda: y.backward(), {"a": a, "b": b})
+elif row == "attach_frozen_after":
+    x1, x2 = A([0.25], rg=True), A([0.5], rg=True)
+    x2.backward()
+    node = tc._C.attach_vjp(A([1.5]), [x1, x2], lambda dy, m: (dy, dy), name="eng8hf2_pair")
+    x1.requires_grad = False
+    step("call", lambda: node.backward(), {"x1": x1, "x2": x2})
+elif row == "python_vjp_refusal":
+    a, b = A([0.25], rg=True), A([0.5], rg=True)
+    inner = tc._C.attach_vjp(A([2.0]), [b], lambda dy, m: (dy + dy,), name="eng8hf2_inner")
+    root = tc._C.attach_vjp(A([3.0]), [a, inner], lambda dy, m: (dy, dy), name="eng8hf2_root")
+    step("call", lambda: root.backward(), {"a": a, "b": b})
+elif row in ("existing_grad_raise", "existing_grad_success"):
+    a = A([0.25, 0.5], "cuda", rg=True)
+    a.backward()
+    h = a.grad
+    rec["held_before"] = state(h)
+    if row == "existing_grad_raise":
+        def boom(dy, m):
+            raise ValueError("eng8hf2 inner callback failure")
+        b = A([0.75], "cuda", rg=True)
+        inner = tc._C.attach_vjp(A([2.0], "cuda"), [b], boom, name="eng8hf2_boom")
+        root = tc._C.attach_vjp(A([3.0, 4.0], "cuda"), [a, inner], lambda dy, m: (dy, dy[0:1]), name="eng8hf2_root2")
+        step("call", lambda: root.backward(), {"a": a, "b": b})
+    else:
+        root = tc._C.attach_vjp(A([3.0, 4.0], "cuda"), [a], lambda dy, m: (dy,), name="eng8hf2_ok")
+        step("call", lambda: root.backward(), {"a": a})
+    rec["held_after"] = state(h)
+print(json.dumps(rec))
+'''
+ACCUM_E = "accumulate_grad: grad must be a CUDA tensor (got host storage)"
+OVERFLOW = "NDArray: byte size overflows int64 for shape {} and dtype float32 (nonzero extents count next to zero)"
+
+
+def run_row_f2(stand_in, row):
+    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F2, PKG_PARENT, row], env=env, capture_output=True,
+                       text=True, timeout=300)
+    assert p.returncode == 0, (row, p.returncode, p.stderr[-2000:])
+    rec = json.loads(p.stdout.strip().splitlines()[-1])
+    out = os.environ.get("ENG8H_ROW_RECORD_DIR")
+    if out:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "f2_" + row + ".json"), "w") as f:
+            json.dump(rec, f, indent=1)
+    return rec
+
+
+def no_work(step):
+    return all(step[k] == 0 for k in ("launches", "blas_calls", "memset_calls", "copy_calls", "attr_calls"))
+
+
+@pytest.mark.parametrize("row", ["profile_empty_host_q", "profile_shape_error"])
+def test_f2_failed_profile_restores_valid_rows(stand_in, row):
+    rec = run_row_f2(stand_in, row)
+    assert rec["call"]["outcome"] == "raised" and no_work(rec["call"]), rec
+    assert rec["rows_after"] == rec["rows_before"] == 0, rec
+    nxt, fresh = rec["next"], rec["fresh"]
+    assert nxt["outcome"] == fresh["outcome"] == "ok", rec
+    assert {k: nxt[k] for k in ("launches", "memset_calls", "copy_calls")} == \
+        {k: fresh[k] for k in ("launches", "memset_calls", "copy_calls")}, rec
+
+
+def test_f2_all_host_zero_row_profile_is_served(stand_in):
+    rec = run_row_f2(stand_in, "profile_all_host_zero_rows")
+    assert rec["call"]["outcome"] == "ok" and rec["call"]["result"] == [0.0, 0.0, 0.0, 0.0], rec
+    assert rec["rows_before"] == rec["rows_after"] == 1 and no_work(rec["call"]), rec
+
+
+def test_f2_fills_only_backward_is_served(stand_in):
+    call = run_row_f2(stand_in, "bwd_fills_only")["call"]
+    assert call["outcome"] == "ok" and call["memset_calls"] == 2 and call["launches"] == 0, call
+
+
+@pytest.mark.parametrize("row,shape", [
+    ("bwd_dk_overflow", "[33554432, 1, 1073741824, 256]"),
+    ("bwd_dk_overflow_host_lse", "[1, 2147483647, 2147483647, 1]"),
+    ("xent_reduce_overflow", "[2305843009213693952, 1]"),
+])
+def test_f2_build_b_constructor_error_first(stand_in, row, shape):
+    call = run_row_f2(stand_in, row)["call"]
+    assert call["outcome"] == "raised" and call["message"] == OVERFLOW.format(shape) and no_work(call), call
+
+
+@pytest.mark.parametrize("row", ["accum_empty_cuda_contribution", "accum_host_broadcast"])
+def test_f2_accumulation_refusal_is_build_e_message_before_any_call(stand_in, row):
+    rec = run_row_f2(stand_in, row)
+    call = rec["call"]
+    assert call["outcome"] == "raised" and call["message"] == ACCUM_E and no_work(call), rec
+    assert rec["call_grads_after"] == rec["call_grads_before"], rec
+
+
+@pytest.mark.parametrize("row", ["frozen_after_construction", "initially_frozen", "attach_frozen_after",
+                                 "python_vjp_refusal", "existing_grad_raise"])
+def test_f2_failed_backward_restores_every_leaf_grad(stand_in, row):
+    rec = run_row_f2(stand_in, row)
+    assert rec["call"]["outcome"] == "raised", rec
+    assert rec["call_grads_after"] == rec["call_grads_before"], rec
+    if row == "existing_grad_raise":
+        assert rec["held_after"] == rec["held_before"], rec
+
+
+def test_f2_successful_accumulation_is_out_of_place(stand_in):
+    rec = run_row_f2(stand_in, "existing_grad_success")
+    assert rec["call"]["outcome"] == "ok", rec
+    assert rec["call_grads_after"]["a"]["data_ptr"] != rec["held_before"]["data_ptr"], rec
+    assert rec["held_after"] == rec["held_before"], rec

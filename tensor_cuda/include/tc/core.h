@@ -731,6 +731,18 @@ struct HostStorageRefusal : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands);
+// Runs require_cuda_storage(primitive, operands) at the scope's first require_cuda_storage call.
+class DeferredStorageCheck {
+ public:
+  DeferredStorageCheck(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands,
+                       bool armed);
+  ~DeferredStorageCheck();
+  DeferredStorageCheck(const DeferredStorageCheck&) = delete;
+  DeferredStorageCheck& operator=(const DeferredStorageCheck&) = delete;
+  const char* primitive;
+  std::vector<std::pair<const char*, const NDArray*>> operands;
+  DeferredStorageCheck* previous = nullptr;
+};
 
 // Release all device blocks held idle by the caching allocator back to the
 // driver. Live tensors are unaffected. Call under memory pressure or to measure

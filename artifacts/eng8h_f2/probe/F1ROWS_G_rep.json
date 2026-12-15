@@ -1,0 +1,759 @@
+{
+ "package_parent": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/build-eng8h/G/pkg",
+ "rows": {
+  "h01_profile": {
+   "row": "h01_profile",
+   "valid_rows_before": 0,
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_int4 device mismatch",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "valid_rows_after": 0,
+   "next_valid_rows_at_entry": 0,
+   "next": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {
+     "cudaGetLastError": 2,
+     "cudaLaunchKernel": 2,
+     "cudaMalloc": 1,
+     "__cudaPopCallConfiguration": 2,
+     "__cudaPushCallConfiguration": 2
+    },
+    "watch_after": {}
+   },
+   "next_valid_rows_after": 2,
+   "fresh_valid_rows_at_entry": 0,
+   "fresh": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {
+     "cudaGetLastError": 2,
+     "cudaLaunchKernel": 2,
+     "cudaMalloc": 1,
+     "__cudaPopCallConfiguration": 2,
+     "__cudaPushCallConfiguration": 2
+    },
+    "watch_after": {}
+   },
+   "fresh_valid_rows_after": 2,
+   "group": "profiler",
+   "lane": "standin",
+   "env": {},
+   "note": "H01 producing path (FP32, B=H=KVH=L=1, S=2, D=2, VD=1, append_rows=1) under the stand-in",
+   "stderr_markers": []
+  },
+  "h01_profile_validation_residual": {
+   "row": "h01_profile_validation_residual",
+   "valid_rows_before": 0,
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_int4 shape mismatch",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "valid_rows_after": 0,
+   "group": "residual",
+   "lane": "standin",
+   "env": {},
+   "note": "residual outside R-HF1: an all-CUDA profile call that impl's own shape validation refuses after the rewind",
+   "stderr_markers": []
+  },
+  "h02_axpy_int64_host": {
+   "row": "h02_axpy_int64_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "hidden",
+   "env": {},
+   "note": "H02: two non-empty host int64 vectors",
+   "stderr_markers": []
+  },
+  "h03_accum_rank9_second": {
+   "row": "h03_accum_rank9_second",
+   "first": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [1, 1, 1, 1, 1, 1, 1, 1, 1], operand b [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "grad_before": {
+    "device": "cpu",
+    "shape": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+    "revision": 0,
+    "nonzero": 1,
+    "distinct": 1
+   },
+   "grad_after": {
+    "device": "cpu",
+    "shape": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+    "revision": 0,
+    "nonzero": 1,
+    "distinct": 1
+   },
+   "group": "precedence",
+   "lane": "hidden",
+   "env": {},
+   "note": "H03: a host rank-9 leaf, backward twice",
+   "stderr_markers": []
+  },
+  "h04_emb_weight_host_idx_cuda": {
+   "row": "h04_emb_weight_host_idx_cuda",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "embedding_fwd: weight must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H04 (cold thread: a fresh child): host weight, CUDA idx",
+   "stderr_markers": []
+  },
+  "h04_emb_weight_cuda_idx_host": {
+   "row": "h04_emb_weight_cuda_idx_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "embedding_fwd: idx must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 1,
+     "cudaMalloc": 1
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H04: CUDA weight, host idx (B's host index read keeps its place)",
+   "stderr_markers": []
+  },
+  "h04_emb_weight_cuda_idx_host_bad": {
+   "row": "h04_emb_weight_cuda_idx_host_bad",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "embedding: index out of range at position 0 (flat): value 5; weight has 2 rows, so indices must be in [0, 2)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "H04: host idx out of range keeps Build B's range error",
+   "stderr_markers": []
+  },
+  "h05_mxfp4_gemv_large_x_host": {
+   "row": "h05_mxfp4_gemv_large_x_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "mxfp4_linear: x must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H05: K=16384, FP32 x needs 65536 bytes of shared memory (attribute path)",
+   "stderr_markers": []
+  },
+  "h05_mxfp4_gemv_large_blocks_host": {
+   "row": "h05_mxfp4_gemv_large_blocks_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "mxfp4_linear: blocks must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 1,
+     "cudaMalloc": 1
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H05: as above with host blocks",
+   "stderr_markers": []
+  },
+  "h05_int4_gemv_large_x_host": {
+   "row": "h05_int4_gemv_large_x_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "int4_gemv: x must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H05: fused INT4 GEMV, group 128, K=16384 FP32 (attribute path)",
+   "stderr_markers": []
+  },
+  "h05_intn_gemv_large_x_host": {
+   "row": "h05_intn_gemv_large_x_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "intn_gemv: x must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H05: INTn GEMV, 2 bits, group 128, K=16384 FP32 (attribute path)",
+   "stderr_markers": []
+  },
+  "h06_splitk_sinks_host": {
+   "row": "h06_splitk_sinks_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_splitk_merge: sinks must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 5,
+     "cudaMalloc": 5
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {
+    "TC_APA_SELECTIVE_PATH": "2"
+   },
+   "note": "H06: forced split-K with host sinks",
+   "stderr_markers": []
+  },
+  "h06_splitk_v_host": {
+   "row": "h06_splitk_v_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_splitk_split: v must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 5,
+     "cudaMalloc": 5
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {
+    "TC_APA_SELECTIVE_PATH": "2"
+   },
+   "note": "H06: forced split-K with host v",
+   "stderr_markers": []
+  },
+  "h06_splitk_plain_k_host": {
+   "row": "h06_splitk_plain_k_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_splitk_split: k must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 5,
+     "cudaMalloc": 5
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {
+    "TC_APA_SELECTIVE_PATH": "2"
+   },
+   "note": "H06: forced split-K, no sinks, host k",
+   "stderr_markers": []
+  },
+  "h06_masked_fill_mask_host": {
+   "row": "h06_masked_fill_mask_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "where: c must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H06: CUDA a, host mask",
+   "stderr_markers": []
+  },
+  "h06_apa_bwd_dO_host": {
+   "row": "h06_apa_bwd_dO_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_bwd: dO must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaFree": 2,
+     "cudaMalloc": 2
+    },
+    "watch_after": {}
+   },
+   "group": "variant",
+   "lane": "standin",
+   "env": {},
+   "note": "H06: CUDA q with host dO",
+   "stderr_markers": []
+  },
+  "h07_empty_leaf": {
+   "row": "h07_empty_leaf",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "grads_before": {
+    "a": null,
+    "b": null
+   },
+   "grads_after": {
+    "a": null,
+    "b": null
+   },
+   "group": "backward",
+   "lane": "hidden",
+   "env": {},
+   "note": "H07: fresh host leaves a[0], b[1]; (a+b).backward()",
+   "stderr_markers": []
+  },
+  "h07_attach_vjp": {
+   "row": "h07_attach_vjp",
+   "seed_x2": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "grads_before": {
+    "x1": null,
+    "x2": {
+     "device": "cpu",
+     "shape": [
+      1
+     ],
+     "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+     "revision": 0,
+     "nonzero": 1,
+     "distinct": 1
+    }
+   },
+   "grads_after": {
+    "x1": null,
+    "x2": {
+     "device": "cpu",
+     "shape": [
+      1
+     ],
+     "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+     "revision": 0,
+     "nonzero": 1,
+     "distinct": 1
+    }
+   },
+   "group": "backward",
+   "lane": "hidden",
+   "env": {},
+   "note": "H07 nonempty variant: identity-pair VJP, the second leaf already seeded",
+   "stderr_markers": []
+  },
+  "h07_host_leaf_served": {
+   "row": "h07_host_leaf_served",
+   "call": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "grad_after": {
+    "device": "cpu",
+    "shape": [
+     3
+    ],
+    "sha256": "8a31a40ecac0ceb4d87b30bd156ca7a547e8e33dc071454b765fbc777d1c34a1",
+    "revision": 0,
+    "nonzero": 3,
+    "distinct": 1
+   },
+   "group": "backward",
+   "lane": "hidden",
+   "env": {},
+   "note": "control: a host leaf's own backward makes no CUDA call and is served (B, E)",
+   "stderr_markers": []
+  },
+  "h07_attach_vjp_served": {
+   "row": "h07_attach_vjp_served",
+   "call": {
+    "watch_before": {},
+    "outcome": "ok",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "grad_after": {
+    "device": "cpu",
+    "shape": [
+     2
+    ],
+    "sha256": "80b8fd6d60fa85fd14a38b5295cb92abd80dfec5ca406c9f969609a79d36809d",
+    "revision": 0,
+    "nonzero": 2,
+    "distinct": 1
+   },
+   "group": "backward",
+   "lane": "hidden",
+   "env": {},
+   "note": "control: an all-host attach_vjp backward into a fresh leaf is served (B, E)",
+   "stderr_markers": []
+  },
+  "gh4_scale_param_host": {
+   "row": "gh4_scale_param_host",
+   "call": {
+    "watch_before": {
+     "param": {
+      "device": "cpu",
+      "shape": [
+       2,
+       3
+      ],
+      "sha256": "52478f4e18c0fe836589299706c5e00a5afd7754c02d8eba3a795e3e344d80d3",
+      "revision": 0,
+      "nonzero": 6,
+      "distinct": 6
+     }
+    },
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "scale_: param must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {},
+    "watch_after": {
+     "param": {
+      "device": "cpu",
+      "shape": [
+       2,
+       3
+      ],
+      "sha256": "52478f4e18c0fe836589299706c5e00a5afd7754c02d8eba3a795e3e344d80d3",
+      "revision": 0,
+      "nonzero": 6,
+      "distinct": 6
+     }
+    }
+   },
+   "group": "inplace",
+   "lane": "standin",
+   "env": {},
+   "note": "R-HF9: scale_ with its only operand on the host; bytes and revision read on the host operand",
+   "stderr_markers": []
+  },
+  "p_axpy_shape_host": {
+   "row": "p_axpy_shape_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "axpy_: the update of param [2, 1] by other [2, 2] broadcasts to [2, 2], which does not map element for element onto param; refused before any launch",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "hidden",
+   "env": {},
+   "note": "axpy_'s own shape refusal before the hoist",
+   "stderr_markers": []
+  },
+  "p_axpy_other_int64_cuda_param_host": {
+   "row": "p_axpy_other_int64_cuda_param_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "axpy_: ew_scalar's dtype dispatch on other precedes the hoist",
+   "stderr_markers": []
+  },
+  "p_emb_weight_int64_host_idx_cuda": {
+   "row": "p_emb_weight_int64_host_idx_cuda",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "embedding: the weight dtype dispatch keeps B's message",
+   "stderr_markers": []
+  },
+  "p_emb_weight_int64_cuda_idx_host": {
+   "row": "p_emb_weight_int64_cuda_idx_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {
+     "cudaFree": 1,
+     "cudaMalloc": 1
+    },
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "embedding: host idx read, then the weight dtype dispatch",
+   "stderr_markers": []
+  },
+  "p_emb_idx_int32_host": {
+   "row": "p_emb_idx_int32_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "embedding: idx must be int64 (got float32)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "embedding: idx dtype validation first",
+   "stderr_markers": []
+  },
+  "p_maskfill_a_int64_cuda_mask_host": {
+   "row": "p_maskfill_a_int64_cuda_mask_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {
+     "cudaFree": 1,
+     "cudaMalloc": 1
+    },
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "masked_fill: full's dtype dispatch on a precedes the mask check",
+   "stderr_markers": []
+  },
+  "p_maskfill_bcast_mask_host": {
+   "row": "p_maskfill_bcast_mask_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "shapes not broadcastable: [4] and [2, 3] (extents 4 and 3 at output axis 1)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "masked_fill: the broadcast refusal first",
+   "stderr_markers": []
+  },
+  "p_xent_rank0_logits_cuda_onehot_host": {
+   "row": "p_xent_rank0_logits_cuda_onehot_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "IndexError",
+    "message": "reduce: axis -1 is out of bounds for array of dimension 0 (axes [-1], operand []); refused before any allocation",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "cross_entropy: reduce's axis validation on rank-0 logits",
+   "stderr_markers": []
+  },
+  "p_xent_int64_logits_cuda_onehot_host": {
+   "row": "p_xent_int64_logits_cuda_onehot_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {
+     "cudaFree": 1,
+     "cudaMalloc": 1
+    },
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "cross_entropy: reduce's dtype dispatch on logits",
+   "stderr_markers": []
+  },
+  "p_xent_rank9_logits_cuda_onehot_host": {
+   "row": "p_xent_rank9_logits_cuda_onehot_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "reduce: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "cross_entropy: reduce's rank validation on logits",
+   "stderr_markers": []
+  },
+  "p_apabwd_vshape_k_host": {
+   "row": "p_apabwd_vshape_k_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_bwd: v shape mismatch",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "apa_selective_bwd: the v shape refusal first",
+   "stderr_markers": []
+  },
+  "p_splitk_L2_sinks_host": {
+   "row": "p_splitk_L2_sinks_host",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_sink: TC_APA_SELECTIVE_PATH=2 (force split-K) requires L==1 (decode-shape only)",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {
+    "TC_APA_SELECTIVE_PATH": "2"
+   },
+   "note": "split-K: the L==1 refusal first",
+   "stderr_markers": []
+  },
+  "p_gemv_x_int64": {
+   "row": "p_gemv_x_int64",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "op supports float32/float16/bfloat16 only",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "mxfp4_linear: B's own validation of x first",
+   "stderr_markers": []
+  },
+  "p_profile_q_host_ws": {
+   "row": "p_profile_q_host_ws",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "apa_selective_int4 device mismatch",
+    "cuda_calls_by_function": {},
+    "watch_after": {}
+   },
+   "group": "precedence",
+   "lane": "standin",
+   "env": {},
+   "note": "R-HF1 places the profiler's check before its rewind, ahead of B's device-mismatch validation",
+   "stderr_markers": []
+  }
+ },
+ "package": {
+  "build_receipt": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/artifacts/eng8h_f2/build/BUILD_G.json",
+  "module_sha256": "850df7abb2e482276a22b1a3b04d9e8ed30c5884da317e8991b79a75c38c0281",
+  "source_map_sha256": "70254ccd1aaf23b6ba34eaa2c3c57c569e7078e846b6f862196f1ba905ca6cbd"
+ }
+}

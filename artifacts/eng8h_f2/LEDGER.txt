@@ -1,0 +1,55 @@
+ENG8H-F2 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8H_F2_REV2_FIXES.md at 00c5ca710; branch eng8h)
+Times are UTC (date -u), from the command outputs.
+
+13:07-13:17  Read HOUSE_RULES, AGENTS.md, the order, orders/ENG8H_F1_REV1_FIXES.md, 9ad4fec22's message (lead rulings),
+       artifacts/eng8h_rev2/REPORT.md and findings.json, artifacts/eng8h_f1/GPU_VERDICT.json, F1's REPORT and LEDGER, the
+       F1 scripts. Mechanism doc (ENG8H_F1_REV1_FIXES.md) matches what this round exercises (G vs F, E, B; stand-in;
+       staged GPU lines). Worktree sources equal Build F's source map (sha256 of the five product files).
+13:17  L01 preflight_L01.txt: python 3.12.3, gcc 13.3.0, nvcc 12.6.85, cmake 3.28.3, forge-gpu-run --status rc 0
+       (halted, budget 540; FORGE_GPU_RUN_LOG in scratch); NVMe 35.96 GB free, / 67.44 GB free, MemAvailable 27.7 GB.
+       L58_CENSUS.txt: 400 lines, 0 in tensor_cuda/tensor_cuda.
+13:18-13:24  scripts/eng8hf2_rows.py (new): a sequence-logging copy of the stand-in (copied/eng8hf2_seqfake.c.diff: one
+       logging call per cuda*/cublas* function, and __cudaRegisterFunction recorded to name kernel launches). L56(a)
+       slips: dladdr could not name kernel stubs (stripped module) -> host-stub registration map; c++filt shortening
+       fixed once. GHG0 rows on B, E, F before any product edit: every finding R2-01..R2-10 reproduced on F
+       (repro/ROWS_{B,E,F}.json; final rerun 14:1x with the full row set).
+13:24-13:26  Product edits (R-HG1..R-HG5): core.h DeferredStorageCheck; kernels.cu (deferred-check helper in
+       require_cuda_storage, profiler ValidRowsRestore, apa_selective_bwd deferred check), ops.cpp (cross_entropy
+       deferred check), autograd.cpp (accumulate_grad deferred check with Build E's operand names; from_op keeps every
+       parent; backward snapshot over every reachable leaf and restore on any exception).
+       Prior art at the code sites: scope guards/RAII (Stroustrup; Alexandrescu and Marginean, 2000); exception
+       safety, strong guarantee (Abrahams, 1998).
+13:26-13:29  Build G v1 (own scope): module 25f4daaf... (superseded below).
+13:29-13:33  R-HG7: scripts/eng8h_gh0_lint.py allowlist by (file, function, line text) with a count; function located by
+       a brace-scope scan of the stripped source; changed lines name the removed line they replace. GH0_LINT_G PASS.
+       R2-11 reproduced on F's lint (repro/LINT_R2_11_F.json: stray throw PASS).
+13:33-13:36  First G probe re-run happened before GHG2_EXPECTED.json was written; those outputs were moved unread to
+       /tmp/eng8hf2_scratch/probe_pre_registration/ (deviation). GHG2_EXPECTED.json written 13:35:49; probes re-run.
+13:4x  GHG2 compare: result hashes of bytes the stand-in never writes differ between runs of one build (G vs G_rep: 530
+       fields); determinism control added (G_rep, G_rep2, VOLATILE_EVIDENCE.json repeat runs).
+13:43  Sequence probe (scripts/eng8hf2_seqprobe.py) over every catalogue entry, all CUDA and every mixed:<i>; 46
+       multi-call entries.
+13:47-13:50  Comment move in kernels.cu (the ENG8-H R-H1 prior-art comment kept directly above require_cuda_storage);
+       Build G rebuilt: module 850df7abb2e482276a22b1a3b04d9e8ed30c5884da317e8991b79a75c38c0281 (final). Every G
+       receipt re-run on the final module (13:54-13:57): rows, lint, lint rows, probes (and repeats), special, F1 rows,
+       sequence probe.
+13:58-14:04  L56(a) slip: suite lane 99 run without the pytest basetemp parent /tmp/eng8hf2_pt (2057 setup errors);
+       series moved to /tmp/eng8hf2_scratch/cpu99_G.slip1_no_basetemp_parent; re-run 14:04-14:11 (complete, 1 part).
+14:11-14:25  Suite lane empty (2 parts). Observed after-runs: 16 differences per lane, same IDs (15 new F2 IDs passed;
+       test_f1_refused_profile_keeps_the_workspace passed -> failed, R-HG1). INTENDED_CHANGES.json written 14:26:12,
+       then GHG4 --gate PASS in both lanes.
+14:23  MUTANTS.json registered (14:23:02) before any mutant patch, build or run.
+14:26-14:41  Mutant builds mHG1..mHG6 (/tmp/eng8hf2_mut, sources restored and sha-checked after each); CPU rows on each;
+       lint mutant mHG7. All 7 KILLED with the marker in the killing row.
+14:42-14:50  GHG5 staging: eng8hf2_gpu_step/line/verdict/host_proof/lease_side (copies with diffs in copied/). Host proof
+       PASS (gh5 stand-in 21 rows, verdict self-test, cost records on F and G, compare self-test). Dry runs: 8 lines exit
+       78, budget >= min, no governor or lease record. Lease side: gh5_G, cost_FG, gpu_G_01 exit 0 under bwrap.
+14:50  OPERAND_CENSUS_F2.json; source_G.diff, test_change_G.diff, lint_change_G.diff; GHG7_SCOPE.json (no file in a
+       read-only path newer than the order commit).
+Prior art (also in the report): scope guards/RAII (Stroustrup; Alexandrescu and Marginean, 2000); exception safety
+(Abrahams, 1998); PyTorch c10 device checks; pybind11 error_already_set (the Python exception crossing the binding is a
+C++ exception caught by catch (...)); mutation testing (DeMillo, Lipton and Sayward, 1978); LD_PRELOAD call tracing
+(ltrace-style); CUDA's __cudaRegisterFunction host-stub/device-name registration (CUDA runtime internals, unverified
+-- lead to check "__cudaRegisterFunction hostFun deviceName"); the deferred check at the first guarded call: no prior
+art known to me.
+Writes: only the writable set. No GPU use, no git writes, nothing deleted.

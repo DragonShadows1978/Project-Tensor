@@ -1,0 +1,42 @@
+{
+ "order": "orders/ENG8H_F2_REV2_FIXES.md (00c5ca710), GHG2",
+ "written": "2026-12-15 13:35:49 UTC (file mtime), before any comparison of Build G's re-run of F1's rows with Build F's",
+ "rule": "Every row of F1's gate inputs (scripts/eng8h_probe.py hidden and stand-in lanes, scripts/eng8h_special.py, scripts/eng8hf1_rows.py, the GH0 lint statement rows) re-run on Build G gives Build F's result: outcome, exception type, message, per-function CUDA call counts, result summary, operand bytes and revisions, workspace rows and leaf gradients. The only differences allowed are the classes below, each tied to its ruling; any other difference fails GHG2.",
+ "classes": [
+  {
+   "class": "profiler_restore",
+   "ruling": "R-HG1 (R-HF1's pre-check removed; its rows become restore rows)",
+   "rows": "calls of _apa_int4_profile_stages with a workspace, profile_append_rows > 0 and a non-empty host operand (F1 rows h01_profile, p_profile_q_host_ws; any probe or special row of that form)",
+   "allowed": "F's refusal 'apa_int4_profile: <op> must be a CUDA tensor (got host storage)' becomes impl's own validation error (Build B's message, e.g. 'apa_selective_int4 device mismatch'); valid_rows after equals valid_rows before; the next ordinary call's entry rows and calls equal a fresh workspace's",
+   "not_allowed": "valid_rows changed by the failed call; any work call (launch, fill, copy, cuBLAS, cudaFuncSetAttribute) before the error"
+  },
+  {
+   "class": "accumulation_message_E",
+   "ruling": "R-HG4 (replaces the 'ew_binary: a' rename accepted after F1)",
+   "rows": "backward accumulations into a defined, non-empty host gradient (F1 row h07_attach_vjp; special row accum_host_second; any probe row whose F message is 'ew_binary: a must be a CUDA tensor (got host storage)' raised by Variable::accumulate_grad)",
+   "allowed": "message becomes Build E's 'accumulate_grad: grad must be a CUDA tensor (got host storage)' (or 'accumulate_grad: g ...' naming the contribution); allocation-only call differences as in class allocation_only",
+   "not_allowed": "any other message; a work call before the refusal; a leaf gradient changed"
+  },
+  {
+   "class": "allocation_only",
+   "ruling": "R-HG3 / R-HG4 (the check runs at the entry's first guarded CUDA call, after Build B's allocation-constructor validation; R-H1 allows a fresh output allocation before a refusal)",
+   "rows": "refusals raised by the deferred checks: C.apa_selective_bwd, C.cross_entropy / T.cross_entropy, and backward / accumulate_grad rows",
+   "allowed": "per-function count differences only in allocation and allocator calls: cudaMalloc, cudaMallocAsync, cudaFree, cudaFreeAsync, cudaDeviceGetDefaultMemPool, cudaMemPoolSetAttribute, cudaMemPoolGetAttribute, cudaMemPoolTrimTo, cudaMemGetInfo, cudaGetDevice; outcome, exception type and message equal F's",
+   "not_allowed": "a difference in any work call (launch and its configuration push, fill, copy, cuBLAS, cudaFuncSetAttribute) or in outcome or message"
+  },
+  {
+   "class": "backward_restore",
+   "ruling": "R-HG5 (backward is transactional; deliberate change of failure behaviour)",
+   "rows": "backward calls that raise after writing a leaf gradient",
+   "allowed": "every leaf's .grad after the failed call equals its value before (reference and bytes) where F left a written value",
+   "not_allowed": "any change to a successful backward's result"
+  },
+  {
+   "class": "lint_line_shift",
+   "ruling": "R-HG7 (the lint's statement rows on G's sources)",
+   "rows": "GH0 lint statement rows",
+   "allowed": "line numbers shifted by G's added or removed lines; status, kind, operands and guard operands equal F's",
+   "not_allowed": "any status, operand or guard-operand difference"
+  }
+ ]
+}

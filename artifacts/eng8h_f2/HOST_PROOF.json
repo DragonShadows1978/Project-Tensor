@@ -1,0 +1,889 @@
+{
+ "method": "ENG8H-F2 L79 host proof and L48 post-device drive (copy of scripts/eng8hf1_host_proof.py, lines and arms changed),\nGPU hidden (CUDA_VISIBLE_DEVICES=99), Build G (and F for cost).\n\n  python3 -B -P scripts/eng8hf2_host_proof.py      -> artifacts/eng8h_f2/HOST_PROOF.json\n\nRows:\n- gh5_standin: the 21 GH5 rows of scripts/eng8hf2_gpu_step.py through scripts/eng8h_probe.py on Build G under the\n  runtime stand-in (operands made, the call refused); judged by eng8hf2_gpu_verdict.gh5 (must PASS).\n- gh5_gpu_lane_hidden: the same rows through the probe's gpu lane with the GPU hidden, up to the first GPU-only call\n  (the first CUDA-labelled operand's allocation fails with no device; an all-host row reaches the refusal).\n- gh5_verdict: eng8hf2_gpu_verdict.gh5 on the stand-in result (PASS) and on three constructed failing variants (wrong\n  message, a recorded launch, a moved revision; each FAIL), and on a missing line (NOT RUN).\n- cost: the step's COST_CHILD on Builds F and G under the stand-in, interleaved F, G, F, G, F, G (kernels are not\n  executed, so the backward cells' times are host time: their G - F difference is the CPU measure of R-HG5's snapshot\n  cost, report only), and eng8hf2_gpu_verdict.gh9 on a constructed result.\n- gh7_compare: eng8hf2_compare.py --gate --lane gpu on a constructed gpu_G series (Build F's gpu_F outcomes from T22\n  plus the registered new IDs as skipped: PASS) and on one with an extra changed ID (FAIL).\n\nPrior art: ENG5/ENG6/ENG8-A/ENG8-H/ENG8H-F1 host proofs (this repo). No other prior art known to me.\n",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99"
+ },
+ "gh5_standin": {
+  "verdict": "PASS",
+  "rows": [
+   {
+    "key": "C.add",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.relu",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.gt",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.where",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.sum",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.softmax",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "T.gather",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.matmul",
+    "mode": "host",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.adam_step",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.axpy_",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.int4_linear_fused",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.mxfp4_linear",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.embedding",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.apa_selective_attention",
+    "mode": "mixed:2",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.apa_blend_softmax_sink",
+    "mode": "mixed:2",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.im2col",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.gated_delta_step",
+    "mode": "mixed:7",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.kv_int4_pack",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.rms_norm",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.matmul",
+    "mode": "mixed:0",
+    "ok": true,
+    "why": []
+   },
+   {
+    "key": "C.matmul",
+    "mode": "mixed:1",
+    "ok": true,
+    "why": []
+   }
+  ]
+ },
+ "gh5_gpu_lane_hidden": [
+  {
+   "key": "C.add",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "T.relu",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "ew_unary: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.gt",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.where",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "T.sum",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "reduce_lastdim: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.softmax",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "reduce_lastdim: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "T.gather",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.matmul",
+   "mode": "host",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "matmul: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.adam_step",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.axpy_",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.int4_linear_fused",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.mxfp4_linear",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.embedding",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.apa_selective_attention",
+   "mode": "mixed:2",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.apa_blend_softmax_sink",
+   "mode": "mixed:2",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.im2col",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "im2col: x must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.gated_delta_step",
+   "mode": "mixed:7",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.kv_int4_pack",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "ew_unary: a must be a CUDA tensor (got host storage)"
+   }
+  },
+  {
+   "key": "C.rms_norm",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.matmul",
+   "mode": "mixed:0",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  },
+  {
+   "key": "C.matmul",
+   "mode": "mixed:1",
+   "probe_exit": 0,
+   "stopped_at": {
+    "outcome": "raised",
+    "message": "_core_to: the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected); nothing was allocated"
+   }
+  }
+ ],
+ "gh5_verdict": {
+  "constructed_pass": "PASS",
+  "constructed_fail_variants": {
+   "wrong_message": "FAIL",
+   "recorded_launch": "FAIL",
+   "moved_revision": "FAIL"
+  },
+  "missing_line": "NOT RUN",
+  "self_test_ok": true
+ },
+ "cost_standin": [
+  {
+   "arm": "F",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.006136950105428696,
+    "gemv_ms": 0.002625398337841034,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.7761563435196877,
+    "bwd_gemv_ms": 0.021609943360090256
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "G",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.004643574357032776,
+    "gemv_ms": 0.0018728896975517273,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.6303517408668995,
+    "bwd_gemv_ms": 0.022432301193475723
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "F",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.004668720066547394,
+    "gemv_ms": 0.0018835999071598053,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.776581957936287,
+    "bwd_gemv_ms": 0.021365471184253693
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "G",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.005575362592935562,
+    "gemv_ms": 0.0018728896975517273,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.3454960212111473,
+    "bwd_gemv_ms": 0.023859553039073944
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "F",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.004638452082872391,
+    "gemv_ms": 0.0019427388906478882,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.8308342918753624,
+    "bwd_gemv_ms": 0.021771062165498734
+   },
+   "stderr_tail": ""
+  },
+  {
+   "arm": "G",
+   "exit": 0,
+   "record_present": true,
+   "record": {
+    "unit": "ms median of 50",
+    "decode_cell": {
+     "entry": "apa_selective_attention",
+     "q": [
+      1,
+      16,
+      1,
+      128
+     ],
+     "k": [
+      1,
+      8,
+      4096,
+      128
+     ],
+     "dtype": "bfloat16"
+    },
+    "gemv_cell": {
+     "entry": "int4_linear_fused",
+     "M": 1,
+     "N": 4096,
+     "K": 4096
+    },
+    "decode_ms": 0.004673842340707779,
+    "gemv_ms": 0.0018728896975517273,
+    "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+    "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+    "bwd_decode_ms": 3.5171187482774258,
+    "bwd_gemv_ms": 0.02230145037174225
+   },
+   "stderr_tail": ""
+  }
+ ],
+ "cost_standin_summary": {
+  "report_only": true,
+  "runs": [
+   {
+    "arm": "F",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.006136950105428696,
+     "gemv_ms": 0.002625398337841034,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.7761563435196877,
+     "bwd_gemv_ms": 0.021609943360090256
+    },
+    "stderr_tail": ""
+   },
+   {
+    "arm": "G",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.004643574357032776,
+     "gemv_ms": 0.0018728896975517273,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.6303517408668995,
+     "bwd_gemv_ms": 0.022432301193475723
+    },
+    "stderr_tail": ""
+   },
+   {
+    "arm": "F",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.004668720066547394,
+     "gemv_ms": 0.0018835999071598053,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.776581957936287,
+     "bwd_gemv_ms": 0.021365471184253693
+    },
+    "stderr_tail": ""
+   },
+   {
+    "arm": "G",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.005575362592935562,
+     "gemv_ms": 0.0018728896975517273,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.3454960212111473,
+     "bwd_gemv_ms": 0.023859553039073944
+    },
+    "stderr_tail": ""
+   },
+   {
+    "arm": "F",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.004638452082872391,
+     "gemv_ms": 0.0019427388906478882,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.8308342918753624,
+     "bwd_gemv_ms": 0.021771062165498734
+    },
+    "stderr_tail": ""
+   },
+   {
+    "arm": "G",
+    "exit": 0,
+    "record_present": true,
+    "record": {
+     "unit": "ms median of 50",
+     "decode_cell": {
+      "entry": "apa_selective_attention",
+      "q": [
+       1,
+       16,
+       1,
+       128
+      ],
+      "k": [
+       1,
+       8,
+       4096,
+       128
+      ],
+      "dtype": "bfloat16"
+     },
+     "gemv_cell": {
+      "entry": "int4_linear_fused",
+      "M": 1,
+      "N": 4096,
+      "K": 4096
+     },
+     "decode_ms": 0.004673842340707779,
+     "gemv_ms": 0.0018728896975517273,
+     "bwd_decode_cell": "apa_selective_train(q, k, kq, v) on the decode cell, .sum().backward(); leaves q, k, kq, v",
+     "bwd_gemv_cell": "int4_linear_fused(x trainable) on the GEMV cell, .sum().backward(); leaf x",
+     "bwd_decode_ms": 3.5171187482774258,
+     "bwd_gemv_ms": 0.02230145037174225
+    },
+    "stderr_tail": ""
+   }
+  ],
+  "mean_ms": {
+   "F": {
+    "decode_ms": 0.00514804075161616,
+    "gemv_ms": 0.0021505790452162423,
+    "bwd_decode_ms": 3.7945241977771125,
+    "bwd_gemv_ms": 0.021582158903280895
+   },
+   "G": {
+    "decode_ms": 0.004964259763558705,
+    "gemv_ms": 0.0018728896975517273,
+    "bwd_decode_ms": 3.497655503451824,
+    "bwd_gemv_ms": 0.022864434868097305
+   }
+  },
+  "G_over_F": {
+   "decode_ms": 0.9643007899656273,
+   "gemv_ms": 0.8708769397329484,
+   "bwd_decode_ms": 0.9217639211526972,
+   "bwd_gemv_ms": 1.0594137023345462
+  },
+  "snapshot_cost_ms_G_minus_F": {
+   "bwd_decode_ms": -0.2968686943252883,
+   "bwd_gemv_ms": 0.0012822759648164102
+  }
+ },
+ "gh9_constructed": {
+  "report_only": true,
+  "runs": [
+   {
+    "arm": "F",
+    "record": {
+     "decode_ms": 1.0,
+     "gemv_ms": 2.0,
+     "bwd_decode_ms": 5.0,
+     "bwd_gemv_ms": 1.0
+    }
+   },
+   {
+    "arm": "G",
+    "record": {
+     "decode_ms": 1.1,
+     "gemv_ms": 2.0,
+     "bwd_decode_ms": 5.1,
+     "bwd_gemv_ms": 1.1
+    }
+   },
+   {
+    "arm": "F",
+    "record": {
+     "decode_ms": 1.0,
+     "gemv_ms": 2.0,
+     "bwd_decode_ms": 5.0,
+     "bwd_gemv_ms": 1.0
+    }
+   },
+   {
+    "arm": "G",
+    "record": {
+     "decode_ms": 1.1,
+     "gemv_ms": 2.2,
+     "bwd_decode_ms": 5.2,
+     "bwd_gemv_ms": 1.0
+    }
+   }
+  ],
+  "mean_ms": {
+   "F": {
+    "decode_ms": 1.0,
+    "gemv_ms": 2.0,
+    "bwd_decode_ms": 5.0,
+    "bwd_gemv_ms": 1.0
+   },
+   "G": {
+    "decode_ms": 1.1,
+    "gemv_ms": 2.1,
+    "bwd_decode_ms": 5.15,
+    "bwd_gemv_ms": 1.05
+   }
+  },
+  "G_over_F": {
+   "decode_ms": 1.1,
+   "gemv_ms": 1.05,
+   "bwd_decode_ms": 1.03,
+   "bwd_gemv_ms": 1.05
+  },
+  "snapshot_cost_ms_G_minus_F": {
+   "bwd_decode_ms": 0.15000000000000036,
+   "bwd_gemv_ms": 0.050000000000000044
+  }
+ },
+ "gh7_compare": {
+  "registered_only": {
+   "exit": 0,
+   "verdict": "PASS"
+  },
+  "extra_change": {
+   "exit": 1,
+   "verdict": "FAIL"
+  }
+ },
+ "gh7_compare_ok": true
+}

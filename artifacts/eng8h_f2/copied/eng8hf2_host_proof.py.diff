@@ -1,0 +1,98 @@
+1c1,2
+< """ENG8H-F1 L79 host proof and L48 post-device drive, GPU hidden (CUDA_VISIBLE_DEVICES=99), Build F (and B, E for cost).
+---
+> """ENG8H-F2 L79 host proof and L48 post-device drive (copy of scripts/eng8hf1_host_proof.py, lines and arms changed),
+> GPU hidden (CUDA_VISIBLE_DEVICES=99), Build G (and F for cost).
+3c4
+<   python3 -B -P scripts/eng8hf1_host_proof.py      -> artifacts/eng8h_f1/HOST_PROOF.json
+---
+>   python3 -B -P scripts/eng8hf2_host_proof.py      -> artifacts/eng8h_f2/HOST_PROOF.json
+6,7c7,8
+< - gh5_standin: the 21 GH5 rows of scripts/eng8hf1_gpu_step.py through scripts/eng8h_probe.py on Build F under the
+<   runtime stand-in (operands made, the call refused); judged by eng8hf1_gpu_verdict.gh5 (must PASS).
+---
+> - gh5_standin: the 21 GH5 rows of scripts/eng8hf2_gpu_step.py through scripts/eng8h_probe.py on Build G under the
+>   runtime stand-in (operands made, the call refused); judged by eng8hf2_gpu_verdict.gh5 (must PASS).
+10c11
+< - gh5_verdict: eng8hf1_gpu_verdict.gh5 on the stand-in result (PASS) and on three constructed failing variants (wrong
+---
+> - gh5_verdict: eng8hf2_gpu_verdict.gh5 on the stand-in result (PASS) and on three constructed failing variants (wrong
+12,15c13,17
+< - cost: the step's COST_CHILD on Builds B, E and F under the stand-in (timings meaningless; the record is produced),
+<   and eng8hf1_gpu_verdict.gh9 on a constructed result.
+< - gh7_compare: eng8hf1_compare.py --gate --lane gpu on a constructed gpu_F series (ENG8-H's gpu_E outcomes plus the
+<   registered new IDs as skipped: PASS) and on one with an extra changed ID (FAIL).
+---
+> - cost: the step's COST_CHILD on Builds F and G under the stand-in, interleaved F, G, F, G, F, G (kernels are not
+>   executed, so the backward cells' times are host time: their G - F difference is the CPU measure of R-HG5's snapshot
+>   cost, report only), and eng8hf2_gpu_verdict.gh9 on a constructed result.
+> - gh7_compare: eng8hf2_compare.py --gate --lane gpu on a constructed gpu_G series (Build F's gpu_F outcomes from T22
+>   plus the registered new IDs as skipped: PASS) and on one with an extra changed ID (FAIL).
+17c19
+< Prior art: ENG5/ENG6/ENG8-A/ENG8-H host proofs (this repo). No other prior art known to me.
+---
+> Prior art: ENG5/ENG6/ENG8-A/ENG8-H/ENG8H-F1 host proofs (this repo). No other prior art known to me.
+29,30c31,32
+< os.environ.setdefault("ENG8H_SCRATCH", "/tmp/eng8hf1")
+< import eng8hf1_gpu_verdict as V  # noqa: E402
+---
+> os.environ.setdefault("ENG8H_SCRATCH", "/tmp/eng8hf2")
+> import eng8hf2_gpu_verdict as V  # noqa: E402
+33c35
+< STEP = os.path.join(ROOT, "scripts/eng8hf1_gpu_step.py")
+---
+> STEP = os.path.join(ROOT, "scripts/eng8hf2_gpu_step.py")
+45c47
+<     with tempfile.TemporaryDirectory(dir="/tmp/eng8hf1_tmp") as d:
+---
+>     with tempfile.TemporaryDirectory(dir="/tmp/eng8hf2_tmp") as d:
+55c57
+<     pkg = {a: os.path.join(ROOT, f"tensor_cuda/build-eng8h/{a}/pkg") for a in "BEF"}
+---
+>     pkg = {a: os.path.join(ROOT, f"tensor_cuda/build-eng8h/{a}/pkg") for a in "FG"}
+59c61
+<         rc, row, err = probe_row(pkg["F"], key, mode, "standin")
+---
+>         rc, row, err = probe_row(pkg["G"], key, mode, "standin")
+61c63
+<         rc2, row2, _ = probe_row(pkg["F"], key, mode, "gpu")
+---
+>         rc2, row2, _ = probe_row(pkg["G"], key, mode, "gpu")
+81c83
+<     for arm in "BEF":
+---
+>     for arm in "FGFGFG":
+89,93c91,97
+<     res["gh9_constructed"] = V.gh9({"runs": [{"arm": a, "record": {"decode_ms": d, "gemv_ms": g}} for a, d, g in
+<                                              (("B", 1.0, 2.0), ("E", 1.1, 2.0), ("F", 1.1, 2.1),
+<                                               ("B", 1.0, 2.0), ("E", 1.1, 2.2), ("F", 1.2, 2.1))]})
+<     e = json.load(open(os.path.join(ROOT, "artifacts/eng8h/suite/gpu_E/outcomes.json")))
+<     intended = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f1/INTENDED_CHANGES.json")))
+---
+>     res["cost_standin_summary"] = V.gh9({"runs": cost})
+>     res["gh9_constructed"] = V.gh9({"runs": [{"arm": a, "record": {"decode_ms": d, "gemv_ms": g, "bwd_decode_ms": b,
+>                                                                      "bwd_gemv_ms": c}} for a, d, g, b, c in
+>                                              (("F", 1.0, 2.0, 5.0, 1.0), ("G", 1.1, 2.0, 5.1, 1.1),
+>                                               ("F", 1.0, 2.0, 5.0, 1.0), ("G", 1.1, 2.2, 5.2, 1.0))]})
+>     e = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f1/suite/gpu_F/outcomes.json")))
+>     intended = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f2/INTENDED_CHANGES.json")))
+97c101
+<         with tempfile.TemporaryDirectory(dir="/tmp/eng8hf1_tmp") as d:
+---
+>         with tempfile.TemporaryDirectory(dir="/tmp/eng8hf2_tmp") as d:
+104,105c108,109
+<             os.makedirs(os.path.join(d, "gpu_F"))
+<             json.dump(fo, open(os.path.join(d, "gpu_F", "outcomes.json"), "w"))
+---
+>             os.makedirs(os.path.join(d, "gpu_G"))
+>             json.dump(fo, open(os.path.join(d, "gpu_G", "outcomes.json"), "w"))
+107,108c111,112
+<             p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf1_compare.py"),
+<                                 "artifacts/eng8h/suite/gpu_E", os.path.join(d, "gpu_F"), out, "--gate", "--lane", "gpu"],
+---
+>             p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf2_compare.py"),
+>                                 "artifacts/eng8h_f1/suite/gpu_F", os.path.join(d, "gpu_G"), out, "--gate", "--lane", "gpu"],
+113c117
+<     with open(os.path.join(ROOT, "artifacts/eng8h_f1/HOST_PROOF.json"), "w") as f:
+---
+>     with open(os.path.join(ROOT, "artifacts/eng8h_f2/HOST_PROOF.json"), "w") as f:
