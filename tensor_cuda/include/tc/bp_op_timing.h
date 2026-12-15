@@ -23,11 +23,13 @@ struct Row {
   float inclusive_ms = 0, exclusive_ms = 0, child_ms = 0;
   Sample before, after;
   cudaEvent_t start = nullptr, stop = nullptr;
+  size_t id = 0;
 };
 inline constexpr const char* source_pin = "a9effc827e8fe76bea1af05c636546517ee63cf7d1fa0bb2739a91a6acd5ed38";
 inline thread_local bool enabled = false;
 inline thread_local std::vector<Row> rows;
 inline thread_local std::vector<size_t> stack;
+inline thread_local size_t next_id = 0;
 // ENG8A-F2 R-G4. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); P1T-FIX8 report-first.
 inline void check(cudaError_t e) {
   if (e == cudaSuccess) return;
@@ -61,7 +63,7 @@ inline void configure(bool on) {
   const char* value = std::getenv("TC_OP_TIMING");
   if (on && (!value || std::strcmp(value, "1")))
     throw std::runtime_error("BP timing requires TC_OP_TIMING=1");
-  enabled = on; rows.clear();
+  enabled = on; rows.clear(); next_id = 0;
 }
 inline size_t begin(const std::string& name) {
   if (!enabled) return static_cast<size_t>(-1);
@@ -69,37 +71,38 @@ inline size_t begin(const std::string& name) {
   Row row; row.name = name; row.before = sample();
   check(cudaEventCreate(&row.start)); check(cudaEventCreate(&row.stop));
   check(cudaEventRecord(row.start, 0));
-  size_t index = rows.size(); rows.push_back(row); stack.push_back(index);
-  return index;
+  row.id = next_id;
+  rows.push_back(row); stack.push_back(rows.size() - 1);
+  return next_id++;
 }
 inline void end(size_t index) {
   if (index == static_cast<size_t>(-1)) return;
-  if (stack.empty() || stack.back() != index)
+  if (stack.empty() || rows.at(stack.back()).id != index)
     throw std::runtime_error("BP timer stack mismatch");
-  Row& row = rows.at(index);
+  Row& row = rows.at(stack.back());
   check(cudaEventRecord(row.stop, 0)); check(cudaEventSynchronize(row.stop));
   check(cudaEventElapsedTime(&row.inclusive_ms, row.start, row.stop));
   row.after = sample();
   row.exclusive_ms = row.inclusive_ms - row.child_ms;
-  check(cudaEventDestroy(row.start)); check(cudaEventDestroy(row.stop));
-  row.start = row.stop = nullptr;
+  check(cudaEventDestroy(row.start)); row.start = nullptr;
+  check(cudaEventDestroy(row.stop)); row.stop = nullptr;
   stack.pop_back();
   if (!stack.empty()) rows.at(stack.back()).child_ms += row.inclusive_ms;
 }
 inline void quiet(cudaError_t e) noexcept {
   if (e != cudaSuccess) cudaGetLastError();
 }
+// ENG8A-F3 R-K5. Prior art: scope guards (Alexandrescu and Marginean, 2000).
 inline void drop(size_t index) noexcept {
-  if (std::find(stack.begin(), stack.end(), index) == stack.end()) return;
+  if (std::none_of(stack.begin(), stack.end(), [&](size_t at) { return rows[at].id == index; })) return;
   while (!stack.empty()) {
-    const size_t top = stack.back();
+    const size_t at = stack.back();
     stack.pop_back();
-    if (top == index) {
-      quiet(cudaEventDestroy(rows[top].start));
-      quiet(cudaEventDestroy(rows[top].stop));
-    }
-    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(top));
-    if (top == index) return;
+    const bool own = rows[at].id == index;
+    if (rows[at].start) quiet(cudaEventDestroy(rows[at].start));
+    if (rows[at].stop) quiet(cudaEventDestroy(rows[at].stop));
+    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(at));
+    if (own) return;
   }
 }
 // ENG8A-F2 R-G4. Prior art: C++17 std::uncaught_exceptions (N4259, Sutter 2014).

@@ -1,0 +1,229 @@
+diff --git a/tensor_cuda/tests/test_eng8a_gpu.py b/tensor_cuda/tests/test_eng8a_gpu.py
+index 986ca644f..6dad564b7 100644
+--- a/tensor_cuda/tests/test_eng8a_gpu.py
++++ b/tensor_cuda/tests/test_eng8a_gpu.py
+@@ -429,3 +429,30 @@ def test_gg4_rg2_masked_pv_weights_grad():
+     out2.sum().backward()
+     assert np.array_equal(bits(out1), bits(out2))
+     grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])
++
++
++# ENG8A-F3 GK3 (R-K1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
++@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
++def test_gk3_nan_to_num_grad(dtype):
++    rng = np.random.default_rng(SEED + 31)
++    x0 = dyadic(rng, (4, 6), 4)
++    special = {(0, 1): np.nan, (1, 4): np.inf, (2, 2): -np.inf, (3, 0): np.nan, (3, 5): np.inf, (0, 3): -np.inf}
++    for ij, s in special.items():
++        x0[ij] = s
++    up = (rng.integers(1, 16, (4, 6)) / 8).astype(np.float32) * np.where(rng.integers(0, 2, (4, 6)) == 1, 1, -1)
++    up[1, 4] = np.inf
++    nonfinite = ~np.isfinite(x0)
++    x = tc.tensor(x0, device="cuda", dtype=dtype, requires_grad=True)
++    y = x.nan_to_num(1.5, 2.0, -3.0)
++    (y * dev(up, dtype)).sum().backward()
++    want_y = np.where(np.isnan(x0), 1.5, np.where(np.isposinf(x0), 2.0, np.where(np.isneginf(x0), -3.0, x0)))
++    save(f"gk3_nan_to_num_fwd_{dtype}", y)
++    assert np.array_equal(bits(y), bits(want_y.astype(np.float32))), dtype
++    g = x.grad
++    assert g is not None
++    got = g.numpy()
++    assert got.dtype == x.numpy().dtype and got.shape == x0.shape, (got.dtype, got.shape)
++    save(f"gk3_nan_to_num_grad_{dtype}", g)
++    informative(up[~nonfinite])
++    assert np.array_equal(bits(got)[~nonfinite], bits(up)[~nonfinite]), dtype
++    assert np.all(bits(got)[nonfinite] == 0), (dtype, got[nonfinite])
+diff --git a/tensor_cuda/tests/test_eng8a_stand_in.py b/tensor_cuda/tests/test_eng8a_stand_in.py
+index 697ba3272..b583c096e 100644
+--- a/tensor_cuda/tests/test_eng8a_stand_in.py
++++ b/tensor_cuda/tests/test_eng8a_stand_in.py
+@@ -918,3 +918,189 @@ def test_gg2_bp_scope(stand_in, f2_aux, row):
+         assert not {"checkpoint_replay", "vjp:checkpoint"} & set(rec["bp_rows_after"]), rec["bp_rows_after"]
+         assert rec["configure_off"]["outcome"] == "ok", rec["configure_off"]
+     assert rec["after_upload_add"]["outcome"] == "ok" and rec["after_upload_add"]["slot_after"] == 0, rec
++
++
++# ENG8A-F3 GK1 (REV3-F02, REV3-F05). Prior art: LD_PRELOAD interposition with dlsym(RTLD_NEXT) forwarding (glibc);
++# Python's operator.index protocol (PEP 357); scope guards (Alexandrescu and Marginean, 2000).
++AUX_EV_SRC = r'''// ENG8A-F3 row support: count cudaEventCreate / cudaEventDestroy per created handle, then forward (RTLD_NEXT).
++#define _GNU_SOURCE
++#include <dlfcn.h>
++#include <cuda_runtime_api.h>
++#define EV_MAX 65536
++static void* ev_handle[EV_MAX];
++static int ev_calls[EV_MAX], ev_ok[EV_MAX], ev_n;
++cudaError_t cudaEventCreate(cudaEvent_t* ev) {
++  static cudaError_t (*next)(cudaEvent_t*);
++  if (!next) next = (cudaError_t (*)(cudaEvent_t*))dlsym(RTLD_NEXT, "cudaEventCreate");
++  cudaError_t e = next(ev);
++  if (e == cudaSuccess && ev_n < EV_MAX) { ev_handle[ev_n] = (void*)*ev; ev_calls[ev_n] = 0; ev_ok[ev_n] = 0; ev_n++; }
++  return e;
++}
++cudaError_t cudaEventDestroy(cudaEvent_t ev) {
++  static cudaError_t (*next)(cudaEvent_t);
++  if (!next) next = (cudaError_t (*)(cudaEvent_t))dlsym(RTLD_NEXT, "cudaEventDestroy");
++  int i = ev_n - 1;
++  while (i >= 0 && ev_handle[i] != (void*)ev) i--;
++  if (i >= 0) ev_calls[i]++;
++  cudaError_t e = next(ev);
++  if (e == cudaSuccess && i >= 0) ev_ok[i]++;
++  return e;
++}
++int eng8af3_ev_created(void) { return ev_n; }
++int eng8af3_ev_calls(int i) { return (i >= 0 && i < ev_n) ? ev_calls[i] : -1; }
++int eng8af3_ev_ok(int i) { return (i >= 0 && i < ev_n) ? ev_ok[i] : -1; }
++'''
++
++CHILD_F3 = r'''
++import ctypes, json, os, sys
++sys.path.insert(0, sys.argv[1])
++import numpy as np
++import tensor_cuda as tc
++L = ctypes.CDLL(None)
++for n in ("eng8_calls", "eng8_injected"):
++    getattr(L, n).restype = ctypes.c_ulong
++for n in ("eng8af3_ev_created", "eng8af3_ev_calls", "eng8af3_ev_ok"):
++    getattr(L, n).restype = ctypes.c_int
++L.eng8af3_ev_calls.argtypes = [ctypes.c_int]
++L.eng8af3_ev_ok.argtypes = [ctypes.c_int]
++L.cudaPeekAtLastError.restype = ctypes.c_int
++L.eng8_arm.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
++row = sys.argv[2]
++rec = {"row": row, "module": os.path.realpath(tc._C.__file__)}
++
++def T(shape):
++    return tc._C.tensor(np.random.default_rng(20261215).standard_normal(shape).astype(np.float32), "cuda", False)
++
++def step(name, fn):
++    L.eng8_reset()
++    try:
++        fn(); rec[name] = {"outcome": "ok"}
++    except Exception as e:
++        rec[name] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)[:400],
++                     "cause": None if e.__cause__ is None else type(e.__cause__).__name__}
++    L.eng8_disarm()
++    rec[name]["slot_after"] = L.cudaPeekAtLastError()
++    rec[name]["counts"] = {"calls": L.eng8_calls(), "injected": L.eng8_injected()}
++
++if row.startswith("gk1_index_"):
++    arg, kind = row[len("gk1_index_"):].split(":")
++    class Scalar(np.int64):
++        pass
++    if kind == "none":
++        Scalar.__index__ = None
++    else:
++        def refuse(self):
++            raise RuntimeError("eng8af3 index refusal")
++        Scalar.__index__ = refuse
++    w, v = T((1, 1, 8, 6)), T((1, 1, 6, 4))
++    kw = dict(chunk_rows=4, first_query=0, window=0)
++    kw[arg] = Scalar(4)
++    step("call", lambda: tc.causal_pv(w, v, **kw))
++elif row.startswith("gk1_drop_"):
++    tc._C.bp_configure(True)
++    x = tc._C.tensor(np.ones((4,), np.float32), "cuda", True)
++    seen, child = [], {}
++    def fn(t):
++        seen.append(1)
++        if len(seen) == 2:
++            before = L.eng8af3_ev_created()
++            child["token"] = tc._C.bp_begin("eng8af3_child")
++            child["events"] = list(range(before, L.eng8af3_ev_created()))
++            if row == "gk1_drop_after_failed_end":
++                L.eng8_arm(b"cudaEventDestroy", 2, 1)
++                try:
++                    tc._C.bp_end(child["token"])
++                    child["end"] = "ok"
++                except Exception as e:
++                    child["end"] = type(e).__name__ + ": " + str(e)
++                child["slot_after_end"] = L.cudaPeekAtLastError()
++            raise ValueError("eng8af3 replay refusal")
++        return t + t
++    s = tc.checkpoint(fn, x).sum()
++    step("call", lambda: s.backward())
++    rec["child"] = {k: v for k, v in child.items() if k != "events"}
++    rec["child_events"] = [{"destroy_calls": L.eng8af3_ev_calls(i), "destroyed_ok": L.eng8af3_ev_ok(i)}
++                           for i in child.get("events", [])]
++    rec["bp_rows_after_unwind"] = [r["name"] for r in tc._C.bp_rows()]
++    later = []
++    for k in range(3):
++        later.append(tc._C.bp_begin(f"eng8af3_later{k}"))
++        if later[-1] == child.get("token"):
++            break
++    rec["later_tokens"] = later
++    step("end_child_token", lambda: tc._C.bp_end(child["token"]))
++    closed = later[:-1] if rec["end_child_token"]["outcome"] == "ok" else later
++    step("close_later", lambda: [tc._C.bp_end(t) for t in reversed(closed)])
++    rec["bp_rows_final"] = [r["name"] for r in tc._C.bp_rows()]
++    step("configure_off", lambda: tc._C.bp_configure(False))
++    step("after_upload_add", lambda: (lambda t: t + t)(T((4,))))
++print("ENG8AF3ROW " + json.dumps(rec), flush=True)
++'''
++
++
++@pytest.fixture(scope="session")
++def f3_aux(tmp_path_factory, f2_aux):
++    cc = shutil.which("gcc") or shutil.which("cc")
++    if cc is None or CUDA_INCLUDE is None:
++        pytest.skip("no C compiler or no CUDA toolkit headers for the F3 row support")
++    d = tmp_path_factory.mktemp("eng8af3_aux")
++    (d / "aux_ev.c").write_text(AUX_EV_SRC)
++    so = d / "eng8af3_aux_ev.so"
++    subprocess.run([cc, "-O1", "-fPIC", "-shared", "-I" + CUDA_INCLUDE, "-o", str(so), str(d / "aux_ev.c"), "-ldl"],
++                   check=True, timeout=120)
++    return str(so) + ":" + f2_aux
++
++
++def run_row_f3(stand_in, aux, row, timing=False):
++    env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
++    if timing:
++        env["TC_OP_TIMING"] = "1"
++    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F3, PKG_PARENT, row], env=env, capture_output=True,
++                       text=True, timeout=300)
++    lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF3ROW ")]
++    rec = json.loads(lines[-1][11:]) if lines else {"row": row, "child_error": p.returncode,
++                                                    "stderr_tail": p.stderr[-2000:]}
++    rec["child_exit"] = p.returncode
++    rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
++    out = os.environ.get("ENG8A_ROW_RECORD_DIR")
++    if out:
++        os.makedirs(out, exist_ok=True)
++        with open(os.path.join(out, row.replace(":", "__") + ".json"), "w") as f:
++            json.dump(rec, f, indent=1)
++    assert "child_error" not in rec, rec
++    return rec
++
++
++@pytest.mark.parametrize("kind", ["none", "raises"])
++@pytest.mark.parametrize("arg", GG1_ARGS)
++def test_gk1_index_failure_named(stand_in, f3_aux, arg, kind):
++    rec = run_row_f3(stand_in, f3_aux, f"gk1_index_{arg}:{kind}")
++    c = rec["call"]
++    assert c["outcome"] == "raised" and c["exc_type"] == "TypeError", c
++    assert c["message"] == f"causal_pv: {arg} must be an int (got Scalar)", c
++    assert c["cause"] == ("TypeError" if kind == "none" else "RuntimeError"), c
++    assert c["counts"]["calls"] == 0, c
++
++
++@pytest.mark.parametrize("row", ["gk1_drop_manual_child", "gk1_drop_after_failed_end"])
++def test_gk1_bp_drop_live_child(stand_in, f3_aux, row):
++    rec = run_row_f3(stand_in, f3_aux, row, timing=True)
++    assert rec["child_exit"] == 0, rec
++    c = rec["call"]
++    assert c["outcome"] == "raised" and c["exc_type"] == "ValueError" and c["message"] == "eng8af3 replay refusal", c
++    assert c["slot_after"] == 0, c
++    ev = rec["child_events"]
++    assert len(ev) == 2, rec
++    if row == "gk1_drop_manual_child":
++        assert ev == [{"destroy_calls": 1, "destroyed_ok": 1}] * 2, ev
++    else:
++        assert rec["child"]["end"] == "RuntimeError: invalid argument" and rec["child"]["slot_after_end"] == 0, rec["child"]
++        assert ev == [{"destroy_calls": 1, "destroyed_ok": 1}, {"destroy_calls": 2, "destroyed_ok": 1}], ev
++    assert not {"checkpoint_replay", "vjp:checkpoint", "eng8af3_child"} & set(rec["bp_rows_after_unwind"]), rec
++    assert rec["child"]["token"] not in rec["later_tokens"], rec
++    e = rec["end_child_token"]
++    assert e["outcome"] == "raised" and e["message"] == "BP timer stack mismatch" and e["slot_after"] == 0, e
++    assert rec["close_later"]["outcome"] == "ok", rec["close_later"]
++    assert rec["bp_rows_final"][-3:] == ["eng8af3_later0", "eng8af3_later1", "eng8af3_later2"], rec["bp_rows_final"]
++    assert rec["configure_off"]["outcome"] == "ok", rec["configure_off"]
++    assert rec["after_upload_add"]["outcome"] == "ok" and rec["after_upload_add"]["slot_after"] == 0, rec

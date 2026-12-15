@@ -1,0 +1,2143 @@
+{
+ "method": "ENG8A-F3 copy of scripts/eng8af2_host_proof.py (lines gk0_G, gk3_H and mut_mK1; a nan_to_num entry wrapper added; the\nGK3 nan_to_num rows and R-G2's row driven end to end on host arithmetic; the verdict rows drive eng8af3_gpu_verdict.py).\nL79 host proof and L48 post-device drive, GPU hidden.\n\n  python3 -B -P scripts/eng8af3_host_proof.py      -> artifacts/eng8a_f3/HOST_PROOF.json\n\nRows:\n- step rows: every GPU row a staged line runs (gk0_G on Build G; gk3_H on Build H; mut_mK1 on the mK1 package) is called\n  directly from tensor_cuda/tests/test_eng8a_gpu.py in a child under the runtime stand-in, with the entry points wrapped\n  to assert their preconditions before the call: Tensor.nan_to_num, F._masked_pv, tc.causal_pv, scaled dot product\n  attention, apa_gemm_selective_attention. The non-finite key scan is emulated on the host from the uploaded value bytes\n  (the stand-in runs no kernels), so the grouping path is reached; each row stops at its first GPU-only result (a cuBLAS\n  call with no device, or a kernel's output the stand-in never computes), which is recorded.\n- host_rows: the GK3 nan_to_num rows and R-G2's row run end to end on scripts/eng8af3_gk0.py's numpy reverse-mode engine\n  (ops.cpp's backward rules), with nan_to_num's backward as Build H's (isfinite) and as Build G's / mK1's (identity):\n  every post-device assertion of those rows executes on constructed results.\n- helper rows: the test module's bits(), informative(), nonfinite_rows(), zeroed(), dyadic() and grads_equal() on\n  constructed arrays.\n- verdict rows: scripts/eng8af3_gpu_verdict.py on a constructed passing set and a constructed failing set.\n\nPrior art: scripts/eng8af2_host_proof.py (ENG8A-F2; ENG5/ENG6/ENG8-A host proofs, this repo); reverse-mode accumulation\n(Linnainmaa, 1970) for the host engine. No other prior art known to me.\n",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99",
+  "stand_in": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tests/support/eng8_fakert.c"
+ },
+ "step_rows": [
+  {
+   "row": "test_gk3_nan_to_num_grad[float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float32"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float16"
+   },
+   "params": {
+    "dtype": "float16"
+   },
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "bfloat16"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gg4_rg2_masked_pv_weights_grad",
+   "entries": [
+    {
+     "entry": "_masked_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false,
+      "query_rows": 4,
+      "requires_grad": [
+       true,
+       true
+      ],
+      "mask_host_patterns": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 8
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "mask_host_patterns": 3,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float32"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float16"
+   },
+   "params": {
+    "dtype": "float16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "bfloat16"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gg4_rg2_masked_pv_weights_grad",
+   "entries": [
+    {
+     "entry": "_masked_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false,
+      "query_rows": 4,
+      "requires_grad": [
+       true,
+       true
+      ],
+      "mask_host_patterns": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 8
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "mask_host_patterns": 3,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775807-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775807",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775807",
+    "window": "0"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775807-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775807",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775807",
+    "window": "3"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775804-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775804",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775804",
+    "window": "0"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775804-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775804",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775804",
+    "window": "3"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[-9223372036854775808-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "-9223372036854775808",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "-9223372036854775808",
+    "window": "0"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[-9223372036854775808-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "-9223372036854775808",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "-9223372036854775808",
+    "window": "3"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       1,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "1",
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       1,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "1",
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[4-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "4",
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[4-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "4",
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_rf5_causal_pv_autograd",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       2,
+       8,
+       4
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 3
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_rf5_masked_sdpa_autograd",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       8,
+       8
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_cpp_causal_pv_first_bounds[smallest]",
+   "entries": [
+    {
+     "entry": "apa_gemm_selective_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       64
+      ],
+      "k": [
+       1,
+       1,
+       64,
+       64
+      ],
+      "Lq": 64,
+      "row0": 0,
+      "first": 0
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cublasLtCreate: cuBLAS status 1"
+   },
+   "params": {
+    "end": "smallest"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_cpp_causal_pv_first_bounds[largest]",
+   "entries": [
+    {
+     "entry": "apa_gemm_selective_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       64
+      ],
+      "k": [
+       1,
+       1,
+       64,
+       64
+      ],
+      "Lq": 4,
+      "row0": 0,
+      "first": 60
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cublasLtCreate: cuBLAS status 1"
+   },
+   "params": {
+    "end": "largest"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_band_mask_future_inf[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_band_mask_future_inf[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_causal_and_mask_inside_window[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_causal_and_mask_inside_window[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_negative_mask_stays_visible[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_negative_mask_stays_visible[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[band-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "band",
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[causal_mask-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "causal_mask",
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[negative-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "negative",
+    "dtype": "float32"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[band-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "band",
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[causal_mask-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "causal_mask",
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[negative-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "negative",
+    "dtype": "bfloat16"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_rows[0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      10
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "window": "0"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_rows[3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 48
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5,
+      10
+     ],
+     "distinct_patterns": 2
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "window": "3"
+   },
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_finite_v_is_matmul",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_bottom_right_equals_private_causal_pv",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "8",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      10
+     ],
+     "distinct_patterns": 2
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_autograd_matches_composed_reference",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float32"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "arm": "mK1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float16"
+   },
+   "params": {
+    "dtype": "float16"
+   },
+   "arm": "mK1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "bfloat16"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "arm": "mK1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gg4_rg2_masked_pv_weights_grad",
+   "entries": [
+    {
+     "entry": "_masked_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false,
+      "query_rows": 4,
+      "requires_grad": [
+       true,
+       true
+      ],
+      "mask_host_patterns": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 8
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "mask_host_patterns": 3,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "arm": "mK1",
+   "entries_ok": true
+  }
+ ],
+ "host_rows": {
+  "rows": {
+   "isfinite:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "passed"
+   },
+   "isfinite:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "passed"
+   },
+   "isfinite:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "passed"
+   },
+   "isfinite:test_gg4_rg2_masked_pv_weights_grad": {
+    "outcome": "passed"
+   },
+   "identity:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "assertion",
+    "message": "('float32', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "identity:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "assertion",
+    "message": "('float16', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "identity:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "assertion",
+    "message": "('bfloat16', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "identity:test_gg4_rg2_masked_pv_weights_grad": {
+    "outcome": "assertion",
+    "message": "value"
+   }
+  },
+  "records_saved": [
+   "gk3_nan_to_num_fwd_bfloat16",
+   "gk3_nan_to_num_fwd_float16",
+   "gk3_nan_to_num_fwd_float32",
+   "gk3_nan_to_num_grad_bfloat16",
+   "gk3_nan_to_num_grad_float16",
+   "gk3_nan_to_num_grad_float32"
+  ],
+  "expected": {
+   "isfinite:test_gk3_nan_to_num_grad[float32]": "passed",
+   "isfinite:test_gk3_nan_to_num_grad[float16]": "passed",
+   "isfinite:test_gk3_nan_to_num_grad[bfloat16]": "passed",
+   "isfinite:test_gg4_rg2_masked_pv_weights_grad": "passed",
+   "identity:test_gk3_nan_to_num_grad[float32]": "assertion",
+   "identity:test_gk3_nan_to_num_grad[float16]": "assertion",
+   "identity:test_gk3_nan_to_num_grad[bfloat16]": "assertion",
+   "identity:test_gg4_rg2_masked_pv_weights_grad": "assertion"
+  },
+  "as_expected": true,
+  "note": "host engine stores every dtype as float32; the dyadic operands are exact in float16 and bfloat16"
+ },
+ "helper_rows": {
+  "bits_equal_self": true,
+  "bits_detect_one_ulp": true,
+  "informative_ok": true,
+  "informative_zero": true,
+  "informative_constant": true,
+  "nonfinite_rows": true,
+  "zeroed": true,
+  "dyadic_exact": true,
+  "grads_equal_detects_nan_for_inf": true,
+  "grads_equal_refuses_missing_grad": true,
+  "all_ok": true
+ },
+ "verdict_rows": {
+  "passing": {
+   "exit": 0,
+   "verdicts": {
+    "GK0_G": "REPRODUCED",
+    "GK3_rows_H": "PASS",
+    "GK3_finite_H_vs_F": "PASS",
+    "GK3_forward_G_vs_H": "PASS",
+    "GK4_GPU_mutant": {
+     "mK1": "KILLED"
+    },
+    "GK3_suite": "PASS"
+   },
+   "expected": {
+    "GK0_G": "REPRODUCED",
+    "GK3_rows_H": "PASS",
+    "GK3_finite_H_vs_F": "PASS",
+    "GK3_forward_G_vs_H": "PASS",
+    "GK4_GPU_mutant": {
+     "mK1": "KILLED"
+    },
+    "GK3_suite": "PASS"
+   },
+   "as_expected": true,
+   "stderr_tail": ""
+  },
+  "failing": {
+   "exit": 0,
+   "verdicts": {
+    "GK0_G": "NOT REPRODUCED",
+    "GK3_rows_H": "FAIL",
+    "GK3_finite_H_vs_F": "FAIL",
+    "GK3_forward_G_vs_H": "FAIL",
+    "GK4_GPU_mutant": {
+     "mK1": "SURVIVED"
+    },
+    "GK3_suite": "STOP"
+   },
+   "expected": {
+    "GK0_G": "NOT REPRODUCED",
+    "GK3_rows_H": "FAIL",
+    "GK3_finite_H_vs_F": "FAIL",
+    "GK3_forward_G_vs_H": "FAIL",
+    "GK4_GPU_mutant": {
+     "mK1": "SURVIVED"
+    },
+    "GK3_suite": "STOP"
+   },
+   "as_expected": true,
+   "stderr_tail": ""
+  }
+ },
+ "summary": {
+  "step_rows": 43,
+  "entries_ok": 43,
+  "child_errors": [],
+  "host_rows_ok": true,
+  "helpers_ok": true,
+  "verdict_driver_ok": true
+ }
+}

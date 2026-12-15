@@ -429,3 +429,30 @@ def test_gg4_rg2_masked_pv_weights_grad():
     out2.sum().backward()
     assert np.array_equal(bits(out1), bits(out2))
     grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])
+
+
+# ENG8A-F3 GK3 (R-K1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
+def test_gk3_nan_to_num_grad(dtype):
+    rng = np.random.default_rng(SEED + 31)
+    x0 = dyadic(rng, (4, 6), 4)
+    special = {(0, 1): np.nan, (1, 4): np.inf, (2, 2): -np.inf, (3, 0): np.nan, (3, 5): np.inf, (0, 3): -np.inf}
+    for ij, s in special.items():
+        x0[ij] = s
+    up = (rng.integers(1, 16, (4, 6)) / 8).astype(np.float32) * np.where(rng.integers(0, 2, (4, 6)) == 1, 1, -1)
+    up[1, 4] = np.inf
+    nonfinite = ~np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", dtype=dtype, requires_grad=True)
+    y = x.nan_to_num(1.5, 2.0, -3.0)
+    (y * dev(up, dtype)).sum().backward()
+    want_y = np.where(np.isnan(x0), 1.5, np.where(np.isposinf(x0), 2.0, np.where(np.isneginf(x0), -3.0, x0)))
+    save(f"gk3_nan_to_num_fwd_{dtype}", y)
+    assert np.array_equal(bits(y), bits(want_y.astype(np.float32))), dtype
+    g = x.grad
+    assert g is not None
+    got = g.numpy()
+    assert got.dtype == x.numpy().dtype and got.shape == x0.shape, (got.dtype, got.shape)
+    save(f"gk3_nan_to_num_grad_{dtype}", g)
+    informative(up[~nonfinite])
+    assert np.array_equal(bits(got)[~nonfinite], bits(up)[~nonfinite]), dtype
+    assert np.all(bits(got)[nonfinite] == 0), (dtype, got[nonfinite])

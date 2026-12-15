@@ -248,10 +248,13 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
 Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
 Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
 Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
+// ENG8A-F3 R-K1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
 Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
-  return Tensor::from_op(out, {a}, "nan_to_num", [a](const NDArray& g) {
-    a.v->accumulate_grad(g);  // identity grad where input was finite
+  NDArray ad = a.data();
+  return Tensor::from_op(out, {a}, "nan_to_num", [a, ad](const NDArray& g) {
+    NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
+    a.v->accumulate_grad(where_nd(ew_unary(ad, U_ISFINITE), g, z));
   });
 }
 Tensor reciprocal(const Tensor& a) {
