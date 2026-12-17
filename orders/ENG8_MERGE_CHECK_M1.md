@@ -52,8 +52,9 @@ Every test file that differs between `6b5c257a5` and the assembly equals, byte f
 ## Checks
 
 - **M0, premises.**
-  - `git rev-parse HEAD` is `b966fce66` (full hash in the receipt) and `git status --porcelain` is empty before you
-    write anything.
+  - `HEAD` is this order's commit (its parent chain reaches `b966fce66`), `git diff --quiet b966fce66 HEAD --
+    ':!orders'` exits 0 (only order files differ), and `git status --porcelain` is empty before you write anything.
+    Record both full hashes. Arm P is always the export of `b966fce66`.
   - Re-derive the ownership map above with `git rev-parse <commit>:<path>` for every file in
     `git diff --name-only 6b5c257a5 b966fce66 -- tensor_cuda/tests tc_signal/tests tests`, and confirm it matches.
   - The four retired IDs (`test_f3_cross_entropy_empty_host_onehot_refused_before_any_call[xent_2x0_2x0_fp32]`,
