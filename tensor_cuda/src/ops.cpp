@@ -248,11 +248,19 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
 Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
 Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
 Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
+// ENG8A-F3 R-K1, ENG8A-F4 R-L1, ENG8A-F5 R-M1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self)
+// (derivatives.yaml), which saves self under a version counter, and PyTorch's GradMode; ours: the forward-time mask in a
+// holder filled only when from_op registered the backward (no prior art known to me).
 Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
-  return Tensor::from_op(out, {a}, "nan_to_num", [a](const NDArray& g) {
-    a.v->accumulate_grad(g);  // identity grad where input was finite
+  auto finite = std::make_shared<NDArray>();
+  Tensor r = Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
+    const Shape flat{g.numel()};
+    NDArray z = NDArray::zeros(flat, g.dtype, g.device);
+    a.v->accumulate_grad(where_nd(finite->reshape({finite->numel()}), g.reshape(flat), z).reshape(g.shape));
   });
+  if (r.v->grad_fn) *finite = ew_unary(a.data(), U_ISFINITE);
+  return r;
 }
 Tensor reciprocal(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_RECIP);
@@ -688,16 +696,23 @@ class BackwardGemm {
     installed_bytes_ = workspace_bytes;
   }
 
+  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
   ~BackwardGemm() {
     // Best-effort release. CUDA may already be shutting down during static
     // destruction, and a destructor cannot propagate CUDA cleanup errors.
     if (!handle_ && !workspace_) return;
     int previous;
-    if (cudaGetDevice(&previous) != cudaSuccess) return;
-    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) return;
+    if (cudaGetDevice(&previous) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
+    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
     if (handle_) cublasDestroy(handle_);
-    if (workspace_) cudaFree(workspace_);
-    if (device_ != previous) cudaSetDevice(previous);
+    if (workspace_ && cudaFree(workspace_) != cudaSuccess) cudaGetLastError();
+    if (device_ != previous && cudaSetDevice(previous) != cudaSuccess) cudaGetLastError();
   }
 
   void run(cublasOperation_t op_b, int n, int m, int k, float alpha, const float* b,

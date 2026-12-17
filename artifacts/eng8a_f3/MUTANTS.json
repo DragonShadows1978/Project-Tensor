@@ -1,0 +1,59 @@
+{
+ "written_utc": "2026-12-15T14:17:22.705005+00:00",
+ "rule": "KILLED = a registered killing assertion fails AND that row's captured stderr holds ENG8_MUTANT_LINE <id>. Killing assertions come from the order (GK4 table); added ones are listed as added. GPU-only kills are staged lines (mut_mK1).",
+ "base": "Build H sources /tmp/eng8af3_src_H",
+ "mutants": [
+  {
+   "id": "mK1",
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "nan_to_num's backward is identity again (the incoming gradient passed at every position)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gk3_nan_to_num_grad[float32]: bits(x.grad) == 0 at the NaN, +inf and -inf positions (fails: the upstream gradient appears there)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gk3_nan_to_num_grad[float16]: as float32",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gk3_nan_to_num_grad[bfloat16]: as float32",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gg4_rg2_masked_pv_weights_grad: value gradient bitwise equal to the composed reference (fails: hidden keys 2 and 6 get every row's weight, 1.75 vs 0.25 and 2.125 vs 1.5)"
+   ],
+   "lane": "GPU (staged mut_mK1)",
+   "patch": [
+    {
+     "old": "    a.v->accumulate_grad(where_nd(ew_unary(ad, U_ISFINITE), g, z));\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mK1\\n\");\n    a.v->accumulate_grad(g);\n"
+    }
+   ]
+  },
+  {
+   "id": "mK2",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: the operator.index failure is not wrapped (the original exception escapes)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gk1_index_failure_named[first_query-none]: TypeError with message exactly 'causal_pv: first_query must be an int (got Scalar)' and __cause__ TypeError (fails: \"'NoneType' object is not callable\", no cause)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    for name, arg in named:\n        try:\n            converted.append(operator.index(arg))\n        except Exception as exc:\n            raise TypeError(f\"causal_pv: {name} must be an int (got {type(arg).__name__})\") from exc\n",
+     "new": "    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mK2\\n\")\n    for name, arg in named:\n        converted.append(operator.index(arg))\n"
+    }
+   ]
+  },
+  {
+   "id": "mK3",
+   "file": "tensor_cuda/include/tc/bp_op_timing.h",
+   "mutation": "bp::drop() does not destroy a popped live child's events (only the dropped scope's own)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gk1_bp_drop_live_child[gk1_drop_manual_child]: each of the manual child's two events gets exactly one successful cudaEventDestroy (fails: 0 destroy calls)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    if (rows[at].start) quiet(cudaEventDestroy(rows[at].start));\n    if (rows[at].stop) quiet(cudaEventDestroy(rows[at].stop));\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mK3\\n\");\n    if (own && rows[at].start) quiet(cudaEventDestroy(rows[at].start));\n    if (own && rows[at].stop) quiet(cudaEventDestroy(rows[at].stop));\n"
+    },
+    {
+     "old": "#include <cstring>\n",
+     "new": "#include <cstring>\n#include <cstdio>\n"
+    }
+   ]
+  }
+ ]
+}

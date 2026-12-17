@@ -1,0 +1,68 @@
+ENG8A-F5 operand census (worktree = 59fe8d62e + this round's edits = Build J's sources and tests). Searches: timeout 300 /usr/bin/grep, read-only.
+
+== 1. nan_to_num mentions: package, engine, tests (worktree)
+tensor_cuda/tensor_cuda/functional.py:159:    clean = value.nan_to_num(0., 0., 0.)
+tensor_cuda/tensor_cuda/functional.py:192:    clean = value.nan_to_num(0., 0., 0.)
+tensor_cuda/src/kernels.cu:1330:__global__ void nan_to_num_kernel(const T* a, T* out, int64_t n, float nan, float pinf, float ninf) {
+tensor_cuda/src/kernels.cu:1412:NDArray ew_nan_to_num(const NDArray& a, double nan, double pinf, double ninf) {
+tensor_cuda/src/kernels.cu:1415:  if (n) { DISPATCH_FLOAT(a.dtype, T, { nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf); }); cuda_check_last("nan_to_num"); }
+tensor_cuda/src/ops.cpp:251:// ENG8A-F3 R-K1, ENG8A-F4 R-L1, ENG8A-F5 R-M1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self)
+tensor_cuda/src/ops.cpp:254:Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
+tensor_cuda/src/ops.cpp:255:  NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
+tensor_cuda/src/ops.cpp:257:  Tensor r = Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
+tensor_cuda/src/bindings.cpp:2014:      .def("nan_to_num", [](Tensor& t, double n, double p, double m) { return ops::nan_to_num(t, n, p, m); },
+tensor_cuda/include/tc/core.h:167:NDArray ew_nan_to_num(const NDArray& a, double nan, double posinf, double neginf);
+tensor_cuda/include/tc/ops.h:68:Tensor nan_to_num(const Tensor& a, double nan, double posinf, double neginf);
+tensor_cuda/tests/test_eng8a_gpu.py:434:# ENG8A-F3 GK3 (R-K1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+tensor_cuda/tests/test_eng8a_gpu.py:436:def test_gk3_nan_to_num_grad(dtype):
+tensor_cuda/tests/test_eng8a_gpu.py:446:    y = x.nan_to_num(1.5, 2.0, -3.0)
+tensor_cuda/tests/test_eng8a_gpu.py:449:    save(f"gk3_nan_to_num_fwd_{dtype}", y)
+tensor_cuda/tests/test_eng8a_gpu.py:455:    save(f"gk3_nan_to_num_grad_{dtype}", g)
+tensor_cuda/tests/test_eng8a_gpu.py:461:# ENG8A-F4 GL3 (R-L1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+tensor_cuda/tests/test_eng8a_gpu.py:464:def test_gl3_nan_to_num_grad_after_inplace_write(write, dtype):
+tensor_cuda/tests/test_eng8a_gpu.py:470:    y = x.nan_to_num()
+tensor_cuda/tests/test_eng8a_gpu.py:487:def test_gl3_nan_to_num_grad_high_rank(case):
+tensor_cuda/tests/test_eng8a_gpu.py:491:        y = x.nan_to_num()
+tensor_cuda/tests/test_eng8a_gpu.py:505:    y = x.nan_to_num(1.5, 2.0, -3.0)
+tensor_cuda/tests/test_eng8a_stand_in.py:1109:# ENG8A-F4 GL1 (REV4-F02, REV4-F03). Prior art: PyTorch's nan_to_num derivative (derivatives.yaml); CPython's
+tensor_cuda/tests/test_eng8a_stand_in.py:1137:    y = x.nan_to_num()
+tensor_cuda/tests/test_eng8a_stand_in.py:1195:def test_gl1_nan_to_num_rank_served(stand_in, case):
+tensor_cuda/tests/test_eng8a_stand_in.py:1238:    y = x.nan_to_num()
+tensor_cuda/tests/test_eng1.py:819:    win = np.nan_to_num(e5_windows(x64, k, s, p), nan=0.0)  # (N, C, OH, OW, k, k), padding reads 0
+rc=0 
+-- engine Tensor.nan_to_num callers in the package: 2
+tensor_cuda/tensor_cuda/functional.py:159:    clean = value.nan_to_num(0., 0., 0.)
+tensor_cuda/tensor_cuda/functional.py:192:    clean = value.nan_to_num(0., 0., 0.)
+-- test files calling Tensor.nan_to_num: tensor_cuda/tests/test_eng8a_gpu.py, tensor_cuda/tests/test_eng8a_stand_in.py
+-- F4 census re-check: the package callers are still functional.py:159 (_causal_pv: SDPA and quant.py) and :192 (_pv_hiding: _masked_pv and tc.causal_pv); functional.py is unchanged this round. The engine binding (bindings.cpp, Tensor.nan_to_num) calls tc::ops::nan_to_num (ops.cpp), the one changed function.
+
+== 1b. consumer roots (grep only; *.py *.cpp *.cu *.h *.cuh)
+-- /mnt/ForgeRealm/GraftRepository/core: rc=1 hits=0; outside artifacts/: 0 (numpy: 0); under artifacts/: 0 (binding-line copies: 0)
+-- /mnt/ForgeRealm/GRAPA-Native-LLM: rc=0 hits=104; outside artifacts/: 52 (numpy: 52); under artifacts/: 52 (binding-line copies: 52)
+-- /mnt/ForgeRealm/Project-Voice/engine: rc=1 hits=0; outside artifacts/: 0 (numpy: 0); under artifacts/: 0 (binding-line copies: 0)
+
+== 2. test files that reach nan_to_num (direct calls and its package callers)
+tensor_cuda/tests/bench_wo1a_sdpa.py
+tensor_cuda/tests/test_apa_int4_sdpa_noncausal.py
+tensor_cuda/tests/test_apa_ld1_pdwl.py
+tensor_cuda/tests/test_apa_ld2_pdwl.py
+tensor_cuda/tests/test_apa_mf2_1_gaps.py
+tensor_cuda/tests/test_apa_mf2_1_sentinel.py
+tensor_cuda/tests/test_apa_mf2_1_short.py
+tensor_cuda/tests/test_apa_mf2_2_n1.py
+tensor_cuda/tests/test_apa_mf2_2a_blocked.py
+tensor_cuda/tests/test_apa_mf2_2b_blocked.py
+tensor_cuda/tests/test_apa_mf2_2c_nits.py
+tensor_cuda/tests/test_apa_mf2_mask.py
+tensor_cuda/tests/test_apa_om135_imm.py
+tensor_cuda/tests/test_apa_pidv.py
+tensor_cuda/tests/test_apa_sp3_a4.py
+tensor_cuda/tests/test_apa_spd1.py
+tensor_cuda/tests/test_attention_phase5.py
+tensor_cuda/tests/test_eng1.py
+tensor_cuda/tests/test_eng8a_gpu.py
+tensor_cuda/tests/test_eng8a_stand_in.py
+tensor_cuda/tests/test_hy3d_engine_ops.py
+tensor_cuda/tests/test_qtile_attention.py
+rc=0 
+-- every test_*.py above is collected by the GM2 suite (cpu99_J) and the staged GM3 GPU suite (gpu_J); per-ID outcomes in GM2_CPU_COMPARE.json (0 existing IDs changed).

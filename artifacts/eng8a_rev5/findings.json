@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ENG8AREV5-F01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 256,
+    "summary": "A native grad-mode change during forward can register nan_to_num backward with an undefined mask, leading to a null Storage dereference.",
+    "producing_path": "Use the C++ entries in tc/ops.h:68 and tc/autograd.h:93-95 outside a callback. With global grad mode off, thread A calls tc::ops::nan_to_num(x,0,0,0) on a one-element CUDA float32 leaf requiring grad. After the false load at ops.cpp:256, thread B calls tc::set_grad_enabled(true) before A reaches autograd.cpp:106. A registers the closure and calls y.backward() alone. The undefined mask reshapes to [1] and passes the shape checks. where_nd calls c.data_ptr() with null storage.",
+    "evidence": "Source inference only. autograd.cpp:17-25,103-117,237-249, ops.cpp:255-260, include/tc/core.h:113-132, kernels.cu:81-88,682-684,1135-1140,1210-1225,1773-1775,1787-1799. H captured a defined input handle regardless of the mode check. No ordinary Python interleaving identified at bindings.cpp:2014-2015. No concurrent backward or tensor mutation required."
+  },
+  {
+    "id": "ENG8AREV5-F02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 256,
+    "summary": "Both named refusals can change a valid H message without a metaclass override of __name__, outside the stated R-L5 exception.",
+    "producing_path": "Define Label(str) with __format__ returning 'Alias'. Set Plain.__name__ = Label('Plain') on an ordinary class or OtherBad.__name__ = Label('OtherBad') on an np.int64 subclass with __index__ = None. Both metaclasses are type. Supply an instance in any of the three index positions. H prints '(got Alias)' and I prints '(got Plain)' or '(got OtherBad)'.",
+    "evidence": "CPU probe names.py exit 0 using Build I functional.py and H's two formatting expressions from the diff. functional.py:256,265,271 bypasses the str subclass formatter. INTENDED_CHANGES.json:3 restricts the exception to a metaclass override. GL1_CPU_ROWS.json:148-193 covers a raising formatter, whereas this formatter succeeds. Preserving arbitrary formatter output conflicts with R-L2's ban on running caller code."
+  }
+]

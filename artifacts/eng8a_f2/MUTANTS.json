@@ -1,0 +1,86 @@
+{
+ "written_utc": "2026-12-15T13:19:22.952486+00:00",
+ "rule": "KILLED = a registered killing assertion fails AND that row's captured stderr holds ENG8_MUTANT_LINE <id>. Killing assertions come from the order (GG5 table); added ones are listed as added. GPU-only kills are staged lines (mut_mG5).",
+ "base": "Build G sources /tmp/eng8af2_src_G",
+ "mutants": [
+  {
+   "id": "mG1",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: the operator.index conversion dropped (the caller's objects used again)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gg1_integer_dtype_hi[uint8-chunk_rows]: the hidden pattern equals the Python-int reference (chunk_rows=np.uint8: -chunk_rows - 1 wraps in _causal_hi)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    chunk_rows, first_query, window = (operator.index(arg) for arg in (chunk_rows, first_query, window))\n",
+     "new": "    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mG1\\n\")\n"
+    }
+   ]
+  },
+  {
+   "id": "mG2",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: np.timedelta64 admitted by the integer type gate again",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gg1_refusal[first_query-timedelta_D]: TypeError whose message starts 'causal_pv: first_query must be an int (got ' (fails: operator.index raises an unnamed TypeError)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "        if isinstance(arg, (bool, np.timedelta64)) or not isinstance(arg, (int, np.integer)):\n",
+     "new": "        import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mG2\\n\")\n        if isinstance(arg, bool) or not isinstance(arg, (int, np.integer)):\n"
+    }
+   ]
+  },
+  {
+   "id": "mG3",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: the full value formatted in the signed 64-bit range message",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gg1_refusal[first_query-huge_pos]: OverflowError naming causal_pv and first_query (fails: formatting 10**5000 raises CPython's digit-limit ValueError)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "        if not -2 ** 63 <= arg < 2 ** 63:\n            raise OverflowError(f\"causal_pv: {name} must fit a signed 64-bit integer (got {_int_text(arg)})\")\n",
+     "new": "        import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mG3\\n\")\n        if not -2 ** 63 <= arg < 2 ** 63:\n            raise OverflowError(f\"causal_pv: {name} must fit a signed 64-bit integer (got {arg})\")\n"
+    }
+   ]
+  },
+  {
+   "id": "mG4",
+   "file": "tensor_cuda/include/tc/bp_op_timing.h",
+   "mutation": "bp::Scope::~Scope calls end() during an unwind again (throws from the destructor)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gg2_bp_scope[gg2_unwind]: the child exits 0 with the original ValueError propagated and slot 0 (fails: std::terminate, child exit -6)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    if (std::uncaught_exceptions() > unwinding) drop(index);\n    else end(index);\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mG4\\n\");\n    end(index);\n"
+    },
+    {
+     "old": "#include <cstring>\n",
+     "new": "#include <cstring>\n#include <cstdio>\n"
+    }
+   ]
+  },
+  {
+   "id": "mG5",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_pv_hiding uses weights for every pattern (no tc.where detach)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gg4_rg2_masked_pv_weights_grad: weights gradient bitwise equal to the composed reference (fails: 0*inf NaN from unselected patterns)"
+   ],
+   "lane": "GPU (staged mut_mG5)",
+   "patch": [
+    {
+     "old": "        group_weights = tc.where(select, weights, weights.detach()) if grad else weights\n",
+     "new": "        import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mG5\\n\")\n        group_weights = weights\n"
+    }
+   ]
+  }
+ ]
+}

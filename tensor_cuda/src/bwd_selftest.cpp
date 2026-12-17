@@ -61,11 +61,13 @@ std::string expect_error(F&& fn, std::string_view message) {
   throw std::runtime_error("expected error missing: " + std::string(message));
 }
 
+// ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); P1T-FIX8 and ENG8-A R-A2.
 template <class F>
 void check(py::dict& checks, const char* name, F&& fn) {
   try {
     checks[py::str(name)] = py::dict("passed"_a = true, "detail"_a = fn());
   } catch (const std::exception& e) {
+    cudaGetLastError();
     checks[py::str(name)] = py::dict("passed"_a = false, "detail"_a = e.what());
   }
 }
@@ -112,8 +114,11 @@ void batch_mismatch(py::dict& checks) {
 int current_cuda_device() {
   int current;
   const auto status = cudaGetDevice(&current);
-  if (status != cudaSuccess)
-    throw std::runtime_error(std::string("cudaGetDevice: ") + cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string("cudaGetDevice: ") + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
   return current;
 }
 
@@ -157,7 +162,9 @@ bool has_cuda_device() {
     int version = 0;
     if (cudaDriverGetVersion(&version) == cudaSuccess && version == 0) return false;
   }
-  throw std::runtime_error(std::string("cudaGetDeviceCount: ") + cudaGetErrorString(status));
+  std::runtime_error report(std::string("cudaGetDeviceCount: ") + cudaGetErrorString(status));
+  cudaGetLastError();
+  throw report;
 }
 
 py::dict run_case(const std::string& name) {

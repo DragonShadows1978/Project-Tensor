@@ -1,0 +1,71 @@
+ENG8A-F2 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8A_F2_REV2_FIXES.md at 4633339b0; branch eng8a)
+
+2026-12-15 07:55 EST  Read HOUSE_RULES, AGENTS.md, the order, ENG8A_F1_REV1_FIXES.md (mechanism doc), ENG8A-REV2 REPORT.md +
+       findings.json, F1 GPU_VERDICT.json, F1 REPORT.md/LEDGER.txt and every scripts/eng8af1_*.py I copy from.
+08:00  L01 preflight (preflight_L01.txt): python 3.12.3 (numpy 2.4.2), gcc/g++ 13.3.0, nvcc 12.6.85, cmake 3.28.3,
+       strace 6.8, bwrap 0.9.0, forge-gpu-run --status (halted, budget 540, rc 0). NVMe 36,859,899,904 B free, /
+       54,516,793,344 B, MemAvailable 28.1 GB. Stand-in control row on Build F's package: 1 passed.
+08:01  L58 census (L58_CENSUS.txt, 371 lines): tensor_cuda/tensor_cuda has none; test_eng8a_{stand_in,gpu}.py only READ
+       CUDA_VISIBLE_DEVICES; scripts that set it set 99. No CPU row of mine imports a file that overrides it.
+08:02  GG0 on Build F (e34fea05..., functional.py b3e982f2...) BEFORE any edit (git status clean for tensor_cuda/{tensor_cuda,
+       src,include,tests}): scripts/eng8af2_gg0.py -> GG0_REPRODUCE_F.json. New row-support library AUX_BP (C++:
+       cudaMemGetInfo, cudaMemPoolGetAttribute host stubs for bp::sample). Every finding reproduced:
+       REV2-F01 unsigned chunk_rows: _causal_hi mismatches for uint8/16/32/64 at 36 of 66 GF3 points each; through
+       tc.causal_pv chunk_rows=np.uint8(4), first_query=0: hi [6]*8 vs reference [1,2,3,4,1,2,3,4].
+       REV2-F03 10**5000: ValueError "Exceeds the limit (4300 digits) ..." (no causal_pv, no argument name), 0 calls.
+       REV2-F04 timedelta64: D -> TypeError "int() argument must be ... not 'datetime.timedelta'" (unnamed); ns -> passes
+       the gate and reaches the scan and matmul (7 CUDA calls). chunk_rows timedelta -> UFuncTypeError (unnamed).
+       bp::Scope residual: unwind row child exit -6, "terminate called after throwing an instance of 'std::runtime_error'
+       what(): invalid argument"; normal exit (Scope, bp_end, bp_begin) RuntimeError "invalid argument", slot 1.
+       Prior art for AUX_BP: LD_PRELOAD interposition (this repo's stand-ins); LFI (Marinescu and Candea 2009, unverified).
+08:03-08:04  Product edits: functional.py (R-G1: timedelta64 refused with the int TypeError; operator.index conversion of all
+       three integer arguments right after the type checks; _int_text describes any value beyond 40 digits by sign and
+       bit length, used in every integer-formatting causal_pv message; hi - window on the converted int);
+       include/tc/bp_op_timing.h (R-G4: check() report, consume, raise; drop() for the unwinding Scope; ~Scope picks
+       drop or end by std::uncaught_exceptions()). Prior-art tags at each site (PEP 357, CVE-2020-10735, N4259, CUDA
+       error model). _causal_hi unchanged (it receives the converted ints).
+08:04  scripts/eng8af2_build.py, eng8af2_tree.py = the F1 scripts with path literals moved (COPIED_SCRIPTS.json).
+08:04-08:07  Build G: tree /tmp/eng8af2_src_G (4633339b0 + functional.py, bp_op_timing.h); configure+build exit 0 in their
+       own scopes; module 00dd2070...0fd0, source map 3ac6c607...1235; differs from F's source map in exactly those 2
+       files. L56(a) slip: the first `tree pkg` call passed the tensor_cuda subdir as the source root (FileNotFoundError,
+       nothing written); re-run with the tree root (PKG_G.json 08:07).
+08:07  GG0 probe on G (GG0_AFTER_G.json): every finding's signal gone (see report).
+08:08  CLEANUP_CENSUS.json (R-G3) written by reading (paths read 08:02-08:03, before the product edits): the 8 REV2-F05
+       paths, 11 fresh-read rows (search terms and files read listed in the file), F1's 26 non-bp rows carried after
+       re-reading; 45 rows (25 consume on failure, 12 cannot leave the slot set, 8 need the fix: F1's 5 already fixed,
+       the bp header's 3 fixed here). No tensor_cuda/src file needs a fix. Line references of the bp rows corrected
+       to the edited header the same minute.
+08:09-08:10  New test rows (additions only): test_eng8a_stand_in.py +224 (GG1 30 dtype rows, 21 refusal rows, 2 digit
+       boundary rows; GG2 5 rows; AUX_BP_SRC byte-identical to GG0's AUX_BP, sha256 72b63abe...), test_eng8a_gpu.py +26
+       (R-G2 row). Harness trial (not a gate): G 58/58 pass; F 35 pass, 23 fail (exactly the rows aimed at the findings).
+08:10  INTENDED_CHANGES.json written (13:10:58 UTC; 59 new IDs: 58 stand-in, 1 GPU), BEFORE the GG3 after-run.
+08:11  scripts/eng8af2_suite.py, eng8af2_compare.py = F1 copies, paths moved. Suite tree /tmp/eng8af2_tree_G differs from
+       F1's TREE_F in exactly 4 files (functional.py, bp_op_timing.h, the two test files).
+08:11-08:18  GG3 cpu99_G in its own scope (MemoryMax=12G, OOMPolicy=continue, nice 19, CUDA_VISIBLE_DEVICES=99): 6309 IDs,
+       3158 passed / 2451 failed / 700 skipped, the same collection error as F (test_selector_accuracy.py), 406 s, 0 tree
+       writes. Compare vs F1's recorded cpu99_F (L186 baseline): PASS, 59 differences = the 59 listed new IDs (58 passed,
+       1 skipped), 0 existing IDs changed (GG3_CPU_COMPARE.json).
+08:19  MUTANTS.json written (13:19:22 UTC), before any mutant ran (scripts/eng8af2_mutants.py = F1 copy, GG5 table).
+08:19-08:22  Python mutant packages mG1, mG2, mG3, mG5 (G module + patched functional.py); C++ mutant mG4 built in
+       /tmp/eng8af2_mut/build (module 404ee4fa...), source restored to G and sha-checked.
+08:22-08:23  CPU kills: mG1, mG2, mG3, mG4 KILLED, each with the marker in the killing row (MUTANT_RESULTS.json).
+08:23-08:26  GPU staging: eng8af2_gpu_step.py, eng8af2_gpu_line.py (stage -> GPU_LINES.json, 6 lines), eng8af2_gpu_verdict.py,
+       eng8af2_host_proof.py. HOST_PROOF.json: 33 step rows, all entry preconditions hold, each stops at its first
+       cuBLAS/cuBLASLt call; helpers and the verdict driver as expected. Observation: under the stand-in the mask slice
+       kernel does not run, so _pv_hiding saw 1 pattern for the R-G2 row; I added a host-side check of the uploaded mask
+       (3 distinct patterns) as that row's entry precondition and re-ran (a design change of my own script, not an
+       exception repair).
+08:26-08:31  LEASE_SIDE.json: gg4_G (32 rows), mut_mG5 (1 row), gpu_G_01 (suite part) from their sealed argv under bwrap,
+       no NVIDIA nodes, host-only lease-check stand-in: all exit 0 with RESULT.json; tmpfs over the sealed folders (the
+       empty parent folders artifacts/eng8a_f2/gpu and suite/gpu_G were created before the mounts, as in F1).
+08:31  Dry runs: 6/6 exit 78, budget 540 >= min, no governor or lease record (gpu_dry/).
+08:31  OPERAND_CENSUS.txt: tc.causal_pv, _masked_pv and _causal_hi have no caller outside functional.py in the package and
+       none in GRM core, GRAPA-Native-LLM or Project-Voice/engine. bp::Scope at ops.cpp:1014, autograd.cpp:88, :245,
+       bindings.cpp:209. bp_* bindings are used by GRAPA's scripts/bp_census_1*.py (and copies under its artifacts):
+       those see R-G4's change only on a failed runtime call.
+08:32  GG_CPU_ROWS.json (scripts/eng8af2_cpu_rows.py): G 58/58 pass; F 35 pass, 23 fail (the rows aimed at the findings).
+08:33  source.diff (f1df887e...), test_change.diff (b5cfb2dc...), COPIED_SCRIPTS.json. Scope audit: git status shows only the
+       4 tracked files and new eng8af2 scripts/artifacts; nothing under artifacts/eng8a_f1, artifacts/eng8a, build-eng8a/
+       {B,E,F} is newer than my first receipt; no __pycache__; scratch only /tmp/eng8af2_*.
+       Reachability note: rows == 0 never reaches _causal_hi (matmul.cu:364-367 returns no keys when plan.m == 0).
+Prior art: see the report's "Prior art" heading and each script's docstring. No GPU use, no git writes, nothing deleted.

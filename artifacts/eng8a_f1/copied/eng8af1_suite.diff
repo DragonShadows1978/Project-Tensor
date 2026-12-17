@@ -1,0 +1,121 @@
+--- scripts/eng8a_suite.py	2026-12-14 16:55:55.889116573 -0500
++++ scripts/eng8af1_suite.py	2026-12-15 06:18:04.207303252 -0500
+@@ -1,4 +1,5 @@
+-"""ENG8-A GA8/GA9 suite runner, copied from ENG5's scripts/eng5_suite.py (tensor_fork_apa_wt_eng5) with the changes
++"""ENG8A-F1 GF5/GF6 copy of scripts/eng8a_suite.py (changes listed in artifacts/eng8a_f1/COPIED_SCRIPTS.json:
++paths moved to this round, arm F overlays like arm E, a disk/memory floor check before each run). ENG8-A GA8/GA9 suite runner, copied from ENG5's scripts/eng5_suite.py (tensor_fork_apa_wt_eng5) with the changes
+ listed in artifacts/eng8a/COPIED_SCRIPTS.json: production's test suite (tensor_cuda/tests + tests/) per test ID for one
+ build, run inside that build's own suite tree instead of the worktree.
+ 
+@@ -11,10 +12,10 @@
+   and PYTHONPATH is the tree's tensor_cuda dir, so source-reading tests read the arm's own sources. The tree manifest
+   (sha256 of every file before the module copy) is written beside it and re-checked on every run.
+ - pytest options, identical for both builds: -q -p no:cacheprovider -rfE --rootdir=<tree>
+-  --basetemp=/tmp/eng8a_pt/<series>_<n> --junitxml -o junit_logging=all --continue-on-collection-errors;
++  --basetemp=/tmp/eng8af1_pt/<series>_<n> --junitxml -o junit_logging=all --continue-on-collection-errors;
+   excluded: tensor_cuda/tests/test_terrain_render.py (L40).
+ - --budget: GPU-line chunking (progress.json keeps the IDs already run; the next line continues).
+-- Writes artifacts/eng8a/suite/<series>/part_<n>/outcomes.json and the merged artifacts/eng8a/suite/<series>/outcomes.json.
++- Writes artifacts/eng8a_f1/suite/<series>/part_<n>/outcomes.json and the merged artifacts/eng8a_f1/suite/<series>/outcomes.json.
+ 
+ Prior art: pytest's hook API; ENG3/ENG5 suite runners (this repo), whose report plugin this copies. No other prior art
+ known to me.
+@@ -55,7 +56,7 @@
+ 
+ 
+ def tree_dir(arm):
+-    return f"/tmp/eng8a_tree_{arm}"
++    return f"/tmp/eng8af1_tree_{arm}"
+ 
+ 
+ def artifact_dirs():
+@@ -91,7 +92,7 @@
+     os.makedirs(tree)
+     tarfile.open(fileobj=io.BytesIO(git("archive", BASE, *PATHS, *arts))).extractall(tree, filter="data")
+     over = []
+-    if arm == "E":
++    if arm in ("E", "F"):
+         for rel in OVERLAY:
+             src = os.path.join(ROOT, rel)
+             files = [src] if os.path.isfile(src) else [os.path.join(d, n) for d, _, ns in os.walk(src) for n in ns
+@@ -105,7 +106,7 @@
+     rec = {"arm": arm, "base": BASE, "paths": PATHS, "artifact_dirs": arts, "rule": TREE_RULE, "overlay": over,
+            "files": len(man), "manifest_sha256": hashlib.sha256(json.dumps(man, sort_keys=True).encode()).hexdigest(),
+            "manifest": man}
+-    out = os.path.join(ROOT, f"artifacts/eng8a/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng8a_f1/suite/TREE_{arm}.json")
+     os.makedirs(os.path.dirname(out), exist_ok=True)
+     if os.path.exists(out):
+         old = json.load(open(out))
+@@ -118,7 +119,7 @@
+ 
+ def ensure_tree(arm):
+     tree = tree_dir(arm)
+-    out = os.path.join(ROOT, f"artifacts/eng8a/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng8a_f1/suite/TREE_{arm}.json")
+     if not os.path.isdir(tree):
+         build_tree(arm)
+     receipt = json.load(open(out))
+@@ -127,7 +128,7 @@
+     if moved:
+         raise SystemExit(f"REFUSED: {tree} differs from TREE_{arm}.json at {moved[:5]} ({len(moved)} files)")
+     want = receipt["manifest_sha256"]
+-    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8a/build/BUILD_{arm}.json")))
++    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8a_f1/build/BUILD_{arm}.json")))
+     mod = os.path.join(ROOT, "tensor_cuda/build-eng8a", arm, "module", SO)
+     if sha(mod) != rec["module_sha256"]:
+         raise SystemExit(f"REFUSED (L103): {mod} sha256 differs from BUILD_{arm}.json")
+@@ -189,11 +190,24 @@
+     def pytest_runtest_logfinish(self, nodeid, location):
+         if self.budget and time.monotonic() - self.t0 > self.budget and self._session is not None:
+             self.stopped = True
+-            self._session.shouldstop = f"eng8a budget {self.budget}s reached"
++            self._session.shouldstop = f"eng8af1 budget {self.budget}s reached"
++
++
++def floors():
++    with open("/proc/meminfo") as f:
++        avail = next(int(l.split()[1]) for l in f if l.startswith("MemAvailable"))
++    miss = [f"MemAvailable {avail} kB < 12 GB"] if avail < 12 * 1024 * 1024 else []
++    miss += [f"{p} free {shutil.disk_usage(p).free} B < {b} B" for p, b in (("/mnt/ForgeRealm", 25 * 10 ** 9), ("/", 20 * 10 ** 9))
++             if shutil.disk_usage(p).free < b]
++    if miss:
++        with open(os.path.join(ROOT, "artifacts/eng8a_f1/STOPPED.txt"), "a") as f:
++            f.write(f"{datetime.datetime.now(datetime.timezone.utc).isoformat()} STOP before a suite run: {'; '.join(miss)}\n")
++        raise SystemExit(f"STOP: {miss}")
+ 
+ 
+ def run(series, arm, budget):
+-    d = os.path.join(ROOT, "artifacts/eng8a/suite", series)
++    floors()
++    d = os.path.join(ROOT, "artifacts/eng8a_f1/suite", series)
+     os.makedirs(d, exist_ok=True)
+     prog_path = os.path.join(d, "progress.json")
+     prog = json.load(open(prog_path)) if os.path.exists(prog_path) else {"arm": arm, "parts": 0, "done": []}
+@@ -208,14 +222,14 @@
+     t0 = datetime.datetime.now(datetime.timezone.utc).isoformat()
+     pkg_parent = os.path.join(tree, "tensor_cuda")
+     os.environ["PYTHONPATH"] = pkg_parent
+-    os.environ["TMPDIR"] = "/tmp/eng8a_tmp/suite"
+-    os.makedirs("/tmp/eng8a_tmp/suite", exist_ok=True)
++    os.environ["TMPDIR"] = "/tmp/eng8af1_tmp/suite"
++    os.makedirs("/tmp/eng8af1_tmp/suite", exist_ok=True)
+     sys.path.insert(0, pkg_parent)
+     import tensor_cuda as tc
+     assert os.path.realpath(tc._C.__file__) == os.path.realpath(os.path.join(pkg_parent, "tensor_cuda", SO))
+     import pytest
+     args = ["-q", "-p", "no:cacheprovider", "-rfE", "--rootdir=" + tree,
+-            "--basetemp=/tmp/eng8a_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
++            "--basetemp=/tmp/eng8af1_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
+             "-o", "junit_logging=all", "--continue-on-collection-errors"]
+     for e in EXCLUDE:
+         args += ["--ignore=" + os.path.join(tree, e)]
+@@ -257,7 +271,7 @@
+         json.dump({"series": series, "arm": arm, "parts": n, "complete": prog["complete"], "counts": mc,
+                    "n_ids": len(merged), "collection_errors": coll, "outcomes": merged,
+                    "tree_writes_by_tests": sorted(set(allw))}, f, indent=1)
+-    print("ENG8A suite", series, arm, "part", n, "exit", rc, counts, "complete", prog["complete"],
++    print("ENG8AF1 suite", series, arm, "part", n, "exit", rc, counts, "complete", prog["complete"],
+           "collection errors", len(plugin.collection_errors), "tree writes", len(writes), flush=True)
+     return 0
+ 

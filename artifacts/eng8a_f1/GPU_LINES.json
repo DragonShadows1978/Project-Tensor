@@ -1,0 +1,181 @@
+{
+ "written_utc": "2026-12-15T11:43:10.806913+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8af1_gpu_line.py run <line> (preflight, then exactly 'command')",
+ "order": [
+  "gf4_F",
+  "gf4_E",
+  "ga45_F",
+  "mut_mF2",
+  "mut_mF6",
+  "gpu_F_01",
+  "gpu_F_02",
+  "gpu_F_03",
+  "gpu_F_04"
+ ],
+ "after_all": [
+  "python3 -B -P scripts/eng8af1_gpu_verdict.py   (-> artifacts/eng8a_f1/GPU_VERDICT.json: GF4, GF0-F02 on device, ga45 bitwise vs Build E's records, GPU mutants, GF6 per-ID compare)"
+ ],
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8a_f1/gpu/<line>/ to artifacts/eng8a_f1/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "estimate_basis": "ENG8-A T21b LINE_RUN times: ga4_E ~21 s, ga5_E ~8 s, mutant lines ~3 s, suite parts up to ~6.5 min (gpu_B_01 07:29 after cost_BE 01:03); gf4 lines add 14 rows at ~2-4 s each",
+ "lines": {
+  "gf4_F": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF4 (Build F): F01, F02, R-F5 autograd, C++ causal_pv extremes",
+   "expect": "all 14 rows pass",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8af1-gf4_F -- timeout 300s python3 -B -P scripts/eng8af1_gpu_step.py gf4_F",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gf4_F/",
+    "/tmp/eng8af1_pt/gpu_gf4_F_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gf4_F",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af1_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gf4_E": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF0 F02 device reproduction + GF4 contrast on Build E",
+   "expect": "F01 rows at 2**63-1 and 2**63-4 (4) and F02 rows with a 1-row query (2) FAIL; the other 8 pass",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8af1-gf4_E -- timeout 300s python3 -B -P scripts/eng8af1_gpu_step.py gf4_E",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gf4_E/",
+    "/tmp/eng8af1_pt/gpu_gf4_E_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gf4_E",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af1_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "ga45_F": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF4: ENG8-A's GA4 and GA5 rows re-run on Build F",
+   "expect": "all 17 rows pass; the 7 finite-V records equal Build E's recorded ones bitwise",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8af1-ga45_F -- timeout 300s python3 -B -P scripts/eng8af1_gpu_step.py ga45_F",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/ga45_F/",
+    "/tmp/eng8af1_pt/gpu_ga45_F_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight ga45_F",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af1_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "mut_mF2": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF7 mF2",
+   "expect": "both rows fail with marker ENG8_MUTANT_LINE mF2 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af1-mut_mF2 -- timeout 300s python3 -B -P scripts/eng8af1_gpu_step.py mut_mF2",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/mut_mF2/",
+    "/tmp/eng8af1_pt/gpu_mut_mF2_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight mut_mF2",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af1_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "mut_mF6": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF7 mF6",
+   "expect": "both rows fail with marker ENG8_MUTANT_LINE mF6 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af1-mut_mF6 -- timeout 300s python3 -B -P scripts/eng8af1_gpu_step.py mut_mF6",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/mut_mF6/",
+    "/tmp/eng8af1_pt/gpu_mut_mF6_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight mut_mF6",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af1_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_F_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF6",
+   "expect": "one budgeted part (360 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af1-gpu_F_01 -- timeout 500s python3 -B -P scripts/eng8af1_gpu_step.py gpu_F_01",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gpu_F_01/",
+    "artifacts/eng8a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng8af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gpu_F_01",
+   "post_device_steps": [
+    "eng8af1_suite.py per-ID plugin (driven on CPU by GF5's cpu99_F series)",
+    "eng8af1_compare.py gpu_E vs gpu_F (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_F_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF6",
+   "expect": "one budgeted part (360 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af1-gpu_F_02 -- timeout 500s python3 -B -P scripts/eng8af1_gpu_step.py gpu_F_02",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gpu_F_02/",
+    "artifacts/eng8a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng8af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gpu_F_02",
+   "post_device_steps": [
+    "eng8af1_suite.py per-ID plugin (driven on CPU by GF5's cpu99_F series)",
+    "eng8af1_compare.py gpu_E vs gpu_F (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_F_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF6",
+   "expect": "one budgeted part (360 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af1-gpu_F_03 -- timeout 500s python3 -B -P scripts/eng8af1_gpu_step.py gpu_F_03",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gpu_F_03/",
+    "artifacts/eng8a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng8af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gpu_F_03",
+   "post_device_steps": [
+    "eng8af1_suite.py per-ID plugin (driven on CPU by GF5's cpu99_F series)",
+    "eng8af1_compare.py gpu_E vs gpu_F (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_F_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF6",
+   "expect": "one budgeted part (360 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af1-gpu_F_04 -- timeout 500s python3 -B -P scripts/eng8af1_gpu_step.py gpu_F_04",
+   "write_once": [
+    "artifacts/eng8a_f1/gpu/gpu_F_04/",
+    "artifacts/eng8a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng8af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af1_gpu_line.py preflight gpu_F_04",
+   "post_device_steps": [
+    "eng8af1_suite.py per-ID plugin (driven on CPU by GF5's cpu99_F series)",
+    "eng8af1_compare.py gpu_E vs gpu_F (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  }
+ }
+}

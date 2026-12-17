@@ -1,0 +1,63 @@
+{
+ "arm": "I_hooked",
+ "pkg": "/tmp/eng8af5_repro/I_hooked/pkg",
+ "row": "A1:0:1",
+ "argv": [
+  "/usr/bin/python3",
+  "-B",
+  "-P",
+  "-X",
+  "faulthandler",
+  "/tmp/eng8af5_tmp/gm0/child_f5.py",
+  "/tmp/eng8af5_repro/I_hooked/pkg",
+  "A1:0:1"
+ ],
+ "faulthandler_run": {
+  "exit": -11,
+  "stdout": "ENG8AF5FWD {\"row\": \"A1:0:1\", \"module\": \"/tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\", \"forward\": {\"launches\": 1, \"allocs\": 1, \"mode_after\": true, \"y_requires_grad\": true, \"slot_after\": 0}}\n",
+  "stderr": "ENG8AF5_HOOK site=A mode=0 mask_defined=0\nENG8AF5_HOOK toggled site=A mode=1\nENG8AF5_HOOK site=B mode=1 mask_defined=0\nENG8AF5_HOOK result registered=1 mask_defined=0\nFatal Python error: Segmentation fault\n\nCurrent thread 0x00007633d12cb600 (most recent call first):\n  File \"/tmp/eng8af5_tmp/gm0/child_f5.py\", line 29 in <module>\n\nExtension modules: numpy._core._multiarray_umath, numpy.linalg._umath_linalg (total: 2)\n"
+ },
+ "gdb_run": {
+  "argv": [
+   "gdb",
+   "-q",
+   "-batch",
+   "-ex",
+   "set environment LD_PRELOAD=/tmp/eng8af5_tmp/gm0/fakert.so",
+   "-ex",
+   "set pagination off",
+   "-ex",
+   "run",
+   "-ex",
+   "bt 12",
+   "--args",
+   "/usr/bin/python3",
+   "-B",
+   "-P",
+   "-X",
+   "faulthandler",
+   "/tmp/eng8af5_tmp/gm0/child_f5.py",
+   "/tmp/eng8af5_repro/I_hooked/pkg",
+   "A1:0:1"
+  ],
+  "exit": 0,
+  "signal_lines": [
+   "Thread 1 \"python3\" received signal SIGSEGV, Segmentation fault."
+  ],
+  "backtrace": [
+   "#0  0x00007fffd359bb44 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "#1  0x00007fffd36a54da in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "#2  0x00007fffd3697451 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "#3  0x00007fffd36f0da1 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "#4  0x00007fffd3727d39 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "#5  0x000000000058216f in ?? ()",
+   "#6  0x0000000000548fb5 in _PyObject_MakeTpCall ()",
+   "#7  0x00000000005d710f in _PyEval_EvalFrameDefault ()",
+   "#8  0x00000000005d55eb in PyEval_EvalCode ()",
+   "#9  0x0000000000608852 in ?? ()",
+   "#10 0x00000000006b50d3 in ?? ()",
+   "#11 0x00000000006b4e3a in _PyRun_SimpleFileObject ()"
+  ],
+  "stdout_tail": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n[New Thread 0x7fffdc1ff6c0 (LWP 3378701)]\n[New Thread 0x7fffdb9fe6c0 (LWP 3378702)]\n[New Thread 0x7fffdb1fd6c0 (LWP 3378703)]\n[New Thread 0x7fffda9fc6c0 (LWP 3378704)]\n[New Thread 0x7fffda1fb6c0 (LWP 3378705)]\n[New Thread 0x7fffd99fa6c0 (LWP 3378706)]\n[New Thread 0x7fffd91f96c0 (LWP 3378708)]\n[New Thread 0x7fffd89f86c0 (LWP 3378710)]\n[New Thread 0x7fffd81f76c0 (LWP 3378712)]\n[New Thread 0x7fffd79f66c0 (LWP 3378713)]\n[New Thread 0x7fffd71f56c0 (LWP 3378714)]\nENG8AF5FWD {\"row\": \"A1:0:1\", \"module\": \"/tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\", \"forward\": {\"launches\": 1, \"allocs\": 1, \"mode_after\": true, \"y_requires_grad\": true, \"slot_after\": 0}}\n\nThread 1 \"python3\" received signal SIGSEGV, Segmentation fault.\n0x00007fffd359bb44 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#0  0x00007fffd359bb44 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#1  0x00007fffd36a54da in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#2  0x00007fffd3697451 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#3  0x00007fffd36f0da1 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#4  0x00007fffd3727d39 in ?? () from /tmp/eng8af5_repro/I_hooked/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\n#5  0x000000000058216f in ?? ()\n#6  0x0000000000548fb5 in _PyObject_MakeTpCall ()\n#7  0x00000000005d710f in _PyEval_EvalFrameDefault ()\n#8  0x00000000005d55eb in PyEval_EvalCode ()\n#9  0x0000000000608852 in ?? ()\n#10 0x00000000006b50d3 in ?? ()\n#11 0x00000000006b4e3a in _PyRun_SimpleFileObject ()\n"
+ }
+}

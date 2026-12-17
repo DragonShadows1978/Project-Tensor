@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="23" skipped="0" tests="58" time="32.763" timestamp="2026-12-15T08:32:10.169197-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int16-chunk_rows]" time="0.005" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int16-first_query]" time="0.003" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int16-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int32-chunk_rows]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int32-first_query]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int32-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int64-chunk_rows]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int64-first_query]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int64-window]" time="0.011" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int8-chunk_rows]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int8-first_query]" time="0.003" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[int8-window]" time="0.011" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[longlong-chunk_rows]" time="0.004" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[longlong-first_query]" time="0.003" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[longlong-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint16-chunk_rows]" time="0.001"><failure message="AssertionError: ('uint16', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)&#10;assert [[False], [False]] == [[True], [True]]&#10;  &#10;  At index 0 diff: [False] != [True]&#10;  Use -v to get more diff">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7911150f4980&gt;
+dtype = 'uint16', arg = 'chunk_rows'
+
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    @pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
+    def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
+        import numpy as np
+        from tensor_cuda import functional as F
+        t = {x.__name__: x for x in gg1_integer_types()}[dtype]
+        info = np.iinfo(t)
+        cap = {}
+    
+        def fake(w, v, keys, hidden):
+            cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    
+        monkeypatch.setattr(F, "_pv_hiding", fake)
+        checked = 0
+        for chunk in (1, 4):
+            for keys in (1, 6):
+                rows = 2 * chunk
+                monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
+                w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
+                v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
+                windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
+                for first in gf3_firsts(chunk, keys):
+                    for window in windows:
+                        if arg == "first_query" and not info.min &lt;= first &lt;= info.max:
+                            continue
+                        kw = {"chunk_rows": chunk, "first_query": first, "window": window}
+                        kw[arg] = t(kw[arg])
+                        cap.clear()
+                        tc.causal_pv(w, v, **kw)
+                        hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+                        lo = [max(0, h - window) if window &gt; 0 else 0 for h in hi]
+                        want = [[not lo[r] &lt;= j &lt; hi[r] for j in range(keys)] for r in range(rows)]
+&gt;                       assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
+E                       AssertionError: ('uint16', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)
+E                       assert [[False], [False]] == [[True], [True]]
+E                         
+E                         At index 0 diff: [False] != [True]
+E                         Use -v to get more diff
+
+tensor_cuda/tests/test_eng8a_stand_in.py:860: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint16-first_query]" time="0.002" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint16-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint32-chunk_rows]" time="0.001"><failure message="AssertionError: ('uint32', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)&#10;assert [[False], [False]] == [[True], [True]]&#10;  &#10;  At index 0 diff: [False] != [True]&#10;  Use -v to get more diff">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7911150f52e0&gt;
+dtype = 'uint32', arg = 'chunk_rows'
+
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    @pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
+    def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
+        import numpy as np
+        from tensor_cuda import functional as F
+        t = {x.__name__: x for x in gg1_integer_types()}[dtype]
+        info = np.iinfo(t)
+        cap = {}
+    
+        def fake(w, v, keys, hidden):
+            cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    
+        monkeypatch.setattr(F, "_pv_hiding", fake)
+        checked = 0
+        for chunk in (1, 4):
+            for keys in (1, 6):
+                rows = 2 * chunk
+                monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
+                w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
+                v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
+                windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
+                for first in gf3_firsts(chunk, keys):
+                    for window in windows:
+                        if arg == "first_query" and not info.min &lt;= first &lt;= info.max:
+                            continue
+                        kw = {"chunk_rows": chunk, "first_query": first, "window": window}
+                        kw[arg] = t(kw[arg])
+                        cap.clear()
+                        tc.causal_pv(w, v, **kw)
+                        hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+                        lo = [max(0, h - window) if window &gt; 0 else 0 for h in hi]
+                        want = [[not lo[r] &lt;= j &lt; hi[r] for j in range(keys)] for r in range(rows)]
+&gt;                       assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
+E                       AssertionError: ('uint32', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)
+E                       assert [[False], [False]] == [[True], [True]]
+E                         
+E                         At index 0 diff: [False] != [True]
+E                         Use -v to get more diff
+
+tensor_cuda/tests/test_eng8a_stand_in.py:860: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint32-first_query]" time="0.002" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint32-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint64-chunk_rows]" time="0.001"><failure message="AssertionError: ('uint64', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)&#10;assert [[False], [False]] == [[True], [True]]&#10;  &#10;  At index 0 diff: [False] != [True]&#10;  Use -v to get more diff">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7911150f5e80&gt;
+dtype = 'uint64', arg = 'chunk_rows'
+
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    @pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
+    def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
+        import numpy as np
+        from tensor_cuda import functional as F
+        t = {x.__name__: x for x in gg1_integer_types()}[dtype]
+        info = np.iinfo(t)
+        cap = {}
+    
+        def fake(w, v, keys, hidden):
+            cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    
+        monkeypatch.setattr(F, "_pv_hiding", fake)
+        checked = 0
+        for chunk in (1, 4):
+            for keys in (1, 6):
+                rows = 2 * chunk
+                monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
+                w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
+                v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
+                windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
+                for first in gf3_firsts(chunk, keys):
+                    for window in windows:
+                        if arg == "first_query" and not info.min &lt;= first &lt;= info.max:
+                            continue
+                        kw = {"chunk_rows": chunk, "first_query": first, "window": window}
+                        kw[arg] = t(kw[arg])
+                        cap.clear()
+                        tc.causal_pv(w, v, **kw)
+                        hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+                        lo = [max(0, h - window) if window &gt; 0 else 0 for h in hi]
+                        want = [[not lo[r] &lt;= j &lt; hi[r] for j in range(keys)] for r in range(rows)]
+&gt;                       assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
+E                       AssertionError: ('uint64', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)
+E                       assert [[False], [False]] == [[True], [True]]
+E                         
+E                         At index 0 diff: [False] != [True]
+E                         Use -v to get more diff
+
+tensor_cuda/tests/test_eng8a_stand_in.py:860: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint64-first_query]" time="0.003" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint64-window]" time="0.012" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint8-chunk_rows]" time="0.001"><failure message="AssertionError: ('uint8', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)&#10;assert [[False], [False]] == [[True], [True]]&#10;  &#10;  At index 0 diff: [False] != [True]&#10;  Use -v to get more diff">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7911150f7980&gt;
+dtype = 'uint8', arg = 'chunk_rows'
+
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    @pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
+    def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
+        import numpy as np
+        from tensor_cuda import functional as F
+        t = {x.__name__: x for x in gg1_integer_types()}[dtype]
+        info = np.iinfo(t)
+        cap = {}
+    
+        def fake(w, v, keys, hidden):
+            cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    
+        monkeypatch.setattr(F, "_pv_hiding", fake)
+        checked = 0
+        for chunk in (1, 4):
+            for keys in (1, 6):
+                rows = 2 * chunk
+                monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
+                w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
+                v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
+                windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
+                for first in gf3_firsts(chunk, keys):
+                    for window in windows:
+                        if arg == "first_query" and not info.min &lt;= first &lt;= info.max:
+                            continue
+                        kw = {"chunk_rows": chunk, "first_query": first, "window": window}
+                        kw[arg] = t(kw[arg])
+                        cap.clear()
+                        tc.causal_pv(w, v, **kw)
+                        hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+                        lo = [max(0, h - window) if window &gt; 0 else 0 for h in hi]
+                        want = [[not lo[r] &lt;= j &lt; hi[r] for j in range(keys)] for r in range(rows)]
+&gt;                       assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
+E                       AssertionError: ('uint8', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)
+E                       assert [[False], [False]] == [[True], [True]]
+E                         
+E                         At index 0 diff: [False] != [True]
+E                         Use -v to get more diff
+
+tensor_cuda/tests/test_eng8a_stand_in.py:860: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint8-first_query]" time="0.002" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[uint8-window]" time="0.013" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[ulonglong-chunk_rows]" time="0.001"><failure message="AssertionError: ('ulonglong', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)&#10;assert [[False], [False]] == [[True], [True]]&#10;  &#10;  At index 0 diff: [False] != [True]&#10;  Use -v to get more diff">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x791115102330&gt;
+dtype = 'ulonglong', arg = 'chunk_rows'
+
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    @pytest.mark.parametrize("dtype", [t.__name__ for t in gg1_integer_types()])
+    def test_gg1_integer_dtype_hi(monkeypatch, dtype, arg):
+        import numpy as np
+        from tensor_cuda import functional as F
+        t = {x.__name__: x for x in gg1_integer_types()}[dtype]
+        info = np.iinfo(t)
+        cap = {}
+    
+        def fake(w, v, keys, hidden):
+            cap["hidden"] = np.asarray(hidden).astype(bool).tolist()
+    
+        monkeypatch.setattr(F, "_pv_hiding", fake)
+        checked = 0
+        for chunk in (1, 4):
+            for keys in (1, 6):
+                rows = 2 * chunk
+                monkeypatch.setattr(tc._C, "_nonfinite_value_keys", lambda ww, vv, keys=keys: list(range(keys)))
+                w = tc.tensor(np.zeros((1, 1, rows, keys), np.float32), device="cpu")
+                v = tc.tensor(np.zeros((1, 1, keys, 4), np.float32), device="cpu")
+                windows = [0, 1, 3, min(int(info.max), 2 ** 63 - 1)] if arg == "window" else [0]
+                for first in gf3_firsts(chunk, keys):
+                    for window in windows:
+                        if arg == "first_query" and not info.min &lt;= first &lt;= info.max:
+                            continue
+                        kw = {"chunk_rows": chunk, "first_query": first, "window": window}
+                        kw[arg] = t(kw[arg])
+                        cap.clear()
+                        tc.causal_pv(w, v, **kw)
+                        hi = [min(max(first + r % chunk + 1, 0), keys) for r in range(rows)]
+                        lo = [max(0, h - window) if window &gt; 0 else 0 for h in hi]
+                        want = [[not lo[r] &lt;= j &lt; hi[r] for j in range(keys)] for r in range(rows)]
+&gt;                       assert cap.get("hidden") == want, (dtype, arg, chunk, keys, first, window, cap)
+E                       AssertionError: ('ulonglong', 'chunk_rows', 1, 1, -9223372036854775808, 0, ...)
+E                       assert [[False], [False]] == [[True], [True]]
+E                         
+E                         At index 0 diff: [False] != [True]
+E                         Use -v to get more diff
+
+tensor_cuda/tests/test_eng8a_stand_in.py:860: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[ulonglong-first_query]" time="0.002" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_integer_dtype_hi[ulonglong-window]" time="1.515" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-bool]" time="6.847" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-float]" time="3.788" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-huge_neg]" time="0.270"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert False&#10; +  where False = &lt;built-in method startswith of str object at 0x791112d848f0&gt;('causal_pv: causal PV row geometry: chunk_rows must be a positive divisor')&#10; +    where &lt;built-in method startswith of str object at 0x791112d848f0&gt; = 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit'.startswith">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'chunk_rows', case = 'huge_neg'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+&gt;           assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert False
+E            +  where False = &lt;built-in method startswith of str object at 0x791112d848f0&gt;('causal_pv: causal PV row geometry: chunk_rows must be a positive divisor')
+E            +    where &lt;built-in method startswith of str object at 0x791112d848f0&gt; = 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit'.startswith
+
+tensor_cuda/tests/test_eng8a_stand_in.py:880: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-huge_pos]" time="0.347"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert False&#10; +  where False = &lt;built-in method startswith of str object at 0x791112d84d50&gt;('causal_pv: causal PV row geometry: chunk_rows must be a positive divisor')&#10; +    where &lt;built-in method startswith of str object at 0x791112d84d50&gt; = 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit'.startswith">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'chunk_rows', case = 'huge_pos'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+&gt;           assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert False
+E            +  where False = &lt;built-in method startswith of str object at 0x791112d84d50&gt;('causal_pv: causal PV row geometry: chunk_rows must be a positive divisor')
+E            +    where &lt;built-in method startswith of str object at 0x791112d84d50&gt; = 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit'.startswith
+
+tensor_cuda/tests/test_eng8a_stand_in.py:880: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-str]" time="0.273" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-timedelta_D]" time="0.320"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'UFuncTypeError', 'message': &quot;ufunc 'remainder' cannot use operands with types dtype('int64') and dtype('&lt;m8[D]')&quot;, 'outcome': 'raised', ...}&#10;assert ('UFuncTypeError' == 'TypeError'&#10;  &#10;  - TypeError&#10;  + UFuncTypeError&#10;  ? +++++)">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'chunk_rows', case = 'timedelta_D'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'UFuncTypeError', 'message': "ufunc 'remainder' cannot use operands with types dtype('int64') and dtype('&lt;m8[D]')", 'outcome': 'raised', ...}
+E           assert ('UFuncTypeError' == 'TypeError'
+E             
+E             - TypeError
+E             + UFuncTypeError
+E             ? +++++)
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[chunk_rows-timedelta_ns]" time="0.294"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'UFuncTypeError', 'message': &quot;ufunc 'remainder' cannot use operands with types dtype('int64') and dtype('&lt;m8[ns]')&quot;, 'outcome': 'raised', ...}&#10;assert ('UFuncTypeError' == 'TypeError'&#10;  &#10;  - TypeError&#10;  + UFuncTypeError&#10;  ? +++++)">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'chunk_rows', case = 'timedelta_ns'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'UFuncTypeError', 'message': "ufunc 'remainder' cannot use operands with types dtype('int64') and dtype('&lt;m8[ns]')", 'outcome': 'raised', ...}
+E           assert ('UFuncTypeError' == 'TypeError'
+E             
+E             - TypeError
+E             + UFuncTypeError
+E             ? +++++)
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-bool]" time="0.303" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-float]" time="0.295" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-huge_neg]" time="0.297"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert 'ValueError' == 'OverflowError'&#10;  &#10;  - OverflowError&#10;  + ValueError">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'first_query', case = 'huge_neg'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+            assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+        else:
+&gt;           assert c["exc_type"] == "OverflowError", c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert 'ValueError' == 'OverflowError'
+E             
+E             - OverflowError
+E             + ValueError
+
+tensor_cuda/tests/test_eng8a_stand_in.py:882: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-huge_pos]" time="0.312"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert 'ValueError' == 'OverflowError'&#10;  &#10;  - OverflowError&#10;  + ValueError">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'first_query', case = 'huge_pos'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+            assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+        else:
+&gt;           assert c["exc_type"] == "OverflowError", c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert 'ValueError' == 'OverflowError'
+E             
+E             - OverflowError
+E             + ValueError
+
+tensor_cuda/tests/test_eng8a_stand_in.py:882: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-str]" time="1.439" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-timedelta_D]" time="1.209"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'TypeError', 'message': &quot;int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'&quot;, 'outcome': 'raised', ...}&#10;assert ('TypeError' == 'TypeError'&#10;  &#10;    TypeError and False)&#10; +  where False = &lt;built-in method startswith of str object at 0x791112d1f240&gt;('causal_pv: first_query must be an int (got ')&#10; +    where &lt;built-in method startswith of str object at 0x791112d1f240&gt; = &quot;int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'&quot;.startswith">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'first_query', case = 'timedelta_D'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'TypeError', 'message': "int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'", 'outcome': 'raised', ...}
+E           assert ('TypeError' == 'TypeError'
+E             
+E               TypeError and False)
+E            +  where False = &lt;built-in method startswith of str object at 0x791112d1f240&gt;('causal_pv: first_query must be an int (got ')
+E            +    where &lt;built-in method startswith of str object at 0x791112d1f240&gt; = "int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'".startswith
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[first_query-timedelta_ns]" time="0.384"><failure message="AssertionError: {'counts': {'calls': 7, 'injected': 0}, 'exc_type': 'RuntimeError', 'message': 'matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)', 'outcome': 'raised', ...}&#10;assert ('RuntimeError' == 'TypeError'&#10;  &#10;  - TypeError&#10;  + RuntimeError)">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'first_query', case = 'timedelta_ns'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 7, 'injected': 0}, 'exc_type': 'RuntimeError', 'message': 'matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)', 'outcome': 'raised', ...}
+E           assert ('RuntimeError' == 'TypeError'
+E             
+E             - TypeError
+E             + RuntimeError)
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-bool]" time="0.318" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-float]" time="0.389" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-huge_neg]" time="0.433"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert 'ValueError' == 'OverflowError'&#10;  &#10;  - OverflowError&#10;  + ValueError">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'window', case = 'huge_neg'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+            assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+        else:
+&gt;           assert c["exc_type"] == "OverflowError", c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert 'ValueError' == 'OverflowError'
+E             
+E             - OverflowError
+E             + ValueError
+
+tensor_cuda/tests/test_eng8a_stand_in.py:882: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-huge_pos]" time="0.382"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}&#10;assert 'ValueError' == 'OverflowError'&#10;  &#10;  - OverflowError&#10;  + ValueError">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'window', case = 'huge_pos'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+            assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+        elif arg == "chunk_rows":
+            assert c["exc_type"] == "ValueError", c
+            assert c["message"].startswith("causal_pv: causal PV row geometry: chunk_rows must be a positive divisor"), c
+        else:
+&gt;           assert c["exc_type"] == "OverflowError", c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'ValueError', 'message': 'Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit', 'outcome': 'raised', ...}
+E           assert 'ValueError' == 'OverflowError'
+E             
+E             - OverflowError
+E             + ValueError
+
+tensor_cuda/tests/test_eng8a_stand_in.py:882: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-str]" time="0.322" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-timedelta_D]" time="0.334"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'TypeError', 'message': &quot;int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'&quot;, 'outcome': 'raised', ...}&#10;assert ('TypeError' == 'TypeError'&#10;  &#10;    TypeError and False)&#10; +  where False = &lt;built-in method startswith of str object at 0x791112d1e5e0&gt;('causal_pv: window must be an int (got ')&#10; +    where &lt;built-in method startswith of str object at 0x791112d1e5e0&gt; = &quot;int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'&quot;.startswith">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'window', case = 'timedelta_D'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'TypeError', 'message': "int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'", 'outcome': 'raised', ...}
+E           assert ('TypeError' == 'TypeError'
+E             
+E               TypeError and False)
+E            +  where False = &lt;built-in method startswith of str object at 0x791112d1e5e0&gt;('causal_pv: window must be an int (got ')
+E            +    where &lt;built-in method startswith of str object at 0x791112d1e5e0&gt; = "int() argument must be a string, a bytes-like object or a real number, not 'datetime.timedelta'".startswith
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_refusal[window-timedelta_ns]" time="0.366"><failure message="AssertionError: {'counts': {'calls': 7, 'injected': 0}, 'exc_type': 'RuntimeError', 'message': 'matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)', 'outcome': 'raised', ...}&#10;assert ('RuntimeError' == 'TypeError'&#10;  &#10;  - TypeError&#10;  + RuntimeError)">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+arg = 'window', case = 'timedelta_ns'
+
+    @pytest.mark.parametrize("case", sorted(GG1_REFUSALS))
+    @pytest.mark.parametrize("arg", GG1_ARGS)
+    def test_gg1_refusal(stand_in, f2_aux, arg, case):
+        import re
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_{arg}:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised", c
+        if GG1_REFUSALS[case] == "TypeError":
+&gt;           assert c["exc_type"] == "TypeError" and c["message"].startswith(f"causal_pv: {arg} must be an int (got "), c
+E           AssertionError: {'counts': {'calls': 7, 'injected': 0}, 'exc_type': 'RuntimeError', 'message': 'matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)', 'outcome': 'raised', ...}
+E           assert ('RuntimeError' == 'TypeError'
+E             
+E             - TypeError
+E             + RuntimeError)
+
+tensor_cuda/tests/test_eng8a_stand_in.py:877: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_message_digit_boundary[digits40]" time="0.305" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg1_message_digit_boundary[digits41]" time="0.281"><failure message="AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'OverflowError', 'message': 'causal_pv: first_query must fit a signed 64-bit integer (got 10000000000000000000000000000000000000000)', 'outcome': 'raised', ...}&#10;assert 'causal_pv: f...000000000000)' == 'causal_pv: f... of 133 bits)'&#10;  &#10;  Skipping 51 identical leading characters in diff, use -v to show&#10;  - eger (got a positive integer of 133 bits)&#10;  + eger (got 10000000000000000000000000000000000000000)">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+case = 'digits41'
+
+    @pytest.mark.parametrize("case", ["digits40", "digits41"])
+    def test_gg1_message_digit_boundary(stand_in, f2_aux, case):
+        rec = run_row_f2(stand_in, f2_aux, f"gg1_first_query:{case}")
+        c = rec["call"]
+        assert c["outcome"] == "raised" and c["exc_type"] == "OverflowError", c
+        tail = "9" * 40 + ")" if case == "digits40" else f"a positive integer of {(10 ** 40).bit_length()} bits)"
+&gt;       assert c["message"] == "causal_pv: first_query must fit a signed 64-bit integer (got " + tail, c
+E       AssertionError: {'counts': {'calls': 0, 'injected': 0}, 'exc_type': 'OverflowError', 'message': 'causal_pv: first_query must fit a signed 64-bit integer (got 10000000000000000000000000000000000000000)', 'outcome': 'raised', ...}
+E       assert 'causal_pv: f...000000000000)' == 'causal_pv: f... of 133 bits)'
+E         
+E         Skipping 51 identical leading characters in diff, use -v to show
+E         - eger (got a positive integer of 133 bits)
+E         + eger (got 10000000000000000000000000000000000000000)
+
+tensor_cuda/tests/test_eng8a_stand_in.py:897: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg2_bp_scope[gg2_begin]" time="0.334"><failure message="AssertionError: {'counts': {'calls': 4, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}&#10;assert 1 == 0">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_begin'
+
+    @pytest.mark.parametrize("row", sorted(GG2))
+    def test_gg2_bp_scope(stand_in, f2_aux, row):
+        rec = run_row_f2(stand_in, f2_aux, row, timing=True)
+        assert rec["child_exit"] == 0, rec
+        c = rec["call"]
+        exc, text = GG2[row]
+        assert c["counts"]["injected"] &gt;= 1, c
+        assert c["outcome"] == "raised" and c["exc_type"] == exc and c["message"] == text, c
+&gt;       assert c["slot_after"] == 0, c
+E       AssertionError: {'counts': {'calls': 4, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}
+E       assert 1 == 0
+
+tensor_cuda/tests/test_eng8a_stand_in.py:916: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg2_bp_scope[gg2_end]" time="0.300"><failure message="AssertionError: {'counts': {'calls': 2, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}&#10;assert 1 == 0">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_end'
+
+    @pytest.mark.parametrize("row", sorted(GG2))
+    def test_gg2_bp_scope(stand_in, f2_aux, row):
+        rec = run_row_f2(stand_in, f2_aux, row, timing=True)
+        assert rec["child_exit"] == 0, rec
+        c = rec["call"]
+        exc, text = GG2[row]
+        assert c["counts"]["injected"] &gt;= 1, c
+        assert c["outcome"] == "raised" and c["exc_type"] == exc and c["message"] == text, c
+&gt;       assert c["slot_after"] == 0, c
+E       AssertionError: {'counts': {'calls': 2, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}
+E       assert 1 == 0
+
+tensor_cuda/tests/test_eng8a_stand_in.py:916: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg2_bp_scope[gg2_nested_normal_exit]" time="2.741"><failure message="AssertionError: {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_nested_normal_exit', ...}&#10;assert 'child_error' not in {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_nested_normal_exit', ...}">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_nested_normal_exit'
+
+    @pytest.mark.parametrize("row", sorted(GG2))
+    def test_gg2_bp_scope(stand_in, f2_aux, row):
+&gt;       rec = run_row_f2(stand_in, f2_aux, row, timing=True)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_eng8a_stand_in.py:910: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_nested_normal_exit', timing = True
+
+    def run_row_f2(stand_in, aux, row, timing=False):
+        env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+        if timing:
+            env["TC_OP_TIMING"] = "1"
+        p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F2, PKG_PARENT, row], env=env, capture_output=True,
+                           text=True, timeout=300)
+        lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF2ROW ")]
+        rec = json.loads(lines[-1][11:]) if lines else {"row": row, "child_error": p.returncode,
+                                                        "stderr_tail": p.stderr[-2000:]}
+        rec["child_exit"] = p.returncode
+        rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
+        out = os.environ.get("ENG8A_ROW_RECORD_DIR")
+        if out:
+            os.makedirs(out, exist_ok=True)
+            with open(os.path.join(out, row.replace(":", "__") + ".json"), "w") as f:
+                json.dump(rec, f, indent=1)
+&gt;       assert "child_error" not in rec, rec
+E       AssertionError: {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_nested_normal_exit', ...}
+E       assert 'child_error' not in {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_nested_normal_exit', ...}
+
+tensor_cuda/tests/test_eng8a_stand_in.py:815: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg2_bp_scope[gg2_scope_normal]" time="0.334"><failure message="AssertionError: {'counts': {'calls': 18, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}&#10;assert 1 == 0">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_scope_normal'
+
+    @pytest.mark.parametrize("row", sorted(GG2))
+    def test_gg2_bp_scope(stand_in, f2_aux, row):
+        rec = run_row_f2(stand_in, f2_aux, row, timing=True)
+        assert rec["child_exit"] == 0, rec
+        c = rec["call"]
+        exc, text = GG2[row]
+        assert c["counts"]["injected"] &gt;= 1, c
+        assert c["outcome"] == "raised" and c["exc_type"] == exc and c["message"] == text, c
+&gt;       assert c["slot_after"] == 0, c
+E       AssertionError: {'counts': {'calls': 18, 'injected': 1}, 'exc_type': 'RuntimeError', 'message': 'invalid argument', 'outcome': 'raised', ...}
+E       assert 1 == 0
+
+tensor_cuda/tests/test_eng8a_stand_in.py:916: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gg2_bp_scope[gg2_unwind]" time="6.680"><failure message="AssertionError: {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_unwind', ...}&#10;assert 'child_error' not in {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_unwind', ...}">stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+f2_aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_unwind'
+
+    @pytest.mark.parametrize("row", sorted(GG2))
+    def test_gg2_bp_scope(stand_in, f2_aux, row):
+&gt;       rec = run_row_f2(stand_in, f2_aux, row, timing=True)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_eng8a_stand_in.py:910: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stand_in = '/tmp/eng8af2_pt/cpu_rows_F/eng8a_fakert0/eng8_fakert.so'
+aux = '/tmp/eng8af2_pt/cpu_rows_F/eng8af2_aux0/eng8af2_aux_bp.so'
+row = 'gg2_unwind', timing = True
+
+    def run_row_f2(stand_in, aux, row, timing=False):
+        env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+        if timing:
+            env["TC_OP_TIMING"] = "1"
+        p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F2, PKG_PARENT, row], env=env, capture_output=True,
+                           text=True, timeout=300)
+        lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AF2ROW ")]
+        rec = json.loads(lines[-1][11:]) if lines else {"row": row, "child_error": p.returncode,
+                                                        "stderr_tail": p.stderr[-2000:]}
+        rec["child_exit"] = p.returncode
+        rec["markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG8_MUTANT_LINE" in l})
+        out = os.environ.get("ENG8A_ROW_RECORD_DIR")
+        if out:
+            os.makedirs(out, exist_ok=True)
+            with open(os.path.join(out, row.replace(":", "__") + ".json"), "w") as f:
+                json.dump(rec, f, indent=1)
+&gt;       assert "child_error" not in rec, rec
+E       AssertionError: {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_unwind', ...}
+E       assert 'child_error' not in {'child_error': -6, 'child_exit': -6, 'markers': [], 'row': 'gg2_unwind', ...}
+
+tensor_cuda/tests/test_eng8a_stand_in.py:815: AssertionError</failure></testcase></testsuite></testsuites>

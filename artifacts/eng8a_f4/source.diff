@@ -1,0 +1,59 @@
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index cea818d1f..ec7a178af 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -248,13 +248,16 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
+ Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
+ Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
+ Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
+-// ENG8A-F3 R-K1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
++// ENG8A-F3 R-K1, ENG8A-F4 R-L1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml),
++// which saves self under a version counter; here the mask is taken at forward time instead (no prior art known to me).
+ Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
+   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
+-  NDArray ad = a.data();
+-  return Tensor::from_op(out, {a}, "nan_to_num", [a, ad](const NDArray& g) {
+-    NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
+-    a.v->accumulate_grad(where_nd(ew_unary(ad, U_ISFINITE), g, z));
++  NDArray finite;
++  if (tc::grad_enabled() && a.v && a.v->requires_grad) finite = ew_unary(a.data(), U_ISFINITE);
++  return Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
++    const Shape flat{g.numel()};
++    NDArray z = NDArray::zeros(flat, g.dtype, g.device);
++    a.v->accumulate_grad(where_nd(finite.reshape({finite.numel()}), g.reshape(flat), z).reshape(g.shape));
+   });
+ }
+ Tensor reciprocal(const Tensor& a) {
+diff --git a/tensor_cuda/tensor_cuda/functional.py b/tensor_cuda/tensor_cuda/functional.py
+index 16bbc05b8..e86e6aa07 100644
+--- a/tensor_cuda/tensor_cuda/functional.py
++++ b/tensor_cuda/tensor_cuda/functional.py
+@@ -249,19 +249,26 @@ def _int_text(value):
+     return f"a {'negative' if value < 0 else 'positive'} integer of {value.bit_length()} bits"
+ 
+ 
++# ENG8A-F4 R-L2. Prior art: CPython's type.__name__ getset descriptor (Objects/typeobject.c); no other prior art
++# known to me.
++def _type_name(arg):
++    """The name stored in type(arg)'s own __name__ slot, as an exact str."""
++    return str.__str__(type.__dict__["__name__"].__get__(type(arg)))
++
++
+ # ENG8A-F2 R-G1, ENG8A-F3 R-K2. Prior art: Python's operator.index protocol (PEP 357).
+ def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+     """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
+     named = (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window))
+     for name, arg in named:
+         if isinstance(arg, (bool, np.timedelta64)) or not isinstance(arg, (int, np.integer)):
+-            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
++            raise TypeError(f"causal_pv: {name} must be an int (got {_type_name(arg)})")
+     converted = []
+     for name, arg in named:
+         try:
+             converted.append(operator.index(arg))
+         except Exception as exc:
+-            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})") from exc
++            raise TypeError(f"causal_pv: {name} must be an int (got {_type_name(arg)})") from exc
+     chunk_rows, first_query, window = converted
+     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
+         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")

@@ -1,0 +1,638 @@
+{
+ "scope": "R-M2: forwards in tensor_cuda/src/ (and the headers in tensor_cuda/include/) that read grad_enabled() or a parent's requires_grad themselves, besides from_op and attach_vjp, and couple that read to what from_op registers",
+ "method": "git ls-files of tensor_cuda/src and tensor_cuda/include at the worktree (Build J's sources); regex grad_enabled|requires_grad|NoGradGuard|GradGuard; every hit classified by exactly one rule; every rule used",
+ "split_decisions": [
+  {
+   "op": "tc::ops::nan_to_num",
+   "build_I_locator": "tensor_cuda/src/ops.cpp:256 (HEAD = Build I)",
+   "class": "split decision coupled to from_op's registration (R-M1 class)",
+   "status": "fixed this round (R-M1)",
+   "build_J": "tensor_cuda/src/ops.cpp:254-264: no grad-mode or requires_grad read inside nan_to_num (0 hits); the mask follows `if (r.v->grad_fn)` after from_op",
+   "build_J_hits_inside": []
+  }
+ ],
+ "split_decisions_fixed": [
+  "tc::ops::nan_to_num"
+ ],
+ "split_decisions_open": [],
+ "checkpoint_note": "bindings.cpp checkpoint_py reads requires_grad and grad mode (req) and then calls from_op, which reads the mode again. The two reads only choose the path: when req is false fn runs directly and from_op is not called; when req is true fn, inputs and revisions are taken unconditionally before from_op, so a backward from_op registers always has its state. A toggle between the reads gives either fn's own graph (off->on) or no backward (on->off). Listed, unchanged.",
+ "single_read_guards": [
+  [
+   "arena_row_pair_transaction",
+   638
+  ],
+  [
+   "evict_row_pairs",
+   613
+  ],
+  [
+   "evict_rows",
+   503
+  ],
+  [
+   "export_rope_rows",
+   531
+  ],
+  [
+   "export_row_pair",
+   543
+  ],
+  [
+   "export_row_pairs",
+   560
+  ],
+  [
+   "export_rows",
+   522
+  ],
+  [
+   "splice_rows",
+   494
+  ],
+  [
+   "swap_row_pairs_with_rope",
+   587
+  ],
+  [
+   "write_rows",
+   486
+  ]
+ ],
+ "hit_counts_by_class": {
+  "Variable field": 1,
+  "declaration": 3,
+  "accessor": 2,
+  "comment, not a read": 3,
+  "NoGradGuard: sets and restores the mode, no decision": 1,
+  "NoGradGuard: sets and restores the mode": 2,
+  "the global mode and its accessors (autograd.cpp:16-25)": 3,
+  "the global mode and its accessors": 2,
+  "leaf constructor: sets the flag": 2,
+  "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): Tensor::from_op's one read": 1,
+  "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): from_op": 3,
+  "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp's value check": 1,
+  "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp": 2,
+  "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp (its state is attached only when from_op registered: `if (result.v->grad_fn) result.v->attached_vjp = ...`)": 1,
+  "backward traversal (backward time)": 1,
+  "tensor_from_numpy argument (leaf flag)": 1,
+  "tensor_from_numpy (leaf flag)": 1,
+  "checkpoint_py: two reads, path choice only: every state the registered closure captures is taken on the path that calls from_op": 2,
+  "checkpoint_py forward: fn runs under a set/restore guard, no decision": 1,
+  "checkpoint backward closure (backward time)": 7,
+  "Python property accessor": 3,
+  "binding argument default": 1,
+  "module export of the mode": 2,
+  "self-test entry: sets and restores the mode, no decision": 4,
+  "self-test entry: sets and restores the mode": 1,
+  "self-test check of attach_vjp's result": 1,
+  "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)": 10
+ },
+ "hits": [
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 42,
+   "text": "bool requires_grad = false;",
+   "function": "void",
+   "class": "Variable field",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 63,
+   "text": "static Tensor make(NDArray data, bool requires_grad);",
+   "function": "void",
+   "class": "declaration",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 77,
+   "text": "bool requires_grad() const { return v->requires_grad; }",
+   "function": "void",
+   "class": "accessor",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 78,
+   "text": "void set_requires_grad(bool r) { v->requires_grad = r; }",
+   "function": "void",
+   "class": "accessor",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 93,
+   "text": "// Global no_grad flag (mirrors is_grad_enabled / no_grad).",
+   "function": "void",
+   "class": "comment, not a read",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 94,
+   "text": "bool grad_enabled();",
+   "function": "grad_enabled",
+   "class": "declaration",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 95,
+   "text": "void set_grad_enabled(bool enabled);",
+   "function": "set_grad_enabled",
+   "class": "declaration",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 97,
+   "text": "struct NoGradGuard {",
+   "function": "set_grad_enabled",
+   "class": "NoGradGuard: sets and restores the mode, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 99,
+   "text": "NoGradGuard() : prev(grad_enabled()) { set_grad_enabled(false); }",
+   "function": "set_grad_enabled",
+   "class": "NoGradGuard: sets and restores the mode",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/include/tc/autograd.h",
+   "line": 100,
+   "text": "~NoGradGuard() { set_grad_enabled(prev); }",
+   "function": "set_grad_enabled",
+   "class": "NoGradGuard: sets and restores the mode",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 17,
+   "text": "static std::atomic<bool> g_grad_enabled{true};",
+   "function": null,
+   "class": "the global mode and its accessors (autograd.cpp:16-25)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 19,
+   "text": "bool grad_enabled() {",
+   "function": "grad_enabled",
+   "class": "the global mode and its accessors",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 20,
+   "text": "return callback_grad_mode.value_or(g_grad_enabled.load());",
+   "function": "grad_enabled",
+   "class": "the global mode and its accessors (autograd.cpp:16-25)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 22,
+   "text": "void set_grad_enabled(bool e) {",
+   "function": "set_grad_enabled",
+   "class": "the global mode and its accessors",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 24,
+   "text": "else g_grad_enabled.store(e);",
+   "function": "set_grad_enabled",
+   "class": "the global mode and its accessors (autograd.cpp:16-25)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 95,
+   "text": "Tensor Tensor::make(NDArray data, bool requires_grad) {",
+   "function": "Tensor::make",
+   "class": "leaf constructor: sets the flag",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 98,
+   "text": "v->requires_grad = requires_grad;",
+   "function": "Tensor::make",
+   "class": "leaf constructor: sets the flag",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 106,
+   "text": "if (grad_enabled())",
+   "function": "Tensor::from_op",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): Tensor::from_op's one read",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 107,
+   "text": "for (auto& p : parents) if (p.v && p.v->requires_grad) { req = true; break; }",
+   "function": "Tensor::from_op",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): from_op",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 111,
+   "text": "v->requires_grad = req;",
+   "function": "Tensor::from_op",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): from_op",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 115,
+   "text": "if (p.v && p.v->requires_grad) v->parents.push_back(p.v);",
+   "function": "Tensor::from_op",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): from_op",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 129,
+   "text": "if (!value.defined() || !value.data().defined() || value.requires_grad() ||",
+   "function": "Tensor::attach_vjp",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp's value check",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 141,
+   "text": "state->active.push_back(input.requires_grad());",
+   "function": "Tensor::attach_vjp",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 143,
+   "text": "any_active |= input.requires_grad();",
+   "function": "Tensor::attach_vjp",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 145,
+   "text": "if (!grad_enabled() || !any_active) return value;",
+   "function": "Tensor::attach_vjp",
+   "class": "excluded by R-M2 (from_op or attach_vjp, the registration decision itself): attach_vjp (its state is attached only when from_op registered: `if (result.v->grad_fn) result.v->attached_vjp = ...`)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "line": 221,
+   "text": "if (p && p->requires_grad && !visited.count(p)) {",
+   "function": "Tensor::backward_impl",
+   "class": "backward traversal (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 102,
+   "text": "Tensor tensor_from_numpy(py::array arr, const std::string& device, bool requires_grad) {",
+   "function": "tensor_from_numpy",
+   "class": "tensor_from_numpy argument (leaf flag)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 110,
+   "text": "return Tensor::make(nd, requires_grad);",
+   "function": "tensor_from_numpy",
+   "class": "tensor_from_numpy (leaf flag)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 148,
+   "text": "for (auto& t : inputs) any_req = any_req || t.requires_grad();",
+   "function": "checkpoint_py",
+   "class": "checkpoint_py: two reads, path choice only: every state the registered closure captures is taken on the path that calls from_op",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 149,
+   "text": "bool req = grad_enabled() && any_req;",
+   "function": "checkpoint_py",
+   "class": "checkpoint_py: two reads, path choice only: every state the registered closure captures is taken on the path that calls from_op",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 178,
+   "text": "NoGradGuard guard;",
+   "function": "checkpoint_py",
+   "class": "checkpoint_py forward: fn runs under a set/restore guard, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 201,
+   "text": "replay_inputs.push_back(Tensor::make(t.data(), t.requires_grad()));",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 204,
+   "text": "bool prev = grad_enabled();",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 205,
+   "text": "set_grad_enabled(true);",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 212,
+   "text": "set_grad_enabled(prev);",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 220,
+   "text": "set_grad_enabled(prev);",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 223,
+   "text": "set_grad_enabled(prev);",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 226,
+   "text": "if (inputs[i].requires_grad() && replay_inputs[i].grad().defined()) {",
+   "function": "checkpoint_py",
+   "class": "checkpoint backward closure (backward time)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 1909,
+   "text": ".def_property(\"requires_grad\",",
+   "function": "PYBIND11_MODULE",
+   "class": "Python property accessor",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 1910,
+   "text": "[](Tensor& t) { return t.requires_grad(); },",
+   "function": "PYBIND11_MODULE",
+   "class": "Python property accessor",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 1911,
+   "text": "[](Tensor& t, bool r) { t.set_requires_grad(r); })",
+   "function": "PYBIND11_MODULE",
+   "class": "Python property accessor",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 2099,
+   "text": "py::arg(\"requires_grad\") = false);",
+   "function": "PYBIND11_MODULE",
+   "class": "binding argument default",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 2729,
+   "text": "m.def(\"is_grad_enabled\", &grad_enabled);",
+   "function": "PYBIND11_MODULE",
+   "class": "module export of the mode",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bindings.cpp",
+   "line": 2730,
+   "text": "m.def(\"set_grad_enabled\", &set_grad_enabled);",
+   "function": "PYBIND11_MODULE",
+   "class": "module export of the mode",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 33,
+   "text": "struct SelfTestGradGuard {",
+   "function": "matmul_backward",
+   "class": "self-test entry: sets and restores the mode, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 34,
+   "text": "const bool previous = grad_enabled();",
+   "function": "matmul_backward",
+   "class": "self-test entry: sets and restores the mode",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 35,
+   "text": "SelfTestGradGuard() { set_grad_enabled(true); }",
+   "function": "matmul_backward",
+   "class": "self-test entry: sets and restores the mode, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 36,
+   "text": "~SelfTestGradGuard() { set_grad_enabled(previous); }",
+   "function": "matmul_backward",
+   "class": "self-test entry: sets and restores the mode, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 82,
+   "text": "if (!Tensor::attach_vjp(adjacent, {x}, identity, \"adjacent\").requires_grad())",
+   "function": "partial_overlap",
+   "class": "self-test check of attach_vjp's result",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "line": 171,
+   "text": "const SelfTestGradGuard grad_on;",
+   "function": "run_case",
+   "class": "self-test entry: sets and restores the mode, no decision",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 478,
+   "text": "// (RMSNormTC guards on is_grad_enabled). Loud failure > silent wrong grad.",
+   "function": "rms_norm",
+   "class": "comment, not a read",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 486,
+   "text": "if (tc::grad_enabled())",
+   "function": "write_rows",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 494,
+   "text": "if (tc::grad_enabled())",
+   "function": "splice_rows",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 503,
+   "text": "if (tc::grad_enabled())",
+   "function": "evict_rows",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 515,
+   "text": "// Inference-only fusion (callers guard on is_grad_enabled and fall",
+   "function": "rope_apply",
+   "class": "comment, not a read",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 522,
+   "text": "if (tc::grad_enabled())",
+   "function": "export_rows",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 531,
+   "text": "if (tc::grad_enabled())",
+   "function": "export_rope_rows",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 543,
+   "text": "if (tc::grad_enabled())",
+   "function": "export_row_pair",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 560,
+   "text": "if (tc::grad_enabled())",
+   "function": "export_row_pairs",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 587,
+   "text": "if (tc::grad_enabled())",
+   "function": "swap_row_pairs_with_rope",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 613,
+   "text": "if (tc::grad_enabled())",
+   "function": "evict_row_pairs",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  },
+  {
+   "file": "tensor_cuda/src/ops.cpp",
+   "line": 638,
+   "text": "if (tc::grad_enabled())",
+   "function": "arena_row_pair_transaction",
+   "class": "single-read guard: inference-only refusal, the op registers no backward (Tensor::make(..., false) or in place)",
+   "status": "unchanged"
+  }
+ ],
+ "outside_root_package_hits": {
+  "note": "tensor_cuda/tensor_cuda is outside R-M2's root (tensor_cuda/src/). functional.py:167 (_causal_pv) and :194 (_pv_hiding) read is_grad_enabled() and weights.requires_grad to choose a gradient-routing composition (weights.detach() slices / tc.where) before the native ops' from_op reads the mode again; a native-thread toggle between them changes which rows route a gradient. Listed for the lead; not changed (functional.py is not in this round's writable set).",
+  "hits": [
+   {
+    "file": "tensor_cuda/tensor_cuda/__init__.py",
+    "line": 1534,
+    "text": "def is_grad_enabled():"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/__init__.py",
+    "line": 1535,
+    "text": "return _C.is_grad_enabled()"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/__init__.py",
+    "line": 1540,
+    "text": "prev = _C.is_grad_enabled()"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/__init__.py",
+    "line": 1568,
+    "text": "\"synchronize\", \"empty_cache\", \"set_alloc_pooling\", \"no_grad\", \"is_grad_enabled\", \"nn\", \"optim\", \"functional\","
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 167,
+    "text": "if tc.is_grad_enabled() and weights.requires_grad:"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 194,
+    "text": "grad = tc.is_grad_enabled() and weights.requires_grad"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 313,
+    "text": "if (not is_causal and attn_mask is None and not tc.is_grad_enabled()"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 324,
+    "text": "and not tc.is_grad_enabled()):"
+   },
+   {
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 345,
+    "text": "if hasattr(tc, \"causal_softmax\") and not tc.is_grad_enabled():"
+   }
+  ]
+ }
+}

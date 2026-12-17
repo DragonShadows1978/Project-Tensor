@@ -1,0 +1,306 @@
+{
+ "written": "2026-12-15T11:06:08.679886+00:00",
+ "order": "ENG8A-F1 R-F3",
+ "base": "83d32225b (Build E sources)",
+ "method": "read, not text-scanned: every destructor (grep '~Name(' over tensor_cuda/src and include), every catch block (grep 'catch ('), every RAII/unique_ptr/shared_ptr deleter and every cleanup-call site (cudaFree/FreeAsync/EventDestroy/StreamDestroy) in tensor_cuda/src was opened and read; S0's SLOT_CENSUS.json was not used for classification",
+ "classes": [
+  "consumes on failure",
+  "needs the fix",
+  "cannot leave the slot set"
+ ],
+ "rows": [
+  {
+   "site": "tensor_cuda/src/kernels.cu:6681-6684",
+   "kind": "destructor ~ApaDfStageTimer (runs on unwind after finish()/ctor raise and on normal exit)",
+   "cuda_calls": [
+    "cudaEventDestroy x2"
+   ],
+   "classification": "needs the fix",
+   "why": "both destroys ignore their status; a failure leaves the slot set (ENG8AREV1-F04; S0 census class 'assigned' was a text-scan miss)",
+   "action": "FIXED (R-F3)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:691-701",
+   "kind": "destructor ~BackwardGemm (unwind of initialize() inside backward_gemm(), ops.cpp:776-778; static map teardown)",
+   "cuda_calls": [
+    "cudaGetDevice",
+    "cudaSetDevice x2",
+    "cudaFree"
+   ],
+   "classification": "needs the fix",
+   "why": "early returns on a failed cudaGetDevice/cudaSetDevice and an ignored cudaFree/restore leave the slot set (ENG8AREV1-F07)",
+   "action": "FIXED (R-F3)"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:64-71",
+   "kind": "catch block in check() (returns a failed record instead of raising)",
+   "cuda_calls": [
+    "none directly; catches failures of current_cuda_device / matmul_backward / to_host inside the lambdas"
+   ],
+   "classification": "needs the fix",
+   "why": "ruled by R-F3: consume before returning the failed record (a report-building bad_alloc after a failed call leaves the slot set and reaches here)",
+   "action": "FIXED (R-F3)"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:114-116",
+   "kind": "raise path current_cuda_device() (inside check() lambdas)",
+   "cuda_calls": [
+    "cudaGetDevice"
+   ],
+   "classification": "needs the fix",
+   "why": "throws without consuming (S0 raises_slot_kept #1; ENG8AREV1-F03)",
+   "action": "FIXED (R-F3, R-A2 form)"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:147-161",
+   "kind": "raise path has_cuda_device() after cudaErrorInsufficientDriver",
+   "cuda_calls": [
+    "cudaGetDeviceCount (consumed at :154)",
+    "cudaDriverGetVersion"
+   ],
+   "classification": "needs the fix",
+   "why": "a failing cudaDriverGetVersion re-sets the slot after :154 and :160 throws without consuming",
+   "action": "FIXED (R-F3)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:456-466",
+   "kind": "destructor ~CheckedDeviceGuard (also eb3.cuh:835 TicketDeviceGuard alias)",
+   "cuda_calls": [
+    "cudaSetDevice"
+   ],
+   "classification": "consumes on failure",
+   "why": "cudaGetLastError at :463 after note_core_unraisable",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:601-636",
+   "kind": "destructor Storage::~Storage",
+   "cuda_calls": [
+    "cudaFree / cudaFreeAsync",
+    "drain_device_legacy_stream (external)"
+   ],
+   "classification": "consumes on failure",
+   "why": "note_storage_free_failure consumes (:591); the external path's drain consumes (:394-395) and its restore consumes (:401)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:375-407",
+   "kind": "cleanup drain_device_legacy_stream (called only from ~Storage)",
+   "cuda_calls": [
+    "cudaGetDevice",
+    "cudaSetDevice x2",
+    "cudaStreamSynchronize"
+   ],
+   "classification": "consumes on failure",
+   "why": "each failure recorded then cudaGetLastError (:395, :401)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4166",
+   "kind": "catch(...) in apa_selective_bwd_bk2_cuda (rethrows)",
+   "cuda_calls": [
+    "cudaEventDestroy"
+   ],
+   "classification": "consumes on failure",
+   "why": "if(...!=cudaSuccess) cudaGetLastError() (ENG8-A R-A3)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4167",
+   "kind": "normal-exit cleanup bk2 events",
+   "cuda_calls": [
+    "cudaEventDestroy"
+   ],
+   "classification": "consumes on failure",
+   "why": "ENG8-A R-A3",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4369",
+   "kind": "catch(...) in apa_selective_bwd_bk3_cuda (rethrows)",
+   "cuda_calls": [
+    "cudaEventDestroy"
+   ],
+   "classification": "consumes on failure",
+   "why": "ENG8-A R-A3",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4370",
+   "kind": "normal-exit cleanup bk3 events",
+   "cuda_calls": [
+    "cudaEventDestroy"
+   ],
+   "classification": "consumes on failure",
+   "why": "ENG8-A R-A3",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:845,851,852",
+   "kind": "error-path cleanup in ticket_buffer (raises after)",
+   "cuda_calls": [
+    "cudaFree(next)",
+    "cudaDeviceSynchronize",
+    "cudaFree(slot.buffer)"
+   ],
+   "classification": "consumes on failure",
+   "why": "report built, cudaFree(next), cudaGetLastError(), throw (ENG8-A R-A2/R-A3)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:69-88",
+   "kind": "Storage deleter apa_session_release (shared_ptr cleanup, noexcept)",
+   "cuda_calls": [
+    "cudaGetDevice",
+    "cudaSetDevice x2",
+    "~Storage"
+   ],
+   "classification": "consumes on failure",
+   "why": "note_storage_free_failure consumes (kernels.cu:591); restore failure cudaGetLastError (:84); storage.reset() -> ~Storage",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:539-558",
+   "kind": "cleanup on the __dlpack__ stream-fence path (event destroy, device restore), then raise",
+   "cuda_calls": [
+    "cudaEventDestroy",
+    "cudaSetDevice"
+   ],
+   "classification": "consumes on failure",
+   "why": "throw_cuda_report_after_consuming (:558) consumes after any failure",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1346-1350",
+   "kind": "catch (runtime_error) in tensor_empty (rethrows)",
+   "cuda_calls": [
+    "none directly"
+   ],
+   "classification": "consumes on failure",
+   "why": "cudaGetLastError when dev.is_cuda()",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:431-436",
+   "kind": "DLPack export deleters (delete DLPackExportCtx -> NDArray -> ~Storage)",
+   "cuda_calls": [
+    "~Storage"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "no runtime call of their own; ~Storage consumes",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:742",
+   "kind": "unique_ptr<DLPackExportCtx> unwind in tensor_dlpack",
+   "cuda_calls": [
+    "~Storage"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "only ~Storage (consumes)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/autograd.cpp:254-258",
+   "kind": "catch(...) in backward (releases grads, rethrows)",
+   "cuda_calls": [
+    "~Storage via NDArray()"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "only ~Storage (consumes)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:211-213, 219-221",
+   "kind": "catch(...) in checkpoint replay (restores grad mode, rethrows)",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "no runtime call; the unwound bp::Scope is include/tc/bp_op_timing.h (row below)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bwd_selftest.cpp:57-61",
+   "kind": "catch in expect_error (returns the expected message or rethrows)",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "no runtime call; the engine raisers it catches consume (R-A2) and check() consumes (R-F3)",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:358, 522, 541",
+   "kind": "catch blocks in note_core_unraisable / dlpack_unreported_unraisable_raw / dlpack_ack_unraisable",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "counters and a mutex only",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1198, 8879-8883, 8912",
+   "kind": "catch blocks (broadcast_shape3, with_index, preflight_out_bound)",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "rethrow with text only",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:945, 954, 965, 1025, 1104, 1618-1622, 1721, 1773, 1817-1819",
+   "kind": "catch blocks of the DLPack release lifecycle and exit runner",
+   "cuda_calls": [
+    "none of ours (954 runs the producer's deleter)"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "locks, counters, GIL and stderr only",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5847",
+   "kind": "destructor ~EmbedThreadRecords",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "lock-free list push only",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/src/autograd.cpp:43, 53; bwd_selftest.cpp:36; bindings.cpp:1793",
+   "kind": "destructors ~BackwardLane, ~CallbackNoGrad, ~SelfTestGradGuard, ~CoreExitRunnerWindow",
+   "cuda_calls": [
+    "none"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "flags and grad mode only",
+   "action": "unchanged"
+  },
+  {
+   "site": "tensor_cuda/include/tc/bp_op_timing.h:86 (outside tensor_cuda/src/; instantiated at autograd.cpp:247, bindings.cpp:209)",
+   "kind": "destructor bp::Scope::~Scope() noexcept(false) -> end() (opt-in TC_OP_TIMING profiler)",
+   "cuda_calls": [
+    "cudaEventRecord",
+    "cudaEventSynchronize",
+    "cudaEventElapsedTime",
+    "cudaMemGetInfo",
+    "cudaGetDevice",
+    "cudaDeviceGetDefaultMemPool",
+    "cudaMemPoolGetAttribute",
+    "cudaEventDestroy"
+   ],
+   "classification": "cannot leave the slot set",
+   "why": "on an unwind, a failing call throws from the destructor while another exception is active: std::terminate ends the process, so no slot survives; on a normal scope exit a failing call raises std::runtime_error without consuming -- an R-A2-class raise, not a cleanup site, outside tensor_cuda/src and outside this round's writable set: reported as a residual, not edited",
+   "action": "not edited (outside the writable set; residual)"
+  }
+ ],
+ "counts": {
+  "consumes on failure": 11,
+  "needs the fix": 5,
+  "cannot leave the slot set": 11
+ }
+}

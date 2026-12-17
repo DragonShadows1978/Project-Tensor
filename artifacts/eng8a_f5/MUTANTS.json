@@ -1,0 +1,28 @@
+{
+ "written_utc": "2026-12-15T16:36:11.915612+00:00",
+ "rule": "KILLED = a registered killing assertion fails AND that row's captured stderr holds ENG8_MUTANT_LINE <id>. Killing assertions come from the order (GM4 table: the GM1 hooked-toggle row).",
+ "base": "Build J sources /tmp/eng8af5_src_J, plus the test-only hook (scripts/eng8af5_hook.py, kind J)",
+ "mutants": [
+  {
+   "id": "mM1",
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "the mask decision reads grad mode separately again (grad_enabled() and the input's requires_grad, read before from_op), instead of following from_op's registration",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gm1_hooked_toggle[A1]: assert gm1_mask_taken(f) == f['y_requires_grad'] (fails: from_op reads the mode the hook set, on, and registers the backward, while the mutant's separate read saw off and took no mask: forward 1 launch / 1 allocation with y.requires_grad True)",
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gm1_hooked_toggle[A0]: assert gm1_mask_taken(f) == f['y_requires_grad'] (fails: the mutant's separate read saw on and took the mask, 2 launches / 2 allocations, while from_op reads off and registers nothing)"
+   ],
+   "hook": "applied after the mutation (scripts/eng8af5_hook.py kind J); site A lies between the mutant's read and from_op",
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "  auto finite = std::make_shared<NDArray>();\n",
+     "new": "  auto finite = std::make_shared<NDArray>();\n  std::fprintf(stderr, \"ENG8_MUTANT_LINE mM1\\n\");\n  if (tc::grad_enabled() && a.v && a.v->requires_grad) *finite = ew_unary(a.data(), U_ISFINITE);\n"
+    },
+    {
+     "old": "  if (r.v->grad_fn) *finite = ew_unary(a.data(), U_ISFINITE);\n",
+     "new": ""
+    }
+   ]
+  }
+ ]
+}

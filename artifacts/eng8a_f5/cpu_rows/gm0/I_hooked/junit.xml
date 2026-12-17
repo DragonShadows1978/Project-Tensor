@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="8" time="25.076" timestamp="2026-12-15T11:28:14.933357-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_hooked_toggle[A0]" time="3.337"><failure message="AssertionError: {'child_exit': 0, 'forward': {'allocs': 2, 'launches': 2, 'mode_after': False, 'slot_after': 0, ...}, 'hook_lines': ['...', 'ENG8AF5_HOOK site=B mode=0 mask_defined=1', 'ENG8AF5_HOOK result registered=0 mask_defined=1'], 'markers': [], ...}&#10;assert True == False&#10; +  where True = gm1_mask_taken({'allocs': 2, 'launches': 2, 'mode_after': False, 'slot_after': 0, ...})">stand_in = '/tmp/eng8af5_pt/cpu_rows_gm0_I_hooked/eng8a_fakert0/eng8_fakert.so'
+hook = 'A0'
+
+    @pytest.mark.parametrize("hook", sorted(GM1_REGISTERED))
+    def test_gm1_hooked_toggle(stand_in, hook):
+        start = hook[1] != "1"
+        rec = run_row_f5(stand_in, f"{hook}:{int(start)}:1")
+        f = rec["forward"]
+        if f["mode_after"] == start:
+            pytest.skip("no ENG8A-F5 hook in this build (grad mode unchanged by the call)")
+        assert f["mode_after"] == (not start) and f["slot_after"] == 0, f
+        assert f["y_requires_grad"] == GM1_REGISTERED[hook], f
+&gt;       assert gm1_mask_taken(f) == f["y_requires_grad"], rec
+E       AssertionError: {'child_exit': 0, 'forward': {'allocs': 2, 'launches': 2, 'mode_after': False, 'slot_after': 0, ...}, 'hook_lines': ['...', 'ENG8AF5_HOOK site=B mode=0 mask_defined=1', 'ENG8AF5_HOOK result registered=0 mask_defined=1'], 'markers': [], ...}
+E       assert True == False
+E        +  where True = gm1_mask_taken({'allocs': 2, 'launches': 2, 'mode_after': False, 'slot_after': 0, ...})
+
+tensor_cuda/tests/test_eng8a_stand_in.py:1311: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_hooked_toggle[A1]" time="18.529"><failure message="AssertionError: {'backward': {'child_exit': -11, 'outcome': 'child ended'}, 'child_exit': -11, 'forward': {'allocs': 1, 'launches': 1,...d site=A mode=1', 'ENG8AF5_HOOK site=B mode=1 mask_defined=0', 'ENG8AF5_HOOK result registered=1 mask_defined=0'], ...}&#10;assert False == True&#10; +  where False = gm1_mask_taken({'allocs': 1, 'launches': 1, 'mode_after': True, 'slot_after': 0, ...})">stand_in = '/tmp/eng8af5_pt/cpu_rows_gm0_I_hooked/eng8a_fakert0/eng8_fakert.so'
+hook = 'A1'
+
+    @pytest.mark.parametrize("hook", sorted(GM1_REGISTERED))
+    def test_gm1_hooked_toggle(stand_in, hook):
+        start = hook[1] != "1"
+        rec = run_row_f5(stand_in, f"{hook}:{int(start)}:1")
+        f = rec["forward"]
+        if f["mode_after"] == start:
+            pytest.skip("no ENG8A-F5 hook in this build (grad mode unchanged by the call)")
+        assert f["mode_after"] == (not start) and f["slot_after"] == 0, f
+        assert f["y_requires_grad"] == GM1_REGISTERED[hook], f
+&gt;       assert gm1_mask_taken(f) == f["y_requires_grad"], rec
+E       AssertionError: {'backward': {'child_exit': -11, 'outcome': 'child ended'}, 'child_exit': -11, 'forward': {'allocs': 1, 'launches': 1,...d site=A mode=1', 'ENG8AF5_HOOK site=B mode=1 mask_defined=0', 'ENG8AF5_HOOK result registered=1 mask_defined=0'], ...}
+E       assert False == True
+E        +  where False = gm1_mask_taken({'allocs': 1, 'launches': 1, 'mode_after': True, 'slot_after': 0, ...})
+
+tensor_cuda/tests/test_eng8a_stand_in.py:1311: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_hooked_toggle[B0]" time="0.373" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_hooked_toggle[B1]" time="0.332" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_one_decision[on-grad]" time="0.296" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_one_decision[on-nograd]" time="0.316" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_one_decision[off-grad]" time="0.318" /><testcase classname="tensor_cuda.tests.test_eng8a_stand_in" name="test_gm1_one_decision[off-nograd]" time="0.278" /></testsuite></testsuites>

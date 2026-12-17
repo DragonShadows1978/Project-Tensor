@@ -243,3 +243,272 @@ def test_w1b_multi_pair_refine():
         os.makedirs(RECORD, exist_ok=True)
         np.save(os.path.join(RECORD, "w1b_device.npy"), dev_scores)
         np.save(os.path.join(RECORD, "w1b_host.npy"), host_scores)
+
+
+def nonfinite_rows(a):
+    a = np.asarray(a, np.float32)
+    return [not np.isfinite(a[..., r, :]).all() for r in range(a.shape[-2])]
+
+
+GF4_S, GF4_CHUNK, GF4_ROWS = 6, 4, 8
+
+
+@pytest.mark.parametrize("window", [0, 3])
+@pytest.mark.parametrize("first", [2 ** 63 - 1, 2 ** 63 - 4, -2 ** 63])
+def test_gf4_f01_extreme_first_query(first, window):
+    rng = np.random.default_rng(SEED + 11)
+    w = dev(np.abs(rng.standard_normal((1, 1, GF4_ROWS, GF4_S))) + 0.25, "float32")
+    v = rng.standard_normal((1, 1, GF4_S, VD)).astype(np.float32)
+    inf_keys = [0, GF4_S - 1]
+    for j in inf_keys:
+        v[..., j, :] = np.inf
+    out = tc.causal_pv(w, dev(v, "float32"), chunk_rows=GF4_CHUNK, first_query=first, window=window).numpy()
+    base = tc.matmul(w, dev(zeroed(v, inf_keys), "float32")).numpy()
+    informative(base)
+    want_nonfinite = []
+    for row in range(GF4_ROWS):
+        hi = min(max(first + row % GF4_CHUNK + 1, 0), GF4_S)
+        lo = max(0, hi - window) if window > 0 else 0
+        hidden = [j for j in inf_keys if not lo <= j < hi]
+        ref = tc.matmul(w, dev(zeroed(v, hidden), "float32")).numpy()
+        want_nonfinite.append(len(hidden) < len(inf_keys))
+        if len(hidden) == len(inf_keys):
+            assert np.array_equal(bits(out)[..., row, :], bits(ref)[..., row, :]), (first, window, row)
+    assert nonfinite_rows(out) == want_nonfinite, (first, window, nonfinite_rows(out), want_nonfinite)
+    save(f"gf4_f01_{'max' if first > 0 else 'min'}{first % 8}_w{window}_base", tc.tensor(base, device="cuda"))
+
+
+@pytest.mark.parametrize("dtype", ["float32", "bfloat16"])
+@pytest.mark.parametrize("lq", [1, 4])
+def test_gf4_f02_causal_rows_from_query(dtype, lq):
+    rng = np.random.default_rng(SEED + 13)
+    q = rng.standard_normal((1, 1, lq, 8)).astype(np.float32)
+    k = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)
+    v = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)
+    bad = v.copy()
+    bad[..., 3, :] = np.inf
+    m = dev(np.zeros((1, 1, 4, 4), np.float32), dtype)
+    out = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(bad, dtype), attn_mask=m, is_causal=True)
+    want = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(zeroed(v, [3]), dtype), attn_mask=m,
+                                          is_causal=True)
+    fin = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(v, dtype), attn_mask=m, is_causal=True)
+    o, w = out.numpy(), want.numpy()
+    informative(w)
+    informative(fin.numpy())
+    save(f"gf4_f02_finite_lq{lq}_{dtype}", fin)
+    sees = [True] * 4 if lq == 1 else [False, False, False, True]
+    assert nonfinite_rows(o) == sees, (lq, nonfinite_rows(o))
+    for row in range(4):
+        if not sees[row]:
+            assert np.array_equal(bits(o)[..., row, :], bits(w)[..., row, :]), (lq, row)
+
+
+def composed_rows(weights, value, hidden_rows):
+    """Per-row reference: weights row i @ value with row i's hidden keys replaced by zeros, through slice and cat."""
+    lead = list(value.shape[:-2])
+    keys, width = value.shape[-2], value.shape[-1]
+    zero = tc.tensor(np.zeros(lead + [1, width], np.float32), device="cuda")
+    rows = []
+    for i, hidden in enumerate(hidden_rows):
+        parts = [zero if j in hidden else value.slice(-2, j, 1) for j in range(keys)]
+        rows.append(tc.matmul(weights.slice(-2, i, 1), tc.cat(parts, dim=-2)))
+    return tc.cat(rows, dim=-2)
+
+
+def dyadic(rng, shape, scale):
+    return (rng.integers(-8, 9, shape) / scale).astype(np.float32)
+
+
+def grads_equal(pairs):
+    for name, got, want in pairs:
+        assert got is not None and want is not None, name
+        g, r = got.numpy(), want.numpy()
+        assert g.dtype == r.dtype and g.shape == r.shape, name
+        informative(r)
+        assert np.array_equal(bits(g), bits(r)), name
+
+
+def test_gf4_rf5_causal_pv_autograd():
+    rng = np.random.default_rng(SEED + 17)
+    keys, rows, width, first, window, inf_keys = 8, 4, 4, 4, 3, [2, 6]
+    w0 = np.zeros((1, 2, rows, keys), np.float32)
+    hidden_rows = []
+    for r in range(rows):
+        hi = min(max(first + r + 1, 0), keys)
+        lo = max(0, hi - window)
+        w0[..., r, lo:hi] = (rng.integers(1, 8, (1, 2, hi - lo)) / 8).astype(np.float32)
+        hidden_rows.append({j for j in inf_keys if not lo <= j < hi})
+    assert len({frozenset(h) for h in hidden_rows}) >= 2
+    v0 = dyadic(rng, (1, 2, keys, width), 4)
+    for j in inf_keys:
+        v0[..., j, :] = np.inf
+    w1 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v1 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out1 = tc.causal_pv(w1, v1, chunk_rows=rows, first_query=first, window=window)
+    out1.sum().backward()
+    w2 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v2 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out2 = composed_rows(w2, v2, hidden_rows)
+    out2.sum().backward()
+    assert np.array_equal(bits(out1), bits(out2))
+    grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])
+
+
+def test_gf4_rf5_masked_sdpa_autograd():
+    rng = np.random.default_rng(SEED + 19)
+    keys, rows, width, d, inf_keys = 8, 4, 4, 8, [2, 6]
+    visible = [range(0, 4), range(3, 5), range(4, 8), range(6, 8)]
+    mask = np.full((rows, keys), -np.inf, np.float32)
+    for r, cols in enumerate(visible):
+        mask[r, list(cols)] = 0
+    hidden_rows = [{j for j in inf_keys if j not in visible[r]} for r in range(rows)]
+    assert len({frozenset(h) for h in hidden_rows}) >= 2
+    q0 = np.zeros((1, 1, rows, d), np.float32)
+    k0 = rng.standard_normal((1, 1, keys, d)).astype(np.float32)
+    v0 = dyadic(rng, (1, 1, keys, width), 4)
+    for j in inf_keys:
+        v0[..., j, :] = np.inf
+    m = dev(mask, "float32")
+    q1, k1, v1 = (tc.tensor(a, device="cuda", requires_grad=True) for a in (q0, k0, v0))
+    out1 = F.scaled_dot_product_attention(q1, k1, v1, attn_mask=m)
+    out1.sum().backward()
+    q2, k2, v2 = (tc.tensor(a, device="cuda", requires_grad=True) for a in (q0, k0, v0))
+    scores = tc.matmul(q2, k2, alpha=1.0 / np.sqrt(d), trans_b=True) + m
+    weights = F._guarded_softmax(scores, lambda s: s.softmax(-1))
+    out2 = composed_rows(weights, v2, hidden_rows)
+    out2.sum().backward()
+    assert np.array_equal(bits(out1), bits(out2))
+    grads_equal([("query (weights' gradient)", q1.grad, q2.grad), ("value", v1.grad, v2.grad)])
+
+
+@pytest.mark.parametrize("end", ["smallest", "largest"])
+def test_gf4_cpp_causal_pv_first_bounds(end):
+    rng = np.random.default_rng(SEED + 23)
+    S, L, D = 64, 4, 64
+    lq = S if end == "smallest" else L
+    first = S - lq
+    q = rng.standard_normal((1, 1, L, D)).astype(np.float32)
+    k = rng.standard_normal((1, 1, S, D)).astype(np.float32)
+    v = rng.standard_normal((1, 1, S, D)).astype(np.float32)
+    inf_key = first + 2
+    bad = v.copy()
+    bad[..., inf_key, :] = np.inf
+    run = lambda vv: tc.apa_gemm_selective_attention(dev(q, "bfloat16"), dev(k, "bfloat16"), dev(vv, "bfloat16"),
+                                                    D ** -0.5, 1.0, True, Lq=lq, row0=0).numpy()
+    out, ref, fin = run(bad), run(zeroed(v, [inf_key])), run(v)
+    informative(ref)
+    save(f"gf4_cpp_{end}_finite", tc.tensor(fin, device="cuda"))
+    want = [first + r + 1 > inf_key for r in range(L)]
+    assert nonfinite_rows(out) == want, (end, first, nonfinite_rows(out), want)
+    for r in range(L):
+        if not want[r]:
+            assert np.array_equal(bits(out)[..., r, :], bits(ref)[..., r, :]), (end, r)
+
+
+def test_gg4_rg2_masked_pv_weights_grad():
+    rng = np.random.default_rng(SEED + 29)
+    keys, rows, width, inf_keys = 8, 4, 4, [2, 6]
+    visible = [range(0, 4), range(3, 5), range(4, 8), range(6, 8)]
+    mask = np.full((rows, keys), -np.inf, np.float32)
+    for r, cols in enumerate(visible):
+        mask[r, list(cols)] = 0
+    hidden_rows = [{j for j in inf_keys if j not in visible[r]} for r in range(rows)]
+    assert len({frozenset(h) for h in hidden_rows}) >= 2
+    w0 = (rng.integers(1, 8, (1, 1, rows, keys)) / 8).astype(np.float32)
+    v0 = dyadic(rng, (1, 1, keys, width), 4)
+    for j in inf_keys:
+        v0[..., j, :] = np.inf
+    m = dev(mask, "float32")
+    w1 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v1 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out1 = F._masked_pv(w1, v1, m, False, rows)
+    out1.sum().backward()
+    w2 = tc.tensor(w0, device="cuda", requires_grad=True)
+    v2 = tc.tensor(v0, device="cuda", requires_grad=True)
+    out2 = composed_rows(w2, v2, hidden_rows)
+    out2.sum().backward()
+    assert np.array_equal(bits(out1), bits(out2))
+    grads_equal([("weights", w1.grad, w2.grad), ("value", v1.grad, v2.grad)])
+
+
+# ENG8A-F3 GK3 (R-K1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
+def test_gk3_nan_to_num_grad(dtype):
+    rng = np.random.default_rng(SEED + 31)
+    x0 = dyadic(rng, (4, 6), 4)
+    special = {(0, 1): np.nan, (1, 4): np.inf, (2, 2): -np.inf, (3, 0): np.nan, (3, 5): np.inf, (0, 3): -np.inf}
+    for ij, s in special.items():
+        x0[ij] = s
+    up = (rng.integers(1, 16, (4, 6)) / 8).astype(np.float32) * np.where(rng.integers(0, 2, (4, 6)) == 1, 1, -1)
+    up[1, 4] = np.inf
+    nonfinite = ~np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", dtype=dtype, requires_grad=True)
+    y = x.nan_to_num(1.5, 2.0, -3.0)
+    (y * dev(up, dtype)).sum().backward()
+    want_y = np.where(np.isnan(x0), 1.5, np.where(np.isposinf(x0), 2.0, np.where(np.isneginf(x0), -3.0, x0)))
+    save(f"gk3_nan_to_num_fwd_{dtype}", y)
+    assert np.array_equal(bits(y), bits(want_y.astype(np.float32))), dtype
+    g = x.grad
+    assert g is not None
+    got = g.numpy()
+    assert got.dtype == x.numpy().dtype and got.shape == x0.shape, (got.dtype, got.shape)
+    save(f"gk3_nan_to_num_grad_{dtype}", g)
+    informative(up[~nonfinite])
+    assert np.array_equal(bits(got)[~nonfinite], bits(up)[~nonfinite]), dtype
+    assert np.all(bits(got)[nonfinite] == 0), (dtype, got[nonfinite])
+
+
+# ENG8A-F4 GL3 (R-L1). Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
+@pytest.mark.parametrize("write", ["to_inf", "to_finite"])
+def test_gl3_nan_to_num_grad_after_inplace_write(write, dtype):
+    rng = np.random.default_rng(SEED + 37)
+    x0 = np.array([2.0, np.inf, np.nan, -0.75, -np.inf, 1.25, 0.5, np.nan], np.float32)
+    up = (np.array([0.25, 0.5, -0.75, 1.5, 1.25, -0.5, 0.875, 2.0]) * rng.choice([1, -1], 8)).astype(np.float32)
+    finite = np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", dtype=dtype, requires_grad=True)
+    y = x.nan_to_num()
+    alias = x.detach()
+    alias.fill_(np.inf if write == "to_inf" else 3.0)
+    written = x.numpy()
+    assert np.all(written == (np.inf if write == "to_inf" else 3.0)), written
+    (y * dev(up, dtype)).sum().backward()
+    g = x.grad
+    assert g is not None
+    got = g.numpy()
+    assert got.shape == x0.shape, got.shape
+    save(f"gl3_inplace_{write}_{dtype}_grad", g)
+    informative(up[finite])
+    assert np.array_equal(bits(got)[finite], bits(up)[finite]), (write, dtype, got)
+    assert np.all(bits(got)[~finite] == 0), (write, dtype, got)
+
+
+@pytest.mark.parametrize("case", ["rank9_one", "rank9", "rank10"])
+def test_gl3_nan_to_num_grad_high_rank(case):
+    if case == "rank9_one":
+        x0 = np.full([1] * 9, 2.0, np.float32)
+        x = tc.tensor(x0, device="cuda", requires_grad=True)
+        y = x.nan_to_num()
+        y.backward()
+        assert list(x.grad.shape) == [1] * 9
+        assert np.array_equal(bits(x.grad), bits(np.ones([1] * 9, np.float32)))
+        return
+    rng = np.random.default_rng(SEED + 41)
+    shape = [2] + [1] * (7 if case == "rank9" else 8) + [3]
+    x0 = dyadic(rng, shape, 4)
+    flat = x0.reshape(-1)
+    flat[1], flat[4] = np.nan, np.inf
+    up = dyadic(rng, shape, 8)
+    up.reshape(-1)[[0, 2, 3, 5]] = [0.25, -0.5, 0.75, 1.125]
+    finite = np.isfinite(x0)
+    x = tc.tensor(x0, device="cuda", requires_grad=True)
+    y = x.nan_to_num(1.5, 2.0, -3.0)
+    (y.reshape([up.size]) * dev(up.reshape(-1), "float32")).sum().backward()
+    want_y = np.where(np.isnan(x0), 1.5, np.where(np.isposinf(x0), 2.0, x0)).astype(np.float32)
+    assert np.array_equal(bits(y), bits(want_y)), case
+    got = x.grad.numpy()
+    assert list(got.shape) == shape, got.shape
+    save(f"gl3_rank_{case}_grad", x.grad)
+    informative(up[finite])
+    assert np.array_equal(bits(got)[finite], bits(up)[finite]), (case, got)
+    assert np.all(bits(got)[~finite] == 0), (case, got)
