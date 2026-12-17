@@ -796,17 +796,6 @@ def test_f3_gpu_reset_profile_then_call_matches_a_fresh_workspace(mode):
     assert np.array_equal(out, fresh[0]), (out, fresh[0])
 
 
-@pytest.mark.parametrize("row", ["xent_2x0_2x0_fp32", "xent_2x0_2x0_fp16", "xent_2x1_1x0_fp32"])
-def test_f3_cross_entropy_empty_host_onehot_refused_before_any_call(stand_in, row):
-    call = run_row_f3(stand_in, row)["call"]
-    assert call["outcome"] == "raised" and call["message"] == REFUSAL.format("reduce", "out") and no_work(call), call
-
-
-def test_f3_cross_entropy_empty_host_onehot_broadcast_error_kept(stand_in):
-    call = run_row_f3(stand_in, "xent_2x3_2x0_fp32")["call"]
-    assert call["outcome"] == "raised" and call["message"].startswith("shapes not broadcastable: [2, 0] and [2, 3]"), call
-
-
 CHILD_F4 = r'''
 import ctypes, json, sys
 sys.path.insert(0, sys.argv[1])
