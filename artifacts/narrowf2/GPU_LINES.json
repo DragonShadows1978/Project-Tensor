@@ -1,0 +1,737 @@
+{
+ "written_utc": "2026-12-15T04:35:20.899245+00:00",
+ "order": "orders/NARROW_F2_REV2_FIXES.md (K5: NARROW-F1's 32 lines re-staged on Build G in place of F, plus row0 (R-G1))",
+ "replaces": "artifacts/narrowf1/GPU_LINES.json (all 32 NARROW-F1 lines; run these in GRM's T21a block in their place)",
+ "cwd": "this worktree's root (tensor_fork_apa_wt_narrowi1)",
+ "run_each_with": "python3 -B -P scripts/narrowf2_gpu_line.py run <line>",
+ "scripts_sha256": {
+  "scripts/narrowf2_gpu_step.py": "48578ac2e0caaa17748ad9f924e6408b03dd9d937b3733dd9e08e6dc7e7d6052",
+  "scripts/narrowf2_gpu_cases.py": "24d06de0eff8897c1cab5a226bbcb14a6c886ba5bb56e137198d3112abc7bd6b",
+  "scripts/narrowf2_gpu_verdict.py": "5b254908e3a4c08bb200fd3c55e3c5a83b09937731a3644d3ea1eb66a2699315",
+  "scripts/narrowf2_gpu_suite.py": "4b72eae74519881ee613fcbb1539e00aba8610366e573f4f2fd795e8f2388fea",
+  "scripts/narrowf2_suite.py": "173b5c153a407143bfb91ab0af51ac4b16089ff43f8c99aa237b0de951f39728",
+  "scripts/narrowi1_rows.py": "9847f044aeee22aa3f26d5dbddfe501edab4a71c401a99a0d16b71f47982937f",
+  "scripts/narrowf2_row0_model.py": "5d6161b060b4996a754e44b2384e5d4dad8f9b8d556e503c6ecfe8f1bf6884b8",
+  "scripts/narrowf1_models.py": "ba02829e522c7d2291b0e73fb703bce919585d718aa10e2f493df39839c4b7fe",
+  "tensor_cuda/tests/support/cudart_count.c": "095bab8f7e2b1907c437914fe4eb8ebfaf76bf49afd4372e084b488e603f5135"
+ },
+ "environment": "the lead's environment with the GPU visible; the step refuses (exit 7) when CUDA_VISIBLE_DEVICES is 99 or empty; no NARROW-F2 script removes or overrides it",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
+ "r8": "each arm's child starts only if nvidia-smi reports free memory >= the line's device bytes + 512 MiB (scripts/narrowf2_gpu_step.py LINES); otherwise VERDICT 'not run (R-8)', exit 3 (not a pass)",
+ "exits": {
+  "0": "PASS",
+  "1": "FAIL (verdict)",
+  "3": "not run (R-8)",
+  "5": "module sha256 mismatch",
+  "6": "output folder exists",
+  "7": "CUDA hidden",
+  "124": "inner timeout (never a pass)"
+ },
+ "retry": "rc 75, 76 or 124: move artifacts/narrowf2/gpu/<line>/ to <line>.attempt<k>/ (never delete) and relaunch; any other exit is recorded and not retried",
+ "order_of_lines": "row0, d12, r6b_device, n2, cost_blend, cost_gemm, d1, d6c, d8c, d10c, d8a, then d6b and d7 (10 GiB); then the g4 chunks B_01.. until complete, then G_01..; unneeded chunks exit at once",
+ "after_lines_cpu": [
+  "python3 -B -P scripts/narrowf2_suite.py compare gpu_B gpu_G artifacts/narrowf2/K5_GPU_SUITE_COMPARE.json",
+  "python3 -B -P scripts/narrowi1_models.py tensor_cuda/build-narrowf2/G/src_root/tensor_cuda artifacts/narrowf2/G5_MODELS_G_after_gpu.json   (NARROW-I1 G5 (ii): reads artifacts/narrowf1/gpu/<line>/VERDICT.json B_effect; these lines write artifacts/narrowf2/gpu/, see the report's deviations)"
+ ],
+ "post_device_steps": [
+  "scripts/narrowf2_gpu_verdict.py line_verdict, driven on constructed records (artifacts/narrowf2/GPU_VERDICT_DRIVE.json)",
+  "R-8 not-run branch, driven under the lease-side bwrap run (LEASE_SIDE.json)"
+ ],
+ "lines": [
+  {
+   "line": "d1",
+   "description": "K5 (NARROW-I1 D1): apa_quantize_gather, boundaries fp16 [2^31], codebook [2^31 + 1]; B gives codebook[0] where the host reference gives the last entry; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d1",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d1 -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d1",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 5046586572,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d1/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d1.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d1]"
+  },
+  {
+   "line": "d6c",
+   "description": "K5 (NARROW-I1 D6c): int4_linear_fused K = 2^31 (tile); B returns 0 where the host reference is 1; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d6c",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d6c -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d6c",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6012954214,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d6c/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d6c.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d6c]"
+  },
+  {
+   "line": "d8c",
+   "description": "K5 (NARROW-I1 D8c): intn_linear_fused K = 2^31 (tile); B returns 0 where the host reference is 1; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d8c",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d8c -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d8c",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 5476083302,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d8c/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d8c.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d8c]"
+  },
+  {
+   "line": "d10c",
+   "description": "K5 (NARROW-I1 D10c): mxfp4_linear G = 2^26 (K = 2^31, tile); B returns 0 where the host reference is 1; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d10c",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d10c -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d10c",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6120328396,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d10c/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d10c.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d10c]"
+  },
+  {
+   "line": "d8a",
+   "description": "K5 (NARROW-I1 D8a, R-F7): intn_linear_fused M = 2^31; B's tile launch asks grid.y = 2^27 > 65535 and raises 'invalid configuration argument'; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d8a",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d8a -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d8a",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d8a/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d8a.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d8a]"
+  },
+  {
+   "line": "d6b",
+   "description": "K5 (NARROW-I1 D6b): int4_linear_fused N = 2^31 (10 GiB, R-8 pre-check); B leaves outputs unwritten; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d6b",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d6b -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d6b",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 2791728742,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d6b/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d6b.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d6b]"
+  },
+  {
+   "line": "d7",
+   "description": "K5 (NARROW-I1 D7): intn_linear_fused N = 2^31 GEMV (10 GiB, R-8 pre-check); B leaves outputs unwritten; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d7",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-d7 -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d7",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 2791728742,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d7/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d7.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d7]"
+  },
+  {
+   "line": "d12",
+   "description": "K5 (NARROW-I1 D12): Lq and window = 2^32 + 5 in the five bindings, small tensors; B runs as with 5; G refuses",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run d12",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label narrowf2-d12 -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py d12",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/d12/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/d12.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[d12]"
+  },
+  {
+   "line": "r6b_device",
+   "description": "K5 (R-F8): R-6 (b) device rows with real CUDA tensors: boundaries on cpu, then codebook on cpu; G refuses each with 0 CUDA calls",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run r6b_device",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label narrowf2-r6b_device -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py r6b_device",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/r6b_device/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/r6b_device.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[r6b_device]"
+  },
+  {
+   "line": "n2",
+   "description": "K5 (NARROW-I1 mutant n2, S refusal after the output allocation): device bulk/rank [1, 2^31]; G 0 allocation calls, n2 >= 1 and its marker",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run n2",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf2-n2 -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py n2",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "n2": "c0968ea9e11352cc190a3645a79594a29b2c4051ae5affada2045e02c0b21156"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/n2/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/n2.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[n2]"
+  },
+  {
+   "line": "row0",
+   "description": "K5 (R-G1, REV2 R2-B1): both bounded blends, float32 zeros, zthr 0, window 0, at row0 = INT64_MAX (S = Lq = 1 and S = Lq = 2), INT64_MIN (S = 1, Lq = 3), 2^40 and 0; G gives the exact model's mask and softmax; F equals G bitwise where F has no overflow (2^40, 0); mutant g1 (saturation dropped) differs on an overflow call and prints its marker",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run row0",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label narrowf2-row0 -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py row0",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "F": "d7bb57d9479b2fae411c48a9b5411c1676b7129302fec75c18af861919fa77f0",
+    "g1": "7d8b5ed6846e675849abdfd2c08fef775dbb49aef0eac6473e0ffaff09ea3c21"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/row0/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/row0.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[row0]"
+  },
+  {
+   "line": "cost_blend",
+   "description": "K5 R-F3 cost (reported, no bar): decode-shaped blend [1, 32, 1, 8192] in float16, float32 and bfloat16 (bounded, windowed, legacy, sink bounded, sink legacy), E against G, B for identity; outputs bitwise equal on B, E, G",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run cost_blend",
+   "forge_command": "forge-gpu-run --min 240 --max 540 --label narrowf2-cost_blend -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py cost_blend",
+   "min_s": 240,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "E": "f58503bbcceb547dd162b29433f5bc3914c242fb9f31458022cb2b402bf1bf52",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/cost_blend/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/cost_blend.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[cost_blend]"
+  },
+  {
+   "line": "cost_gemm",
+   "description": "K5 R-F4 cost (reported, no bar): int4 and intn (3-bit) tile GEMM M = 64, K = N = 4096, group_size 128, x in float16, float32 and bfloat16, E against G, B for identity; outputs bitwise equal on B, E, G",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run cost_gemm",
+   "forge_command": "forge-gpu-run --min 240 --max 540 --label narrowf2-cost_gemm -- timeout 420s python3 -B -P scripts/narrowf2_gpu_step.py cost_gemm",
+   "min_s": 240,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "E": "f58503bbcceb547dd162b29433f5bc3914c242fb9f31458022cb2b402bf1bf52",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/cost_gemm/"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/cost_gemm.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[cost_gemm]"
+  },
+  {
+   "line": "g4_B_01",
+   "description": "K5 suite chunk: production suite on B, chunk 1 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_01",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_01 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_01",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_01/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 1 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_01.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_01]"
+  },
+  {
+   "line": "g4_B_02",
+   "description": "K5 suite chunk: production suite on B, chunk 2 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_02",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_02 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_02",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_02/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 2 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_02.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_02]"
+  },
+  {
+   "line": "g4_B_03",
+   "description": "K5 suite chunk: production suite on B, chunk 3 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_03",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_03 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_03",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_03/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 3 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_03.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_03]"
+  },
+  {
+   "line": "g4_B_04",
+   "description": "K5 suite chunk: production suite on B, chunk 4 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_04",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_04 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_04",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_04/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 4 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_04.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_04]"
+  },
+  {
+   "line": "g4_B_05",
+   "description": "K5 suite chunk: production suite on B, chunk 5 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_05",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_05 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_05",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_05/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 5 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_05.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_05]"
+  },
+  {
+   "line": "g4_B_06",
+   "description": "K5 suite chunk: production suite on B, chunk 6 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_06",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_06 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_06",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_06/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 6 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_06.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_06]"
+  },
+  {
+   "line": "g4_B_07",
+   "description": "K5 suite chunk: production suite on B, chunk 7 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_07",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_07 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_07",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_07/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 7 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_07.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_07]"
+  },
+  {
+   "line": "g4_B_08",
+   "description": "K5 suite chunk: production suite on B, chunk 8 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_08",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_08 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_08",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_08/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 8 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_08.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_08]"
+  },
+  {
+   "line": "g4_B_09",
+   "description": "K5 suite chunk: production suite on B, chunk 9 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_09",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_09 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_09",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_09/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 9 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_09.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_09]"
+  },
+  {
+   "line": "g4_B_10",
+   "description": "K5 suite chunk: production suite on B, chunk 10 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_B_10",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_B_10 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_B_10",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_B_10/",
+    "artifacts/narrowf2/suite/gpu_B/part_<n> (the next part number; part 10 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_B_10.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_B_10]"
+  },
+  {
+   "line": "g4_G_01",
+   "description": "K5 suite chunk: production suite on G, chunk 1 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_01",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_01 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_01",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_01/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 1 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_01.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_01]"
+  },
+  {
+   "line": "g4_G_02",
+   "description": "K5 suite chunk: production suite on G, chunk 2 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_02",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_02 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_02",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_02/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 2 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_02.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_02]"
+  },
+  {
+   "line": "g4_G_03",
+   "description": "K5 suite chunk: production suite on G, chunk 3 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_03",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_03 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_03",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_03/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 3 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_03.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_03]"
+  },
+  {
+   "line": "g4_G_04",
+   "description": "K5 suite chunk: production suite on G, chunk 4 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_04",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_04 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_04",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_04/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 4 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_04.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_04]"
+  },
+  {
+   "line": "g4_G_05",
+   "description": "K5 suite chunk: production suite on G, chunk 5 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_05",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_05 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_05",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_05/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 5 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_05.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_05]"
+  },
+  {
+   "line": "g4_G_06",
+   "description": "K5 suite chunk: production suite on G, chunk 6 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_06",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_06 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_06",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_06/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 6 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_06.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_06]"
+  },
+  {
+   "line": "g4_G_07",
+   "description": "K5 suite chunk: production suite on G, chunk 7 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_07",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_07 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_07",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_07/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 7 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_07.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_07]"
+  },
+  {
+   "line": "g4_G_08",
+   "description": "K5 suite chunk: production suite on G, chunk 8 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_08",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_08 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_08",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_08/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 8 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_08.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_08]"
+  },
+  {
+   "line": "g4_G_09",
+   "description": "K5 suite chunk: production suite on G, chunk 9 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_09",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_09 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_09",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_09/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 9 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_09.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_09]"
+  },
+  {
+   "line": "g4_G_10",
+   "description": "K5 suite chunk: production suite on G, chunk 10 of at most 10 (330 s test budget; exits at once when the series is complete)",
+   "lead_command": "python3 -B -P scripts/narrowf2_gpu_line.py run g4_G_10",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf2-g4_G_10 -- timeout 500s python3 -B -P scripts/narrowf2_gpu_step.py g4_G_10",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf2/gpu/g4_G_10/",
+    "artifacts/narrowf2/suite/gpu_G/part_<n> (the next part number; part 10 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf2_gpu_step.py",
+   "lease_check_site": "scripts/narrowf2_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf2/gpu_dry/g4_G_10.json",
+   "lease_side_receipt": "artifacts/narrowf2/LEASE_SIDE.json[g4_G_10]"
+  }
+ ]
+}

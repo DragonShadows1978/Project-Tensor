@@ -1,0 +1,16 @@
+229c229
+< BLEND_LOOP = r"for \((int|int64_t) j = ([^;]+); j < ([^;]+); j \+= nt\)"
+---
+> BLEND_LOOP = r"for \((int|int64_t|unsigned) j = ([^;]+); j < ([^;]+); j \+= nt\)"
+230a231,241
+> # NARROW-F3 A1-1
+> REV2_SUBS_U = {
+>     "gm4_blend_lo_minus_tid": ("for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = "
+>                                "fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+>                                "for (unsigned j = (unsigned)lo - tid; j < (unsigned)hi; j += nt) {  // NARROWF2 gm4\n"
+>                                "      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;"),
+>     "gm5_blend_bound_lo": ("for (unsigned j = (unsigned)lo + tid; j < (unsigned)hi; j += nt) {\n      float a = "
+>                            "fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+>                            "for (unsigned j = (unsigned)lo + tid; j < (unsigned)lo; j += nt) {  // NARROWF2 gm5\n"
+>                            "      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;"),
+> }

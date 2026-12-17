@@ -1,0 +1,420 @@
+{
+ "written_utc": "2026-12-15T07:17:41.876243+00:00",
+ "order": "orders/NARROW_F3_N2_G5_COUNTER_AB.md (L4) with orders/NARROW_F3_A1_MODELS_N2.md (A1-3, A1-4): n2 re-staged, cost_ab, and U's conditional lines",
+ "replaces": "artifacts/narrowf2/GPU_LINES.json line n2 only (not run in T21a: no case in scripts/narrowf2_gpu_cases.py); the other lines are new",
+ "cwd": "this worktree's root (tensor_fork_apa_wt_narrowi1)",
+ "run_each_with": "python3 -B -P scripts/narrowf3_gpu_line.py run <line>",
+ "scripts_sha256": {
+  "scripts/narrowf3_gpu_step.py": "9b8407f0b3c41711a65180819bf32f298fbf2231f5ce2152dde8f5dd133da57a",
+  "scripts/narrowf3_gpu_cases.py": "aea28803ec97d5ce4eda1f06982afaafeebae1614f1e0b053edb35a5b992b07a",
+  "scripts/narrowf3_gpu_verdict.py": "a716dfc0f10063c2d2c90b5e8f819f34bde98978cde0e3f64d473a0aa2d3987f",
+  "scripts/narrowf3_case_check.py": "f984239a2d4e46a64b9b96cf88e14087d155b04e6730ea91b2e983163f322203",
+  "scripts/narrowi1_rows.py": "9847f044aeee22aa3f26d5dbddfe501edab4a71c401a99a0d16b71f47982937f",
+  "tensor_cuda/tests/support/cudart_count.c": "095bab8f7e2b1907c437914fe4eb8ebfaf76bf49afd4372e084b488e603f5135",
+  "scripts/narrowf3_gpu_suite.py": "2efd076f8a39146e2a41a026a278a80599134e512da4550828dfc038d8c480ee",
+  "scripts/narrowf3_suite.py": "bb41037b9f052c14221dbad4b849ddcf9eb1cc337e77e5788965b31e3f1af0c6",
+  "scripts/narrowf2_row0_model.py": "5d6161b060b4996a754e44b2384e5d4dad8f9b8d556e503c6ecfe8f1bf6884b8",
+  "scripts/narrowf1_models.py": "aab32b1183e64b31743b1f411fe597db4163368a2f6aca4981de71f2a6ac5791"
+ },
+ "environment": "the lead's environment with the GPU visible; the step refuses (exit 7) when CUDA_VISIBLE_DEVICES is 99 or empty; no NARROW-F3 script removes or overrides it",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS / ulimit -v / prlimit; no line runs compute-sanitizer",
+ "r8": "each arm's child starts only if nvidia-smi reports free memory >= the line's device bytes + 512 MiB (scripts/narrowf3_gpu_step.py LINES: n2 = 2 x 4 GiB + 64 MiB, the shared bulk/rank tensor and the mutant's output, A1-3); otherwise VERDICT 'not run (R-8)', exit 3 (not a pass)",
+ "exits": {
+  "0": "PASS",
+  "1": "FAIL (verdict)",
+  "3": "not run (R-8)",
+  "5": "module sha256 mismatch",
+  "6": "output folder exists",
+  "7": "CUDA hidden",
+  "124": "inner timeout (never a pass)"
+ },
+ "retry": "rc 75, 76 or 124: move artifacts/narrowf3/gpu/<line>/ to artifacts/narrowf3/gpu/<line>.attempt<k>/ (never delete) and relaunch; any other exit is recorded and not retried",
+ "run_time_basis": "T21a measured line times (artifacts/narrowf2/gpu/*/VERDICT.json seconds): n2 never ran there, refusal lines with 8-10 GiB operands took 6.1-49.6 s; cost_blend 3.8 s for 3 arms (cost_ab runs 36 arm processes); row0 3.3 s; d12 2.7 s; F2's g4_G chunks started 5-6 min apart",
+ "order_of_lines": "n2, cost_ab; then, only if R-L3's rule adopts U on cost_ab: u_row0, u_d12, then the u4 chunks U_01.. until the series is complete (unneeded chunks exit at once)",
+ "conditional_lines": [
+  "u4_U_01",
+  "u4_U_02",
+  "u4_U_03",
+  "u4_U_04",
+  "u4_U_05",
+  "u4_U_06",
+  "u4_U_07",
+  "u4_U_08",
+  "u4_U_09",
+  "u4_U_10",
+  "u_d12",
+  "u_row0"
+ ],
+ "case_check": "every staged line has a case in scripts/narrowf3_gpu_cases.py (artifacts/narrowf3/CASE_CHECK.json); stage, dry and run refuse a line without one",
+ "rule_R_L3": {
+  "arms": {
+   "G": "int64 blend column counters (Build F2, 56ce6349...)",
+   "U": "unsigned 32-bit blend loop counters"
+  },
+  "correctness_gates_for_U": [
+   "exact model: no wrap and the exact visited set for every S <= INT_MAX and every reachable lo/hi",
+   "NARROW-F2's models pass",
+   "F1's 111 refusal rows pass",
+   "CPU suite per test ID matches G",
+   "SASS differs from G only in the blend kernels"
+  ],
+  "cells": "the 15 cost_blend cells of T21a (float16, float32, bfloat16 x blend_bounded, blend_window, blend_legacy, sink_bounded, sink_legacy)",
+  "cell_value": "median of >= 7 interleaved repeats (B, E, G, U in one fixed process order per repeat)",
+  "adopt_U_if": "U passes every correctness gate AND median over the 15 cells of U/E <= 1.03 AND median over the 15 cells of U/G < 0.97",
+  "otherwise": "G stays",
+  "then": "if adopted, U's GPU identity lines and 10 suite chunks against F2's gpu_G series must pass before U replaces G; if they do not, G stays",
+  "U_over_E_max": 1.03,
+  "U_over_G_below": 0.97,
+  "min_repeats": 7,
+  "cells_n": 15,
+  "applied_by": "the lead, on the receipts; the seat does not decide",
+  "sealed_in": "orders/NARROW_F3_N2_G5_COUNTER_AB.md (R-L3), commit a8ff126a8"
+ },
+ "after_lines_cpu": [
+  "only if the u4 chunks ran: python3 -B -P scripts/narrowf3_suite.py compare artifacts/narrowf2/suite/gpu_G gpu_U artifacts/narrowf3/L4_GPU_SUITE_G_U.json"
+ ],
+ "post_device_steps": [
+  "scripts/narrowf3_gpu_verdict.py line_verdict, driven on constructed records (artifacts/narrowf3/GPU_VERDICT_DRIVE.json)",
+  "R-8 not-run branch, driven under the lease-side bwrap run (LEASE_SIDE.json)"
+ ],
+ "lines": [
+  {
+   "line": "n2",
+   "description": "NARROW-F3 R-L1 and A1-3 (NARROW-I1 mutant n2, S refusal after the output allocation), re-staged: device bulk and rank float16 [1, 2^31] (rank is the bulk tensor, 4 GiB) through apa_blend_softmax; G refuses D2 with 0 allocation calls; n2 makes >= 1 allocation call (its 4 GiB output) and prints its marker NARROWI1 n2",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run n2",
+   "forge_command": "forge-gpu-run --min 180 --max 540 --label narrowf3-n2 -- timeout 420s python3 -B -P scripts/narrowf3_gpu_step.py n2",
+   "min_s": 180,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "n2": "c0968ea9e11352cc190a3645a79594a29b2c4051ae5affada2045e02c0b21156"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/n2/"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/n2.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[n2]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": false,
+   "run_condition": "always"
+  },
+  {
+   "line": "cost_ab",
+   "description": "NARROW-F3 R-L3 cost A/B (report only; the lead applies the sealed rule): T21a's 15 cost_blend cells (decode-shaped [1, 32, 1, 8192], float16, float32, bfloat16 x blend bounded, windowed, legacy, sink bounded, sink legacy); 9 repeats, each running B, E, G, U in that fixed order, one process per arm per repeat (5 warm-up calls, then one block of 50 calls between synchronizes); cell value = median over the repeats; outputs bitwise equal on B, E, G and U in every repeat",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run cost_ab",
+   "forge_command": "forge-gpu-run --min 240 --max 540 --label narrowf3-cost_ab -- timeout 420s python3 -B -P scripts/narrowf3_gpu_step.py cost_ab",
+   "min_s": 240,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "B": "fdc883d22ea4167dcd814976bbbd7fbbe1c3ccfa9c40111b199f7a741eac0999",
+    "E": "f58503bbcceb547dd162b29433f5bc3914c242fb9f31458022cb2b402bf1bf52",
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/cost_ab/"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/cost_ab.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[cost_ab]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": false,
+   "run_condition": "always"
+  },
+  {
+   "line": "u_row0",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): T21a's row0 cases on G and U; U equals the exact model as G does, and U's values are bitwise equal to G's",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u_row0",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label narrowf3-u_row0 -- timeout 420s python3 -B -P scripts/narrowf3_gpu_step.py u_row0",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u_row0/"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u_row0.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u_row0]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u_d12",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): T21a's d12 cases on G and U; every big-argument call refused on both with 0 CUDA calls; every other call's outcome, message or output digests equal on U and G",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u_d12",
+   "forge_command": "forge-gpu-run --min 120 --max 540 --label narrowf3-u_d12 -- timeout 420s python3 -B -P scripts/narrowf3_gpu_step.py u_d12",
+   "min_s": 120,
+   "max_s": 540,
+   "inner_timeout_s": 420,
+   "modules": {
+    "G": "56ce63497c940982c836bc9151d4071af699978b29cae05b8c9b0818e8a16516",
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 1073741824,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u_d12/"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u_d12.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u_d12]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_01",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 1 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_01",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_01 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_01",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_01/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 1 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_01.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_01]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_02",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 2 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_02",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_02 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_02",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_02/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 2 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_02.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_02]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_03",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 3 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_03",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_03 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_03",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_03/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 3 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_03.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_03]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_04",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 4 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_04",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_04 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_04",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_04/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 4 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_04.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_04]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_05",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 5 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_05",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_05 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_05",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_05/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 5 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_05.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_05]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_06",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 6 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_06",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_06 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_06",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_06/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 6 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_06.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_06]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_07",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 7 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_07",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_07 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_07",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_07/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 7 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_07.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_07]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_08",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 8 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_08",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_08 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_08",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_08/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 8 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_08.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_08]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_09",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 9 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_09",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_09 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_09",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_09/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 9 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_09.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_09]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  },
+  {
+   "line": "u4_U_10",
+   "description": "NARROW-F3 R-L3 conditional (run only if the cost rule adopts U): production suite on U, chunk 10 of at most 10 (330 s test budget; exits at once when the series is complete); compared per test ID against NARROW-F2's gpu_G series",
+   "lead_command": "python3 -B -P scripts/narrowf3_gpu_line.py run u4_U_10",
+   "forge_command": "forge-gpu-run --min 480 --max 540 --label narrowf3-u4_U_10 -- timeout 500s python3 -B -P scripts/narrowf3_gpu_step.py u4_U_10",
+   "min_s": 480,
+   "max_s": 540,
+   "inner_timeout_s": 500,
+   "modules": {
+    "U": "53fcec3415c8d02022f282216ba503b7d4396e6b3d24529f017e8751beceaecb"
+   },
+   "expected_peak_host_bytes": 6442450944,
+   "write_once_paths": [
+    "artifacts/narrowf3/gpu/u4_U_10/",
+    "artifacts/narrowf3/suite/gpu_U/part_<n> (the next part number; part 10 when chunks run in order)"
+   ],
+   "step_script": "scripts/narrowf3_gpu_step.py",
+   "lease_check_site": "scripts/narrowf3_gpu_step.py:2 (before any engine or CUDA import)",
+   "dry_run_receipt": "artifacts/narrowf3/gpu_dry/u4_U_10.json",
+   "lease_side_receipt": "artifacts/narrowf3/LEASE_SIDE.json[u4_U_10]",
+   "case_check": "artifacts/narrowf3/CASE_CHECK.json",
+   "conditional": true,
+   "run_condition": "only if R-L3's sealed rule adopts U on cost_ab's receipts"
+  }
+ ]
+}

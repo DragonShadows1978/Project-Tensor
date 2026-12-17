@@ -1,0 +1,77 @@
+{
+ "order": "orders/NARROW_F2_REV2_FIXES.md (operand census, L82, L89, L118)",
+ "bound": [
+  -8589934592,
+  8589934592
+ ],
+ "grep_receipt": "artifacts/narrowf2/ROW0_CENSUS_GREP.txt",
+ "rows": [
+  {
+   "caller": "tensor_cuda/tensor_cuda/__init__.py:1342-1359 apa_blend_softmax(bulk, rank, zthr, Lq=0, row0=0, window=0)",
+   "row0": "the caller's value, int(row0), unchanged",
+   "in_range": "pass-through; the binding and the host entry see the caller's value"
+  },
+  {
+   "caller": "tensor_cuda/tensor_cuda/__init__.py:1362-1375 apa_blend_softmax_sink(...)",
+   "row0": "the caller's value, unchanged",
+   "in_range": "pass-through"
+  },
+  {
+   "caller": "tensor_cuda/src/bindings.cpp:2658-2667 and 2668-2678 (both blend bindings)",
+   "row0": "int64_t, passed unchanged to tc::apa_blend_softmax / tc::apa_blend_softmax_sink (Lq and window are range-checked, row0 is not)",
+   "in_range": "pass-through; R-G1 saturates in the host entry after it"
+  },
+  {
+   "caller": "tensor_cuda/include/tc/core.h:662,665",
+   "row0": "declarations only",
+   "in_range": "n/a"
+  },
+  {
+   "caller": "tensor_cuda/src/kernels.cu host entries apa_blend_softmax / apa_blend_softmax_sink",
+   "row0": "saturated to [-2^33, 2^33] before both launches (NARROW-F2 R-G1)",
+   "in_range": "by construction"
+  },
+  {
+   "caller": "package Python callers of the two entries other than the wrappers",
+   "row0": "none (grep: only __init__.py wrappers and the __all__ export at :1581)",
+   "in_range": "n/a"
+  },
+  {
+   "caller": "tensor_cuda/tests (non-narrow): test_apa_selective.py, test_eng1.py, test_eng7_px_visibility.py",
+   "row0": "default 0 (no row0 argument); test_eng7 calls the kernel templates directly with row0 = 0",
+   "in_range": true
+  },
+  {
+   "caller": "GRM core/mistral7b_tc.py:283 (MQA branch) and :298",
+   "row0": "i, for i in range(0, L, blk), L = q.shape[2] (:264); Lq = L if causal else 0, window 0",
+   "in_range": "yes: 0 <= i < L, and L <= 2^33 for any q that exists (L > 2^33 rows with head dim >= 1 in bf16 is >= 16 GiB per head and batch; realistic D = 64/128 makes it terabytes)"
+  },
+  {
+   "caller": "GRM core/gpt_oss20b_tc.py:492 (apa_blend_softmax_sink)",
+   "row0": "i, for i in range(0, L, blk), L = query.shape[2] (:479); Lq = L if causal else 0, window = sliding_window or 0",
+   "in_range": "yes, as above"
+  },
+  {
+   "caller": "GRM core/gpt_oss20b_tc.py:463,466,469,759",
+   "row0": "docstring, hasattr check, error text and a comment; no call",
+   "in_range": "n/a"
+  },
+  {
+   "caller": "GRAPA grapa/attention.py:16",
+   "row0": "docstring mention; no call",
+   "in_range": "n/a"
+  },
+  {
+   "caller": "GRAPA scripts/, tests/, scratch_cc42/, scratch_cc57/",
+   "row0": "no hits (rg rc 1)",
+   "in_range": "n/a"
+  },
+  {
+   "caller": "other row0 sites in the grep, not the bounded blend entries",
+   "row0": "bindings.cpp:2548-2603 and __init__.py:1270-1329 (GEMM-attention entries, gemm_apa.cu); kernels.cu:6767-6780 (an int row0 in a copy kernel)",
+   "in_range": "out of R-G1's scope; REV2 noted gemm_apa.cu:102 row0 + L as a separate inherited overflow (registered successor, not changed here)"
+  }
+ ],
+ "evasion_L89": "no bounded blend caller passes row0 through another entry: the package wrappers call _C directly, the bindings call the two host entries, and no other C++ or Python caller exists in the package or the consumer roots",
+ "verdict": "every consumer call (GRM mistral7b_tc.py:283,298 and gpt_oss20b_tc.py:492) passes row0 = i in [0, L), inside [-2^33, 2^33]; saturation is the identity there, so their results are unchanged (reading; GPU identity is K5's row0 in_range calls and the cost_blend line)"
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "R2-B1",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 4399,
+    "summary": "Both bounded blends can overflow the causal endpoint for an extreme int64 row0 (inherited).",
+    "producing_path": "Call apa_blend_softmax on CUDA fp32 bulk=rank=[[0]], or the sink variant with [1,1,1,1] zeros and one zero sink. Set zthr=0, Lq=S=1, row0=9223372036854775807, window=0. This binds but is not a valid chunk of Lq. At row 0 the final +1 exceeds INT64_MAX. With signed wrap the valid column is masked and the result is zero instead of 1 or 0.5.",
+    "evidence": "bindings.cpp:2658-2675 checks Lq and window only. kernels.cu:4397-4401,4537-4541 overflow before clamping, then :4455-4459,4622-4626 zero masked columns. Build B kernels.cu:4379-4380,4510-4511 already had this arithmetic. P1 confirms scalar binding on empty shapes. P3 shows exact versus wrapped endpoints. Signed overflow is undefined, no GPU outcome was measured. This lies outside the int32-only proof."
+  },
+  {
+    "id": "R2-M1",
+    "severity": "MAJOR",
+    "file": "scripts/narrowi1_models.py",
+    "line": 216,
+    "summary": "T1 remains partly open. A passing model can miss the target refusal.",
+    "producing_path": "D8c with K=4294967295 or 4294967301 and group_size=1 passes i_pass although G refuses first. D4 reports reachability for impossible odd K. A D2 return of bulk on oversized S just before the guard also passes. Replacing D4's checked K/group_size with K passes because every model row uses group_size=1.",
+    "evidence": "narrowi1_models.py:54-72,159-172,181,202-221 computes the target predicate separately and enforces reachability for D8d alone. test_narrow_i1_models.py:27-32 accepts this. P2 and P4 confirm the false positives and actual G refusals at kernels.cu:5366 before K at :5368. The three registered T1 substitutions are caught."
+  },
+  {
+    "id": "R2-T1",
+    "severity": "MINOR",
+    "file": "scripts/narrowf1_models.py",
+    "line": 245,
+    "summary": "The F2 blend model accepts negative indices and substitutes S for unknown loop bounds.",
+    "producing_path": "Change the first bounded start from lo + tid to lo - tid in memory. With lo=0 and tid=255, j=-255 passes j<hi and addresses before row zero. Changing j<hi to j<lo also passes while removing the first pass over valid scores.",
+    "evidence": "P3 reports all 19 sites green in both substitutions, minimum j=-255 for the first. narrowf1_models.py:208-245 checks arithmetic events but not the index interval or expected start and maps every non-hi bound to S. test_narrow_f1_models.py:45-56 requires matches and in_range only. Actual F starts and bounds are correct."
+  },
+  {
+    "id": "R2-T2",
+    "severity": "MINOR",
+    "file": "scripts/narrowf1_models.py",
+    "line": 196,
+    "summary": "The F2 gather model supplies the search update itself and misses lost progress.",
+    "producing_path": "Replace lo = mid + 1 with lo = mid in memory. For one boundary below x, lo=mid=0 and hi=1 never change. All modeled paths and midpoint comparisons still pass.",
+    "evidence": "P3. narrowf1_models.py:173-204 reads initialization and midpoint but evaluates a literal mid + 1 and never requires convergence at the step cap. test_narrow_f1_models.py:54-56,77-79 cannot distinguish this change. The actual update in kernels.cu:2134 is correct."
+  },
+  {
+    "id": "R2-N1",
+    "severity": "NIT",
+    "file": "scripts/narrowi1_models.py",
+    "line": 10,
+    "summary": "The G5 docstring still directs readers to the old verdict directory.",
+    "producing_path": "With a verdict only under artifacts/narrowi1/gpu, a reader following line 10 expects a comparison but gets provisional.",
+    "evidence": "narrowi1_models.py:231-236 now reads artifacts/narrowf1/gpu. test_narrow_i1_models.py:35-38 accepts provisional. This is a documentation mismatch, no verdict file was inspected."
+  }
+]

@@ -2195,7 +2195,9 @@ __global__ void apa_qg_kernel(const T* rotated, const T* boundaries, const T* co
   if (i >= n) return;
   float x = ld<T>(rotated, i);
   int lo = 0, hi = nb;
-  while (lo < hi) { int mid = (lo + hi) >> 1; if (ld<T>(boundaries, mid) < x) lo = mid + 1; else hi = mid; }
+  // NARROW-F1 R-F2. Prior art: Bloch (2006), "Nearly All Binary Searches and Mergesorts are Broken"; CERT C INT32-C.
+  // Taken: the midpoint form lo + (hi - lo) / 2.
+  while (lo < hi) { int mid = lo + (hi - lo) / 2; if (ld<T>(boundaries, mid) < x) lo = mid + 1; else hi = mid; }
   st<T>(out, i, ld<T>(codebook, lo));
 }
 }  // namespace
@@ -4460,6 +4462,7 @@ std::tuple<NDArray,NDArray,NDArray> apa_selective_bwd_bk3_cuda(
 }
 
 // Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
+// NARROW-F1 R-F3. Prior art: CERT C INT32-C. Taken: a 64-bit column counter.
 template <typename T, bool BOUNDED>
 __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
                                           int S, float zthr,
@@ -4483,11 +4486,11 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   __shared__ float red[256];
   float sum = 0.f, sumsq = 0.f, vcount = 0.f;
   if constexpr (BOUNDED) {
-    for (int j = lo + tid; j < hi; j += nt) {
+    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
       float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a; vcount += 1.f;
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) continue;
       float a = fabsf(bk); sum += a; sumsq += a*a; vcount += 1.f;
@@ -4507,7 +4510,7 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
 
   float m = -1e30f, l = 0.f;
   if constexpr (BOUNDED) {
-    for (int j = lo + tid; j < hi; j += nt) {
+    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
       float bk = ld<T>(brow, j);
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       float m_new = fmaxf(m, sc);
@@ -4515,7 +4518,7 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
       m = m_new;
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) continue;
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
@@ -4532,14 +4535,14 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   float denom = red[0]; __syncthreads();
   float inv = denom > 0.f ? 1.f/denom : 0.f;
   if constexpr (BOUNDED) {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
       float bk = ld<T>(brow, j);
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
@@ -4548,11 +4551,19 @@ __global__ void apa_blend_softmax_kernel2(const T* bulk, const T* rank, T* out,
   }
 }
 
+// NARROW-F2 R-G1. Prior art: CERT C INT32-C; saturating arithmetic (C23 ckd_add, GCC/Clang __builtin_add_overflow).
+// Taken: saturate the operand before the endpoint arithmetic. Ours: the bound 2^33.
+constexpr int64_t kBlendRow0Bound = int64_t(1) << 33;
+
 NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
                           float zthr, const NDArray* /*unused*/,
                           int Lq, int64_t row0, int window) {
   if (rank.shape != bulk.shape)  // NARROW-I1 F4 (R-6 a)
     throw std::runtime_error("apa_blend_softmax: rank shape mismatch");
+  if (rank.dtype != bulk.dtype)  // NARROW-F1 R-F5
+    throw std::runtime_error("apa_blend_softmax: dtype mismatch");
+  if (bulk.ndim() == 0)  // NARROW-F1 R-F1
+    throw std::runtime_error("apa_blend_softmax: bulk must have rank >= 1 (got a rank-0 tensor); refused");
   int nd = bulk.ndim();
   int64_t S = bulk.shape[nd-1];
   // Lchunk = this call's query-row count (bulk's second-to-last dim, e.g.
@@ -4570,6 +4581,7 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
   if (S == 0 || bulk.numel() == 0) return out;
   int64_t rows = bulk.numel() / S;
   check_int_value("apa_blend_softmax", "rows (launch grid)", rows);
+  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
   if (rows > 0) {
     // Compile-time dispatch (A5 WCOOP pattern): the legacy Lq<=0 sentinel
     // path runs the BOUNDED=false instantiation, codegen-identical to the
@@ -4595,6 +4607,7 @@ NDArray apa_blend_softmax(const NDArray& bulk, const NDArray& rank,
 }
 
 // Dao et al. (2022), predicate masking. Milakov and Gimelshein (2018), online normalizer. ENG7 uses the prebias sentinel.
+// NARROW-F1 R-F3. Prior art: CERT C INT32-C. Taken: a 64-bit column counter.
 template <typename T, bool BOUNDED>
 __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
                                               const T* sinks, T* out,
@@ -4620,12 +4633,12 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   __shared__ float red[256];
   float sum = 0.f, sumsq = 0.f, vcount = 0.f;
   if constexpr (BOUNDED) {
-    for (int j = lo + tid; j < hi; j += nt) {
+    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
       float a = fabsf(ld<T>(brow, j));
       sum += a; sumsq += a * a; vcount += 1.f;
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) continue;
       float a = fabsf(bk);
@@ -4658,7 +4671,7 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   float sink = ld<T>(sinks, h);
   float m = -1e30f, l = 0.f;
   if constexpr (BOUNDED) {
-    for (int j = lo + tid; j < hi; j += nt) {
+    for (int64_t j = (int64_t)lo + tid; j < hi; j += nt) {
       float bk = ld<T>(brow, j);
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       float m_new = fmaxf(m, sc);
@@ -4666,7 +4679,7 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
       m = m_new;
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) continue;
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
@@ -4696,14 +4709,14 @@ __global__ void apa_blend_softmax_sink_kernel(const T* bulk, const T* rank,
   float inv = denom > 0.f ? 1.f / denom : 0.f;
 
   if constexpr (BOUNDED) {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       if (j < lo || j >= hi) { st<T>(orow, j, 0.0f); continue; }
       float bk = ld<T>(brow, j);
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
       st<T>(orow, j, __expf(fmaxf(sc - gmax, -88.f)) * inv);
     }
   } else {
-    for (int j = tid; j < S; j += nt) {
+    for (int64_t j = tid; j < S; j += nt) {
       float bk = ld<T>(brow, j);
       if (bk <= MASK_LIM) { st<T>(orow, j, 0.f); continue; }
       float sc = (fabsf(bk) >= thr) ? ld<T>(rrow, j) : bk;
@@ -4730,6 +4743,7 @@ NDArray apa_blend_softmax_sink(const NDArray& bulk, const NDArray& rank,
   int64_t rows = B * H * L;
   if (rows > std::numeric_limits<int>::max() && bulk.numel() == 0) return out;
   check_int_value("apa_blend_softmax_sink", "rows B * H * L (launch grid)", rows);
+  row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1
   if (rows > 0) {
     // Compile-time dispatch (A5 WCOOP pattern): legacy Lq<=0 runs the
     // BOUNDED=false instantiation, codegen-identical to the pre-3.1 kernel.
@@ -4876,6 +4890,7 @@ NDArray int4_linear(const NDArray& x, const NDArray& packed,
 // win — a hand GEMM can lose to cuBLAS at large N).
 //   packed (N,K/2) uint8, scales/zeros (N,G) fp16, G=K/group_size.
 #define TC_I4_TILE 16
+// NARROW-F1 R-F4. Prior art: CERT C INT32-C. Taken: a 64-bit tile counter.
 template <typename T>
 __global__ void int4_gemm_fused_kernel(
     const T* x, const uint8_t* packed, const __half* scales, const __half* zeros,
@@ -4885,13 +4900,13 @@ __global__ void int4_gemm_fused_kernel(
   int row = blockIdx.y * TC_I4_TILE + threadIdx.y;   // m in [0,M)
   int col = blockIdx.x * TC_I4_TILE + threadIdx.x;   // n in [0,N)
   float acc = 0.f;
-  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {
+  for (int64_t k0 = 0; k0 < K; k0 += TC_I4_TILE) {
     // load x[row, k0+tx]
-    int kx = k0 + threadIdx.x;
+    int kx = (int)k0 + threadIdx.x;
     xs[threadIdx.y][threadIdx.x] =
         (row < M && kx < K) ? ld<T>(x, (int64_t)row * K + kx) : 0.f;
     // load + dequant W[col, k0+ty]  (weight row = output col)
-    int kw = k0 + threadIdx.y;
+    int kw = (int)k0 + threadIdx.y;
     float wv = 0.f;
     if (col < N && kw < K) {
       int64_t byte_idx = (int64_t)col * (K / 2) + (kw >> 1);
@@ -4979,11 +4994,11 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
   Shape os;
   for (int d = 0; d < nd - 1; ++d) os.push_back(x.shape[d]);
   os.push_back(N);
-  if (K == 0) return zeros_checked(os, x.dtype, x.device, "int4_linear_fused zero fill");
   int64_t M = extent_product(x.shape, 0, nd - 1);
   // NARROW-I1 F1 (D4-D6). Prior art: CERT C INT31-C; ENG6's check_int_value. Taken: both. Ours: the operand order.
   check_int_value("int4_linear_fused", "M (rows of x)", M);
   check_int_value("int4_linear_fused", "N = packed.shape[0]", N);
+  if (K == 0) return zeros_checked(os, x.dtype, x.device, "int4_linear_fused zero fill");  // NARROW-F1 R-F6
   check_int_value("int4_linear_fused", "G = K / group_size", K / group_size);
   check_int_value("int4_linear_fused", "K = x.shape[-1]", K);
   int G = (int)(K / group_size);
@@ -5361,6 +5376,7 @@ NDArray intn_linear(const NDArray& x, const NDArray& packed,
   return matmul(x, w_kn);
 }
 
+// NARROW-F1 R-F4. Prior art: CERT C INT32-C. Taken: a 64-bit tile counter.
 template <typename T>
 __global__ void intn_gemm_fused_kernel(
     const T* x, const uint8_t* packed, const __half* scales, const __half* zeros,
@@ -5371,11 +5387,11 @@ __global__ void intn_gemm_fused_kernel(
   int row = blockIdx.y * TC_I4_TILE + threadIdx.y;
   int col = blockIdx.x * TC_I4_TILE + threadIdx.x;
   float acc = 0.f;
-  for (int k0 = 0; k0 < K; k0 += TC_I4_TILE) {
-    int kx = k0 + threadIdx.x;
+  for (int64_t k0 = 0; k0 < K; k0 += TC_I4_TILE) {
+    int kx = (int)k0 + threadIdx.x;
     xs[threadIdx.y][threadIdx.x] =
         (row < M && kx < K) ? ld<T>(x, (int64_t)row * K + kx) : 0.f;
-    int kw = k0 + threadIdx.y;
+    int kw = (int)k0 + threadIdx.y;
     float wv = 0.f;
     if (col < N && kw < K) {
       const uint8_t* prow = packed + (int64_t)col * bytes_per_row;

@@ -1,0 +1,286 @@
+{
+ "entries": {
+  "apa_blend_softmax": {
+   "host": {
+    "entry": "apa_blend_softmax",
+    "launch_found": true,
+    "assignments": [
+     {
+      "line": "row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1",
+      "top_level": true,
+      "lo": -8589934592,
+      "hi": 8589934592,
+      "understood": true
+     }
+    ],
+    "markers": [],
+    "understood": true,
+    "clamps": [
+     [
+      -8589934592,
+      8589934592
+     ]
+    ]
+   },
+   "kernel": {
+    "kernel": "apa_blend_softmax_kernel2",
+    "markers": [],
+    "i_local": "Lchunk",
+    "abs_i": "row0 + i_local",
+    "valid_hi": "(int64_t)S - Lq + abs_i + 1",
+    "hi_line": true,
+    "lo_line": true,
+    "matched": true
+   },
+   "sample_rows": 12415,
+   "rows_failing": 0,
+   "rows_recorded": [
+    {
+     "row0": -9223372036854775808,
+     "S": 1,
+     "Lq": 3,
+     "i_local": 0,
+     "window": 0,
+     "exact_hi_lo": [
+      0,
+      0
+     ],
+     "model": {
+      "row0_after_host": -8589934592,
+      "valid_hi": -8589934593,
+      "hi": 0,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 2147483647,
+     "S": 2147483647,
+     "Lq": 1,
+     "i_local": 2147483646,
+     "window": 0,
+     "exact_hi_lo": [
+      2147483647,
+      0
+     ],
+     "model": {
+      "row0_after_host": 2147483647,
+      "valid_hi": 6442450940,
+      "hi": 2147483647,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 9223372036854775807,
+     "S": 1,
+     "Lq": 1,
+     "i_local": 0,
+     "window": 0,
+     "exact_hi_lo": [
+      1,
+      0
+     ],
+     "model": {
+      "row0_after_host": 8589934592,
+      "valid_hi": 8589934593,
+      "hi": 1,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 9223372036854775807,
+     "S": 2,
+     "Lq": 2,
+     "i_local": 1,
+     "window": 0,
+     "exact_hi_lo": [
+      2,
+      0
+     ],
+     "model": {
+      "row0_after_host": 8589934592,
+      "valid_hi": 8589934594,
+      "hi": 2,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    }
+   ],
+   "proofs": [
+    {
+     "proof": "row0 >= upper bound gives hi = S for every S, Lq, i (min of valid_hi - S = bound - INT_MAX + 1)",
+     "value": 6442450947,
+     "holds": true
+    },
+    {
+     "proof": "row0 <= lower bound gives hi = 0 for every S, Lq, i (max of valid_hi = bound + 2^32 - 3)",
+     "value": -4294967299,
+     "holds": true
+    },
+    {
+     "proof": "every evaluated sum stays in int64 (|bound| + 2^32 - 1)",
+     "value": 12884901886,
+     "holds": true
+    },
+    {
+     "proof": "the clamp is the identity inside [lower, upper] and exact hi is monotone in row0",
+     "holds": true
+    }
+   ],
+   "markers": [],
+   "pass": true
+  },
+  "apa_blend_softmax_sink": {
+   "host": {
+    "entry": "apa_blend_softmax_sink",
+    "launch_found": true,
+    "assignments": [
+     {
+      "line": "row0 = std::clamp<int64_t>(row0, -kBlendRow0Bound, kBlendRow0Bound);  // NARROW-F2 R-G1",
+      "top_level": true,
+      "lo": -8589934592,
+      "hi": 8589934592,
+      "understood": true
+     }
+    ],
+    "markers": [],
+    "understood": true,
+    "clamps": [
+     [
+      -8589934592,
+      8589934592
+     ]
+    ]
+   },
+   "kernel": {
+    "kernel": "apa_blend_softmax_sink_kernel",
+    "markers": [],
+    "i_local": "L",
+    "abs_i": "row0 + i_local",
+    "valid_hi": "(int64_t)S - Lq + abs_i + 1",
+    "hi_line": true,
+    "lo_line": true,
+    "matched": true
+   },
+   "sample_rows": 12415,
+   "rows_failing": 0,
+   "rows_recorded": [
+    {
+     "row0": -9223372036854775808,
+     "S": 1,
+     "Lq": 3,
+     "i_local": 0,
+     "window": 0,
+     "exact_hi_lo": [
+      0,
+      0
+     ],
+     "model": {
+      "row0_after_host": -8589934592,
+      "valid_hi": -8589934593,
+      "hi": 0,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 2147483647,
+     "S": 2147483647,
+     "Lq": 1,
+     "i_local": 2147483646,
+     "window": 0,
+     "exact_hi_lo": [
+      2147483647,
+      0
+     ],
+     "model": {
+      "row0_after_host": 2147483647,
+      "valid_hi": 6442450940,
+      "hi": 2147483647,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 9223372036854775807,
+     "S": 1,
+     "Lq": 1,
+     "i_local": 0,
+     "window": 0,
+     "exact_hi_lo": [
+      1,
+      0
+     ],
+     "model": {
+      "row0_after_host": 8589934592,
+      "valid_hi": 8589934593,
+      "hi": 1,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    },
+    {
+     "row0": 9223372036854775807,
+     "S": 2,
+     "Lq": 2,
+     "i_local": 1,
+     "window": 0,
+     "exact_hi_lo": [
+      2,
+      0
+     ],
+     "model": {
+      "row0_after_host": 8589934592,
+      "valid_hi": 8589934594,
+      "hi": 2,
+      "lo": 0,
+      "events": []
+     },
+     "rev2_operand": true,
+     "equal": true
+    }
+   ],
+   "proofs": [
+    {
+     "proof": "row0 >= upper bound gives hi = S for every S, Lq, i (min of valid_hi - S = bound - INT_MAX + 1)",
+     "value": 6442450947,
+     "holds": true
+    },
+    {
+     "proof": "row0 <= lower bound gives hi = 0 for every S, Lq, i (max of valid_hi = bound + 2^32 - 3)",
+     "value": -4294967299,
+     "holds": true
+    },
+    {
+     "proof": "every evaluated sum stays in int64 (|bound| + 2^32 - 1)",
+     "value": 12884901886,
+     "holds": true
+    },
+    {
+     "proof": "the clamp is the identity inside [lower, upper] and exact hi is monotone in row0",
+     "holds": true
+    }
+   ],
+   "markers": [],
+   "pass": true
+  }
+ },
+ "pass": true,
+ "tree": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/build-narrowf2/G/src_root/tensor_cuda"
+}
