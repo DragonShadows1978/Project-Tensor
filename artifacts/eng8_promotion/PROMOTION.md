@@ -1,4 +1,4 @@
-# ENG8 promotion record: engine defect fixes from ENG8-A, ENG8-H and NARROW (approval pending)
+# ENG8 promotion record: engine defect fixes from ENG8-A, ENG8-H and NARROW
 
 **Change.** Branch `eng8prom` of the APA fork onto production main `6b5c257a5`, which has not moved since the three
 lanes branched from it. The assembly merges:
@@ -93,4 +93,5 @@ ENG8P-S4, ENG8P-F1 and ENG8P-D1 (tests and docs only). Codex gpt-6.2-sol wrote E
    - GRM records the engine for P2's registration.
 4. Push the merge after screening.
 
-**Approval.** Asked 2026-12-17 20:19 EST via Ember (`20261217-201911_Project-Tensor_eng8-merge-install.md`): A = merge and install now, with the current engine kept for rollback and import checks for GRM, GRAPA and Voice; B = hold it in the fork. Recommended A. Reply: none yet.
+**Approval.** Asked 2026-12-17 20:19 EST via Ember (`20261217-201911_Project-Tensor_eng8-merge-install.md`): A = merge and install now, with the current engine kept for rollback and import checks for GRM, GRAPA and Voice; B = hold it in the fork. Recommended A. Reply 2026-12-18 04:34:34 EST (Discord 1583417180073103454, via Ember, author verified), verbatim:
+"A—Merge it".
