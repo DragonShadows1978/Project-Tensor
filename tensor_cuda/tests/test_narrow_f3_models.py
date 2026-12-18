@@ -28,6 +28,14 @@ def src_of(arm):
         return f.read()
 
 
+G_SRC = os.path.join(ROOT, "tensor_cuda/build-narrowf2/G/src_root/tensor_cuda/src/kernels.cu")
+
+
+def skip_if_arm_absent(arm):
+    if arm == "G" and not os.path.exists(G_SRC):
+        pytest.skip("Build G's copied tree is absent")
+
+
 def g_form_subs():
     spec = importlib.util.spec_from_file_location("test_narrow_f2_models_subs", os.path.join(HERE,
                                                                                            "test_narrow_f2_models.py"))
@@ -46,22 +54,31 @@ def record(name, payload, markers=()):
 
 @pytest.fixture(scope="module")
 def rows():
-    return {a: F1.run(src_of(a)) for a in TREES}
+    cache = {}
+
+    def get(arm):
+        if arm not in cache:
+            cache[arm] = F1.run(src_of(arm))
+        return cache[arm]
+    return get
 
 
 @pytest.mark.parametrize("arm", sorted(TREES))
 @pytest.mark.parametrize("site", SITES)
 def test_a1_f2_models_site_in_range(site, arm, rows):
-    mine = [r for r in rows[arm] if r["site"] == site]
+    skip_if_arm_absent(arm)
+    all_rows = rows(arm)
+    mine = [r for r in all_rows if r["site"] == site]
     record(f"a1_site_{arm}_{site}", {"rows": len(mine), "declared": sorted({r.get("declared") for r in mine} - {None}),
                                      "bad": [r for r in mine if not r["in_range"]][:3]})
-    assert mine and all(r["match_ok"] for r in mine), [r for r in rows[arm] if not r["match_ok"]][:2]
+    assert mine and all(r["match_ok"] for r in mine), [r for r in all_rows if not r["match_ok"]][:2]
     assert all(r["in_range"] for r in mine), [r for r in mine if not r["in_range"]][:2]
 
 
 @pytest.mark.parametrize("arm", sorted(TREES))
 @pytest.mark.parametrize("mid", MIDS)
 def test_a1_f2_i1_models_target_is_first_refusal(mid, arm):
+    skip_if_arm_absent(arm)
     m = I1.run_model(src_of(arm), mid)
     assert m["i_pass"] and m["reached_refusing_rows"] >= 1, [r for r in m["rows"] if "violation" in r][:2]
 
@@ -69,6 +86,9 @@ def test_a1_f2_i1_models_target_is_first_refusal(mid, arm):
 @pytest.mark.parametrize("arm", sorted(TREES))
 @pytest.mark.parametrize("name", GM)
 def test_a1_rev2_substitution_fails_on_each_form(name, arm):
+    skip_if_arm_absent(arm)
+    if arm == "U" and not os.environ.get("NARROWF3_PACKAGE_PARENT"):
+        pytest.skip("arm U's sources are not selected (NARROWF3_PACKAGE_PARENT unset)")
     old, new = (g_form_subs() if arm == "G" else F1.REV2_SUBS_U)[name]
     src = src_of(arm)
     assert src.count(old) == 1, (arm, name, src.count(old))

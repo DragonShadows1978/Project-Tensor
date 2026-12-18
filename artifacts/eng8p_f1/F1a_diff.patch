@@ -1,0 +1,77 @@
+diff --git a/tensor_cuda/tests/test_eng8a_stand_in.py b/tensor_cuda/tests/test_eng8a_stand_in.py
+index 7de6c6eb2..6266d3435 100644
+--- a/tensor_cuda/tests/test_eng8a_stand_in.py
++++ b/tensor_cuda/tests/test_eng8a_stand_in.py
+@@ -559,6 +559,8 @@ def f1_aux(tmp_path_factory):
+ 
+ def run_row_f1(stand_in, aux, row):
+     env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
++    if row.startswith("gf1_bwd_"):
++        env["CUDA_VISIBLE_DEVICES"] = "99"  # ENG8P-F1
+     p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD, PKG_PARENT, row], env=env, capture_output=True,
+                        text=True, timeout=300)
+     lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AROW ")]
+diff --git a/tensor_cuda/tests/test_narrow_f3_models.py b/tensor_cuda/tests/test_narrow_f3_models.py
+index ad22c7af2..9662ef082 100644
+--- a/tensor_cuda/tests/test_narrow_f3_models.py
++++ b/tensor_cuda/tests/test_narrow_f3_models.py
+@@ -28,6 +28,14 @@ def src_of(arm):
+         return f.read()
+ 
+ 
++G_SRC = os.path.join(ROOT, "tensor_cuda/build-narrowf2/G/src_root/tensor_cuda/src/kernels.cu")
++
++
++def skip_if_arm_absent(arm):
++    if arm == "G" and not os.path.exists(G_SRC):
++        pytest.skip("Build G's copied tree is absent")
++
++
+ def g_form_subs():
+     spec = importlib.util.spec_from_file_location("test_narrow_f2_models_subs", os.path.join(HERE,
+                                                                                            "test_narrow_f2_models.py"))
+@@ -46,22 +54,31 @@ def record(name, payload, markers=()):
+ 
+ @pytest.fixture(scope="module")
+ def rows():
+-    return {a: F1.run(src_of(a)) for a in TREES}
++    cache = {}
++
++    def get(arm):
++        if arm not in cache:
++            cache[arm] = F1.run(src_of(arm))
++        return cache[arm]
++    return get
+ 
+ 
+ @pytest.mark.parametrize("arm", sorted(TREES))
+ @pytest.mark.parametrize("site", SITES)
+ def test_a1_f2_models_site_in_range(site, arm, rows):
+-    mine = [r for r in rows[arm] if r["site"] == site]
++    skip_if_arm_absent(arm)
++    all_rows = rows(arm)
++    mine = [r for r in all_rows if r["site"] == site]
+     record(f"a1_site_{arm}_{site}", {"rows": len(mine), "declared": sorted({r.get("declared") for r in mine} - {None}),
+                                      "bad": [r for r in mine if not r["in_range"]][:3]})
+-    assert mine and all(r["match_ok"] for r in mine), [r for r in rows[arm] if not r["match_ok"]][:2]
++    assert mine and all(r["match_ok"] for r in mine), [r for r in all_rows if not r["match_ok"]][:2]
+     assert all(r["in_range"] for r in mine), [r for r in mine if not r["in_range"]][:2]
+ 
+ 
+ @pytest.mark.parametrize("arm", sorted(TREES))
+ @pytest.mark.parametrize("mid", MIDS)
+ def test_a1_f2_i1_models_target_is_first_refusal(mid, arm):
++    skip_if_arm_absent(arm)
+     m = I1.run_model(src_of(arm), mid)
+     assert m["i_pass"] and m["reached_refusing_rows"] >= 1, [r for r in m["rows"] if "violation" in r][:2]
+ 
+@@ -69,6 +86,9 @@ def test_a1_f2_i1_models_target_is_first_refusal(mid, arm):
+ @pytest.mark.parametrize("arm", sorted(TREES))
+ @pytest.mark.parametrize("name", GM)
+ def test_a1_rev2_substitution_fails_on_each_form(name, arm):
++    skip_if_arm_absent(arm)
++    if arm == "U" and not os.environ.get("NARROWF3_PACKAGE_PARENT"):
++        pytest.skip("arm U's sources are not selected (NARROWF3_PACKAGE_PARENT unset)")
+     old, new = (g_form_subs() if arm == "G" else F1.REV2_SUBS_U)[name]
+     src = src_of(arm)
+     assert src.count(old) == 1, (arm, name, src.count(old))

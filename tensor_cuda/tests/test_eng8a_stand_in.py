@@ -559,6 +559,8 @@ def f1_aux(tmp_path_factory):
 
 def run_row_f1(stand_in, aux, row):
     env = dict(os.environ, LD_PRELOAD=aux + ":" + stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
+    if row.startswith("gf1_bwd_"):
+        env["CUDA_VISIBLE_DEVICES"] = "99"  # ENG8P-F1
     p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD, PKG_PARENT, row], env=env, capture_output=True,
                        text=True, timeout=300)
     lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AROW ")]
