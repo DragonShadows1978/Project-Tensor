@@ -1,0 +1,10 @@
+--- /tmp/eng8hf4_repro/ops.cpp.H2	2026-12-15 13:55:19.957442332 -0500
++++ /tmp/eng8hf4_repro/src/tensor_cuda/src/ops.cpp	2026-12-15 13:55:19.980643391 -0500
+@@ -1373,6 +1373,7 @@
+   bool host_reduce_out = false;
+   if (lg.device.is_cuda() && !oh.device.is_cuda() && oh.numel() == 0) {
+     try {
++      if (std::getenv("ENG8HF4_REPRO_BAD_ALLOC")) throw std::bad_alloc();  // ENG8H-F4 GHI0 R4-02 reproduction build only
+       (void)ew_binary(oh, lg, 2);
+       host_reduce_out = true;
+     } catch (const std::exception&) {

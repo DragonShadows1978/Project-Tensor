@@ -1,0 +1,119 @@
+[
+  {
+    "id": "H01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 8486,
+    "summary": "Rejected profiling can revive stale INT4 keys and change the next output (pre-existing).",
+    "producing_path": "FP32, B=H=KVH=L=1, S=2, D=2, VD=1. Create a CUDA workspace from K=[[1,0],[3,0]]. Change K to [[2,0],[3,0]] and reset as documented. Call _apa_int4_profile_stages with host q=[1,0], CUDA K and V=[1,0], scale=1, zthr=0, warmup=0, repeats=1, profile_append_rows=1. Catch the device mismatch. Retry ordinary attention on CUDA with the same workspace and no further K mutation.",
+    "evidence": "Source inference. __init__.py:1215-1253, bindings.cpp:2094-2104,2532-2543, kernels.cu:8465-8467,8484-8497. The profiler assigns valid_rows=1 after reset to 0, before :8302-8304 and :8358. Append at :8267-8287 packs only row 1. Row 0 still uses scale 1/7 instead of 2/7 (:6843-6881). At :7000-7075 the first score is below the mean in either case, so stays bulk. The second is exact. At :7087-7127 the first softmax weight is about 0.119203 instead of 0.268941. R_H5_CENSUS.json:36-51 starts inside impl. GH_CPU_GATES.json:1244-1250 tests the ordinary mismatch. The rewind and mismatch predate the diff. This is an R-H5 gap, not a newly introduced wrong result."
+  },
+  {
+    "id": "H02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 6117,
+    "summary": "The axpy_ hoist replaces a zero-CUDA dtype error.",
+    "producing_path": "Pass two nonempty CPU int64 vectors [1] to tc._C.axpy_(p,o,1.0). Equal shapes pass every shape check.",
+    "evidence": "bindings.cpp:98,111-119,2708. B calls ew_scalar first at kernels.cu:6118. Host allocation and DISPATCH_FLOAT at :1399-1405,719-725 raise \"op supports float32/float16/bfloat16 only\" before any CUDA call. E raises \"axpy_: param must be a CUDA tensor (got host storage)\" at :6117. R-H1 and L10 require equality on this path."
+  },
+  {
+    "id": "H03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 90,
+    "summary": "The accumulation hoist replaces a zero-CUDA rank error.",
+    "producing_path": "Make a CPU float32 leaf via tc.tensor with shape (1,)*9 and requires_grad=True. Call backward twice. The first host seed and clone install a one-element gradient.",
+    "evidence": "__init__.py:68-75, bindings.cpp:111-119,1987 and kernels.cu:659-686 admit this shape. autograd.cpp:239-240 and :91-93, kernels.cu:903-914,1660,1042-1054 lead B to ew_binary at :1378 and check_meta_rank at :1256-1260 before dispatch. B raises \"ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [1, 1, 1, 1, 1, 1, 1, 1, 1], operand b [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation\". E raises \"accumulate_grad: grad must be a CUDA tensor (got host storage)\". R_H5_CENSUS.json:32 equates defined nonempty grad with reaching a launch."
+  },
+  {
+    "id": "H04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 6027,
+    "summary": "Embedding reads host indices or initializes device scratch before refusal.",
+    "producing_path": "Use float32 weight [2,1] and int64 Tensor idx=[0]. With CUDA weight and CPU idx, validation reads idx first. With CPU weight and CUDA idx on a cold thread, the error record is allocated, filled and marked dirty before the weight refusal.",
+    "evidence": "bindings.cpp:2365, ops.cpp:1411-1417, kernels.cu:5915-5921,5972-5995,6024-6044. CPU validation reads p[k] before :6040. In reverse, :5982,5990,6033 precede :6040. Bad CPU indices must retain B’s range error and a zero-width host result can return at :6030. The literal before-any-read rule conflicts with B validation here. No unchecked CUDA read was found."
+  },
+  {
+    "id": "H05",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 5696,
+    "summary": "Large GEMV changes CUDA function settings before checking storage.",
+    "producing_path": "Use CPU FP32 x[1,16384], uint8 blocks[1,512,16] and uint8 scales[1,512] in mxfp4_linear. K=16384 gives 65536 bytes of shared memory. The engine requests 98304 bytes before the refusal. A failed request can mask it.",
+    "evidence": "kernels.cu:5625-5637,5668-5702,5733-5742. The same ordering holds at :4977-4985 for fused INT4 with group 128 and :5435-5443 for INTn. cudaFuncSetAttribute is a state change outside the R-H1 allowances. scripts/eng8h_gates.py:35,47-50 does not count it."
+  },
+  {
+    "id": "H06",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 3114,
+    "summary": "Some mixed calls do device work before a later refusal.",
+    "producing_path": "Select split-K attention with CUDA q[1,1,1,64], CUDA k,kq,v[1,1,4096,64], FP32 host sinks[1] and TC_APA_SELECTIVE_PATH=2. Stats and split launch before merge refuses sinks. A CUDA float vector masked_fill with an equal-length CPU bool mask also launches full before where refuses.",
+    "evidence": "bindings.cpp:2605-2615,2065. kernels.cu:3458-3489,3096-3119 and ops.cpp:1179-1180 with kernels.cu:915-918,1820-1828. Also CUDA q with host dO and other CUDA operands in apa_selective_bwd zeroes dk,dv at :3890-3891,898 before :3903. The per-call checks are complete. These are real earlier launches or fills beyond the listed R-H1 allowances, all to private outputs. No caller write inferred. GH2 at scripts/eng8h_gates.py:121-123 tests B work and E naming only."
+  },
+  {
+    "id": "H07",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 92,
+    "summary": "Backward can publish a leaf gradient before a later refusal.",
+    "producing_path": "For fresh CPU FP32 leaves a[0], b[1] requiring grad, call (a+b).backward(). Forward broadcasts to [0] and returns with no launch. The first leaf gains a defined empty gradient. Reduction for b then refuses the nonempty host output. The exception leaves a.grad changed from None.",
+    "evidence": "kernels.cu:1199-1201,1384,1660,1673-1676,1629-1635. ops.cpp:58-63 orders the two accumulations. autograd.cpp:90-93,239-258 clears only nodes with grad_fn on failure. bindings.cpp:144-146,1921 exposes the change. A nonempty variant uses attach_vjp with two CPU inputs, the second already seeded via backward, returning (dy,dy) for matching inputs. autograd.cpp:156,181-182 consumes the callback and assigns the first leaf before :90 refuses the second. The existing per-variable check protects only one accumulation."
+  },
+  {
+    "id": "H08",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8h/gpu/gh5_E/RESULT.json",
+    "line": 277,
+    "summary": "GH5 has no mixed matmul row.",
+    "producing_path": "The only GPU matmul sample uses two CPU operands. A check on a alone would pass that sample even if b could reach cuBLAS from host storage when a is CUDA.",
+    "evidence": "orders/ENG8H_HOST_OPERAND_GUARD.md:114 requires a mixed row per family. gpu/gh5_E/RESULT.json:276-295 and GPU_VERDICT.json:48-51 use host mode, both devices cpu and the refusal names a. The actual guard at matmul.cu:227 covers both. This is a missing GPU witness."
+  },
+  {
+    "id": "H09",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 297,
+    "summary": "GH0 mislocates 28 checks and cites a macro header for another.",
+    "producing_path": "Two guards sharing an initial string cause raw.index(gtxt[:40], ...) to return the earlier one. The embedding row for weight cites the idx-only branch.",
+    "evidence": "GH0_LINT.json:1755 says 6036 for kernels.cu:6041, actual 6040. Line 2670 says 896 for :1050, actual 1048. Line 114 says 163 for apa_sp1_1.cuh:172, actual 171. The guard operands come from the correct statement. Full reconciliation in REPORT.md."
+  },
+  {
+    "id": "H10",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_bwdf2_fixes.py",
+    "line": 287,
+    "summary": "The shared preflight rebase can accept a spurious empty-operand refusal.",
+    "producing_path": "For an all-empty cat preflight expecting CUDA error at cat, a RuntimeError saying \"cat: a must be a CUDA tensor (got host storage)\" with zero allocations now satisfies guarded. B never launched that member.",
+    "evidence": "Diff hunk :286-295 applies to every preflight, including the unchanged controls described by INTENDED_CHANGES.json:10,72. kernels.cu:1965-1969 skips zero members but still checks last error. The added branch has no affected-ID restriction. This is a false-pass scenario, not evidence E actually returns this message."
+  },
+  {
+    "id": "H11",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_eng6_operand_contracts.py",
+    "line": 147,
+    "summary": "The ENG6 rebase admits a refusal after as many CUDA calls as B.",
+    "producing_path": "For embedding-admitted, retain B outcome, exception type and result. A late embedding_fwd refusal after a launch, with count equal to B or lower, passes the new inequality. A missing count also defaults to zero.",
+    "evidence": "Diff hunk :147-159 skips message and count equality for registered keys when the prefix matches and E count <= B count. INTENDED_CHANGES.json:98,117-118. The inequality cannot prove refusal before launch. A returned success still fails outcome equality."
+  },
+  {
+    "id": "H12",
+    "severity": "MINOR",
+    "file": "artifacts/eng8h/R_H5_CENSUS.json",
+    "line": 61,
+    "summary": "The cited GH4 mixed evidence does not include scale_.",
+    "producing_path": "The only operand of scale_ is host in mixed:0. No CUDA-labelled operand remains to snapshot, so the gate skips the row and would miss a host revision bump before refusal.",
+    "evidence": "scripts/eng8h_gates.py:192-198 skips absent or empty snapshots. GH_CPU_GATES.json:824-1243 contains 22 mixed rows plus one leaf row, none for scale_. GH1 :491-492 records the message. kernels.cu:2155-2163 puts the actual revision after launch."
+  },
+  {
+    "id": "H13",
+    "severity": "NIT",
+    "file": "tensor_cuda/include/tc/core.h",
+    "line": 729,
+    "summary": "The declaration comment restates the guard rule.",
+    "producing_path": "The new declaration explains the first-match predicate already expressed in the helper.",
+    "evidence": "core.h:729-730 and kernels.cu:177-180. The separate prior-art citation at kernels.cu:174-176 is allowed."
+  }
+]

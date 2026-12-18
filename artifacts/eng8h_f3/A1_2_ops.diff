@@ -1,0 +1,23 @@
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index c32219829..4f3a2b42c 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -1368,6 +1368,18 @@ Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
+   tc::DeferredStorageCheck pending("ew_binary", {{"a", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3
+                                    lg.device.is_cuda() && lg.ndim() >= 1 &&
+                                        std::find(lg.shape.begin(), lg.shape.end() - 1, 0) == lg.shape.end() - 1);
++  // ENG8H-F3 A1-2. Prior art: scope guards (Alexandrescu and Marginean, 2000), as DeferredStorageCheck. Ours: the class.
++  const NDArray& oh = onehot.data();
++  bool host_reduce_out = false;
++  if (lg.device.is_cuda() && !oh.device.is_cuda() && oh.numel() == 0) {
++    try {
++      (void)ew_binary(oh, lg, 2);
++      host_reduce_out = true;
++    } catch (const std::exception&) {
++    }
++  }
++  NDArray reduce_out = host_reduce_out ? NDArray(Shape{1}, lg.dtype, oh.device) : NDArray();
++  tc::DeferredStorageCheck late_out("reduce", {{"out", &reduce_out}}, host_reduce_out);
+   Tensor ls = log_softmax(logits, -1);
+   Tensor per = sum(mul(onehot, ls), {-1}, false);
+   return mul_scalar(mean(per, {}, false), -1.0);

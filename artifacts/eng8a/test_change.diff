@@ -1,0 +1,115 @@
+diff --git a/scripts/eng6_probe.py b/scripts/eng6_probe.py
+index 75e8f84b9..a1c8e914f 100644
+--- a/scripts/eng6_probe.py
++++ b/scripts/eng6_probe.py
+@@ -1,12 +1,14 @@
+ """ENG6 G1 probe: run every row of scripts/eng6_rows.py on one package, each row in its own child interpreter with
+ ENG3's CUDA runtime counter preloaded (tensor_cuda/tests/support/cudart_count.c), CUDA hidden.
+ 
+-  python3 -B -P scripts/eng6_probe.py <package parent dir> <out.json> [row ...]
++  python3 -B -P scripts/eng6_probe.py <package parent dir> <out.json> [row ...] [--shim-dir <dir>]
+ 
+ The parent refuses unless CUDA_VISIBLE_DEVICES is set and empty (L58); children inherit it unchanged. A child that
+ dies on a signal (Build B's host divisions by zero) is recorded as outcome "signal" with the signal number.
+ 
+ Prior art: LD_PRELOAD + dlsym(RTLD_NEXT) call counting (ENG3's counter, this repo); process-per-case isolation.
++ENG8-A R-A9: the counter is built in --shim-dir (default: a new folder under TMPDIR) to a temporary name, then renamed
++into place (POSIX rename; pytest tmp_path_factory supplies the test's folder).
+ """
+ import hashlib
+ import json
+@@ -14,10 +16,9 @@ import math
+ import os
+ import subprocess
+ import sys
++import tempfile
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-SHIM_DIR = "/tmp/eng6_shim"
+-COUNTER = os.path.join(SHIM_DIR, "cudart_count.so")
+ SRC = os.path.join(ROOT, "tensor_cuda", "tests", "support", "cudart_count.c")
+ 
+ 
+@@ -31,11 +32,16 @@ def module_sha(pkg_parent):
+         return hashlib.sha256(f.read()).hexdigest()
+ 
+ 
+-def build_counter():
+-    os.makedirs(SHIM_DIR, exist_ok=True)
+-    subprocess.run(["gcc", "-O1", "-fPIC", "-shared", "-mgeneral-regs-only", "-o", COUNTER, SRC, "-ldl"],
++def build_counter(shim_dir):
++    shim_dir = shim_dir or tempfile.mkdtemp(prefix="eng6_shim_")
++    os.makedirs(shim_dir, exist_ok=True)
++    counter = os.path.join(shim_dir, "cudart_count.so")
++    fd, partial = tempfile.mkstemp(prefix=".cudart_count.", suffix=".so", dir=shim_dir)
++    os.close(fd)
++    subprocess.run(["gcc", "-O1", "-fPIC", "-shared", "-mgeneral-regs-only", "-o", partial, SRC, "-ldl"],
+                    check=True, timeout=120)
+-    return COUNTER
++    os.replace(partial, counter)
++    return counter
+ 
+ 
+ def child(pkg_parent, key):
+@@ -86,11 +92,11 @@ def child(pkg_parent, key):
+     print("ENG6ROW " + json.dumps(rec), flush=True)
+ 
+ 
+-def run(pkg_parent, keys):
++def run(pkg_parent, keys, shim_dir=None):
+     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+         raise SystemExit("REFUSED: CUDA_VISIBLE_DEVICES must be set and empty (L58)")
+-    counter = build_counter()
+-    env = dict(os.environ, LD_PRELOAD=counter, TMPDIR=os.environ.get("TMPDIR", "/tmp/eng6_tmp"))
++    counter = build_counter(shim_dir)
++    env = dict(os.environ, LD_PRELOAD=counter, TMPDIR=tempfile.gettempdir())
+     out = []
+     for key in keys:
+         try:
+@@ -107,7 +113,7 @@ def run(pkg_parent, keys):
+                    "signal": -p.returncode if p.returncode < 0 else None, "stderr_tail": p.stderr[-600:]}
+         rec["mutant_markers"] = sorted({l.strip() for l in p.stderr.splitlines() if "ENG6_MUTANT_LINE" in l})
+         out.append(rec)
+-    return out
++    return out, counter
+ 
+ 
+ def main():
+@@ -115,12 +121,17 @@ def main():
+         return child(sys.argv[2], sys.argv[3])
+     sys.path.insert(0, os.path.join(ROOT, "scripts"))
+     import eng6_rows as rows
+-    pkg_parent, out_path = os.path.abspath(sys.argv[1]), sys.argv[2]
+-    keys = sys.argv[3:] or sorted(rows.ROWS)
+-    recs = run(pkg_parent, keys)
++    argv, shim_dir = list(sys.argv[1:]), None
++    if "--shim-dir" in argv:
++        i = argv.index("--shim-dir")
++        shim_dir = os.path.abspath(argv[i + 1])
++        del argv[i:i + 2]
++    pkg_parent, out_path = os.path.abspath(argv[0]), argv[1]
++    keys = argv[2:] or sorted(rows.ROWS)
++    recs, counter = run(pkg_parent, keys, shim_dir)
+     with open(out_path, "w") as f:
+         json.dump({"package_parent": pkg_parent, "module_sha256": module_sha(pkg_parent),
+-                   "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES"), "counter": COUNTER, "rows": recs},
++                   "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES"), "counter": counter, "rows": recs},
+                   f, indent=1)
+     print("rows", len(recs), {o: sum(r["outcome"] == o for r in recs) for o in {r["outcome"] for r in recs}})
+ 
+diff --git a/tensor_cuda/tests/test_eng6_operand_contracts.py b/tensor_cuda/tests/test_eng6_operand_contracts.py
+index a652b7338..d232d42c7 100644
+--- a/tensor_cuda/tests/test_eng6_operand_contracts.py
++++ b/tensor_cuda/tests/test_eng6_operand_contracts.py
+@@ -57,8 +57,10 @@ def e_rows(tmp_path_factory):
+             "ENG6_E_RECORD not bound to the expected module", rec.get("module_sha256"), want)
+         return {r["key"]: r for r in rec["rows"]}
+     out = tmp_path_factory.mktemp("eng6_probe") / "E_rows.json"
++    shim = tmp_path_factory.mktemp("eng6_shim")
+     p = subprocess.run([sys.executable, "-B", "-P", os.path.join(SCRIPTS, "eng6_probe.py"),
+-                        os.path.abspath(PKG_PARENT), str(out)], capture_output=True, text=True, timeout=1500)
++                        os.path.abspath(PKG_PARENT), str(out), "--shim-dir", str(shim)], capture_output=True,
++                       text=True, timeout=1500)
+     assert p.returncode == 0, p.stderr[-3000:]
+     with open(out) as f:
+         return {r["key"]: r for r in json.load(f)["rows"]}

@@ -127,13 +127,13 @@ inline EarlyCounterHook early_counter_setup(NDArray& state,const Device& device,
   // Three state words: [0] completion signal, [1] timeout flag, [2] the
   // forced-timeout mode's unread completion word.
   state=NDArray({12},DType::Uint8,device);int khz=0;
-  if(cudaDeviceGetAttribute(&khz,cudaDevAttrClockRate,device.index)!=cudaSuccess || khz<=0)throw std::runtime_error("APA P1 clock rate");
+  if(cudaDeviceGetAttribute(&khz,cudaDevAttrClockRate,device.index)!=cudaSuccess || khz<=0)throw_after_consuming("APA P1 clock rate");
   // Poison all partials: chunk 0 overwrites its own; chunk 1 stays poisoned
   // until the completion signal. 0xffffffff is an explicit fp32 NaN sentinel.
   if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess ||
      cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess ||
      cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess ||
-     cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSuccess)throw std::runtime_error("APA P1 early-counter poison");
+     cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSuccess)throw_after_consuming("APA P1 early-counter poison");
   constexpr unsigned long long poll_milliseconds=2000;
   return {(unsigned*)state.data_ptr(),(unsigned long long)khz*poll_milliseconds,mode==2?2u:0u};
 }
@@ -141,10 +141,10 @@ inline void early_counter_check(EarlyCounterHook hook,const void* kernel){
   if(!hook.state)return;
   int blocks=0,sms=0;
   if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0)!=cudaSuccess)
-    throw std::runtime_error("APA P1 early-counter occupancy");
+    throw_after_consuming("APA P1 early-counter occupancy");
   int device=0;
   if(cudaGetDevice(&device)!=cudaSuccess || cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,device)!=cudaSuccess || blocks*sms<2)
-    throw std::runtime_error("APA P1 early-counter needs two concurrently resident CTAs");
+    throw_after_consuming("APA P1 early-counter needs two concurrently resident CTAs");
 }
 // APA-P1-F1 R5 (P1R-F05): a timed-out chunk returned before its atomicInc,
 // so its merge-ticket slot(s) [0, slots) are left non-zero and the next fused
@@ -155,10 +155,10 @@ inline void early_counter_check(EarlyCounterHook hook,const void* kernel){
 inline void early_counter_finish(EarlyCounterHook hook,unsigned* ctr,int slots){
   if(!hook.state)return;
   unsigned state[2]={0,0};
-  if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw std::runtime_error("APA P1 early-counter completion");
+  if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw_after_consuming("APA P1 early-counter completion");
   if(state[1]){
     if(ctr && slots>0 && (cudaMemset(ctr,0,sizeof(unsigned)*(size_t)slots)!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess))
-      throw std::runtime_error("APA P1 early-counter poll timed out; merge ticket reset FAILED");
+      throw_after_consuming("APA P1 early-counter poll timed out; merge ticket reset FAILED");
     throw std::runtime_error("APA P1 early-counter poll timed out (FAIL, never a mutant kill)");
   }
   if(state[0]!=1)throw std::runtime_error("APA P1 early-counter missing completion signal");
@@ -836,20 +836,20 @@ using TicketDeviceGuard=CheckedDeviceGuard;
 inline unsigned* ticket_buffer(bool choose,int n,int minimum,int64_t* bytes){
   std::lock_guard<std::recursive_mutex> lock(ticket_mutex());
   int device=0;
-  if(cudaGetDevice(&device)!=cudaSuccess)throw std::runtime_error("apa tickets: get device");
+  if(cudaGetDevice(&device)!=cudaSuccess){std::runtime_error report("apa tickets: get device");cudaGetLastError();throw report;}
   auto& state=device_tickets()[device];auto& slot=choose?state.choose:state.merge;
   if(n>slot.capacity){
     const int want=std::max(n,minimum);unsigned* next=nullptr;
-    if(cudaMalloc(&next,sizeof(unsigned)*(size_t)want)!=cudaSuccess)throw std::runtime_error("apa tickets: allocation");
+    if(cudaMalloc(&next,sizeof(unsigned)*(size_t)want)!=cudaSuccess){std::runtime_error report("apa tickets: allocation");cudaGetLastError();throw report;}
     if(cudaMemset(next,0,sizeof(unsigned)*(size_t)want)!=cudaSuccess){
-      cudaFree(next);throw std::runtime_error("apa tickets: zero");
+      std::runtime_error report("apa tickets: zero");cudaFree(next);cudaGetLastError();throw report;
     }
     if(slot.buffer){
       // Only the CURRENT (guarded operand) device is synchronized. The launch
       // lock remains held from lookup through enqueue, so no caller can hold
       // an old pointer that has not yet been submitted when growth frees it.
-      if(cudaDeviceSynchronize()!=cudaSuccess){cudaFree(next);throw std::runtime_error("apa tickets: growth sync");}
-      if(cudaFree(slot.buffer)!=cudaSuccess){cudaFree(next);throw std::runtime_error("apa tickets: growth free");}
+      if(cudaDeviceSynchronize()!=cudaSuccess){std::runtime_error report("apa tickets: growth sync");cudaFree(next);cudaGetLastError();throw report;}
+      if(cudaFree(slot.buffer)!=cudaSuccess){std::runtime_error report("apa tickets: growth free");cudaFree(next);cudaGetLastError();throw report;}
     }
     slot.buffer=next;slot.capacity=want;
   }
@@ -862,11 +862,11 @@ inline unsigned* counters(int n,int64_t* bytes=nullptr){
 inline int64_t l2_bytes(){
   std::lock_guard<std::recursive_mutex> lock(ticket_mutex());
   int device=0;
-  if(cudaGetDevice(&device)!=cudaSuccess)throw std::runtime_error("apa tickets: L2 device");
+  if(cudaGetDevice(&device)!=cudaSuccess){std::runtime_error report("apa tickets: L2 device");cudaGetLastError();throw report;}
   auto& cached=device_tickets()[device].l2;
   if(cached<0){
     int value=0;
-    if(cudaDeviceGetAttribute(&value,cudaDevAttrL2CacheSize,device)!=cudaSuccess)throw std::runtime_error("apa tickets: L2 size");
+    if(cudaDeviceGetAttribute(&value,cudaDevAttrL2CacheSize,device)!=cudaSuccess){std::runtime_error report("apa tickets: L2 size");cudaGetLastError();throw report;}
     cached=value;
   }
   return cached;
@@ -881,7 +881,7 @@ inline std::vector<unsigned> early_counter_merge_slots(int n){
   if(n<=0)return out;
   unsigned* p=ticket_buffer(false,n,tune::COUNTER_MIN_ENTRIES,nullptr);
   if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(out.data(),p,sizeof(unsigned)*(size_t)n,cudaMemcpyDeviceToHost)!=cudaSuccess)
-    throw std::runtime_error("APA P1 test: merge ticket read");
+    throw_after_consuming("APA P1 test: merge ticket read");
   return out;
 }
 #endif
@@ -1008,7 +1008,7 @@ std::vector<NDArray> apa_eb3_run(const NDArray& q,const NDArray& k,const NDArray
   NDArray out(session?apa_session_empty({B,H,1,VD},q.dtype,q.device):NDArray({B,H,1,VD},q.dtype,q.device));
   if(poison){
     if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)
-      throw std::runtime_error("apa_eb3: poison memset");
+      throw_after_consuming("apa_eb3: poison memset");
   }
   int64_t cursor=0;
   auto view=[&](Shape shape,DType dtype)->NDArray{
@@ -1188,8 +1188,8 @@ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb3_resources(){
   std::vector<std::tuple<std::string,int,int,int,int,int>> out;
   auto add=[&](const char* name,const void* fn){
     cudaFuncAttributes a{};int blocks=0;
-    if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw std::runtime_error("apa_eb3_resources: attributes");
-    if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw std::runtime_error("apa_eb3_resources: occupancy");
+    if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw_after_consuming("apa_eb3_resources: attributes");
+    if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw_after_consuming("apa_eb3_resources: occupancy");
     out.emplace_back(name,a.numRegs,(int)a.sharedSizeBytes,(int)a.localSizeBytes,a.maxThreadsPerBlock,blocks);
   };
   add("baseline spq1::rotate<bf16>",(const void*)spq1::rotate<spq4::bf16>);

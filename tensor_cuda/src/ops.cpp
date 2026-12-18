@@ -248,11 +248,19 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
 Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
 Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
 Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
+// ENG8A-F3 R-K1, ENG8A-F4 R-L1, ENG8A-F5 R-M1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self)
+// (derivatives.yaml), which saves self under a version counter, and PyTorch's GradMode; ours: the forward-time mask in a
+// holder filled only when from_op registered the backward (no prior art known to me).
 Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
-  return Tensor::from_op(out, {a}, "nan_to_num", [a](const NDArray& g) {
-    a.v->accumulate_grad(g);  // identity grad where input was finite
+  auto finite = std::make_shared<NDArray>();
+  Tensor r = Tensor::from_op(out, {a}, "nan_to_num", [a, finite](const NDArray& g) {
+    const Shape flat{g.numel()};
+    NDArray z = NDArray::zeros(flat, g.dtype, g.device);
+    a.v->accumulate_grad(where_nd(finite->reshape({finite->numel()}), g.reshape(flat), z).reshape(g.shape));
   });
+  if (r.v->grad_fn) *finite = ew_unary(a.data(), U_ISFINITE);
+  return r;
 }
 Tensor reciprocal(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_RECIP);
@@ -663,9 +671,11 @@ void check_backward_blas(cublasStatus_t status, const char* call) {
 }
 
 void check_backward_cuda(cudaError_t status, const char* call) {
-  if (status != cudaSuccess)
-    throw std::runtime_error(std::string("matmul backward: ") + call + ": " +
-                             cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string("matmul backward: ") + call + ": " + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 class BackwardGemm {
@@ -686,16 +696,23 @@ class BackwardGemm {
     installed_bytes_ = workspace_bytes;
   }
 
+  // ENG8A-F1 R-F3. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); ENG8-A R-A3.
   ~BackwardGemm() {
     // Best-effort release. CUDA may already be shutting down during static
     // destruction, and a destructor cannot propagate CUDA cleanup errors.
     if (!handle_ && !workspace_) return;
     int previous;
-    if (cudaGetDevice(&previous) != cudaSuccess) return;
-    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) return;
+    if (cudaGetDevice(&previous) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
+    if (device_ != previous && cudaSetDevice(device_) != cudaSuccess) {
+      cudaGetLastError();
+      return;
+    }
     if (handle_) cublasDestroy(handle_);
-    if (workspace_) cudaFree(workspace_);
-    if (device_ != previous) cudaSetDevice(previous);
+    if (workspace_ && cudaFree(workspace_) != cudaSuccess) cudaGetLastError();
+    if (device_ != previous && cudaSetDevice(previous) != cudaSuccess) cudaGetLastError();
   }
 
   void run(cublasOperation_t op_b, int n, int m, int k, float alpha, const float* b,
@@ -834,6 +851,7 @@ NDArray matmul_backward(const NDArray& a, const NDArray& b, float alpha, bool tr
   const auto op_b = trans_b ? CUBLAS_OP_T : CUBLAS_OP_N;
   const auto ldb = trans_b ? k : n;
   const auto stride_b = batched_b ? k * n : 0;
+  require_cuda_storage("matmul backward", {{"a", &a}, {"b", &b}, {"out", &out}});
   backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);
   cuda_check_last("matmul backward");
   return out;
@@ -1173,6 +1191,9 @@ Tensor masked_fill(const Tensor& a, const Tensor& mask, double value) {
     tc::check_meta_rank("masked_fill", std::max(mask.data().ndim(), a.data().ndim()),
                         "mask " + text(mask.data().shape) + ", a " + text(a.data().shape));
   }
+  if (a.device().is_cuda() && a.data().numel() > 0 &&  // ENG8H-F1 R-HF3
+      (a.dtype() == DType::Float32 || a.dtype() == DType::Float16 || a.dtype() == DType::BFloat16))
+    tc::require_cuda_storage("where", {{"c", &mask.data()}});
   NDArray fill = NDArray::full(a.shape(), value, a.dtype(), a.device());
   NDArray out = where_nd(mask.data(), fill, a.data());
   NDArray m = mask.data();
@@ -1358,6 +1379,9 @@ Tensor log_softmax(const Tensor& a, int axis) {
   return sub(shifted, log(s));
 }
 Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
+  const NDArray& lg = logits.data();
+  tc::DeferredStorageCheck pending("ew_binary", {{"a", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3
+                                   lg.device.is_cuda(), true);  // ENG8H-F4 R-HI1
   Tensor ls = log_softmax(logits, -1);
   Tensor per = sum(mul(onehot, ls), {-1}, false);
   return mul_scalar(mean(per, {}, false), -1.0);

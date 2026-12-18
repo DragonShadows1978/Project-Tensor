@@ -1,0 +1,122 @@
+diff --git a/tensor_cuda/tests/test_eng8h_host_guard.py b/tensor_cuda/tests/test_eng8h_host_guard.py
+index 1e3a36895..6c22770d7 100644
+--- a/tensor_cuda/tests/test_eng8h_host_guard.py
++++ b/tensor_cuda/tests/test_eng8h_host_guard.py
+@@ -805,3 +805,117 @@ def test_f3_cross_entropy_empty_host_onehot_refused_before_any_call(stand_in, ro
+ def test_f3_cross_entropy_empty_host_onehot_broadcast_error_kept(stand_in):
+     call = run_row_f3(stand_in, "xent_2x3_2x0_fp32")["call"]
+     assert call["outcome"] == "raised" and call["message"].startswith("shapes not broadcastable: [2, 0] and [2, 3]"), call
++
++
++CHILD_F4 = r'''
++import ctypes, json, sys
++sys.path.insert(0, sys.argv[1])
++import numpy as np
++import tensor_cuda as tc
++L = ctypes.CDLL(None)
++KINDS = ("eng8h_blas_calls", "eng8h_memset_calls", "eng8h_copy_calls", "eng8h_attr_calls")
++for n in ("eng8_launch",) + KINDS:
++    getattr(L, n).restype = ctypes.c_ulong
++row = sys.argv[2]
++def T(shape, dtype, device):
++    if shape == "absurd":
++        t = tc._C.tensor(np.zeros((0,), np.float32), "cpu", False).reshape([2 ** 60, 0])
++    elif shape == "overflow":
++        t = tc._C._core_to(tc._C.tensor(np.zeros((0,), np.float32), "cpu", False), "cuda")
++        return t.reshape([2305843009213693952, 0])
++    else:
++        t = tc._C.tensor(np.ones(shape, np.float32), "cpu", False)
++    t = t if dtype == "float32" else t.astype(dtype)
++    return tc._C._core_to(t, "cuda") if device == "cuda" else t
++ROWS = {
++    "2x0_2x0_fp32": (((2, 0), "float32", "cuda"), ((2, 0), "float32", "cpu")),
++    "2x0_2x0_fp16": (((2, 0), "float16", "cuda"), ((2, 0), "float16", "cpu")),
++    "2x1_1x0_fp32": (((2, 1), "float32", "cuda"), ((1, 0), "float32", "cpu")),
++    "0x3_0x3_fp32": (((0, 3), "float32", "cuda"), ((0, 3), "float32", "cpu")),
++    "absurd_fp32": (((1, 0), "float32", "cuda"), ("absurd", "float32", "cpu")),
++    "absurd_fp16": (((1, 0), "float16", "cuda"), ("absurd", "float16", "cpu")),
++    "2x3_2x3_fp32": (((2, 3), "float32", "cuda"), ((2, 3), "float32", "cpu")),
++    "2x3_2x0_fp32": (((2, 3), "float32", "cuda"), ((2, 0), "float32", "cpu")),
++    "2x0_2x0_dtype": (((2, 0), "float32", "cuda"), ((2, 0), "float16", "cpu")),
++    "rank0_logits": (((), "float32", "cuda"), ((0,), "float32", "cpu")),
++    "logits_overflow": (("overflow", "float32", "cuda"), ((1, 0), "float32", "cpu")),
++    "0x3_2x4_fp32": (((0, 3), "float32", "cuda"), ((2, 4), "float32", "cpu")),
++    "cuda_2x1_2x3": (((2, 1), "float32", "cuda"), ((2, 3), "float32", "cuda")),
++}
++lg, oh = (T(*s) for s in ROWS[row])
++def work():
++    return {"launches": L.eng8_launch(0) + L.eng8_launch(1), **{k[6:]: getattr(L, k)() for k in KINDS}}
++w0 = work()
++try:
++    tc._C.cross_entropy(lg, oh)
++    out = {"outcome": "ok"}
++except Exception as e:
++    out = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
++w1 = work()
++out.update({k: w1[k] - w0[k] for k in w1})
++print(json.dumps({"row": row, "call": out}))
++'''
++
++
++def run_row_f4(stand_in, row):
++    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
++    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD_F4, PKG_PARENT, row], env=env, capture_output=True,
++                       text=True, timeout=300)
++    assert p.returncode == 0, (row, p.returncode, p.stderr[-2000:])
++    rec = json.loads(p.stdout.strip().splitlines()[-1])
++    out = os.environ.get("ENG8H_ROW_RECORD_DIR")
++    if out:
++        os.makedirs(out, exist_ok=True)
++        with open(os.path.join(out, "f4_" + row + ".json"), "w") as f:
++            json.dump(rec, f, indent=1)
++    return rec
++
++
++@pytest.mark.parametrize("row", ["2x0_2x0_fp32", "2x0_2x0_fp16", "2x1_1x0_fp32", "0x3_0x3_fp32", "absurd_fp32",
++                                 "absurd_fp16", "2x3_2x3_fp32", "2x3_2x0_fp32", "2x0_2x0_dtype"])
++def test_f4_cross_entropy_host_onehot_refused_before_any_call(stand_in, row):
++    call = run_row_f4(stand_in, row)["call"]
++    assert call["outcome"] == "raised" and call["exc_type"] == "RuntimeError", call
++    assert call["message"] == REFUSAL.format("ew_binary", "a") and no_work(call), call
++
++
++@pytest.mark.parametrize("row,exc_type,message", [
++    ("rank0_logits", "IndexError", "reduce: axis -1 is out of bounds for array of dimension 0"),
++    ("logits_overflow", "OverflowError", OVERFLOW.format("[2305843009213693952, 1]")),
++    ("0x3_2x4_fp32", "RuntimeError", "shapes not broadcastable: [2, 4] and [0, 3]"),
++])
++def test_f4_cross_entropy_zero_cuda_validation_first(stand_in, row, exc_type, message):
++    call = run_row_f4(stand_in, row)["call"]
++    assert call["outcome"] == "raised" and call["exc_type"] == exc_type, call
++    assert call["message"].startswith(message) and no_work(call), call
++
++
++def test_f4_cross_entropy_all_cuda_served(stand_in):
++    call = run_row_f4(stand_in, "cuda_2x1_2x3")["call"]
++    assert call["outcome"] == "ok" and call["launches"] == 11, call
++
++
++@pytest.mark.skipif(HIDDEN, reason="GPU-lane row: needs a visible GPU")
++def test_f4_gpu_cross_entropy_host_onehot_refused():
++    import numpy as np
++    rng = np.random.default_rng(20261215)
++    host = lambda a: tc._C.tensor(np.ascontiguousarray(a, np.float32), "cpu", False)
++    cuda = lambda a: tc._C.tensor(np.ascontiguousarray(a, np.float32), "cuda", False)
++    cases = [((2, 0), host(np.zeros((2, 0)))), ((2, 1), host(np.zeros((1, 0)))),
++             ((1, 0), host(np.zeros((0,))).reshape([2 ** 60, 0])), ((2, 3), host(np.ones((2, 3)))),
++             ((2, 3), host(np.zeros((2, 0))))]
++    for dt in ("float32", "float16"):
++        for shape, oh in cases:
++            lg = tc._C._core_to(host(rng.standard_normal(shape)).astype(dt), "cuda") if dt == "float16" else \
++                cuda(rng.standard_normal(shape))
++            oh = oh if dt == "float32" else oh.astype(dt)
++            with pytest.raises(RuntimeError) as e:
++                tc._C.cross_entropy(lg, oh)
++            assert str(e.value) == REFUSAL.format("ew_binary", "a"), (dt, shape, str(e.value))
++    x = rng.standard_normal((4, 7)).astype(np.float32)
++    y = np.eye(7, dtype=np.float32)[rng.integers(0, 7, 4)]
++    assert np.count_nonzero(x) == x.size and np.unique(x).size > 1
++    got = float(tc._C._core_to(tc._C.cross_entropy(cuda(x), cuda(y)), "cpu").numpy())
++    z = x.astype(np.float64) - x.max(axis=-1, keepdims=True)
++    want = float(-np.mean(np.sum(y * (z - np.log(np.exp(z).sum(axis=-1, keepdims=True))), axis=-1)))
++    assert np.isfinite(got) and got != 0.0 and abs(got - want) <= 1e-5 * max(1.0, abs(want)), (got, want)

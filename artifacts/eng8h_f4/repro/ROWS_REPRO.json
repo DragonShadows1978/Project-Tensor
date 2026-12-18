@@ -1,0 +1,111 @@
+{
+ "package_parent": "/tmp/eng8hf4_repro/pkg",
+ "seq_shim": "/tmp/eng8hf4_shim/eng8hf4_seqfake.so",
+ "seq_patched_functions": 44,
+ "bigmalloc_shim": "/tmp/eng8hf4_shim/eng8hf4_bigmalloc.so",
+ "rows": {
+  "c01_2x0_2x0_fp32": {
+   "row": "c01_2x0_2x0_fp32",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaDeviceGetDefaultMemPool": 1,
+     "cudaFree": 1,
+     "cudaGetDevice": 1,
+     "cudaMalloc": 1,
+     "cudaMemPoolSetAttribute": 1
+    },
+    "sequence": [
+     "cudaDeviceGetDefaultMemPool",
+     "cudaMemPoolSetAttribute",
+     "cudaMalloc"
+    ],
+    "watch_after": {},
+    "big_mallocs": 0,
+    "big_malloc_max_bytes": 0
+   },
+   "group": "class",
+   "finding": "R-HI1",
+   "env": {},
+   "note": "logits (2, 0) float32 cuda, onehot (2, 0) float32 cpu: empty, compatible (REV3 row)",
+   "stderr_markers": []
+  },
+  "c02_2x0_2x0_fp16": {
+   "row": "c02_2x0_2x0_fp16",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaDeviceGetDefaultMemPool": 1,
+     "cudaFree": 1,
+     "cudaGetDevice": 1,
+     "cudaMalloc": 1,
+     "cudaMemPoolSetAttribute": 1
+    },
+    "sequence": [
+     "cudaDeviceGetDefaultMemPool",
+     "cudaMemPoolSetAttribute",
+     "cudaMalloc"
+    ],
+    "watch_after": {},
+    "big_mallocs": 0,
+    "big_malloc_max_bytes": 0
+   },
+   "group": "class",
+   "finding": "R-HI1",
+   "env": {},
+   "note": "logits (2, 0) float16 cuda, onehot (2, 0) float16 cpu: empty, compatible, FP16",
+   "stderr_markers": []
+  },
+  "r4_02_injected_probe_bad_alloc": {
+   "row": "r4_02_injected_probe_bad_alloc",
+   "call": {
+    "watch_before": {},
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "cuda_calls_by_function": {
+     "cudaDeviceGetDefaultMemPool": 1,
+     "cudaFree": 3,
+     "cudaGetDevice": 1,
+     "cudaGetLastError": 3,
+     "cudaLaunchKernel": 3,
+     "cudaMalloc": 3,
+     "cudaMemPoolSetAttribute": 1,
+     "__cudaPopCallConfiguration": 3,
+     "__cudaPushCallConfiguration": 3
+    },
+    "sequence": [
+     "cudaDeviceGetDefaultMemPool",
+     "cudaMemPoolSetAttribute",
+     "cudaMalloc",
+     "launch tc::reduce_kernel",
+     "cudaMalloc",
+     "launch tc::reduce_kernel",
+     "cudaMalloc",
+     "launch tc::unary_kernel"
+    ],
+    "watch_after": {},
+    "big_mallocs": 0,
+    "big_malloc_max_bytes": 0
+   },
+   "group": "repro",
+   "finding": "R4-02",
+   "env": {
+    "ENG8HF4_REPRO_BAD_ALLOC": "1"
+   },
+   "note": "logits (2, 0) float32 cuda, onehot (2, 0) float32 cpu: REV3's [2,0] row with the probe's allocation failing (ENG8HF4_REPRO_BAD_ALLOC=1, reproduction build only)",
+   "stderr_markers": []
+  }
+ },
+ "package": {
+  "build_receipt": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/artifacts/eng8h_f4/build/BUILD_repro.json",
+  "module_sha256": "cb055373f8c55577b4c9dcab8e3f65bfcd715379421375f3585fe101aed2128e",
+  "source_map_sha256": "3f1ab6d6d189ee0ee95297aa7921f8ea59559a524155a597a5ccfa37715582db"
+ }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R4-01",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 1381,
+    "summary": "The one-element surrogate changes a reachable Build G host allocation error into a storage refusal.",
+    "producing_path": "Call _C.cross_entropy on FP32 CUDA logits [1,0] and an empty FP32 CPU tensor reshaped to [2**60,0]. Assume ordinary space for the tiny logits intermediates on the dispatched x86-64 machine. Neither input has payload bytes.",
+    "evidence": "Source reasoning only. bindings.cpp:1989,2359 and kernels.cu:1175-1180 allow the view. The broadcast product [2**60,0] passes the 2**62-byte nonzero-extent bound and allocates zero bytes (kernels.cu:681-707,1215-1229,1398-1406). In G, ops.cpp:1360-1370 and the unchanged sum(mul(...)) at H2:1384 reach a host [2**60,1] reduction allocation before its guard (kernels.cu:1630,1653). malloc(2**62) cannot fit in user address space and throws std::bad_alloc via kernels.cu:306-309 (Python MemoryError). H2:1381-1383 substitutes four bytes and raises 'reduce: out must be a CUDA tensor (got host storage)' at the first logits reduction instead. G had no storage refusal to move earlier. R-HH8 and A1-2."
+  },
+  {
+    "id": "R4-02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 1378,
+    "summary": "A transient host allocation failure in the validation probe is swallowed and can reinstate the late storage refusal.",
+    "producing_path": "FP32 CUDA logits [2,0], host onehot [2,0]. If the probe's make_shared<Storage> throws std::bad_alloc under temporary host memory pressure and memory is available again for the following operations, execution continues with host_reduce_out false.",
+    "evidence": "Conditional source path, no failure injected. kernels.cu:1404,705-707 constructs a control block even for zero bytes. ops.cpp:1375-1383 catches std::exception, skips the new guard, and leaves only the check of an empty onehot. kernels.cu:194-198 consumes that check without refusing. ops.cpp:1360-1364,1384 then reaches two reductions and log before the real host-output refusal. GHH1_ROWS_H2.json:437-475 and MUTANT_RESULTS_H2.json:156-228 corroborate the unarmed sequence only. A1-2 requires zero work before storage refusal."
+  },
+  {
+    "id": "R4-03",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8h_f3/MULTI_CALL_CENSUS_H2.json",
+    "line": 18643,
+    "summary": "The named R3-05 rows are present, but distinct cross_entropy broadcast sequences and a workspace-free split-K profile sequence are absent.",
+    "producing_path": "Use all-CUDA FP32 _C.cross_entropy with logits/onehot [2,1]/[2,3] or [1,3]/[0,3]. Also profile without a workspace at B=H=KVH=L=1, S=2, D=VD=64, append=warmup=0, repeats=1, TC_APA_SELECTIVE_PATH=2 and TC_APAMQ_DF_V4=1.",
+    "evidence": "Source versus receipt. ops.cpp:1360-1365,1383-1385 and kernels.cu:1215-1229,1406,1641-1658 give two generic logits reductions then two trailing reductions in case one, and two trailing logits reductions then only a generic mean reduction in case two. kernels.cu:8412,8426-8431,7537-7586 gives whole-cache pack then split stats, stats reduction, split and merge. None of those ordered launch lists occurs anywhere in the receipt. See lines 8-35,3351-3674,18162-18440,18643-18827 and the receipts.py output. R-HH5 coverage only."
+  },
+  {
+    "id": "R4-04",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 364,
+    "summary": "A form feed inside a C++ comment lets the new hunk counters discard a following real addition.",
+    "producing_path": "In Tensor::backward insert two LF-terminated lines. First use '  require_cuda_storage(\"x\", {}); // ENG8H-F1 R-HF1' followed on that same line by byte 0x0c and '@@ -0,0 +0,0 @@'. Second use '  ++v->data.offset;'.",
+    "evidence": "CPU lint.py, GNU diff -U0. The header reports two additions. splitlines() at 364 treats 0x0c as a break, the regex at 365-370 resets both counts to zero, and 371 drops the second addition. diff_lint at 407-442 reports only tagged_guard_statement. Removing the suffix yields FAIL_unclassified on the increment. G's plus-line scan retained this indented increment. Ordinary column-zero ++/-- now pass through the parser."
+  }
+]

@@ -1,0 +1,125 @@
+{
+ "written_utc": "2026-12-15T11:28:11.641385+00:00",
+ "rule": "KILLED = a registered killing assertion fails AND that row's captured stderr holds ENG8_MUTANT_LINE <id>. Killing assertions come from the order (GF7 table); added ones are listed as added. GPU-only kills are staged lines (mut_mF2, mut_mF6).",
+ "base": "Build F sources /tmp/eng8af1_src_F",
+ "mutants": [
+  {
+   "id": "mF1",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_causal_hi computes int(first_query) + np.arange(rows) % chunk_rows + 1 in int64 before the clamp (Build E's form)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf3_causal_hi_exact[1-1]: F._causal_hi(2**63 - 1, 2, 1, 1) == [1, 1] (the grid's first wrapping first_query for chunk_rows 1 is 2**63 - 1)",
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf3_causal_pv_hidden_bounds[9223372036854775807]: hi == hi_reference through tc.causal_pv at first_query 2**63 - 1"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    first = min(max(int(first_query), -chunk_rows - 1), keys)\n    return np.clip(first + np.arange(rows) % chunk_rows + 1, 0, keys)\n",
+     "new": "    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mF1\\n\")\n    return np.clip(int(first_query) + np.arange(rows) % chunk_rows + 1, 0, keys)\n"
+    }
+   ]
+  },
+  {
+   "id": "mF2",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_masked_pv takes L from weights.shape[-2] again",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_f02_causal_rows_from_query[1-float32]: all 4 rows non-finite",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_f02_causal_rows_from_query[1-bfloat16]: all 4 rows non-finite"
+   ],
+   "added_cpu_assertion": "tensor_cuda/tests/test_eng8a_stand_in.py::test_f02_sdpa_causal_rows_from_query[1]: the hidden pattern _masked_pv builds under SDPA with a 1-row query is all False (added; the GPU rows stay registered)",
+   "lane": "GPU (staged mut_mF2) + added CPU row",
+   "patch": [
+    {
+     "old": "    L, S = query_rows, weights.shape[-1]\n",
+     "new": "    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mF2\\n\")\n    L, S = weights.shape[-2], weights.shape[-1]\n"
+    }
+   ]
+  },
+  {
+   "id": "mF3",
+   "file": "tensor_cuda/src/bwd_selftest.cpp",
+   "mutation": "bwd_selftest check(): the consume before returning a failed record removed",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf1_slot_clean[gf1_bwd_report_alloc]: slot_after == 0 and the next upload + a + a succeeds"
+   ],
+   "prediction": "recorded before the run: the gf1_bwd_getdevice and gf1_bwd_driver_version rows do NOT kill mF3 (current_cuda_device consumes itself under R-F3; has_cuda_device raises outside check()); only a failure whose raiser cannot consume (a bad_alloc while building the report) reaches check() with the slot set",
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "  } catch (const std::exception& e) {\n    cudaGetLastError();\n",
+     "new": "  } catch (const std::exception& e) {\n    std::fprintf(stderr, \"ENG8_MUTANT_LINE mF3\\n\");\n"
+    },
+    {
+     "old": "#include <cstdlib>\n",
+     "new": "#include <cstdlib>\n#include <cstdio>\n"
+    }
+   ]
+  },
+  {
+   "id": "mF4",
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "~ApaDfStageTimer: the consume after a failed cudaEventDestroy(start_) removed",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf1_slot_clean[gf1_timer_unwind]: slot_after == 0"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    if (start_ && cudaEventDestroy(start_) != cudaSuccess) cudaGetLastError();\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mF4\\n\");\n    if (start_) cudaEventDestroy(start_);\n"
+    }
+   ]
+  },
+  {
+   "id": "mF5",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: the signed 64-bit range refusal moved after the non-finite scan",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf2_refusal_before_cuda[gf2_fq_2p63]: counts.calls == 0 (fails with calls > 0)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    for name, arg in ((\"first_query\", first_query), (\"window\", window)):\n        if not -2 ** 63 <= int(arg) < 2 ** 63:\n            raise OverflowError(f\"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})\")\n",
+     "new": ""
+    },
+    {
+     "old": "    keys = tc._C._nonfinite_value_keys(weights, value)\n    if not keys:\n        return tc.matmul(weights, value)\n    S = weights.shape[-1]\n",
+     "new": "    keys = tc._C._nonfinite_value_keys(weights, value)\n    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mF5\\n\")\n    for name, arg in ((\"first_query\", first_query), (\"window\", window)):\n        if not -2 ** 63 <= int(arg) < 2 ** 63:\n            raise OverflowError(f\"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})\")\n    if not keys:\n        return tc.matmul(weights, value)\n    S = weights.shape[-1]\n"
+    }
+   ]
+  },
+  {
+   "id": "mF6",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_pv_hiding uses weights for every pattern (no tc.where detach)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_rf5_causal_pv_autograd: weights gradient bitwise equal to the composed reference",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_rf5_masked_sdpa_autograd: query gradient bitwise equal"
+   ],
+   "lane": "GPU (staged mut_mF6)",
+   "patch": [
+    {
+     "old": "        group_weights = tc.where(select, weights, weights.detach()) if grad else weights\n",
+     "new": "        import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mF6\\n\")\n        group_weights = weights\n"
+    }
+   ]
+  },
+  {
+   "id": "mF7",
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "~BackwardGemm: the consume after a failed cudaFree(workspace_) removed",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gf1_slot_clean[gf1_bwdgemm_free]: slot_after == 0"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    if (workspace_ && cudaFree(workspace_) != cudaSuccess) cudaGetLastError();\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mF7\\n\");\n    if (workspace_) cudaFree(workspace_);\n"
+    }
+   ]
+  }
+ ]
+}

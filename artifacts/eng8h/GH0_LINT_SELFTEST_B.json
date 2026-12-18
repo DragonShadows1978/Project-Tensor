@@ -1,0 +1,4439 @@
+{
+ "tree": "/tmp/eng8h_src_B",
+ "base_tree": "/tmp/eng8h_src_B",
+ "rule": "ENG8-H GH0 lint: every launch, cuBLAS (GEMM/Matmul), cub device-library and tensor-copy statement in the engine\nsources of a tree is directly preceded by a require_cuda_storage guard whose operand list covers every tensor whose\nstorage the statement receives (X.data_ptr(), X->data_ptr(), data_ptr() of this, and the hand-mapped computed\npointers in MAP); no guard sits inside a launch argument list; and every added or changed product line against the\nbase commit is a guard statement, the helper, or a listed declaration change.\n\nUsage (worktree root): python3 -B -P scripts/eng8h_gh0_lint.py <tree root holding tensor_cuda/> <base tree root> <out.json>\n\n\"Directly preceded\": the statement before it (comments and blank lines skipped) is the guard call, or a guard call\nwhose `if (<cond>)` prefix repeats the guarded statement's own `if (<cond>)` prefix, or (an if / else-if chain whose\nevery branch is one launch) the guard directly precedes the chain. A launch in a macro body is checked inside the macro.\nStatements in the files the order excludes (survey 1.4: packed .cuh under apa_spo/, paint, terrain, dda) are rows with\nstatus excluded_by_order.\n\nPrior art: grep-style call-site inventories (ENG3/ENG5/S0 censuses, this repo); lint-by-form checks such as\nclang-tidy's AST matchers (unverified for this use -- lead to check); no prior art known to me for the guard-adjacency\nrule itself.\n",
+ "statement_rows": 246,
+ "status_counts": {
+  "FAIL_no_adjacent_guard": 145,
+  "excluded_by_order": 92,
+  "internal_buffer_no_tensor": 7,
+  "FAIL_hand_map_missing": 2
+ },
+ "launch_statements": 201,
+ "diff_line_classes": {},
+ "verdict": "FAIL",
+ "failures": [
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:163",
+   "kind": "launch",
+   "statement_line": 163,
+   "statement": "apa_selective_sp_splitk_kernel<T,CAP,WCOOP,DIAG><<<grid,128>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), selected ? static_cast<uint8_t*>(selected->data_ptr",
+   "operands": [
+    "k",
+    "kq",
+    "pa",
+    "pl",
+    "pm",
+    "q",
+    "selected",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:170",
+   "kind": "launch",
+   "statement_line": 170,
+   "statement": "apa_selective_merge_kernel<T,CAP><<<rows,128>>>( static_cast<float*>(pm.data_ptr()), static_cast<float*>(pl.data_ptr()), static_cast<float*>(pa.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast<T*>(out.data_ptr(",
+   "operands": [
+    "out",
+    "pa",
+    "pl",
+    "pm",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:210",
+   "kind": "launch",
+   "statement_line": 210,
+   "statement": "apa_selective_stats_kernel<float,64,true><<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), 1,4,2048,2048,64,0.125f,1.0364333894937898f,1,4,1)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "apa_sp1_1_baseline_mask_kernel<<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), static_cast<uint8_t*>(mask.data_ptr()))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:85",
+   "kind": "launch",
+   "statement_line": 85,
+   "statement": "apa_selective_sp_scores_kernel<decltype(tag)::value><<<B*H*count,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(k.data_ptr()), static_cast<float*>(kq.data_ptr()),static_cast<float*>(bulk.data_ptr()), static_cast<float*>(exact",
+   "operands": [
+    "bulk",
+    "exact",
+    "k",
+    "kq",
+    "q"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:105",
+   "kind": "launch",
+   "statement_line": 105,
+   "statement": "apa_selective_stats_kernel<float,decltype(cap)::value,decltype(coop)::value><<<rows,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()), static_cast<float*>(thr.data_ptr()),B,H,L,S,D,scale,zthr,causal,KVH,H/KVH)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:178",
+   "kind": "launch",
+   "statement_line": 178,
+   "statement": "im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:185",
+   "kind": "launch",
+   "statement_line": 185,
+   "statement": "col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "cols",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:192",
+   "kind": "launch",
+   "statement_line": 192,
+   "statement": "avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:199",
+   "kind": "launch",
+   "statement_line": 199,
+   "statement": "avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "g",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:208",
+   "kind": "launch",
+   "statement_line": 208,
+   "statement": "maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n)",
+   "operands": [
+    "argmax_out",
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n)",
+   "operands": [
+    "argmax",
+    "g",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:159",
+   "kind": "launch",
+   "statement_line": 159,
+   "statement": "quantize_bf16_rows<<<rows, kThreads>>>( static_cast<const __nv_bfloat16*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(scales.data_ptr()), rows, D)",
+   "operands": [
+    "codes",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:562",
+   "kind": "launch",
+   "statement_line": 562,
+   "statement": "scale_stats_count<<<s.rows, kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.qscales.data_ptr()), static_cast<const float*>(x.kscales.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cas",
+   "operands": [
+    "x.accum",
+    "x.counts",
+    "x.kscales",
+    "x.qscales",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:661",
+   "kind": "launch",
+   "statement_line": 661,
+   "statement": "copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(q.data_ptr()), static_cast<__nv_bfloat16*>(qchunk.data_ptr()), s.B, s.H, s.L, lc, s.D, q0)",
+   "operands": [
+    "q",
+    "qchunk"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:693",
+   "kind": "launch",
+   "statement_line": 693,
+   "statement": "compact_row_keys<<<cs.rows, kThreads>>>( static_cast<const __nv_bfloat16*>(qchunk.data_ptr()), static_cast<const __nv_bfloat16*>(k.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), ro",
+   "operands": [
+    "ends",
+    "k",
+    "qchunk",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:701",
+   "kind": "launch",
+   "statement_line": 701,
+   "statement": "count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()))",
+   "operands": [
+    "counters",
+    "ends"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:709",
+   "kind": "launch",
+   "statement_line": 709,
+   "statement": "compact_pairs_bounded<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<int*>(pair_rows.data_ptr()), static_",
+   "operands": [
+    "counters",
+    "pair_keys",
+    "pair_rows",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:720",
+   "kind": "launch",
+   "statement_line": 720,
+   "statement": "blend_dense_exact<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(exact.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), cs, is_causal",
+   "operands": [
+    "exact",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:731",
+   "kind": "launch",
+   "statement_line": 731,
+   "statement": "fp32_score_softmax_bf16<<<cs.rows, kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<__nv_bfloat16*>(probs.data_ptr()), cs, is_causal ? 1 : 0, chunk_row0, window)",
+   "operands": [
+    "probs",
+    "x.scores"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:741",
+   "kind": "launch",
+   "statement_line": 741,
+   "statement": "copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(outchunk.data_ptr()), static_cast<__nv_bfloat16*>(out.data_ptr()), s.B, s.H, s.L, lc, s.VD, q0)",
+   "operands": [
+    "out",
+    "outchunk"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:784",
+   "kind": "launch",
+   "statement_line": 784,
+   "statement": "widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads), kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<",
+   "operands": [
+    "selected",
+    "wide",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:237",
+   "kind": "cublas",
+   "statement_line": 237,
+   "statement": "check_blas(cublasLtMatmul( lt_handle(), op, &alpha, qcodes.data_ptr(), ad, kcodes.data_ptr(), bd, &beta, accum.data_ptr(), cd, accum.data_ptr(), cd, &heur[pick].algo, workspace.data_ptr(), workspace_bytes, 0), \"SB1 cublasLtMatmul INT8->INT3",
+   "operands": [
+    "accum",
+    "kcodes",
+    "qcodes",
+    "workspace"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:443",
+   "kind": "cublas",
+   "statement_line": 443,
+   "statement": "check_blas(cublasGemmStridedBatchedEx( blas_handle(), CUBLAS_OP_T, CUBLAS_OP_N, s.S, s.M, s.D, &scale, k.data_ptr(), CUDA_R_16BF, s.D, stride_k, q.data_ptr(), CUDA_R_16BF, s.D, stride_q, &beta, exact.data_ptr(), CUDA_R_32F, s.S, stride_c, s",
+   "operands": [
+    "exact",
+    "k",
+    "q"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:688",
+   "kind": "cub",
+   "statement_line": 688,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, counts, row_ends, cs.rows), \"SB2 size row scan\")",
+   "operands": [
+    "ends",
+    "x.counts"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:691",
+   "kind": "cub",
+   "statement_line": 691,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(scratch.data_ptr(), bytes, counts, row_ends, cs.rows), \"SB2 scan row counts\")",
+   "operands": [
+    "ends",
+    "scratch",
+    "x.counts"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:652",
+   "kind": "copy",
+   "statement_line": 652,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0), \"SB2 initialize call counters\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:707",
+   "kind": "copy",
+   "statement_line": 707,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0), \"SB2 reset chunk append cursor\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:750",
+   "kind": "copy",
+   "statement_line": 750,
+   "statement": "check_cuda(cudaMemcpy(host_counters, counters.data_ptr(), sizeof(host_counters), cudaMemcpyDeviceToHost), \"SB2 call stats readback\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:907",
+   "kind": "launch",
+   "statement_line": 907,
+   "statement": "fill_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:982",
+   "kind": "launch",
+   "statement_line": 982,
+   "statement": "fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1080",
+   "kind": "launch",
+   "statement_line": 1080,
+   "statement": "cast_to_u8_kernel<ST><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<uint8_t*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1088",
+   "kind": "launch",
+   "statement_line": 1088,
+   "statement": "cast_from_u8_kernel<DT><<<nblk(n), kT>>>(static_cast<uint8_t*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1096",
+   "kind": "launch",
+   "statement_line": 1096,
+   "statement": "cast_kernel<ST, DT><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1374",
+   "kind": "launch",
+   "statement_line": 1374,
+   "statement": "binary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1385",
+   "kind": "launch",
+   "statement_line": 1385,
+   "statement": "scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)scalar, op, scalar_lhs ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1396",
+   "kind": "launch",
+   "statement_line": 1396,
+   "statement": "unary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1409",
+   "kind": "launch",
+   "statement_line": 1409,
+   "statement": "clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1415",
+   "kind": "launch",
+   "statement_line": 1415,
+   "statement": "nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1423",
+   "kind": "launch",
+   "statement_line": 1423,
+   "statement": "ge_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sval)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1600",
+   "kind": "launch",
+   "statement_line": 1600,
+   "statement": "if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1601",
+   "kind": "launch",
+   "statement_line": 1601,
+   "statement": "else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1602",
+   "kind": "launch",
+   "statement_line": 1602,
+   "statement": "else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1603",
+   "kind": "launch",
+   "statement_line": 1603,
+   "statement": "else reduce_lastdim_kernel<T, 0><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1608",
+   "kind": "launch",
+   "statement_line": 1608,
+   "statement": "if (mode == 1) reduce_kernel<T, 1><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1609",
+   "kind": "launch",
+   "statement_line": 1609,
+   "statement": "else if (mode == 2) reduce_kernel<T, 2><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1610",
+   "kind": "launch",
+   "statement_line": 1610,
+   "statement": "else if (mode == 3) reduce_kernel<T, 3><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1611",
+   "kind": "launch",
+   "statement_line": 1611,
+   "statement": "else reduce_kernel<T, 0><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1681",
+   "kind": "launch",
+   "statement_line": 1681,
+   "statement": "permute_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1743",
+   "kind": "launch",
+   "statement_line": 1743,
+   "statement": "pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1759",
+   "kind": "launch",
+   "statement_line": 1759,
+   "statement": "compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1766",
+   "kind": "launch",
+   "statement_line": 1766,
+   "statement": "compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1795",
+   "kind": "launch",
+   "statement_line": 1794,
+   "statement": "#define TC_WHERE_LAUNCH(CT) \\ where_kernel<T, CT><<<nblk(n), kT>>>(static_cast<const CT*>(c.data_ptr()), static_cast<T*>(x.data_ptr()), \\ static_cast<T*>(y.data_ptr()), static_cast<T*>(out.data_ptr()), s, n) DISPATCH_FLOAT(x.dtype, T, { swi",
+   "operands": [
+    "c",
+    "out",
+    "x",
+    "y"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1940",
+   "kind": "launch",
+   "statement_line": 1940,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2075",
+   "kind": "launch",
+   "statement_line": 2075,
+   "statement": "lion_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)wd)",
+   "operands": [
+    "grad",
+    "m",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2089",
+   "kind": "launch",
+   "statement_line": 2089,
+   "statement": "radam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, (float)bc1, (float)bc2, (flo",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2104",
+   "kind": "launch",
+   "statement_line": 2104,
+   "statement": "rmsprop_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(sq.data_ptr()), n, (float)lr, (float)alpha, (float)eps, (float)wd)",
+   "operands": [
+    "grad",
+    "param",
+    "sq"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2117",
+   "kind": "launch",
+   "statement_line": 2117,
+   "statement": "adagrad_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(acc.data_ptr()), n, (float)lr, (float)eps, (float)wd)",
+   "operands": [
+    "acc",
+    "grad",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2129",
+   "kind": "launch",
+   "statement_line": 2129,
+   "statement": "scale_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), n, (float)s)",
+   "operands": [
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2171",
+   "kind": "launch",
+   "statement_line": 2171,
+   "statement": "apa_qg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(rotated.data_ptr()), static_cast<T*>(boundaries.data_ptr()), static_cast<T*>(codebook.data_ptr()), static_cast<T*>(out.data_ptr()), nb, n)",
+   "operands": [
+    "boundaries",
+    "codebook",
+    "out",
+    "rotated"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3064",
+   "kind": "launch",
+   "statement_line": 3064,
+   "statement": "apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), B, H, L, S, D, scale, zthr, is_causal ? 1 : 0, KVH, group)",
+   "operands": [
+    "kq",
+    "q",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3071",
+   "kind": "launch",
+   "statement_line": 3071,
+   "statement": "apa_selective_split_kernel<T, DMAX, WCOOP><<<grid2, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3080",
+   "kind": "launch",
+   "statement_line": 3080,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_c",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3155",
+   "kind": "launch",
+   "statement_line": 3155,
+   "statement": "apa_selective_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), B, H, L, S, D, VD, scale,",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3466",
+   "kind": "launch",
+   "statement_line": 3466,
+   "statement": "apa_selective_sink_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(ou",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "sinks",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3817",
+   "kind": "launch",
+   "statement_line": 3817,
+   "statement": "apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<float*>(",
+   "operands": [
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3865",
+   "kind": "launch",
+   "statement_line": 3865,
+   "statement": "apa_selective_bwd_kernel<T,DMAX><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_cast<float*>(lse.data_ptr(",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4028",
+   "kind": "launch",
+   "statement_line": 4028,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,WRITE_KV,OUTPUT_DOT><<<rows,threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4151",
+   "kind": "launch",
+   "statement_line": 4151,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,false,DOT><<<B*H*L,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse",
+   "operands": [
+    "dO",
+    "dq",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4159",
+   "kind": "launch",
+   "statement_line": 4159,
+   "statement": "apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse.data",
+   "operands": [
+    "dO",
+    "dk",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4369",
+   "kind": "launch",
+   "statement_line": 4369,
+   "statement": "bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>( (bk3::BF*)q.data_ptr(),(bk3::BF*)k.data_ptr(),(bk3::BF*)kq.data_ptr(),(bk3::BF*)v.data_ptr(), (bk3::BF*)dO.data_ptr(),(bk3::BF*)out.data_ptr(),(float*)ls",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4507",
+   "kind": "launch",
+   "statement_line": 4507,
+   "statement": "apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4512",
+   "kind": "launch",
+   "statement_line": 4512,
+   "statement": "apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4664",
+   "kind": "launch",
+   "statement_line": 4664,
+   "statement": "apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, wind",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4669",
+   "kind": "launch",
+   "statement_line": 4669,
+   "statement": "apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, win",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4771",
+   "kind": "launch",
+   "statement_line": 4771,
+   "statement": "int4_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, group_siz",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4936",
+   "kind": "launch",
+   "statement_line": 4936,
+   "statement": "int4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4957",
+   "kind": "launch",
+   "statement_line": 4957,
+   "statement": "int4_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5148",
+   "kind": "launch",
+   "statement_line": 5148,
+   "statement": "w8a16_gemm_kernel<<<grid, threads>>>( static_cast<__half*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<__half*>(scales.data_ptr()), static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)(K / kW8Group))",
+   "operands": [
+    "codes",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5259",
+   "kind": "launch",
+   "statement_line": 5259,
+   "statement": "intn_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, bytes, bi",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5390",
+   "kind": "launch",
+   "statement_line": 5390,
+   "statement": "intn_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5411",
+   "kind": "launch",
+   "statement_line": 5411,
+   "statement": "intn_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5647",
+   "kind": "launch",
+   "statement_line": 5647,
+   "statement": "mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5667",
+   "kind": "launch",
+   "statement_line": 5667,
+   "statement": "mxfp4_gemm_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5811",
+   "kind": "launch",
+   "statement_line": 5811,
+   "statement": "kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(scales_out.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), D, group, G, nbytes)",
+   "operands": [
+    "packed",
+    "scales_out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5838",
+   "kind": "launch",
+   "statement_line": 5838,
+   "statement": "kv_int4_unpack_kernel<T><<<nblk(total), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<T*>(scales.data_ptr()), static_cast<T*>(out.data_ptr()), B * KV, S, D, group, G, lo, n, total)",
+   "operands": [
+    "out",
+    "packed",
+    "scales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5978",
+   "kind": "launch",
+   "statement_line": 5978,
+   "statement": "embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5981",
+   "kind": "launch",
+   "statement_line": 5981,
+   "statement": "embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip, static_cast<T*>(out.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "idx",
+    "out",
+    "weight"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6007",
+   "kind": "launch",
+   "statement_line": 6007,
+   "statement": "embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6010",
+   "kind": "launch",
+   "statement_line": 6010,
+   "statement": "embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip, static_cast<float*>(gWf.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "gWf",
+    "grad",
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6068",
+   "kind": "launch",
+   "statement_line": 6068,
+   "statement": "sgd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(buf.data_ptr()), n, (float)lr, (float)momentum, (float)wd)",
+   "operands": [
+    "buf",
+    "grad",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6084",
+   "kind": "launch",
+   "statement_line": 6084,
+   "statement": "adam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, bc1, bc2, (float)wd, decouple",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6123",
+   "kind": "launch",
+   "statement_line": 6123,
+   "statement": "dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6212",
+   "kind": "launch",
+   "statement_line": 6212,
+   "statement": "arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6219",
+   "kind": "launch",
+   "statement_line": 6219,
+   "statement": "cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6232",
+   "kind": "launch",
+   "statement_line": 6232,
+   "statement": "gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "index",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6245",
+   "kind": "launch",
+   "statement_line": 6245,
+   "statement": "scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n)",
+   "operands": [
+    "index",
+    "outf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6295",
+   "kind": "launch",
+   "statement_line": 6295,
+   "statement": "topk_kernel<T><<<nblk(outer), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(vals.data_ptr()), static_cast<int64_t*>(idxs.data_ptr()), outer, S, k, largest ? 1 : 0)",
+   "operands": [
+    "a",
+    "idxs",
+    "vals"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6380",
+   "kind": "launch",
+   "statement_line": 6380,
+   "statement": "argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>( static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), N)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6397",
+   "kind": "launch",
+   "statement_line": 6397,
+   "statement": "flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6431",
+   "kind": "launch",
+   "statement_line": 6431,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n)",
+   "operands": [
+    "big",
+    "small"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6604",
+   "kind": "launch",
+   "statement_line": 6604,
+   "statement": "fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6609",
+   "kind": "launch",
+   "statement_line": 6609,
+   "statement": "fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7433",
+   "kind": "launch",
+   "statement_line": 7432,
+   "statement": "apa_selective_int4_stats_splitk_kernel<T, DMAX, WCOOP> <<<stats_grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(stats_sum_ws.data_ptr()),",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "stats_sum_ws",
+    "stats_sumsq_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7443",
+   "kind": "launch",
+   "statement_line": 7443,
+   "statement": "apa_selective_int4_stats_reduce_kernel<<<rows, threads>>>( static_cast<float*>(stats_sum_ws.data_ptr()), static_cast<float*>(stats_sumsq_ws.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), L, S, zthr, is_causal ? 1 : 0, layout.stats_par",
+   "operands": [
+    "stats_sum_ws",
+    "stats_sumsq_ws",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7450",
+   "kind": "launch",
+   "statement_line": 7450,
+   "statement": "apa_selective_int4_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), cache_bulk ? static",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7463",
+   "kind": "launch",
+   "statement_line": 7463,
+   "statement": "apa_selective_int4_split_kernel<T, DMAX, WCOOP><<<grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.data_ptr()",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "k",
+    "kscales",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7477",
+   "kind": "launch",
+   "statement_line": 7477,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), nullptr, static_cast<T*>(out.data_ptr()), H, VD, layout.split_",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8177",
+   "kind": "launch",
+   "statement_line": 8176,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8201",
+   "kind": "launch",
+   "statement_line": 8201,
+   "statement": "apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(workspace.codes.data_ptr()), static_cast<float*>(workspace.scales.data_ptr()), batch_kv, (int)S64, (int)workspace.capacity, ",
+   "operands": [
+    "k",
+    "workspace.codes",
+    "workspace.scales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8299",
+   "kind": "launch",
+   "statement_line": 8299,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8323",
+   "kind": "launch",
+   "statement_line": 8323,
+   "statement": "apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8517",
+   "kind": "launch",
+   "statement_line": 8517,
+   "statement": "apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>( static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8530",
+   "kind": "launch",
+   "statement_line": 8529,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8555",
+   "kind": "launch",
+   "statement_line": 8554,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, true> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), ",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8565",
+   "kind": "launch",
+   "statement_line": 8564,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()),",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8583",
+   "kind": "launch",
+   "statement_line": 8583,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8590",
+   "kind": "launch",
+   "statement_line": 8590,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8597",
+   "kind": "launch",
+   "statement_line": 8597,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.d",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8713",
+   "kind": "launch",
+   "statement_line": 8713,
+   "statement": "causal_softmax_kernel<T><<<(int)rows, kT>>>( static_cast<T*>(scores.data_ptr()), static_cast<T*>(out.data_ptr()), L, S)",
+   "operands": [
+    "out",
+    "scores"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8735",
+   "kind": "launch",
+   "statement_line": 8735,
+   "statement": "rms_norm_kernel<XT, OT><<<(int)rows, kT>>>( static_cast<XT*>(x.data_ptr()), static_cast<float*>(w.data_ptr()), static_cast<OT*>(out.data_ptr()), D, 1.0f / (float)D, (float)eps)",
+   "operands": [
+    "out",
+    "w",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8819",
+   "kind": "launch",
+   "statement_line": 8819,
+   "statement": "write_rows_kernel<uint8_t><<<nblk(n), kT>>>( static_cast<uint8_t*>(buf.data_ptr()), static_cast<uint8_t*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8825",
+   "kind": "launch",
+   "statement_line": 8825,
+   "statement": "write_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(buf.data_ptr()), static_cast<T*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8989",
+   "kind": "launch",
+   "statement_line": 8989,
+   "statement": "export_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(cache.data_ptr()), old_seq, len, row_bytes, start, nbytes)",
+   "operands": [
+    "cache",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9045",
+   "kind": "launch",
+   "statement_line": 9045,
+   "statement": "splice_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(old_cache.data_ptr()), static_cast<const uint8_t*>(insert.data_ptr()), old_seq, insert_seq, out_shape[d], row_bytes, head_tok",
+   "operands": [
+    "insert",
+    "old_cache",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9194",
+   "kind": "launch",
+   "statement_line": 9194,
+   "statement": "rope_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), pos0, L, D, n, inverse ? -1.0F : 1.0F, pair_swap ? 1 : 0)",
+   "operands": [
+    "cs",
+    "out",
+    "sn",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9273",
+   "kind": "launch",
+   "statement_line": 9273,
+   "statement": "export_rope_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(cache.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), old_seq, len, D, start, pos0, n, inverse ? -1.0F : 1.0F, pair_s",
+   "operands": [
+    "cache",
+    "cs",
+    "out",
+    "sn"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9573",
+   "kind": "launch",
+   "statement_line": 9573,
+   "statement": "gated_delta_step_kernel<<<grid, block>>>( static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()), static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()), static_cast<float*>(b.data_ptr()), static_cast<float*>(A_n",
+   "operands": [
+    "A_neg",
+    "a",
+    "b",
+    "dt_bias",
+    "k",
+    "new_state",
+    "out",
+    "q",
+    "state",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9719",
+   "kind": "launch",
+   "statement_line": 9719,
+   "statement": "apa_selective_sp_kernel<T,CAP,DIAG><<<rows,32>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "selected",
+    "sinks",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9914",
+   "kind": "launch",
+   "statement_line": 9914,
+   "statement": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H*L,L)))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9918",
+   "kind": "launch",
+   "statement_line": 9918,
+   "statement": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(unsigned char*)mask.da",
+   "operands": [
+    "cycles",
+    "k",
+    "kq",
+    "lse",
+    "mask",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:889",
+   "kind": "copy",
+   "statement_line": 888,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), \"NDArray::zeros\", \"cudaMemset\")",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1009",
+   "kind": "copy",
+   "statement_line": 1009,
+   "statement": "check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), \"NDArray::from_host\", \"cudaMemcpy\")",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1023",
+   "kind": "copy",
+   "statement_line": 1023,
+   "statement": "check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), \"NDArray::to_host\", \"cudaMemcpy\")",
+   "operands": [
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1036",
+   "kind": "copy",
+   "statement_line": 1035,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"NDArray::clone\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1048",
+   "kind": "copy",
+   "statement_line": 1048,
+   "statement": "if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), \"NDArray::to\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6059",
+   "kind": "copy",
+   "statement_line": 6059,
+   "statement": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+   "operands": [
+    "param",
+    "upd"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:295",
+   "kind": "launch",
+   "statement_line": 295,
+   "statement": "mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()), static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent)",
+   "operands": [
+    "flags",
+    "value"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:331",
+   "kind": "launch",
+   "statement_line": 331,
+   "statement": "select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()), value.numel(), cols, keys, range.first, range.second, exponent)",
+   "operands": [
+    "filtered",
+    "value"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:227",
+   "kind": "cublas",
+   "statement_line": 227,
+   "statement": "status = cublasSgemmStridedBatched( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, reinterpret_cast<const float*>(bp), ldb, sB, reinterpret_cast<const float*>(ap), (int)K, strideA, &beta, reinterpret_cast<float*>(cp), (int)N, s",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:233",
+   "kind": "cublas",
+   "statement_line": 233,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16F, ldb, sB, ap, CUDA_R_16F, (int)K, strideA, &beta, cp, CUDA_R_16F, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_D",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:239",
+   "kind": "cublas",
+   "statement_line": 239,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16BF, ldb, sB, ap, CUDA_R_16BF, (int)K, strideA, &beta, cp, CUDA_R_16BF, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEM",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:79",
+   "kind": "copy",
+   "statement_line": 79,
+   "statement": "const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes)",
+   "operands": [
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:299",
+   "kind": "copy",
+   "statement_line": 299,
+   "statement": "pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key, host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost))",
+   "operands": [
+    "flags"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:341",
+   "kind": "copy",
+   "statement_line": 341,
+   "statement": "pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte, static_cast<const char*>(group.data_ptr()) + byte, width, cudaMemcpyDeviceToDevice))",
+   "operands": [
+    "group",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:736",
+   "kind": "cublas",
+   "statement_line": 736,
+   "statement": "check_backward_blas(cublasGemmEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, a, CUDA_R_32F, k, &beta, out, CUDA_R_32F, n, compute_, algo_), \"cublasGemmEx\")",
+   "operands": [],
+   "status": "FAIL_hand_map_missing",
+   "guard_line": null,
+   "reason": "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b and out directly before backward_gemm(device).run(...)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:743",
+   "kind": "cublas",
+   "statement_line": 743,
+   "statement": "check_backward_blas(cublasGemmStridedBatchedEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, stride_b, a, CUDA_R_32F, k, stride_a, &beta, out, CUDA_R_32F, n, stride_c, batches, compute_, algo_), \"cublasGemmStridedBatchedE",
+   "operands": [],
+   "status": "FAIL_hand_map_missing",
+   "guard_line": null,
+   "reason": "as cublasGemmEx (same run(), batched branch)"
+  }
+ ],
+ "computed_pointer_map": {
+  "kernels.cu:ip": [
+   "idx"
+  ],
+  "kernels.cu:bad": [],
+  "kernels.cu:frac_ptr": [],
+  "kernels.cu:rec->dev": [],
+  "kernels.cu:rec.dev": [],
+  "kernels.cu:rec.host": [],
+  "kernels.cu:qtile::g_refine_dev": [],
+  "kernels.cu:blocks_ptr": [
+   "blocks"
+  ],
+  "kernels.cu:scales_ptr": [
+   "scales"
+  ],
+  "kernels.cu:src": [],
+  "kernels.cu:dst": [],
+  "gemm_apa.cu:row_ends": [
+   "ends"
+  ],
+  "gemm_apa.cu:total": [
+   "ends"
+  ],
+  "gemm_apa.cu:counts": [
+   "x.counts"
+  ],
+  "gemm_apa.cu:host_counters": [],
+  "matmul.cu:ap": [
+   "a"
+  ],
+  "matmul.cu:bp": [
+   "b"
+  ],
+  "matmul.cu:cp": [
+   "out"
+  ],
+  "matmul.cu:host.data": []
+ },
+ "hand_mapped": {
+  "ops.cpp:cublasGemmEx\\(": [
+   "ops.cpp",
+   "require_cuda_storage\\(\"matmul backward\"",
+   "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b and out directly before backward_gemm(device).run(...)"
+  ],
+  "ops.cpp:cublasGemmStridedBatchedEx\\(": [
+   "ops.cpp",
+   "require_cuda_storage\\(\"matmul backward\"",
+   "as cublasGemmEx (same run(), batched branch)"
+  ]
+ },
+ "rows": [
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:163",
+   "kind": "launch",
+   "statement_line": 163,
+   "statement": "apa_selective_sp_splitk_kernel<T,CAP,WCOOP,DIAG><<<grid,128>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), selected ? static_cast<uint8_t*>(selected->data_ptr",
+   "operands": [
+    "k",
+    "kq",
+    "pa",
+    "pl",
+    "pm",
+    "q",
+    "selected",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:170",
+   "kind": "launch",
+   "statement_line": 170,
+   "statement": "apa_selective_merge_kernel<T,CAP><<<rows,128>>>( static_cast<float*>(pm.data_ptr()), static_cast<float*>(pl.data_ptr()), static_cast<float*>(pa.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast<T*>(out.data_ptr(",
+   "operands": [
+    "out",
+    "pa",
+    "pl",
+    "pm",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:210",
+   "kind": "launch",
+   "statement_line": 210,
+   "statement": "apa_selective_stats_kernel<float,64,true><<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), 1,4,2048,2048,64,0.125f,1.0364333894937898f,1,4,1)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp1_1.cuh:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "apa_sp1_1_baseline_mask_kernel<<<8192,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),static_cast<float*>(thr.data_ptr()), static_cast<uint8_t*>(mask.data_ptr()))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:85",
+   "kind": "launch",
+   "statement_line": 85,
+   "statement": "apa_selective_sp_scores_kernel<decltype(tag)::value><<<B*H*count,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(k.data_ptr()), static_cast<float*>(kq.data_ptr()),static_cast<float*>(bulk.data_ptr()), static_cast<float*>(exact",
+   "operands": [
+    "bulk",
+    "exact",
+    "k",
+    "kq",
+    "q"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:105",
+   "kind": "launch",
+   "statement_line": 105,
+   "statement": "apa_selective_stats_kernel<float,decltype(cap)::value,decltype(coop)::value><<<rows,128>>>( static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()), static_cast<float*>(thr.data_ptr()),B,H,L,S,D,scale,zthr,causal,KVH,H/KVH)",
+   "operands": [
+    "kq",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:178",
+   "kind": "launch",
+   "statement_line": 178,
+   "statement": "im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:185",
+   "kind": "launch",
+   "statement_line": 185,
+   "statement": "col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "cols",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:192",
+   "kind": "launch",
+   "statement_line": 192,
+   "statement": "avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n)",
+   "operands": [
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:199",
+   "kind": "launch",
+   "statement_line": 199,
+   "statement": "avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n)",
+   "operands": [
+    "g",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:208",
+   "kind": "launch",
+   "statement_line": 208,
+   "statement": "maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n)",
+   "operands": [
+    "argmax_out",
+    "out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n)",
+   "operands": [
+    "argmax",
+    "g",
+    "xgf"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/dda.cu:249",
+   "kind": "launch",
+   "statement_line": 249,
+   "statement": "dda_raycast_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(grid.data_ptr()), grid.shape[0], grid.shape[1], grid.shape[2], static_cast<const float*>(origins.data_ptr()), static_cast<const float*>(directions.data_ptr()), ray_count, ",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:159",
+   "kind": "launch",
+   "statement_line": 159,
+   "statement": "quantize_bf16_rows<<<rows, kThreads>>>( static_cast<const __nv_bfloat16*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(scales.data_ptr()), rows, D)",
+   "operands": [
+    "codes",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:562",
+   "kind": "launch",
+   "statement_line": 562,
+   "statement": "scale_stats_count<<<s.rows, kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.qscales.data_ptr()), static_cast<const float*>(x.kscales.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cas",
+   "operands": [
+    "x.accum",
+    "x.counts",
+    "x.kscales",
+    "x.qscales",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:661",
+   "kind": "launch",
+   "statement_line": 661,
+   "statement": "copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(q.data_ptr()), static_cast<__nv_bfloat16*>(qchunk.data_ptr()), s.B, s.H, s.L, lc, s.D, q0)",
+   "operands": [
+    "q",
+    "qchunk"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:693",
+   "kind": "launch",
+   "statement_line": 693,
+   "statement": "compact_row_keys<<<cs.rows, kThreads>>>( static_cast<const __nv_bfloat16*>(qchunk.data_ptr()), static_cast<const __nv_bfloat16*>(k.data_ptr()), static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), ro",
+   "operands": [
+    "ends",
+    "k",
+    "qchunk",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:701",
+   "kind": "launch",
+   "statement_line": 701,
+   "statement": "count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()))",
+   "operands": [
+    "counters",
+    "ends"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:709",
+   "kind": "launch",
+   "statement_line": 709,
+   "statement": "compact_pairs_bounded<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<int*>(pair_rows.data_ptr()), static_",
+   "operands": [
+    "counters",
+    "pair_keys",
+    "pair_rows",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:720",
+   "kind": "launch",
+   "statement_line": 720,
+   "statement": "blend_dense_exact<<< (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>( static_cast<float*>(x.scores.data_ptr()), static_cast<const float*>(exact.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), cs, is_causal",
+   "operands": [
+    "exact",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:731",
+   "kind": "launch",
+   "statement_line": 731,
+   "statement": "fp32_score_softmax_bf16<<<cs.rows, kThreads>>>( static_cast<const float*>(x.scores.data_ptr()), static_cast<__nv_bfloat16*>(probs.data_ptr()), cs, is_causal ? 1 : 0, chunk_row0, window)",
+   "operands": [
+    "probs",
+    "x.scores"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:741",
+   "kind": "launch",
+   "statement_line": 741,
+   "statement": "copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads), kThreads>>>( static_cast<const __nv_bfloat16*>(outchunk.data_ptr()), static_cast<__nv_bfloat16*>(out.data_ptr()), s.B, s.H, s.L, lc, s.VD, q0)",
+   "operands": [
+    "out",
+    "outchunk"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:784",
+   "kind": "launch",
+   "statement_line": 784,
+   "statement": "widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads), kThreads>>>( static_cast<const int32_t*>(x.accum.data_ptr()), static_cast<const float*>(x.scores.data_ptr()), static_cast<const float*>(x.thresholds.data_ptr()), static_cast<",
+   "operands": [
+    "selected",
+    "wide",
+    "x.accum",
+    "x.scores",
+    "x.thresholds"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:237",
+   "kind": "cublas",
+   "statement_line": 237,
+   "statement": "check_blas(cublasLtMatmul( lt_handle(), op, &alpha, qcodes.data_ptr(), ad, kcodes.data_ptr(), bd, &beta, accum.data_ptr(), cd, accum.data_ptr(), cd, &heur[pick].algo, workspace.data_ptr(), workspace_bytes, 0), \"SB1 cublasLtMatmul INT8->INT3",
+   "operands": [
+    "accum",
+    "kcodes",
+    "qcodes",
+    "workspace"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:443",
+   "kind": "cublas",
+   "statement_line": 443,
+   "statement": "check_blas(cublasGemmStridedBatchedEx( blas_handle(), CUBLAS_OP_T, CUBLAS_OP_N, s.S, s.M, s.D, &scale, k.data_ptr(), CUDA_R_16BF, s.D, stride_k, q.data_ptr(), CUDA_R_16BF, s.D, stride_q, &beta, exact.data_ptr(), CUDA_R_32F, s.S, stride_c, s",
+   "operands": [
+    "exact",
+    "k",
+    "q"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:688",
+   "kind": "cub",
+   "statement_line": 688,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, counts, row_ends, cs.rows), \"SB2 size row scan\")",
+   "operands": [
+    "ends",
+    "x.counts"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:691",
+   "kind": "cub",
+   "statement_line": 691,
+   "statement": "check_cuda(cub::DeviceScan::InclusiveSum(scratch.data_ptr(), bytes, counts, row_ends, cs.rows), \"SB2 scan row counts\")",
+   "operands": [
+    "ends",
+    "scratch",
+    "x.counts"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:652",
+   "kind": "copy",
+   "statement_line": 652,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0), \"SB2 initialize call counters\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:707",
+   "kind": "copy",
+   "statement_line": 707,
+   "statement": "check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0), \"SB2 reset chunk append cursor\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:750",
+   "kind": "copy",
+   "statement_line": 750,
+   "statement": "check_cuda(cudaMemcpy(host_counters, counters.data_ptr(), sizeof(host_counters), cudaMemcpyDeviceToHost), \"SB2 call stats readback\")",
+   "operands": [
+    "counters"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:907",
+   "kind": "launch",
+   "statement_line": 907,
+   "statement": "fill_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:982",
+   "kind": "launch",
+   "statement_line": 982,
+   "statement": "fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value)",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1080",
+   "kind": "launch",
+   "statement_line": 1080,
+   "statement": "cast_to_u8_kernel<ST><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<uint8_t*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1088",
+   "kind": "launch",
+   "statement_line": 1088,
+   "statement": "cast_from_u8_kernel<DT><<<nblk(n), kT>>>(static_cast<uint8_t*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1096",
+   "kind": "launch",
+   "statement_line": 1096,
+   "statement": "cast_kernel<ST, DT><<<nblk(n), kT>>>(static_cast<ST*>(data_ptr()), static_cast<DT*>(out.data_ptr()), n)",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1374",
+   "kind": "launch",
+   "statement_line": 1374,
+   "statement": "binary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1385",
+   "kind": "launch",
+   "statement_line": 1385,
+   "statement": "scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)scalar, op, scalar_lhs ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1396",
+   "kind": "launch",
+   "statement_line": 1396,
+   "statement": "unary_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1409",
+   "kind": "launch",
+   "statement_line": 1409,
+   "statement": "clamp_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)lo, (float)hi)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1415",
+   "kind": "launch",
+   "statement_line": 1415,
+   "statement": "nan_to_num_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)nan, (float)pinf, (float)ninf)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1423",
+   "kind": "launch",
+   "statement_line": 1423,
+   "statement": "ge_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sval)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1600",
+   "kind": "launch",
+   "statement_line": 1600,
+   "statement": "if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1601",
+   "kind": "launch",
+   "statement_line": 1601,
+   "statement": "else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1602",
+   "kind": "launch",
+   "statement_line": 1602,
+   "statement": "else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1603",
+   "kind": "launch",
+   "statement_line": 1603,
+   "statement": "else reduce_lastdim_kernel<T, 0><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1608",
+   "kind": "launch",
+   "statement_line": 1608,
+   "statement": "if (mode == 1) reduce_kernel<T, 1><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1609",
+   "kind": "launch",
+   "statement_line": 1609,
+   "statement": "else if (mode == 2) reduce_kernel<T, 2><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1610",
+   "kind": "launch",
+   "statement_line": 1610,
+   "statement": "else if (mode == 3) reduce_kernel<T, 3><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1611",
+   "kind": "launch",
+   "statement_line": 1611,
+   "statement": "else reduce_kernel<T, 0><<<nblk(out_n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, out_n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1681",
+   "kind": "launch",
+   "statement_line": 1681,
+   "statement": "permute_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1743",
+   "kind": "launch",
+   "statement_line": 1743,
+   "statement": "pow_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)p)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1759",
+   "kind": "launch",
+   "statement_line": 1759,
+   "statement": "compare_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(b.data_ptr()), static_cast<T*>(out.data_ptr()), s, n, op)",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1766",
+   "kind": "launch",
+   "statement_line": 1766,
+   "statement": "compare_scalar_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), n, (float)sv, op)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1795",
+   "kind": "launch",
+   "statement_line": 1794,
+   "statement": "#define TC_WHERE_LAUNCH(CT) \\ where_kernel<T, CT><<<nblk(n), kT>>>(static_cast<const CT*>(c.data_ptr()), static_cast<T*>(x.data_ptr()), \\ static_cast<T*>(y.data_ptr()), static_cast<T*>(out.data_ptr()), s, n) DISPATCH_FLOAT(x.dtype, T, { swi",
+   "operands": [
+    "c",
+    "out",
+    "x",
+    "y"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1940",
+   "kind": "launch",
+   "statement_line": 1940,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), nullptr, nullptr, static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2075",
+   "kind": "launch",
+   "statement_line": 2075,
+   "statement": "lion_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)wd)",
+   "operands": [
+    "grad",
+    "m",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2089",
+   "kind": "launch",
+   "statement_line": 2089,
+   "statement": "radam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, (float)bc1, (float)bc2, (flo",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2104",
+   "kind": "launch",
+   "statement_line": 2104,
+   "statement": "rmsprop_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(sq.data_ptr()), n, (float)lr, (float)alpha, (float)eps, (float)wd)",
+   "operands": [
+    "grad",
+    "param",
+    "sq"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2117",
+   "kind": "launch",
+   "statement_line": 2117,
+   "statement": "adagrad_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(acc.data_ptr()), n, (float)lr, (float)eps, (float)wd)",
+   "operands": [
+    "acc",
+    "grad",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2129",
+   "kind": "launch",
+   "statement_line": 2129,
+   "statement": "scale_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), n, (float)s)",
+   "operands": [
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2171",
+   "kind": "launch",
+   "statement_line": 2171,
+   "statement": "apa_qg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(rotated.data_ptr()), static_cast<T*>(boundaries.data_ptr()), static_cast<T*>(codebook.data_ptr()), static_cast<T*>(out.data_ptr()), nb, n)",
+   "operands": [
+    "boundaries",
+    "codebook",
+    "out",
+    "rotated"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3064",
+   "kind": "launch",
+   "statement_line": 3064,
+   "statement": "apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), B, H, L, S, D, scale, zthr, is_causal ? 1 : 0, KVH, group)",
+   "operands": [
+    "kq",
+    "q",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3071",
+   "kind": "launch",
+   "statement_line": 3071,
+   "statement": "apa_selective_split_kernel<T, DMAX, WCOOP><<<grid2, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3080",
+   "kind": "launch",
+   "statement_line": 3080,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_c",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3155",
+   "kind": "launch",
+   "statement_line": 3155,
+   "statement": "apa_selective_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), B, H, L, S, D, VD, scale,",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3466",
+   "kind": "launch",
+   "statement_line": 3466,
+   "statement": "apa_selective_sink_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(ou",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "sinks",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3817",
+   "kind": "launch",
+   "statement_line": 3817,
+   "statement": "apa_selective_fwd_train_kernel<T,DMAX,WCOOP><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<float*>(",
+   "operands": [
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3865",
+   "kind": "launch",
+   "statement_line": 3865,
+   "statement": "apa_selective_bwd_kernel<T,DMAX><<<rows,threads>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_cast<float*>(lse.data_ptr(",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4028",
+   "kind": "launch",
+   "statement_line": 4028,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,WRITE_KV,OUTPUT_DOT><<<rows,threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()), static_",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4151",
+   "kind": "launch",
+   "statement_line": 4151,
+   "statement": "apa_selective_bwd_bk1_kernel<T,DMAX,false,DOT><<<B*H*L,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse",
+   "operands": [
+    "dO",
+    "dq",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4159",
+   "kind": "launch",
+   "statement_line": 4159,
+   "statement": "apa_selective_bwd_bk2_kv_kernel<T,DMAX><<<kv_rows,128>>>( static_cast<T*>(q.data_ptr()),static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()),static_cast<T*>(v.data_ptr()), static_cast<T*>(dO.data_ptr()),static_cast<float*>(lse.data",
+   "operands": [
+    "dO",
+    "dk",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "q",
+    "rowdot",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4369",
+   "kind": "launch",
+   "statement_line": 4369,
+   "statement": "bk3::backward<KY,DT><<<dim3((unsigned)ceil_div_nonneg(KY?S:L,16),B*(KY?KVH:H)),128>>>( (bk3::BF*)q.data_ptr(),(bk3::BF*)k.data_ptr(),(bk3::BF*)kq.data_ptr(),(bk3::BF*)v.data_ptr(), (bk3::BF*)dO.data_ptr(),(bk3::BF*)out.data_ptr(),(float*)ls",
+   "operands": [
+    "dO",
+    "dk",
+    "dq",
+    "dv",
+    "k",
+    "kq",
+    "lse",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4507",
+   "kind": "launch",
+   "statement_line": 4507,
+   "statement": "apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4512",
+   "kind": "launch",
+   "statement_line": 4512,
+   "statement": "apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq, row0, window)",
+   "operands": [
+    "bulk",
+    "out",
+    "rank"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4664",
+   "kind": "launch",
+   "statement_line": 4664,
+   "statement": "apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, wind",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4669",
+   "kind": "launch",
+   "statement_line": 4669,
+   "statement": "apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>( static_cast<T*>(bulk.data_ptr()), static_cast<T*>(rank.data_ptr()), static_cast<T*>(sinks.data_ptr()), static_cast<T*>(out.data_ptr()), (int)H, (int)L, (int)S, zthr, Lq, row0, win",
+   "operands": [
+    "bulk",
+    "out",
+    "rank",
+    "sinks"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4771",
+   "kind": "launch",
+   "statement_line": 4771,
+   "statement": "int4_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, group_siz",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4936",
+   "kind": "launch",
+   "statement_line": 4936,
+   "statement": "int4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4957",
+   "kind": "launch",
+   "statement_line": 4957,
+   "statement": "int4_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5148",
+   "kind": "launch",
+   "statement_line": 5148,
+   "statement": "w8a16_gemm_kernel<<<grid, threads>>>( static_cast<__half*>(x.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<__half*>(scales.data_ptr()), static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)(K / kW8Group))",
+   "operands": [
+    "codes",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5259",
+   "kind": "launch",
+   "statement_line": 5259,
+   "statement": "intn_dequant_t_kernel<T><<<nblk(n), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(out.data_ptr()), N, K, bytes, bi",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5390",
+   "kind": "launch",
+   "statement_line": 5390,
+   "statement": "intn_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5411",
+   "kind": "launch",
+   "statement_line": 5411,
+   "statement": "intn_gemm_fused_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), static_cast<__half*>(scales.data_ptr()), zeros.numel() ? static_cast<__half*>(zeros.data_ptr()) : nullptr, static_cast<T*>(",
+   "operands": [
+    "out",
+    "packed",
+    "scales",
+    "x",
+    "zeros"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5647",
+   "kind": "launch",
+   "statement_line": 5647,
+   "statement": "mxfp4_gemv_kernel<T><<<ggrid, threads, shmem>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5667",
+   "kind": "launch",
+   "statement_line": 5667,
+   "statement": "mxfp4_gemm_kernel<T><<<grid, block>>>( static_cast<T*>(x.data_ptr()), blocks_ptr, scales_ptr, static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G)",
+   "operands": [
+    "blocks",
+    "out",
+    "scales",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5811",
+   "kind": "launch",
+   "statement_line": 5811,
+   "statement": "kv_int4_pack_kernel<T><<<nblk(nbytes), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(scales_out.data_ptr()), static_cast<uint8_t*>(packed.data_ptr()), D, group, G, nbytes)",
+   "operands": [
+    "packed",
+    "scales_out",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5838",
+   "kind": "launch",
+   "statement_line": 5838,
+   "statement": "kv_int4_unpack_kernel<T><<<nblk(total), kT>>>( static_cast<uint8_t*>(packed.data_ptr()), static_cast<T*>(scales.data_ptr()), static_cast<T*>(out.data_ptr()), B * KV, S, D, group, G, lo, n, total)",
+   "operands": [
+    "out",
+    "packed",
+    "scales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5978",
+   "kind": "launch",
+   "statement_line": 5978,
+   "statement": "embed_fwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5981",
+   "kind": "launch",
+   "statement_line": 5981,
+   "statement": "embed_fwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(weight.data_ptr()), ip, static_cast<T*>(out.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "idx",
+    "out",
+    "weight"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6007",
+   "kind": "launch",
+   "statement_line": 6007,
+   "statement": "embed_bwd_kernel<float><<<nblk(nidx), kT>>>(nullptr, ip, nullptr, 0, nidx, V, bad)",
+   "operands": [
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6010",
+   "kind": "launch",
+   "statement_line": 6010,
+   "statement": "embed_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(grad.data_ptr()), ip, static_cast<float*>(gWf.data_ptr()), row, n, V, bad)",
+   "operands": [
+    "gWf",
+    "grad",
+    "idx"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6068",
+   "kind": "launch",
+   "statement_line": 6068,
+   "statement": "sgd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(buf.data_ptr()), n, (float)lr, (float)momentum, (float)wd)",
+   "operands": [
+    "buf",
+    "grad",
+    "param"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6084",
+   "kind": "launch",
+   "statement_line": 6084,
+   "statement": "adam_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(param.data_ptr()), static_cast<T*>(grad.data_ptr()), static_cast<T*>(m.data_ptr()), static_cast<T*>(v.data_ptr()), n, (float)lr, (float)b1, (float)b2, (float)eps, bc1, bc2, (float)wd, decouple",
+   "operands": [
+    "grad",
+    "m",
+    "param",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6123",
+   "kind": "launch",
+   "statement_line": 6123,
+   "statement": "dimcopy_kernel<T, 0><<<nblk(n), kT>>>(nullptr, static_cast<T*>(out.data_ptr()), static_cast<T*>(a.data_ptr()), nullptr, s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6212",
+   "kind": "launch",
+   "statement_line": 6212,
+   "statement": "arg_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), outer, A, inner, is_max ? 1 : 0)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6219",
+   "kind": "launch",
+   "statement_line": 6219,
+   "statement": "cumsum_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), outer, A, inner)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6232",
+   "kind": "launch",
+   "statement_line": 6232,
+   "statement": "gather_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "index",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6245",
+   "kind": "launch",
+   "statement_line": 6245,
+   "statement": "scatter_add_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(src.data_ptr()), static_cast<int64_t*>(index.data_ptr()), static_cast<float*>(outf.data_ptr()), s, n)",
+   "operands": [
+    "index",
+    "outf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6295",
+   "kind": "launch",
+   "statement_line": 6295,
+   "statement": "topk_kernel<T><<<nblk(outer), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(vals.data_ptr()), static_cast<int64_t*>(idxs.data_ptr()), outer, S, k, largest ? 1 : 0)",
+   "operands": [
+    "a",
+    "idxs",
+    "vals"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6380",
+   "kind": "launch",
+   "statement_line": 6380,
+   "statement": "argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>( static_cast<T*>(a.data_ptr()), static_cast<int64_t*>(out.data_ptr()), N)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6397",
+   "kind": "launch",
+   "statement_line": 6397,
+   "statement": "flip_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s, n)",
+   "operands": [
+    "a",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6431",
+   "kind": "launch",
+   "statement_line": 6431,
+   "statement": "dimcopy_kernel<T, 1><<<nblk(n), kT>>>(static_cast<T*>(small.data_ptr()), nullptr, nullptr, static_cast<T*>(big.data_ptr()), s, n)",
+   "operands": [
+    "big",
+    "small"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6604",
+   "kind": "launch",
+   "statement_line": 6604,
+   "statement": "fused_sdpa_noncausal_kernel<T, 64><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6609",
+   "kind": "launch",
+   "statement_line": 6609,
+   "statement": "fused_sdpa_noncausal_kernel<T, 128><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(v.data_ptr()), static_cast<T*>(out.data_ptr()), Lq, Lk, D, scale)",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7433",
+   "kind": "launch",
+   "statement_line": 7432,
+   "statement": "apa_selective_int4_stats_splitk_kernel<T, DMAX, WCOOP> <<<stats_grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(stats_sum_ws.data_ptr()),",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "stats_sum_ws",
+    "stats_sumsq_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7443",
+   "kind": "launch",
+   "statement_line": 7443,
+   "statement": "apa_selective_int4_stats_reduce_kernel<<<rows, threads>>>( static_cast<float*>(stats_sum_ws.data_ptr()), static_cast<float*>(stats_sumsq_ws.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), L, S, zthr, is_causal ? 1 : 0, layout.stats_par",
+   "operands": [
+    "stats_sum_ws",
+    "stats_sumsq_ws",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7450",
+   "kind": "launch",
+   "statement_line": 7450,
+   "statement": "apa_selective_int4_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<float*>(thr_ws.data_ptr()), cache_bulk ? static",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "kscales",
+    "q",
+    "thr_ws"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7463",
+   "kind": "launch",
+   "statement_line": 7463,
+   "statement": "apa_selective_int4_split_kernel<T, DMAX, WCOOP><<<grid, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.data_ptr()",
+   "operands": [
+    "bulk_ws",
+    "codes",
+    "k",
+    "kscales",
+    "part_acc",
+    "part_l",
+    "part_m",
+    "q",
+    "thr_ws",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7477",
+   "kind": "launch",
+   "statement_line": 7477,
+   "statement": "apa_selective_merge_kernel<T, DMAX><<<rows, threads>>>( static_cast<float*>(part_m.data_ptr()), static_cast<float*>(part_l.data_ptr()), static_cast<float*>(part_acc.data_ptr()), nullptr, static_cast<T*>(out.data_ptr()), H, VD, layout.split_",
+   "operands": [
+    "out",
+    "part_acc",
+    "part_l",
+    "part_m"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8177",
+   "kind": "launch",
+   "statement_line": 8176,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8201",
+   "kind": "launch",
+   "statement_line": 8201,
+   "statement": "apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(workspace.codes.data_ptr()), static_cast<float*>(workspace.scales.data_ptr()), batch_kv, (int)S64, (int)workspace.capacity, ",
+   "operands": [
+    "k",
+    "workspace.codes",
+    "workspace.scales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8299",
+   "kind": "launch",
+   "statement_line": 8299,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8323",
+   "kind": "launch",
+   "statement_line": 8323,
+   "statement": "apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes->data_ptr()), static_cast<float*>(kscales->data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8517",
+   "kind": "launch",
+   "statement_line": 8517,
+   "statement": "apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>( static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8530",
+   "kind": "launch",
+   "statement_line": 8529,
+   "statement": "qtile::attn_noncausal_f16_kernel<false, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), nullptr, nullptr, static_cast<__half*>(v.data_ptr()), static_cast<__half*>(out.d",
+   "operands": [
+    "k",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8555",
+   "kind": "launch",
+   "statement_line": 8554,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, true> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), ",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8565",
+   "kind": "launch",
+   "statement_line": 8564,
+   "statement": "qtile::attn_noncausal_f16_kernel<true, false> <<<(unsigned)blocks, qtile::kThreads>>>( static_cast<__half*>(q.data_ptr()), static_cast<__half*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()),",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8583",
+   "kind": "launch",
+   "statement_line": 8583,
+   "statement": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>( static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), nkeys64, D)",
+   "operands": [
+    "codes",
+    "k",
+    "kscales"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8590",
+   "kind": "launch",
+   "statement_line": 8590,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.da",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8597",
+   "kind": "launch",
+   "statement_line": 8597,
+   "statement": "apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<uint8_t*>(codes.data_ptr()), static_cast<float*>(kscales.data_ptr()), static_cast<T*>(v.d",
+   "operands": [
+    "codes",
+    "k",
+    "kscales",
+    "out",
+    "q",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8713",
+   "kind": "launch",
+   "statement_line": 8713,
+   "statement": "causal_softmax_kernel<T><<<(int)rows, kT>>>( static_cast<T*>(scores.data_ptr()), static_cast<T*>(out.data_ptr()), L, S)",
+   "operands": [
+    "out",
+    "scores"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8735",
+   "kind": "launch",
+   "statement_line": 8735,
+   "statement": "rms_norm_kernel<XT, OT><<<(int)rows, kT>>>( static_cast<XT*>(x.data_ptr()), static_cast<float*>(w.data_ptr()), static_cast<OT*>(out.data_ptr()), D, 1.0f / (float)D, (float)eps)",
+   "operands": [
+    "out",
+    "w",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8819",
+   "kind": "launch",
+   "statement_line": 8819,
+   "statement": "write_rows_kernel<uint8_t><<<nblk(n), kT>>>( static_cast<uint8_t*>(buf.data_ptr()), static_cast<uint8_t*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8825",
+   "kind": "launch",
+   "statement_line": 8825,
+   "statement": "write_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(buf.data_ptr()), static_cast<T*>(src.data_ptr()), CAP, Ls, D, start, n)",
+   "operands": [
+    "buf",
+    "src"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8989",
+   "kind": "launch",
+   "statement_line": 8989,
+   "statement": "export_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(cache.data_ptr()), old_seq, len, row_bytes, start, nbytes)",
+   "operands": [
+    "cache",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9045",
+   "kind": "launch",
+   "statement_line": 9045,
+   "statement": "splice_rows_bytes_kernel<<<nblk(nbytes), kT>>>( static_cast<uint8_t*>(out.data_ptr()), static_cast<const uint8_t*>(old_cache.data_ptr()), static_cast<const uint8_t*>(insert.data_ptr()), old_seq, insert_seq, out_shape[d], row_bytes, head_tok",
+   "operands": [
+    "insert",
+    "old_cache",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9194",
+   "kind": "launch",
+   "statement_line": 9194,
+   "statement": "rope_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(x.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), pos0, L, D, n, inverse ? -1.0F : 1.0F, pair_swap ? 1 : 0)",
+   "operands": [
+    "cs",
+    "out",
+    "sn",
+    "x"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9273",
+   "kind": "launch",
+   "statement_line": 9273,
+   "statement": "export_rope_rows_kernel<T><<<nblk(n), kT>>>( static_cast<T*>(cache.data_ptr()), static_cast<T*>(cs.data_ptr()), static_cast<T*>(sn.data_ptr()), static_cast<T*>(out.data_ptr()), old_seq, len, D, start, pos0, n, inverse ? -1.0F : 1.0F, pair_s",
+   "operands": [
+    "cache",
+    "cs",
+    "out",
+    "sn"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9573",
+   "kind": "launch",
+   "statement_line": 9573,
+   "statement": "gated_delta_step_kernel<<<grid, block>>>( static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()), static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()), static_cast<float*>(b.data_ptr()), static_cast<float*>(A_n",
+   "operands": [
+    "A_neg",
+    "a",
+    "b",
+    "dt_bias",
+    "k",
+    "new_state",
+    "out",
+    "q",
+    "state",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9719",
+   "kind": "launch",
+   "statement_line": 9719,
+   "statement": "apa_selective_sp_kernel<T,CAP,DIAG><<<rows,32>>>( static_cast<T*>(q.data_ptr()), static_cast<T*>(k.data_ptr()), static_cast<T*>(kq.data_ptr()), static_cast<T*>(v.data_ptr()), sinks ? static_cast<T*>(sinks->data_ptr()) : nullptr, static_cast",
+   "operands": [
+    "k",
+    "kq",
+    "out",
+    "q",
+    "selected",
+    "sinks",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9914",
+   "kind": "launch",
+   "statement_line": 9914,
+   "statement": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H*L,L)))",
+   "operands": [
+    "kq",
+    "mask",
+    "q",
+    "thr"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9918",
+   "kind": "launch",
+   "statement_line": 9918,
+   "statement": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(unsigned char*)mask.da",
+   "operands": [
+    "cycles",
+    "k",
+    "kq",
+    "lse",
+    "mask",
+    "out",
+    "q",
+    "thr",
+    "v"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:889",
+   "kind": "copy",
+   "statement_line": 888,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemset(a.data_ptr(), 0, a.numel() * dtype_size(dtype)), \"NDArray::zeros\", \"cudaMemset\")",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1009",
+   "kind": "copy",
+   "statement_line": 1009,
+   "statement": "check_cuda_status(cudaMemcpy(a.data_ptr(), src, bytes, cudaMemcpyHostToDevice), \"NDArray::from_host\", \"cudaMemcpy\")",
+   "operands": [
+    "a"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1023",
+   "kind": "copy",
+   "statement_line": 1023,
+   "statement": "check_cuda_status(cudaMemcpy(dst, data_ptr(), bytes, cudaMemcpyDeviceToHost), \"NDArray::to_host\", \"cudaMemcpy\")",
+   "operands": [
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1036",
+   "kind": "copy",
+   "statement_line": 1035,
+   "statement": "if (device.is_cuda()) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"NDArray::clone\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1048",
+   "kind": "copy",
+   "statement_line": 1048,
+   "statement": "if (bytes) check_cuda_status(cudaMemcpy(out.data_ptr(), data_ptr(), bytes, k), \"NDArray::to\", \"cudaMemcpy\")",
+   "operands": [
+    "out",
+    "this"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5932",
+   "kind": "copy",
+   "statement_line": 5932,
+   "statement": "check_cuda_status(cudaMemsetAsync(rec->dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry, \"cudaMemsetAsync (index record)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5940",
+   "kind": "copy",
+   "statement_line": 5940,
+   "statement": "check_cuda_status(cudaMemcpy(rec.host, rec.dev, sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry, \"cudaMemcpy (index check readback)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5946",
+   "kind": "copy",
+   "statement_line": 5946,
+   "statement": "check_cuda_status(cudaMemcpy(rec.host + 2, rec.dev + 2, 2 * sizeof(unsigned long long), cudaMemcpyDeviceToHost), entry, \"cudaMemcpy (offending index record)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5949",
+   "kind": "copy",
+   "statement_line": 5949,
+   "statement": "check_cuda_status(cudaMemsetAsync(rec.dev, 0xFF, 4 * sizeof(unsigned long long), 0), entry, \"cudaMemsetAsync (index record reset)\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6059",
+   "kind": "copy",
+   "statement_line": 6059,
+   "statement": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+   "operands": [
+    "param",
+    "upd"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8445",
+   "kind": "copy",
+   "statement_line": 8445,
+   "statement": "if (cudaMemcpy(&refined, qtile::g_refine_dev, sizeof(refined), cudaMemcpyDeviceToHost) != cudaSuccess) throw_after_consuming(\"apa_refine_stats: counter copy failed\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8449",
+   "kind": "copy",
+   "statement_line": 8448,
+   "statement": "if (reset && cudaMemset(qtile::g_refine_dev, 0, sizeof(refined)) != cudaSuccess) throw_after_consuming(\"apa_refine_stats: counter reset failed\")",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8544",
+   "kind": "copy",
+   "statement_line": 8542,
+   "statement": "if (cudaMalloc(&qtile::g_refine_dev, sizeof(unsigned long long)) != cudaSuccess || cudaMemset(qtile::g_refine_dev, 0, sizeof(unsigned long long)) != cudaSuccess) throw_after_consuming( \"apa_int4_sdpa_noncausal: TC_APA_FRAC counter alloc fai",
+   "operands": [],
+   "status": "internal_buffer_no_tensor"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:295",
+   "kind": "launch",
+   "statement_line": 295,
+   "statement": "mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()), static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent)",
+   "operands": [
+    "flags",
+    "value"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:331",
+   "kind": "launch",
+   "statement_line": 331,
+   "statement": "select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()), value.numel(), cols, keys, range.first, range.second, exponent)",
+   "operands": [
+    "filtered",
+    "value"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:227",
+   "kind": "cublas",
+   "statement_line": 227,
+   "statement": "status = cublasSgemmStridedBatched( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, reinterpret_cast<const float*>(bp), ldb, sB, reinterpret_cast<const float*>(ap), (int)K, strideA, &beta, reinterpret_cast<float*>(cp), (int)N, s",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:233",
+   "kind": "cublas",
+   "statement_line": 233,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16F, ldb, sB, ap, CUDA_R_16F, (int)K, strideA, &beta, cp, CUDA_R_16F, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_D",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:239",
+   "kind": "cublas",
+   "statement_line": 239,
+   "statement": "status = cublasGemmStridedBatchedEx( handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K, &alpha, bp, CUDA_R_16BF, ldb, sB, ap, CUDA_R_16BF, (int)K, strideA, &beta, cp, CUDA_R_16BF, (int)N, strideC, (int)batch, CUBLAS_COMPUTE_32F, CUBLAS_GEM",
+   "operands": [
+    "a",
+    "b",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:79",
+   "kind": "copy",
+   "statement_line": 79,
+   "statement": "const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes)",
+   "operands": [
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:299",
+   "kind": "copy",
+   "statement_line": 299,
+   "statement": "pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key, host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost))",
+   "operands": [
+    "flags"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:341",
+   "kind": "copy",
+   "statement_line": 341,
+   "statement": "pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte, static_cast<const char*>(group.data_ptr()) + byte, width, cudaMemcpyDeviceToDevice))",
+   "operands": [
+    "group",
+    "out"
+   ],
+   "status": "FAIL_no_adjacent_guard"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:736",
+   "kind": "cublas",
+   "statement_line": 736,
+   "statement": "check_backward_blas(cublasGemmEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, a, CUDA_R_32F, k, &beta, out, CUDA_R_32F, n, compute_, algo_), \"cublasGemmEx\")",
+   "operands": [],
+   "status": "FAIL_hand_map_missing",
+   "guard_line": null,
+   "reason": "BackwardGemm::run receives raw pointers; its one caller matmul_backward guards a, b and out directly before backward_gemm(device).run(...)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:743",
+   "kind": "cublas",
+   "statement_line": 743,
+   "statement": "check_backward_blas(cublasGemmStridedBatchedEx(handle_, op_b, CUBLAS_OP_N, n, m, k, &alpha, b, CUDA_R_32F, ldb, stride_b, a, CUDA_R_32F, k, stride_a, &beta, out, CUDA_R_32F, n, stride_c, batches, compute_, algo_), \"cublasGemmStridedBatchedE",
+   "operands": [],
+   "status": "FAIL_hand_map_missing",
+   "guard_line": null,
+   "reason": "as cublasGemmEx (same run(), batched branch)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:369",
+   "kind": "launch",
+   "statement_line": 369,
+   "statement": "bake_back_project_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const float*>(atlas_positions_h.data_ptr()), sample_count, static_cast<const float*>(view.data_ptr()), static_cast<int>(view.shape[0]), channels, static_cas",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:462",
+   "kind": "launch",
+   "statement_line": 461,
+   "statement": "case 1: bake_cosine_blend_fixed_kernel<1><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:468",
+   "kind": "launch",
+   "statement_line": 467,
+   "statement": "case 2: bake_cosine_blend_fixed_kernel<2><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:474",
+   "kind": "launch",
+   "statement_line": 473,
+   "statement": "case 3: bake_cosine_blend_fixed_kernel<3><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:480",
+   "kind": "launch",
+   "statement_line": 479,
+   "statement": "case 4: bake_cosine_blend_fixed_kernel<4><<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:486",
+   "kind": "launch",
+   "statement_line": 485,
+   "statement": "default: bake_cosine_blend_dynamic_kernel<<<blocks, threads>>>( colors_ptr, cosine_ptr, valid_ptr, weights_ptr, enabled_ptr, static_cast<int>(views), samples, channels, texture_ptr, trust_ptr, output_valid_ptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:198",
+   "kind": "launch",
+   "statement_line": 198,
+   "statement": "inpaint_island_passes_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const float*>(positions.data_ptr()), static_cast<float*>(colors.data_ptr()), static_cast<float*>(mask.data_ptr()), static_cast<const int64_t*>(neighbor_",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:348",
+   "kind": "launch",
+   "statement_line": 348,
+   "statement": "unpack_winners_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const uint64_t*>(packed.data_ptr()), pixel_count, static_cast<int64_t*>(depth.data_ptr()), static_cast<int64_t*>(face.data_ptr()))",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:396",
+   "kind": "launch",
+   "statement_line": 396,
+   "statement": "packed_winner_scatter_min_kernel<<<static_cast<unsigned>(blocks64), threads>>>( static_cast<const int64_t*>(pixel_indices.data_ptr()), static_cast<const int64_t*>(depth_keys.data_ptr()), static_cast<const int64_t*>(face_ids.data_ptr()), can",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:423",
+   "kind": "launch",
+   "statement_line": 423,
+   "statement": "triangle_winner_kernel<<<static_cast<unsigned>(blocks64), face_threads>>>( static_cast<const float*>(clip_positions.data_ptr()), static_cast<const int64_t*>(faces.data_ptr()), face_count, height, width, static_cast<uint64_t*>(packed.data_pt",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:464",
+   "kind": "launch",
+   "statement_line": 464,
+   "statement": "winner_resolve_kernel<<<static_cast<unsigned>(blocks64), pixel_threads>>>( static_cast<const float*>(clip_positions.data_ptr()), static_cast<const int64_t*>(faces.data_ptr()), faces.shape[0], static_cast<const int64_t*>(winner_face_ids.data",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:389",
+   "kind": "copy",
+   "statement_line": 388,
+   "statement": "validate_cuda_memset( cudaMemset(packed.data_ptr(), 0xff, static_cast<size_t>(pixel_count) * sizeof(uint64_t)), \"raster_winner_scatter_min(init)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:417",
+   "kind": "copy",
+   "statement_line": 416,
+   "statement": "validate_cuda_memset( cudaMemset(packed.data_ptr(), 0xff, static_cast<size_t>(pixel_count) * sizeof(uint64_t)), \"raster_triangle_winners(init)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2098",
+   "kind": "launch",
+   "statement_line": 2098,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<uint8_t*>(filtered.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 0, density_filter, true)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2103",
+   "kind": "launch",
+   "statement_line": 2103,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(filtered.data_ptr()), static_cast<uint8_t*>(scratch.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 1, density_filter, false)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2108",
+   "kind": "launch",
+   "statement_line": 2108,
+   "statement": "terrain_filter_axis_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(scratch.data_ptr()), static_cast<uint8_t*>(filtered.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], 2, density_filter, false)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2211",
+   "kind": "launch",
+   "statement_line": 2211,
+   "statement": "terrain_render_detail_kernel<true, true><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<const uint8_t*>(filtered_density->data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera,",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2220",
+   "kind": "launch",
+   "statement_line": 2220,
+   "statement": "terrain_render_detail_kernel<true, false><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), nullptr, materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2228",
+   "kind": "launch",
+   "statement_line": 2228,
+   "statement": "terrain_render_detail_kernel<false, false><<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), nullptr, materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2237",
+   "kind": "launch",
+   "statement_line": 2237,
+   "statement": "terrain_render_cached_smooth_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), static_cast<const uint8_t*>(filtered_density->data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, ligh",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2246",
+   "kind": "launch",
+   "statement_line": 2246,
+   "statement": "terrain_render_smooth_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_ptr()), palette.shape[",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2253",
+   "kind": "launch",
+   "statement_line": 2253,
+   "statement": "terrain_render_blocky_kernel<<<blocks, threads>>>( static_cast<const uint8_t*>(materials.data_ptr()), materials.shape[0], materials.shape[1], materials.shape[2], camera, light, static_cast<const uint8_t*>(palette.data_ptr()), palette.shape[",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2262",
+   "kind": "launch",
+   "statement_line": 2262,
+   "statement": "terrain_render_grounding_kernel<<<blocks, threads>>>( materials.shape[0], materials.shape[1], materials.shape[2], camera, light, constants.z_horizon, constants.fog_start, constants.fog_full, static_cast<uint8_t*>(rgb.data_ptr()), static_cas",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/terrain_objects.cu:432",
+   "kind": "launch",
+   "statement_line": 432,
+   "statement": "terrain_render_objects_overlay_kernel<<<blocks, threads>>>( camera, light, kernel_objects, max_steps, static_cast<uint8_t*>(rgb.data_ptr()), static_cast<float*>(depth.data_ptr()))",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:119",
+   "kind": "launch",
+   "statement_line": 119,
+   "statement": "eb2b::values_dump<<<(total+127)/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)vs.data_ptr(),(uint8_t*)flags.data_ptr(),(eb2b::bf16*)out.data_ptr(),v.shape[2],total)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:133",
+   "kind": "launch",
+   "statement_line": 133,
+   "statement": "eb2b::quantize<<<v.numel()/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)scales.data_ptr(),v.numel()/128)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:214",
+   "kind": "launch",
+   "statement_line": 214,
+   "statement": "spq6::bulk_mma_tq<128,2><<<grid,128>>>((float*)pq.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),(float*)cb.data_ptr(),BS,CM,H,KVH,S,NC,codes.shape[2],scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:216",
+   "kind": "launch",
+   "statement_line": 216,
+   "statement": "eb2b::statistics<<<dim3(rows,NC),128>>>(BS,CM,CZ,BL,S,NC,NB)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:218",
+   "kind": "launch",
+   "statement_line": 218,
+   "statement": "eb2b::choose<<<B*KVH,256>>>(CM,CZ,BL,F,diag?(float*)scores.data_ptr():nullptr,diag?(float*)logz.data_ptr():nullptr,H,KVH,NC,NB,fraction,force_bf16)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:221",
+   "kind": "launch",
+   "statement_line": 221,
+   "statement": "spq4::select_pv<128,128,DG,true,PR><<<grid,128>>>(Q,K,V,BS,CM,(uint8_t*)mask.data_ptr(),diag?(float*)prefix.data_ptr():nullptr,(float*)pm.data_ptr(),(float*)pl.data_ptr(),(float*)pa.data_ptr(),H,KVH,S,NC,pk,scale,delta,(int8_t*)vi.data_ptr(",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:226",
+   "kind": "launch",
+   "statement_line": 226,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>((float*)pm.data_ptr(),(float*)pl.data_ptr(),(float*)pa.data_ptr(),nullptr,(spq4::bf16*)out.data_ptr(),H,128,NC)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1055",
+   "kind": "launch",
+   "statement_line": 1055,
+   "statement": "eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1057",
+   "kind": "launch",
+   "statement_line": 1057,
+   "statement": "spq1::rotate<spq4::bf16><<<rows,128>>>(Q,(float*)rot.data_ptr(),PQ,(int)H,(int)KVH,128,true)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1065",
+   "kind": "launch",
+   "statement_line": 1065,
+   "statement": "case 0: spq6::bulk_mma_tq<128,2><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1067",
+   "kind": "launch",
+   "statement_line": 1066,
+   "statement": "case 1: if(timeline)eb3::bulk_copy<128,1,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,TLB)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1068",
+   "kind": "launch",
+   "statement_line": 1068,
+   "statement": "else eb3::bulk_copy<128,1,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1072",
+   "kind": "launch",
+   "statement_line": 1072,
+   "statement": "if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,TLB,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1073",
+   "kind": "launch",
+   "statement_line": 1073,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,true><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,TLB,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1075",
+   "kind": "launch",
+   "statement_line": 1075,
+   "statement": "if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1076",
+   "kind": "launch",
+   "statement_line": 1076,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1080",
+   "kind": "launch",
+   "statement_line": 1079,
+   "statement": "case 3: if(VA.xpf)eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,true,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,VP,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1081",
+   "kind": "launch",
+   "statement_line": 1081,
+   "statement": "else eb3::bulk_swap<128,eb3::tune::BULK_MINB_ALT,false,false><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,(int)VD,nullptr,v_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1098",
+   "kind": "launch",
+   "statement_line": 1097,
+   "statement": "#endif eb3::select_pv<128,128,GT,DG,MB,BG,VP,FU,ON,KP><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,ON?TLS:nullptr,k_row_stride,v_row_stride #if TC_APA_P1_TEST_HOOKS ,test_hook #endif )",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1125",
+   "kind": "launch",
+   "statement_line": 1125,
+   "statement": "spq4::select_pv<128,128,false><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1148",
+   "kind": "launch",
+   "statement_line": 1148,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,SNK,OUT,(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:133",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:134",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:135",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:136",
+   "kind": "copy",
+   "statement_line": 133,
+   "statement": "if(cudaMemsetAsync(state.data_ptr(),0,12,0)!=cudaSuccess || cudaMemsetAsync(pm,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pl,0xff,(size_t)rows*nc*4,0)!=cudaSuccess || cudaMemsetAsync(pa,0xff,(size_t)rows*nc*vd*4,0)!=cudaSucce",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:158",
+   "kind": "copy",
+   "statement_line": 158,
+   "statement": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(state,hook.state,sizeof(state),cudaMemcpyDeviceToHost)!=cudaSuccess)throw_after_consuming(\"APA P1 early-counter completion\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:160",
+   "kind": "copy",
+   "statement_line": 160,
+   "statement": "if(ctr && slots>0 && (cudaMemset(ctr,0,sizeof(unsigned)*(size_t)slots)!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess)) throw_after_consuming(\"APA P1 early-counter poll timed out; merge ticket reset FAILED\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:844",
+   "kind": "copy",
+   "statement_line": 844,
+   "statement": "if(cudaMemset(next,0,sizeof(unsigned)*(size_t)want)!=cudaSuccess){ std::runtime_error report(\"apa tickets: zero\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:883",
+   "kind": "copy",
+   "statement_line": 883,
+   "statement": "if(cudaDeviceSynchronize()!=cudaSuccess || cudaMemcpy(out.data(),p,sizeof(unsigned)*(size_t)n,cudaMemcpyDeviceToHost)!=cudaSuccess) throw_after_consuming(\"APA P1 test: merge ticket read\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "kind": "copy",
+   "statement_line": 1010,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb3: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb3.cuh:1010",
+   "kind": "copy",
+   "statement_line": 1010,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb3: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:802",
+   "kind": "launch",
+   "statement_line": 802,
+   "statement": "eb3::rotate_q<128,eb3::tune::ROT_DB><<<dim3((unsigned)(B*KVH),128/eb3::tune::ROT_DB),128>>>(Q,(const float*)rot.data_ptr(),PQ,(int)H,(int)KVH,pf)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:810",
+   "kind": "launch",
+   "statement_line": 810,
+   "statement": "case 1: eb4::bulk_stats<128,1,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,V,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:811",
+   "kind": "launch",
+   "statement_line": 811,
+   "statement": "case 2: eb4::bulk_stats<128,2,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,VI,VS,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:812",
+   "kind": "launch",
+   "statement_line": 812,
+   "statement": "default: eb4::bulk_stats<128,0,BCH><<<grid,128>>>(PQ,CODES,SC,CB,BS,CM,Hi,KVi,Si,nc,capacity,scale,nullptr,nullptr,nullptr,(int)VD,CZ,BL,(int)NB,CTRC,FL,SCO,LZ,fraction,force_bf16,v_row_stride,vi_row_stride,vs_row_stride)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:830",
+   "kind": "launch",
+   "statement_line": 829,
+   "statement": "#endif eb4::select_mixed<128,128,GT,DG,SCH><<<grid,128>>>(Q,K,V,VI,VS,FL,US,CZ,BL,SCH?FL:nullptr,SCH?SCO:nullptr,SCH?LZ:nullptr,INJ,fraction,force_bf16,svpf, BS,CM,M,PX,PM,PL,PA,Hi,KVi,Si,nc,pk,scale,delta,CTR,SNK,OUT,k_row_stride,v_row_str",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "kind": "copy",
+   "statement_line": 764,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb4: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb4.cuh:764",
+   "kind": "copy",
+   "statement_line": 764,
+   "statement": "if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess) throw_after_consuming(\"apa_eb4: poison memset\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:254",
+   "kind": "launch",
+   "statement_line": 254,
+   "statement": "apa_spo2_baseline_dump_kernel<T,CAP,W,true><<<dim3(rows,np),128>>>(Q,K,KQ,V,M,BS,PS,PM,PL,PA,H,S,D,VD,scale,delta,KVH,H/KVH,np,pk)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:271",
+   "kind": "launch",
+   "statement_line": 271,
+   "statement": "spq1::bulk_shared<DD,G,TQ><<<chunk_grid,128>>>((float*)pq->data_ptr(),(uint8_t*)packed->data_ptr(),(float*)pscale->data_ptr(),(float*)cb->data_ptr(),BS,(float*)cm.data_ptr(),H,KVH,S,nc,packed->shape[2],scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:278",
+   "kind": "launch",
+   "statement_line": 278,
+   "statement": "else spq1::bulk<CAP,W><<<chunk_grid,128>>>((float*)pq->data_ptr(),(uint8_t*)packed->data_ptr(),(float*)pscale->data_ptr(),(float*)cb->data_ptr(),BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,packed->shape[2],scale,tq)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:290",
+   "kind": "launch",
+   "statement_line": 290,
+   "statement": "spo5::bulk_kernel<T,MG><<<tg,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:292",
+   "kind": "launch",
+   "statement_line": 292,
+   "statement": "spo5::select_kernel<T,CAP,DIAG,MG><<<tg,128>>>(Q,APA_SPO5_MUTANT==5?KQ:K,V,BS,(float*)cm.data_ptr(),M,PS,PM,PL,PA,H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:306",
+   "kind": "launch",
+   "statement_line": 306,
+   "statement": "if(!packed) spo4::bulk_kernel<T,CAP,W><<<heads_grid,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:308",
+   "kind": "launch",
+   "statement_line": 308,
+   "statement": "spo4::select_kernel<T,CAP,W,DIAG><<<heads_grid,128>>>(Q,K,V,BS,(float*)cm.data_ptr(),M,PS,PM,PL,PA,H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:310",
+   "kind": "launch",
+   "statement_line": 310,
+   "statement": "if(!packed) spo2::bulk_kernel<T,CAP,W><<<chunk_grid,128>>>(Q,KQ,BS,(float*)cm.data_ptr(),H,KVH,S,D,nc,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:312",
+   "kind": "launch",
+   "statement_line": 312,
+   "statement": "spo2::select_kernel<T,CAP,W,DIAG><<<chunk_grid,128>>>(Q,K,V,BS,(float*)cm.data_ptr(),(float*)scores.data_ptr(),M,PS,PM,PL,PA,wide.data_ptr(),H,KVH,S,D,VD,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:320",
+   "kind": "launch",
+   "statement_line": 320,
+   "statement": "if(baseline)apa_selective_merge_kernel<T,CAP><<<rows,128>>>(PM,PL,PA,sinks?(T*)sinks->data_ptr():nullptr,(T*)out.data_ptr(),H,VD,parts,sinks?1:0)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:321",
+   "kind": "launch",
+   "statement_line": 321,
+   "statement": "else spo2::merge_kernel<T><<<rows,128>>>(PM,PL,PA,sinks?(T*)sinks->data_ptr():nullptr,(T*)out.data_ptr(),H,VD,parts)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:163",
+   "kind": "launch",
+   "statement_line": 163,
+   "statement": "spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:189",
+   "kind": "launch",
+   "statement_line": 189,
+   "statement": "spq1::prepare<T><<<B*H*N,128>>>((T*)k.data_ptr(),(float*)r.data_ptr(),(float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,int64_t(S)*D)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:219",
+   "kind": "launch",
+   "statement_line": 219,
+   "statement": "spq1::prepare<__nv_bfloat16><<<B*H*N,128>>>((__nv_bfloat16*)k.data_ptr(),(float*)r.data_ptr(), (float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,pitch)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:254",
+   "kind": "launch",
+   "statement_line": 254,
+   "statement": "spq1::pack_tq<<<(int64_t(BH)*N*(D/2)+127)/128,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,N,D,codes.shape[2],start)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:261",
+   "kind": "launch",
+   "statement_line": 261,
+   "statement": "spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:338",
+   "kind": "launch",
+   "statement_line": 338,
+   "statement": "spq1::pack_tq<<<blocks,128>>>((float*)rot.data_ptr(),(float*)norm.data_ptr(),(float*)bnd.data_ptr(), (uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),B*H,N,D,codes.shape[2],start)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:402",
+   "kind": "launch",
+   "statement_line": 402,
+   "statement": "apa_selective_int4_stats_kernel<T,CAP,W><<<B*H,128>>>((T*)q.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)scales.data_ptr(),(float*)thr.data_ptr(),(float*)bulk.data_ptr(),B,H,1,S,D,scale,zthr,0,KVH,H/KVH,D/2,codes.shape[2])",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:122",
+   "kind": "copy",
+   "statement_line": 121,
+   "statement": "if(table.storage->nbytes) check_cuda_status(cudaMemcpy(table.data_ptr(),source.data_ptr(),table.storage->nbytes,cudaMemcpyHostToDevice), \"ApaDecodeSession\",\"cudaMemcpy\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:330",
+   "kind": "copy",
+   "statement_line": 330,
+   "statement": "check_cuda_status(cudaMemcpy2DAsync(target,apa_ds1::mul(dst.shape[2],D*sizeof(uint16_t)), src.data_ptr(),width,width,B*H,cudaMemcpyDeviceToDevice,0),\"apa_spq1_pack_pitched\",\"cudaMemcpy2DAsync\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_prefill.cuh:251",
+   "kind": "launch",
+   "statement_line": 251,
+   "statement": "spq_pf::prefill<TT,CAP,DG,SQ><<<rows,32>>>((const TT*)q.data_ptr(),(const TT*)k.data_ptr(),(const TT*)v.data_ptr(), sinks?(const TT*)sinks->data_ptr():nullptr,(const uint8_t*)codes.data_ptr(),(const float*)sc.data_ptr(), (const float*)r.dat",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_prefill.cuh:246",
+   "kind": "copy",
+   "statement_line": 246,
+   "statement": "check_cuda_status(cudaMemset(bulk.data_ptr(),0xff,bulk.numel()*sizeof(float)),\"apa_spq_packed_prefill\", \"cudaMemset (bulk NaN fill)\")",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:423",
+   "kind": "launch",
+   "statement_line": 423,
+   "statement": "if(D==128)spq4::bulk_mma<128><<<grid,128>>>(Q,(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:424",
+   "kind": "launch",
+   "statement_line": 424,
+   "statement": "else spq4::bulk_mma<64><<<grid,128>>>(Q,(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:428",
+   "kind": "launch",
+   "statement_line": 428,
+   "statement": "spq4::select_pv<DD,VV,DG><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,(int)H,(int)KVH,(int)S,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq4.cuh:434",
+   "kind": "launch",
+   "statement_line": 434,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,sinks?(spq4::bf16*)sinks->data_ptr():nullptr,(spq4::bf16*)out.data_ptr(),(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:274",
+   "kind": "launch",
+   "statement_line": 274,
+   "statement": "spq6::bulk_mma_tq<DD,VV><<<grid,128>>>((float*)pq.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),(float*)cb.data_ptr(),BS,CM,(int)H,(int)KVH,(int)S,nc,capacity,scale)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:287",
+   "kind": "launch",
+   "statement_line": 287,
+   "statement": "spq4::select_pv<DD,VV,DG><<<grid,128>>>(Q,K,V,BS,CM,M,PX,PM,PL,PA,(int)H,(int)KVH,(int)S,nc,pk,scale,delta)",
+   "status": "excluded_by_order"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/spq6.cuh:293",
+   "kind": "launch",
+   "statement_line": 293,
+   "statement": "spo2::merge_kernel<spq4::bf16><<<rows,128>>>(PM,PL,PA,sinks?(spq4::bf16*)sinks->data_ptr():nullptr,(spq4::bf16*)out.data_ptr(),(int)H,(int)VD,nc)",
+   "status": "excluded_by_order"
+  }
+ ],
+ "diff_lines": []
+}

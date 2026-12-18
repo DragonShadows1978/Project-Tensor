@@ -1,0 +1,168 @@
+ENG8A-F1 operand census 2026-12-15T11:53:04Z (grep only; consumer roots read-only)
+== package + engine: \bcausal_pv\b
+tensor_cuda/tensor_cuda/__init__.py:1555:causal_pv = functional.causal_pv
+tensor_cuda/tensor_cuda/__init__.py:1567:    "arena_row_pair_transaction", "causal_softmax", "causal_pv", "fused_sdpa_noncausal", "apa_int4_sdpa_noncausal", "apa_refine_stats", "mse_loss", "cross_entropy", "where", "cat", "stack", "embedding",
+tensor_cuda/tensor_cuda/functional.py:243:def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+tensor_cuda/tensor_cuda/functional.py:247:            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+tensor_cuda/tensor_cuda/functional.py:249:        raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
+tensor_cuda/tensor_cuda/functional.py:252:            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {int(arg)})")
+tensor_cuda/tensor_cuda/functional.py:255:            raise ValueError(f"causal_pv: {name} rank {arg.ndim} exceeds the engine's TC_MAX_DIMS={_TC_MAX_DIMS}")
+tensor_cuda/tensor_cuda/functional.py:257:        raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {weights.ndim})")
+tensor_cuda/tensor_cuda/functional.py:259:        raise ValueError(f"causal_pv: window must be >= 0 (got {window})")
+tensor_cuda/tensor_cuda/functional.py:262:        raise ValueError(f"causal_pv: causal PV row geometry: chunk_rows must be a positive divisor of weights' row "
+tensor_cuda/src/gemm_apa.cu:737:    NDArray outg = is_causal ? causal_pv(pg, v, cs.L, (int64_t)cs.S - cs.full_lq + chunk_row0, window)
+tensor_cuda/src/matmul.cu:363:// ENG8-A R-A4/R-A5: the same scan from key 0, for a general mask and tc.causal_pv. Prior art: ENG7 SB2 (this repo).
+tensor_cuda/src/matmul.cu:373:NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,
+== /mnt/ForgeRealm/GraftRepository/core: \bcausal_pv\b
+   (rc 1)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: \bcausal_pv\b
+   (rc 1)
+== /mnt/ForgeRealm/Project-Voice/engine: \bcausal_pv\b
+   (rc 1)
+== package + engine: _masked_pv
+tensor_cuda/tensor_cuda/functional.py:215:def _masked_pv(weights, value, attn_mask, is_causal, query_rows):
+tensor_cuda/tensor_cuda/functional.py:326:        return _masked_pv(weights, value, attn_mask, is_causal, L)
+== /mnt/ForgeRealm/GraftRepository/core: _masked_pv
+   (rc 1)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: _masked_pv
+   (rc 1)
+== /mnt/ForgeRealm/Project-Voice/engine: _masked_pv
+   (rc 1)
+== package + engine: _causal_hi
+tensor_cuda/tensor_cuda/functional.py:234:def _causal_hi(first_query, rows, chunk_rows, keys):
+tensor_cuda/tensor_cuda/functional.py:268:    hi = _causal_hi(first_query, rows, chunk_rows, S)
+== /mnt/ForgeRealm/GraftRepository/core: _causal_hi
+   (rc 1)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: _causal_hi
+   (rc 1)
+== /mnt/ForgeRealm/Project-Voice/engine: _causal_hi
+   (rc 1)
+== package + engine: scaled_dot_product_attention
+tensor_cuda/tensor_cuda/__init__.py:356:    Inference-only primitive used by ``functional.scaled_dot_product_attention``
+tensor_cuda/tensor_cuda/nn.py:336:        out = F.scaled_dot_product_attention(q, k, v, attn_mask, is_causal)
+tensor_cuda/tensor_cuda/functional.py:123:    guards); so does PyTorch 2.11's scaled_dot_product_attention (measured on CPU, additive and
+tensor_cuda/tensor_cuda/functional.py:134:# Flag for the fused causal-softmax path in scaled_dot_product_attention
+tensor_cuda/tensor_cuda/functional.py:275:def scaled_dot_product_attention(query, key, value, attn_mask=None,
+== /mnt/ForgeRealm/GraftRepository/core: scaled_dot_product_attention
+/mnt/ForgeRealm/GraftRepository/core/minicpm3_tc.py:299:            attn = F.scaled_dot_product_attention(q_full, k_full, v, is_causal=causal)
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:747:                attn = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:752:                attn = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GraftRepository/core/deepseek_v2_lite_tc.py:478:            attn = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py:600:            attn = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GraftRepository/core/qwen35_tc.py:396:            attn = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:7:  - "standard" : tc.functional.scaled_dot_product_attention (full fp16 SDPA)
+/mnt/ForgeRealm/GraftRepository/core/mistral7b_tc.py:491:            attn = F.scaled_dot_product_attention(q, k_r, v_r, is_causal=causal)
+   (rc 0)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/orders/seeds/attn_probe_cc9_lead.py:49:orig = F.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/orders/seeds/attn_probe_cc9_lead.py:67:AM.F.scaled_dot_product_attention = sdpa_probe
+/mnt/ForgeRealm/GRAPA-Native-LLM/orders/seeds/attn_probe_cc9_lead.py:72:AM.F.scaled_dot_product_attention = orig
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/orders/seeds/attn_probe_cc9_lead.py:49:orig = F.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/orders/seeds/attn_probe_cc9_lead.py:67:AM.F.scaled_dot_product_attention = sdpa_probe
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/orders/seeds/attn_probe_cc9_lead.py:72:AM.F.scaled_dot_product_attention = orig
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc72_cpu.py:370:    f.scaled_dot_product_attention = lambda *a, **kw: None
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc72_cpu.py:371:    original = f.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc72_cpu.py:385:            f.scaled_dot_product_attention(v, v, v, scale=.5)
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc72_cpu.py:402:    assert f.scaled_dot_product_attention is original
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc72_cpu.py:409:    assert f.scaled_dot_product_attention is original
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/tests/test_cc39b_which_op.py:119:    """functional.scaled_dot_product_attention in bf16 built from tape primitives and run through the
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc39_anatomy.py:161:    to scaled_dot_product_attention). With dense False and no row statistics the
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc39b_which_op.py:62:(refine 1.0): tensor_cuda functional.scaled_dot_product_attention's
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc39b_which_op.py:518:    """functional.scaled_dot_product_attention composed chain, bf16 at every node (one chunk)."""
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc10_ablation.py:2093:                out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc69_write_time.py:500:        orig = AM.F.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc69_write_time.py:519:                AM.F.scaled_dot_product_attention = probe
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc69_write_time.py:523:                AM.F.scaled_dot_product_attention = orig
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc58_bind_anatomy.py:349:    orig = AM.F.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc58_bind_anatomy.py:375:            AM.F.scaled_dot_product_attention = probe
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc58_bind_anatomy.py:379:            AM.F.scaled_dot_product_attention = orig
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc72_query_side.py:350:    original_sdpa = AM.F.scaled_dot_product_attention
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc72_query_side.py:402:        AM.F.scaled_dot_product_attention = probe
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/scripts/cc72_query_side.py:406:        AM.F.scaled_dot_product_attention = original_sdpa
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/source_index_shift/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/spillover_drop/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/adam_reset/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/adam_reset/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/update_bound/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/update_bound/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/separator_omission/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/repeat_count/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/fresh_index/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/WorkTree/grapa_wt_unitswap/artifacts/cc5/mutation/quarter_boundary/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+   (rc 141)
+== /mnt/ForgeRealm/Project-Voice/engine: scaled_dot_product_attention
+   (rc 1)
+== package + engine: _bwd_native_selftest
+tensor_cuda/src/bwd_selftest.cpp:191:void bind_bwd_native_selftest(py::module_& module) {
+tensor_cuda/src/bwd_selftest.cpp:192:  module.def("_bwd_native_selftest", &run_case, py::arg("case"),
+tensor_cuda/src/bindings.cpp:1891:void bind_bwd_native_selftest(py::module_& module);
+tensor_cuda/src/bindings.cpp:1895:  bind_bwd_native_selftest(m);
+== /mnt/ForgeRealm/GraftRepository/core: _bwd_native_selftest
+   (rc 1)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: _bwd_native_selftest
+   (rc 1)
+== /mnt/ForgeRealm/Project-Voice/engine: _bwd_native_selftest
+   (rc 1)
+== package + engine: _apa_int4_profile_stages
+tensor_cuda/tensor_cuda/__init__.py:1246:def _apa_int4_profile_stages(
+tensor_cuda/tensor_cuda/__init__.py:1250:    values = _C._apa_int4_profile_stages(
+tensor_cuda/src/bindings.cpp:2522:  m.def("_apa_int4_profile_stages",
+== /mnt/ForgeRealm/GraftRepository/core: _apa_int4_profile_stages
+   (rc 1)
+== /mnt/ForgeRealm/GRAPA-Native-LLM: _apa_int4_profile_stages
+   (rc 1)
+== /mnt/ForgeRealm/Project-Voice/engine: _apa_int4_profile_stages
+   (rc 1)
+== tests calling a changed function (package tests)
+tensor_cuda/tests/bench_wo1a_sdpa.py
+tensor_cuda/tests/test_apa_mf2_1_gaps.py
+tensor_cuda/tests/test_apa_mf2_1_sentinel.py
+tensor_cuda/tests/test_apa_mf2_1_short.py
+tensor_cuda/tests/test_apa_mf2_2b_blocked.py
+tensor_cuda/tests/test_apa_mf2_2c_nits.py
+tensor_cuda/tests/test_apa_mf2_mask.py
+tensor_cuda/tests/test_apa_sp3_a4.py
+tensor_cuda/tests/test_attention_phase5.py
+tensor_cuda/tests/test_bwd_r1_matmul.py
+tensor_cuda/tests/test_bwd_r1_native.py
+tensor_cuda/tests/test_eng6_operand_contracts.py
+tensor_cuda/tests/test_eng8a_gpu.py
+tensor_cuda/tests/test_eng8a_stand_in.py
+tensor_cuda/tests/test_hy3d_engine_ops.py
+== /mnt/ForgeRealm/GRAPA-Native-LLM (main checkout; --exclude-dir WorkTree,artifacts,.git): scaled_dot_product_attention calls
+/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc72_cpu.py:385:            f.scaled_dot_product_attention(v, v, v, scale=.5)
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/cc10_ablation.py:2093:                out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention.py:151:            out = F.scaled_dot_product_attention(
+/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/attention_mla.py:124:            out = F.scaled_dot_product_attention(
+   (rc 0)
+== GRM core: attn_mask / is_causal arguments at the SDPA sites
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py-749-                    is_causal=(L > 1), scale=1.0)
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py-754-                    attn_mask=_band_mask(L, S_all, W, dev, q.dtype),
+/mnt/ForgeRealm/GraftRepository/core/deepseek_v2_lite_tc.py-479-                q_full, k_full, v, is_causal=causal, scale=self.softmax_scale)
+/mnt/ForgeRealm/GraftRepository/core/qwen38_tc.py-602-                is_causal=(L > 1))
+/mnt/ForgeRealm/GraftRepository/core/qwen35_tc.py-398-                is_causal=(L > 1))

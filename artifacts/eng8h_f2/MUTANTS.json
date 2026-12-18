@@ -1,0 +1,51 @@
+{
+ "registered_utc": "2026-12-15T14:23:02.124900+00:00",
+ "order": "orders/ENG8H_F2_REV2_FIXES.md GHG6 (mutants and killing rows from the order's table; L41)",
+ "written_before": "any mutant is patched, built or run",
+ "marker": "each mutant prints 'ENG8H_MUTANT_LINE <id>' to stderr at the mutated line (C++: std::fprintf; the lint mutant: sys.stderr.write); a kill needs the killing row's registered assertion to fail on the mutant and the marker in that row's captured stderr",
+ "builds": "engine mutants: Build G's tree /tmp/eng8hf2_src_G copied to /tmp/eng8hf2_mut/src, one exact-text patch per mutant (each anchor occurs once), one configured build dir /tmp/eng8hf2_mut/build, the source restored from Build G's tree and sha-checked after each build; the lint mutant is a patched copy of scripts/eng8h_gh0_lint.py under /tmp/eng8hf2_mut/mHG7/; no mutant runs on a GPU",
+ "mutants": {
+  "mHG1": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "the profiler's restore dropped (ValidRowsRestore's destructor no longer writes valid_rows back; it prints the marker instead)",
+   "killing_row": "GHG1 R2-01 row: scripts/eng8hf2_rows.py r2_01_profile_empty_host_q (stand-in)",
+   "expected_failing_assertion": "valid_rows_after == valid_rows_before (the mutant leaves 1 after 0) and next entry rows == fresh entry rows"
+  },
+  "mHG2": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "apa_selective_bwd's deferred check armed unconditionally again (the B * H * L > 0 condition replaced by true)",
+   "killing_row": "GHG1 R2-03 row: scripts/eng8hf2_rows.py r2_03_bwd_fills_only",
+   "expected_failing_assertion": "outcome ok and the call sequence equal to Build B's (the mutant refuses host k)"
+  },
+  "mHG3": {
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "apa_selective_bwd's storage check run immediately (require_cuda_storage) after dq's allocation, before dk's and dv's constructor validation",
+   "killing_row": "GHG1 R2-04 rows: scripts/eng8hf2_rows.py r2_04b_bwd_dk_overflow_host_lse (and r2_04_bwd_dk_overflow)",
+   "expected_failing_assertion": "message == Build B's 'NDArray: byte size overflows int64 for shape [1, 2147483647, 2147483647, 1] ...' (the mutant raises 'apa_selective_bwd: lse must be a CUDA tensor (got host storage)')"
+  },
+  "mHG4": {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "mutation": "accumulate_grad's deferred check armed after reduce_to (after its launch)",
+   "killing_row": "GHG1 R2-06 row: scripts/eng8hf2_rows.py r2_06_accum_empty_cuda_contribution",
+   "expected_failing_assertion": "no work call before the refusal (the mutant records the reduce launch first)"
+  },
+  "mHG5": {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "mutation": "backward's rollback only on HostStorageRefusal (catch (...) clears intermediates only)",
+   "killing_row": "GHG1 R2-09 row: scripts/eng8hf2_rows.py r2_09_python_vjp_refusal",
+   "expected_failing_assertion": "grads_after == grads_before (the mutant leaves a.grad written)"
+  },
+  "mHG6": {
+   "file": "tensor_cuda/src/autograd.cpp",
+   "mutation": "the snapshot takes only active leaves (requires_grad true)",
+   "killing_row": "GHG1 R2-08 rows: scripts/eng8hf2_rows.py r2_08a_frozen_after_construction, r2_08b_initially_frozen, r2_08c_attach_frozen_after",
+   "expected_failing_assertion": "grads_after == grads_before (the mutant leaves the frozen leaf's gradient written)"
+  },
+  "mHG7": {
+   "file": "scripts/eng8h_gh0_lint.py",
+   "mutation": "the lint's allowlist matched by text only (file, function and count ignored)",
+   "killing_row": "GHG1 R2-11 constructed rows: scripts/eng8hf2_lint_rows.py allowlisted_throw_in_backward (and allowlisted_line_count_exceeded)",
+   "expected_failing_assertion": "the lint FAILs the constructed tree (the mutant lint passes it)"
+  }
+ }
+}

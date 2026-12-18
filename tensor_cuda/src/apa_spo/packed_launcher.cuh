@@ -127,6 +127,8 @@ NDArray apa_session_upload_table(const NDArray& source,int index){
 // APA_SPQ1_BEGIN packed_launcher
 // Prior art: D1/SPO2 validation and arena (2026); Python/pybind tensor tuples
 // for caller-owned buffers. Existing public entry forwards unchanged defaults.
+// ENG8-A R-A1: the compact rotate/prepare/append take P1-S3's CheckedDeviceGuard (after c10::cuda::CUDAGuard, PyTorch;
+// cupy.cuda.Device, CuPy): switch to the operands' device, restore on every exit. Nothing new.
 std::tuple<NDArray,NDArray,NDArray,NDArray> apa_spo2_run(
  const NDArray& q,const NDArray& k,const NDArray& kq,const NDArray& v,float scale,float delta,bool causal,const NDArray* sinks,bool diag,bool baseline,const std::string& carry,const std::string& dots){
  return apa_spq1_core(q,k,kq,v,scale,delta,causal,sinks,diag,baseline,carry,dots);
@@ -156,9 +158,12 @@ NDArray apa_spq1_rotate(const NDArray& q,const NDArray& r,int KVH,bool tq){
  if(q.ndim()!=4 || q.shape[2]!=1 || !q.device.is_cuda() || (q.dtype!=DType::Float32 && q.dtype!=DType::BFloat16) || KVH<=0 || q.shape[1]%KVH || (q.shape[3]!=64 && q.shape[3]!=128))throw std::runtime_error("packed query shape/dtype");
  int D=q.shape[3];
  if(r.shape!=Shape({KVH,D,D}) || r.dtype!=DType::Float32 || !r.device.is_cuda() || r.device.index!=q.device.index)throw std::runtime_error("packed rotation shape/device/dtype");
+ CheckedDeviceGuard device(q.device.index,"apa_spq1_rotate");
  NDArray out(q.shape,DType::Float32,q.device);
  DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});
- cuda_check_last("apa_spq1_rotate");return out;
+ cuda_check_last("apa_spq1_rotate");
+ device.restore();
+ return out;
 }
 // APA_SPQ1_BEGIN prepare_launcher
 // Prior art: native tensor wrappers (D1 2026); fixed-row kernel documented above.
@@ -179,9 +184,12 @@ std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray& k,const NDArray& r,in
  // kernel's int row = blockIdx.x).
  apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({k.shape[0],k.shape[1],N64}));
  const int N=(int)N64;
+ CheckedDeviceGuard device(k.device.index,"apa_spq1_prepare");
  NDArray rot({B,H,N,D},DType::Float32,k.device),norm({B,H,N,1},DType::Float32,k.device);
  DISPATCH_FLOAT(k.dtype,T,{spq1::prepare<T><<<B*H*N,128>>>((T*)k.data_ptr(),(float*)r.data_ptr(),(float*)rot.data_ptr(),(float*)norm.data_ptr(),H,S,D,start,int64_t(S)*D);});
- cuda_check_last("apa_spq1_prepare");return {rot,norm};
+ cuda_check_last("apa_spq1_prepare");
+ device.restore();
+ return {rot,norm};
 }
 // Prior art: DS1 (2026) descriptor, P1-S3 CheckedDeviceGuard (2026).
 template<bool Session>
@@ -242,13 +250,18 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
  if(tq){
    if(rotated.shape!=Shape({k.shape[0],k.shape[1],N,D}) || norms.numel()!=int64_t(BH)*N || bnd.numel()!=15)throw std::runtime_error("packed TQ preparation shape");
    for(const NDArray* a:{&rotated,&norms,&bnd})if(a->dtype!=DType::Float32 || !a->device.is_cuda() || a->device.index!=k.device.index)throw std::runtime_error("packed TQ preparation device/dtype");
+   CheckedDeviceGuard device(k.device.index,"apa_spq1_pack");
    spq1::pack_tq<<<(int64_t(BH)*N*(D/2)+127)/128,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,N,D,codes.shape[2],start);
+   cuda_check_last("apa_spq1_pack_rows");
+   device.restore();
  }else{
    // R1 (P1R-F01): packed-owned copy of apa_int4_pack_rows_kernel that also
    // carries a non-finite key element into the row's stored scale (packed.cuh).
+   CheckedDeviceGuard device(k.device.index,"apa_spq1_pack");
    DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});
+   cuda_check_last("apa_spq1_pack_rows");
+   device.restore();
  }
- cuda_check_last("apa_spq1_pack_rows");
 }
 template<bool Session>
 static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,

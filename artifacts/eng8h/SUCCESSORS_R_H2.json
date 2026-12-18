@@ -1,0 +1,34 @@
+{
+ "ruling": "R-H2: empty operands are not checked; a kernel that reads an empty operand is a shape defect, recorded here as a successor (not fixed)",
+ "successors": [
+  {
+   "id": "ENG8H-SUCC-1",
+   "source": "ENG5-REV3 F01",
+   "entry": "C.apa_selective_bwd (apa_selective_bwd launch)",
+   "case": "an empty lse or thr (or kq checked only by kq.shape[3]) while the kernel reads lse[row] / thr[row] / kq by k's geometry; G does not check the empty operand",
+   "status": "open, not re-measured this round"
+  },
+  {
+   "id": "ENG8H-SUCC-2",
+   "source": "ENG5-REV1 F14",
+   "entry": "C.int4_dequant / C.int4_linear (int4_dequant_t_kernel)",
+   "case": "uint8 packed [1,16,0] with empty float16 scales and zeros: every operand empty, derived output [32,1]; the launch reads null packed/scale storage",
+   "status": "open, not re-measured this round"
+  },
+  {
+   "id": "ENG8H-SUCC-3",
+   "source": "ENG5-REV1 F14",
+   "entry": "T.permute (permute_kernel)",
+   "case": "a [2,0] tensor with axes [0,0]: output [2,2] from an empty input, launched reading the empty input (if duplicate axes are still accepted at this base)",
+   "status": "open, not re-measured this round"
+  },
+  {
+   "id": "ENG8H-SUCC-4",
+   "source": "this round, probe/E_standin.json GH3 rows where B made work calls",
+   "entry": "every launch whose only host operands are empty",
+   "case": "GH3 counted 270 empty-mode rows where Build B made a work call; on E 133 are refused (a non-empty host operand), the rest launch with empty host operands exactly as B. Each such launch is an empty-operand read only if the kernel indexes the empty operand; not classified per row this round",
+   "status": "open (census not done)"
+  }
+ ],
+ "REV1_F05_note": "ENG5-REV1 F05 (empty key axis with a host sinks[1] read by the sink kernel) is covered by G: sinks is non-empty and passed to the launch, so it is refused"
+}

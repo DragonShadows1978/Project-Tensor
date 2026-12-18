@@ -1,0 +1,104 @@
+ENG8A-F4 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8A_F4_REV4_FIXES.md at a732b1a14; branch eng8a)
+
+09:51 EST  Read HOUSE_RULES, AGENTS.md, the order, ENG8A_F3_REV3_FIXES.md (mechanism doc), ENG8A-REV4 REPORT.md +
+       findings.json, F3's REPORT.md / LEDGER.txt / COPIED_SCRIPTS.json and every scripts/eng8af3_*.py I copy from.
+09:53  L01 preflight (preflight_L01.txt): python 3.12.3 (numpy 2.4.2), gcc/g++ 13.3.0, nvcc 12.6.85, cmake 3.28.3,
+       strace 6.8, bwrap 0.9.0, forge-gpu-run --status (halted, budget 600, rc 0). NVMe 41,993,052,160 B free, /
+       59,488,055,296 B, MemAvailable 25.6 GB. Stand-in control row on Build H's package: 1 passed.
+09:54  L58 census (L58_CENSUS.txt, 401 lines): tensor_cuda/tensor_cuda has none; test_eng8a_{stand_in,gpu}.py only READ
+       CUDA_VISIBLE_DEVICES; the 16 lines added since F3's census are F3's eng8af3_* scripts. No CPU row of mine imports a
+       file that overrides it.
+09:55  Probe (scratch /tmp/eng8af4_probe): a nonempty CPU-device nan_to_num raises "CUDA error at nan_to_num: no
+       CUDA-capable device" on G and H with the GPU hidden, so GL1's one-element rows run under the stand-in, which
+       records launches without executing kernels (see Deviation 1).
+09:56  GL0 (CPU) on Builds H and G BEFORE any edit (git status clean for src/include/tensor_cuda/tests):
+       scripts/eng8af4_gl0.py -> GL0_REPRODUCE_H.json.
+       REV4-F02: H rank 9 and 10 empty backward raise "where: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata
+       arrays (cond [0, 1, 1, 1, 1, 1, 1, 1, 1] float32, x [...] float32, y [...] float32); refused before any
+       allocation" (REV4's text exactly); rank 8 ok; G serves 8, 9 and 10 with grad shape = input shape.
+       REV4-F03: H, BadName(np.int64, metaclass with raising __name__ property, __index__ = None) in each of the 3
+       positions -> RuntimeError "name lookup failed", __cause__ None, __context__ TypeError (REV4's receipt). The same
+       metaclass on a non-int class (BadGate) gives the same RuntimeError at the type gate, on G and H.
+09:57  Product edits (after GL0):
+       tensor_cuda/src/ops.cpp (R-L1): nan_to_num computes the finite mask ew_unary(a, U_ISFINITE) in the forward, after
+       ew_nan_to_num, only when grad_enabled() and a requires grad (from_op's own condition); the closure captures the
+       mask, not the input. Backward: flatten g, mask and a zeros array to rank 1, where_nd, reshape to g's shape
+       (metadata-only reshape; contiguous Phase 1 arrays). Prior-art tag at the site.
+       tensor_cuda/tensor_cuda/functional.py (R-L2): helper _type_name(arg) = str.__str__(type.__dict__["__name__"].
+       __get__(type(arg))): the type's own name slot, bypassing a metaclass property, converted to an exact str so a str
+       subclass stored in the slot cannot run its __format__/__str__ (checked in a scratch probe: such a subclass is
+       accepted by the slot and its __format__ runs under an f-string). Used by both named refusals (the type gate and
+       the operator.index wrap); messages for every type whose metaclass does not override __name__ are unchanged.
+09:58  scripts/eng8af4_build.py, eng8af4_tree.py = F3 copies, literals moved (COPIED_SCRIPTS.json).
+09:58-10:02  Build I: tree /tmp/eng8af4_src_I (a732b1a14 + ops.cpp, functional.py, the two test files). L56(a) slip: the
+       first configure was given the tree root instead of its tensor_cuda/ folder (CMake: no CMakeLists.txt; nothing
+       built); re-run with /tmp/eng8af4_src_I/tensor_cuda --reconfigure. configure + build exit 0 in their own scopes
+       (MemoryMax=12G, nice 19; MemAvailable 25.2 GB, disks above floors); module 675d96e7...76cf, source map
+       5664037f...c8518; differs from H's in exactly ops.cpp (f3ea1045...) and functional.py (4ef4ec4d...). The one
+       compiler warning (kernels.cu(4210) unused "lane") is the same as H's. Package tensor_cuda/build-eng8a/I/pkg.
+10:03  GL0 probes on I (GL0_AFTER_I.json): rank 8/9/10 empty all served with grad shape = input shape (as G); BadName ->
+       TypeError "causal_pv: <arg> must be an int (got BadName)" with __cause__ TypeError in all 3 positions; BadGate ->
+       TypeError "... (got BadGate)", no cause.
+10:04  New test rows (additions only): test_eng8a_stand_in.py: CHILD_F4, run_row_f4, test_gl1_nan_to_num_rank_served
+       [cpu:9:0, cuda:9:0, cuda:9:1, cuda:10:1, cuda:8:1] and test_gl1_type_name_refusal[3 args x index, gate, strsub].
+       test_eng8a_gpu.py: test_gl3_nan_to_num_grad_after_inplace_write[to_inf|to_finite x float32|float16|bfloat16] and
+       test_gl3_nan_to_num_grad_high_rank[rank9_one, rank9, rank10].
+10:05  GL1 receipts (scripts/eng8af4_cpu_rows.py -> GL1_CPU_ROWS.json, cpu_rows/{G,H,I}/): I 14 passed; H 13 failed
+       (control cuda:8:1 passes); G 9 failed (the 9 refusal rows), 5 passed (the rank rows).
+10:03-10:08  scripts/eng8af4_suite.py = F3 copy, arm I. Suite tree I differs from F3's TREE_H in exactly 4 files. cpu99_I
+       (r1) in its own scope: 6343 IDs, 3180 passed / 2451 failed / 712 skipped, same collection error as H, 297 s, 0
+       tree writes.
+10:08  Observed differences H (F3 cpu99_H) vs I: 23, all IDs absent in H (14 GL1 stand-in rows passed, 9 GL3 GPU rows
+       skipped). 0 existing IDs changed.
+10:09  INTENDED_CHANGES.json written (15:09:22 UTC) BEFORE the verdict: gl2_cpu = the 23 observed IDs with rulings and
+       outcomes; gl3_gpu = F3's gk3_gpu registrations (70 IDs) + this round's 23 (stand-in rows skipped, GPU rows passed).
+       scripts/eng8af4_compare.py (F3 copy). GL2 verdict (r1): PASS, 23 differences, all intended.
+10:10  MUTANTS.json written (15:10:36 UTC), before any mutant ran (scripts/eng8af4_mutants.py; patches checked against
+       /tmp/eng8af4_src_I).
+10:11  mL3 (Python): Build I's package + functional.py patched (25825e87...). CPU kill: KILLED,
+       test_gl1_type_name_refusal[first_query-index] fails (RuntimeError "eng8af4 name lookup"), marker present.
+10:11-10:15  mL2 (C++, ops.cpp patched 908911cf...): fresh configure in /tmp/eng8af4_mut/build, module 69410063...3430;
+       source map differs from I only in ops.cpp; restored and sha-checked. CPU kill: KILLED, all 3 registered rows fail
+       with "where: rank 9 exceeds TC_MAX_DIMS=8", marker present in each.
+10:15-10:16  mL1 (C++, ops.cpp patched 2884ab24...): incremental build, module 300f6ba6...a2df; differs from I only in
+       ops.cpp; restored and sha-checked. GPU kill staged (mut_mL1).
+10:16-10:20  GPU staging scripts: eng8af4_gpu_step.py, eng8af4_gpu_line.py, eng8af4_gpu_verdict.py, eng8af4_host_proof.py.
+10:20  HOST_PROOF (first run, kept as HOST_PROOF.r1.json): 59/59 step rows with entries ok, but the step rows of
+       test_gl3_nan_to_num_grad_high_rank[rank9|rank10] stopped at "ew_binary: rank 9 exceeds TC_MAX_DIMS=8": my new row
+       multiplied the rank-9 output by the upstream at rank 9, so on a GPU it would have failed before nan_to_num's
+       backward. A defect in my own new row, caught by L79's host proof. Fix: the multiply goes through rank 1,
+       (y.reshape([up.size]) * dev(up.reshape(-1))).sum().backward(); Tensor.reshape is metadata-only both ways
+       (ops.cpp:1112-1117 at I). The row's ID and assertions are unchanged.
+10:21  Because test_eng8a_gpu.py changed, the r1 suite receipts no longer matched the file: moved (not deleted)
+       suite/TREE_I.json -> TREE_I.r1.json, suite/cpu99_I -> cpu99_I.r1, GL2_CPU_COMPARE.json -> GL2_CPU_COMPARE.r1.json,
+       HOST_PROOF.json -> HOST_PROOF.r1.json, logs/eng8af4_suite_cpu99_I.log -> .r1.log, /tmp/eng8af4_tree_I ->
+       /tmp/eng8af4_tree_I.r1. Rebuilt tree I: differs from r1 only in test_eng8a_gpu.py and from H in the 4 files.
+10:22-10:38  cpu99_I (r2) in its own scope (the harness moved the call to the background after 600 s; I waited on its
+       outcomes file and log line with a bounded poll before going on): 6343 IDs, 3180 / 2451 / 712, 570 s, 0 tree
+       writes; per-ID identical to r1 (0 differing IDs). GL2 verdict (r2) against the same registration: PASS, 23
+       differences, all intended, 0 existing IDs changed (GL2_CPU_COMPARE.json).
+10:39  HOST_PROOF re-run: L56(b) repair 1 of 3: my host engine lacked reshape (AttributeError); added. Result: 59/59 step
+       rows with entries ok, 0 child errors (in-place rows stop at fill_'s cudaPointerGetAttributes, which the stand-in
+       lacks; rank rows now stop at the forward bits check, past the multiply); host rows as expected under all four rules
+       (forward_mask = I: all 12 pass; backward_read = H/mL1: only the 6 in-place rows fail; identity = G: in-place,
+       rank9, rank10 and GK3 fail, rank9_one passes; rank_limited = mL2: the 3 rank rows raise); helpers ok; verdict
+       driver gives the expected verdicts on constructed passing and failing sets.
+10:40  GPU_LINES.json staged (8 lines). LEASE_SIDE.json: gl0_H (6 rows), gl1v_G (3), gl3_I (44), mut_mL1 (6) and gpu_I_01
+       from their sealed argv under bwrap, no NVIDIA nodes, host-only lease-check stand-in, each in its own scope
+       (MemoryMax=12G): all exit 0 with RESULT.json. Empty folders artifacts/eng8a_f4/gpu and suite/gpu_I created before
+       the tmpfs mounts, as in F1-F3.
+10:47  Dry runs: 8/8 exit 78, budget 540 >= min, no governor or lease record (gpu_dry/).
+10:48  CLEANUP_CENSUS.json (scripts/eng8af4_census.py): F3's 46 rows carried; Build I's C++ sources differ from H's only in
+       ops.cpp (byte compare of src/ and include/); moved to Build I: the bp::Scope locator ops.cpp:1014 -> 1020 (1017 at
+       H, REV4-F05), the ~BackwardGemm row 694-704 -> 697-707, and its inner initialize() locator 776-778 -> 789-791
+       (786-788 at H; the carried 776-778 matched an earlier build). Anchors checked at I. fixed_this_round = [].
+10:50  OPERAND_CENSUS.txt (scripts/eng8af4_operand_census.py; L56(a) slip in my own note text, :329/:352 -> :330/:353,
+       corrected and re-run).
+10:52  source.diff (4c8ff397...), test_change.diff (7e1937d2...; 0 removed lines), COPIED_SCRIPTS.json. Scope audit (GL6):
+       git status shows only the 2 product files, the 2 test files, scripts/eng8af4_*, artifacts/eng8a_f4/, logs/eng8af4_*
+       and build-eng8a/I; nothing under artifacts/eng8a{,_f1,_f2,_f3}, build-eng8a/{B,E,F,G,H}, tests/support or
+       /tmp/eng8af{1,2,3}_* is newer than 09:50 (artifacts/eng8a_rev4/HELD_BACK.tsv and orders/ENG8A_F4_REV4_FIXES.md are
+       the lead's commit at 09:50-09:51, before my start); no __pycache__ written; scratch only /tmp/eng8af4_*. No GPU use,
+       no git writes, nothing deleted.
+10:57  R-L1 forward-work receipt (scripts/eng8af4_nograd_probe.py -> RL1_FORWARD_WORK.json, stand-in): nan_to_num's forward on I makes 1 launch / 1 allocation for an input without grad and for one with grad under no_grad (as H), and 2 / 2 for an input that requires grad (the mask).
+Prior art: see the report's "Prior art" heading and each script's docstring / code-site tag. Deviations: see the report.

@@ -1,0 +1,268 @@
+{
+ "method": "ENG8H-F4 operand census (copy of scripts/eng8hf3_operand_census.py, patterns changed; order: Mechanism & scope, L118): callers of the changed entries in the package, the engine\nsources, the tests and the three consumer roots (grep only), and every test file that calls a changed entry.\n\nUsage (worktree root): python3 -B -P scripts/eng8hf4_operand_census.py <out.json>\n\nChanged entries: cross_entropy (R-HI1: CrossEntropyLoss and functional callers included by name); DeferredStorageCheck\n(R-HI1's include_empty argument; its users are cross_entropy, apa_selective_bwd and Variable::accumulate_grad, which\nkeep the default).\n\nPrior art: grep-style call-site inventories (ENG3/ENG5/ENG8-H/ENG8H-F1 censuses, this repo); no other prior art known\nto me.\n",
+ "entries": {
+  "cross_entropy": {
+   "package_and_sources": [
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda",
+     "exit": 0,
+     "hits": 6,
+     "lines": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/__init__.py:1420:def cross_entropy(logits, target, *, device=\"cuda\"):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/__init__.py:1424:        return _C.cross_entropy(logits, target)",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/__init__.py:1430:    return _C.cross_entropy(logits, _C.tensor(onehot, device, False))",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/__init__.py:1567:    \"arena_row_pair_transaction\", \"causal_softmax\", \"causal_pv\", \"fused_sdpa_noncausal\", \"apa",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/nn.py:870:class CrossEntropyLoss(Module):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/nn.py:871:    def forward(self, logits, target): return tc.cross_entropy(logits, target)"
+     ],
+     "files": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/__init__.py",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda/nn.py"
+     ]
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src",
+     "exit": 0,
+     "hits": 2,
+     "lines": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/ops.cpp:1366:Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/bindings.cpp:2359:  m.def(\"cross_entropy\", &ops::cross_entropy);"
+     ],
+     "files": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/bindings.cpp",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/ops.cpp"
+     ]
+    }
+   ],
+   "tests": [
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests",
+     "exit": 0,
+     "hits": 19,
+     "lines": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_ops_phase2.py:56:def test_cross_entropy_grad():",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_ops_phase2.py:62:    loss = tc.cross_entropy(W, labels)",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_integration.py:4:cross_entropy -> AdamW, plus indexing, checkpoint round-trip, and APA attention",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_integration.py:43:        loss = tc.cross_entropy(logits, labels)",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:303:elif row == \"cross_entropy_onehot_host\":",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:304:    lg, oh = C((2, 3)), H((2, 3)); step(\"call\", lambda: tc._C.cross_entropy(lg, oh))",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:360:    (\"cross_entropy_onehot_host\", \"ew_binary\", \"a\", None),",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:502:    step(\"call\", lambda: tc._C.cross_entropy(lg, oh))",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:707:    step(\"call\", lambda: tc._C.cross_entropy(lg, oh))",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:800:def test_f3_cross_entropy_empty_host_onehot_refused_before_any_call(stand_in, row):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:805:def test_f3_cross_entropy_empty_host_onehot_broadcast_error_kept(stand_in):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:850:    tc._C.cross_entropy(lg, oh)",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:876:def test_f4_cross_entropy_host_onehot_refused_before_any_call(stand_in, row):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:887:def test_f4_cross_entropy_zero_cuda_validation_first(stand_in, row, exc_type, message):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:893:def test_f4_cross_entropy_all_cuda_served(stand_in):",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:899:def test_f4_gpu_cross_entropy_host_onehot_refused():",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:913:                tc._C.cross_entropy(lg, oh)",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py:918:    got = float(tc._C._core_to(tc._C.cross_entropy(cuda(x), cuda(y)), \"cpu\").numpy())",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_nn_phase3.py:48:        loss = tc.cross_entropy(logits, y)"
+     ],
+     "files": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_eng8h_host_guard.py",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_integration.py",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_nn_phase3.py",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/test_ops_phase2.py"
+     ]
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tests",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    }
+   ],
+   "consumers": [
+    {
+     "root": "/mnt/ForgeRealm/GraftRepository/core",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    },
+    {
+     "root": "/mnt/ForgeRealm/GRAPA-Native-LLM",
+     "exit": 0,
+     "hits": 47,
+     "lines": [
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc12_widening.py:296:        loss = torch_f.cross_entropy(logits.reshape(-1, logits.shape[-1]),",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/prefix_mask.py:45:(PyTorch CrossEntropyLoss ignore_index; prompt-token masking in instruction tuning) -- taken: the mechanism.",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/loss.py:1:\"\"\"Gather-based NLL. The stock tc.cross_entropy int-label path"
+     ],
+     "files": [
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/answer_span_shift/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/distance_off_by_one/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/fresh_index/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/quarter_boundary/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/repeat_count/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/resume_identity_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/separator_omission/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/source_swap_noop/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/spillover_omission/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5/mutation/weight_cap_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/adam_reset/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/branch_identity_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/snapshot_pin_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/source_index_shift/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/spillover_drop/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/mutation/update_bound/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/answer_span_shift/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/distance_off_by_one/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/fresh_index/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/quarter_boundary/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/repeat_count/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/resume_identity_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/separator_omission/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/source_swap_noop/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/spillover_omission/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_integration/original_mutation/weight_cap_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/loss.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/grapa/prefix_mask.py",
+      "/mnt/ForgeRealm/GRAPA-Native-LLM/tests/test_cc12_widening.py"
+     ]
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Voice/engine",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    }
+   ]
+  },
+  "DeferredStorageCheck": {
+   "package_and_sources": [
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tensor_cuda",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src",
+     "exit": 0,
+     "hits": 7,
+     "lines": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu:177:static thread_local DeferredStorageCheck* t_deferred_storage_check = nullptr;",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu:178:DeferredStorageCheck::DeferredStorageCheck(const char* primitive_,",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu:187:DeferredStorageCheck::~DeferredStorageCheck() {",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu:194:  while (DeferredStorageCheck* d = t_deferred_storage_check) {",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu:3917:  DeferredStorageCheck pending(\"apa_selective_bwd\", {{\"q\", &q}, {\"k\", &k}, {\"kq\", &kq}, {\"v\", &v}, {\"d",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/ops.cpp:1368:  tc::DeferredStorageCheck pending(\"ew_binary\", {{\"a\", &onehot.data()}},  // ENG8H-F2 R-HG2 R-HG3",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/autograd.cpp:90:  DeferredStorageCheck pending(\"accumulate_grad\", {{\"grad\", &grad}, {\"g\", &g}},  // ENG8H-F2 R-HG4"
+     ],
+     "files": [
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/autograd.cpp",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/kernels.cu",
+      "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/src/ops.cpp"
+     ]
+    }
+   ],
+   "tests": [
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tests",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    }
+   ],
+   "consumers": [
+    {
+     "root": "/mnt/ForgeRealm/GraftRepository/core",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    },
+    {
+     "root": "/mnt/ForgeRealm/GRAPA-Native-LLM",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    },
+    {
+     "root": "/mnt/ForgeRealm/Project-Voice/engine",
+     "exit": 1,
+     "hits": 0,
+     "lines": [],
+     "files": []
+    }
+   ]
+  }
+ }
+}

@@ -167,7 +167,8 @@ def test_g1_accepted_controls_reach_the_gemm(case):
     a, b = host(sa), host(sb)
     with pytest.raises(RuntimeError) as err:
         tc.matmul(a, b, trans_b=tb)
-    assert str(err.value).startswith("CUDA error at matmul: "), str(err.value)
+    assert (str(err.value).startswith("CUDA error at matmul: ") or  # ENG8-H R-H6
+            re.fullmatch(r"matmul: \S+ must be a CUDA tensor \(got host storage\)", str(err.value))), str(err.value)
 
 
 UNLISTED = [np.float64, np.int32, np.uint16]

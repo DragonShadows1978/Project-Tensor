@@ -1,0 +1,60 @@
+ENG8-A operand census (L118), read-only greps, taken 2026-12-14 ~17:45 EST (after GA8's after-run; see Deviations)
+-- masked SDPA callers (attn_mask=) in consumer roots and the package:
+/mnt/ForgeRealm/GraftRepository/core/gemma4_tc.py:754:                    attn_mask=_band_mask(L, S_all, W, dev, q.dtype),
+/mnt/ForgeRealm/GraftRepository/scripts/trinity_nope_graft_width_sweep.py:336:            q, k_rep, v_rep, attn_mask=attn_mask,
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tensor_cuda/nn.py:328:    def forward(self, x, kv=None, attn_mask=None, is_causal=False):
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tensor_cuda/nn.py:356:    def forward(self, x, attn_mask=None, is_causal=False):
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tensor_cuda/nn.py:358:        x = self.norm1(x + self.self_attn(x, attn_mask=attn_mask, is_causal=is_causal))
+/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tensor_cuda/functional.py:263:def scaled_dot_product_attention(query, key, value, attn_mask=None,
+-- compact packed entry callers (repo package + C++):
+tensor_cuda/tensor_cuda/apa_packed.py:118:    return spo2 is not None and hasattr(spo2, "packed_run") and hasattr(spo2, "packed_append")
+tensor_cuda/tensor_cuda/__init__.py:1494:    ``packed_append``; and tc_signal's untracked ``out=`` paths (for example
+tensor_cuda/tensor_cuda/__init__.py:1746:            rotated,norms=_spo2.packed_prepare(k,self.rotation,self.valid_rows)
+tensor_cuda/tensor_cuda/__init__.py:1749:        _spo2.packed_append(k,self.codes,self.scales,rotated,norms,self.boundaries,self.valid_rows,self.fmt=="tq4")
+tensor_cuda/tensor_cuda/__init__.py:1835:    _C.apa_spq1_rotate=_spo2.packed_rotate
+tensor_cuda/src/apa_spo/eb2b.cuh:189:  NDArray pq=apa_spq1_rotate(q,rot,KVH,true);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:151:NDArray apa_spq1_rotate(const NDArray& q,const NDArray& r,int KVH,bool tq){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:155:   apa_spo_require_positive_extents("apa_spq1_rotate (packed_rotate)","q",q);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:156:   apa_spo_require_int_range("apa_spq1_rotate (packed_rotate)","B*H (rotate grid rows)",apa_spo_product({q.shape[0],q.shape[1]}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:170:std::pair<NDArray,NDArray> apa_spq1_prepare(const NDArray& k,const NDArray& r,int start){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:174: apa_spo_require_positive_extents("apa_spq1_prepare (packed_prepare)","k",k);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:185: apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({k.shape[0],k.shape[1],N64}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:200: apa_spo_require_positive_extents("apa_spq1_prepare (packed_prepare)","k",k);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:210: apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:230:void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,const NDArray& norms,const NDArray& bnd,int start,bool tq){
+tensor_cuda/src/apa_spo/packed_launcher.cuh:234: if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:235: if(codes.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","codes",codes);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:236: if(sc.ndim()==3)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","scales",sc);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:238: apa_spo_require_int_range("apa_spq1_pack (packed_append)","B*KV",apa_spo_product({k.shape[0],k.shape[1]}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:248: apa_spo_require_int_range("apa_spq1_pack (packed_append)",tq?"pack_tq grid blocks (B*KV*N*D/2+127)/128":"pack_int4_rows grid blocks (B*KV*N+3)/4",
+tensor_cuda/src/apa_spo/packed_launcher.cuh:270: if(k.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","k",k);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:271: if(codes.ndim()==4)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","codes",codes);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:272: if(sc.ndim()==3)apa_spo_require_positive_extents("apa_spq1_pack (packed_append)","scales",sc);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:275: apa_spo_require_int_range("apa_spq1_pack (packed_append)","B*KV",apa_spo_product({B,H}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:314: apa_spo_require_int_range("apa_spq1_prepare (packed_prepare)","B*KV*N (prepare grid rows)",apa_spo_product({B,H,N}));
+tensor_cuda/src/apa_spo/packed_launcher.cuh:316: apa_spo_require_int_range("apa_spq1_pack (packed_append)","pack_tq grid blocks (B*KV*N*D/2+127)/128",blocks);
+tensor_cuda/src/apa_spo/packed_launcher.cuh:372: NDArray pq=apa_spq1_rotate(q,r,k.shape[1],fmt=="tq4");
+tensor_cuda/src/apa_spo/spq6.cuh:241:  NDArray pq=apa_spq1_rotate(q,rot,(int)KVH,false);   // mutant: query NOT rotated
+tensor_cuda/src/apa_spo/spq6.cuh:243:  NDArray pq=apa_spq1_rotate(q,rot,(int)KVH,true);
+tensor_cuda/src/bindings.cpp:161:  // mark_modified(), a DLPack re-import, APA packed_append, tc_signal's untracked out= paths) and tensors fn captures
+tensor_cuda/src/bindings.cpp:2784:and APA's packed_append do not update the original tensor's revision.
+tensor_cuda/src/bindings.cpp:3065: m.def("packed_prepare",[](Tensor& k,Tensor& r,int start){auto p=tc::apa_spq1_prepare(k.data(),r.data(),start);return py::make_tuple(Tensor::make(p.first,false),Tensor::make(p.second,false));});
+tensor_cuda/src/bindings.cpp:3066: m.def("packed_rotate",[](Tensor& q,Tensor& r,int kvh,bool tq){return Tensor::make(tc::apa_spq1_rotate(q.data(),r.data(),kvh,tq),false);});
+tensor_cuda/src/bindings.cpp:3075: m.def("packed_append",[](Tensor& k,Tensor& codes,Tensor& sc,Tensor& rot,Tensor& norms,Tensor& bnd,int start,bool tq){tc::apa_spq1_pack(k.data(),codes.data(),sc.data(),rot.data(),norms.data(),bnd.data(),start,tq);});
+-- consumers: compact packed entries, causal_pv:
+(none above means no hit)
+-- tests calling a changed entry (masked SDPA, causal PV, compact packed, eng6 probe, check_cuda_status sites):
+tensor_cuda/tests/test_apa_p1f1_cpu.py
+tensor_cuda/tests/test_apa_ds1_pitched.py
+tensor_cuda/tests/test_apa_mf2_mask.py
+tensor_cuda/tests/test_apa_p1d_policy.py
+tensor_cuda/tests/test_eng7_px_visibility.py
+tensor_cuda/tests/test_eng5s_status_checks.py
+tensor_cuda/tests/test_eng6_operand_contracts.py
+tensor_cuda/tests/test_apa_ds1def_host.py
+tensor_cuda/tests/test_apa_mf2_2b_blocked.py
+tensor_cuda/tests/test_eng8a_gpu.py
+tensor_cuda/tests/test_eng8a_stand_in.py
+tensor_cuda/tests/test_apa_p1f2_cpu.py
+tensor_cuda/tests/test_bwd_r1_review.py
+-- SLOT_CENSUS sites: artifacts/eng8a/SLOT_CENSUS_B.json (97 = 85 + 12), mapped in SLOT_MAP.json

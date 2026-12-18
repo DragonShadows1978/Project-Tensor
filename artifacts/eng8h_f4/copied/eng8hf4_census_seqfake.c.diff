@@ -1,0 +1,225 @@
+--- /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng8h/tensor_cuda/tests/support/eng8h_fakert.c	2026-12-15 06:38:31.781552780 -0500
++++ /tmp/eng8hf4_shim/eng8hf4_census_seqfake.c	2026-12-15 14:51:08.201121869 -0500
+@@ -16,6 +16,58 @@
+ #include <cuda_runtime_api.h>
+ #include <cublas_v2.h>
+ #include <stdint.h>
++
++#include <dlfcn.h>
++#define ENG8HF2_SEQN 16384
++static struct { const char* name; const void* fn; } g_eng8hf2_seq[ENG8HF2_SEQN];
++static unsigned long g_eng8hf2_seqn;
++static void eng8hf2_seq(const char* n, const void* f) {
++  if (g_eng8hf2_seqn < ENG8HF2_SEQN) { g_eng8hf2_seq[g_eng8hf2_seqn].name = n; g_eng8hf2_seq[g_eng8hf2_seqn].fn = f; }
++  g_eng8hf2_seqn++;
++}
++unsigned long eng8hf2_seq_n(void) { return g_eng8hf2_seqn; }
++const char* eng8hf2_seq_name(unsigned long i) { return i < g_eng8hf2_seqn && i < ENG8HF2_SEQN ? g_eng8hf2_seq[i].name : 0; }
++#define ENG8HF2_KN 8192
++static struct { const void* host; const char* name; } g_eng8hf2_kern[ENG8HF2_KN];
++static unsigned long g_eng8hf2_kn;
++typedef void (*eng8hf2_regfn)(void**, const char*, char*, const char*, int, uint3*, uint3*, dim3*, dim3*, int*);
++void __cudaRegisterFunction(void** h, const char* hostFun, char* deviceFun, const char* deviceName, int tl, uint3* tid,
++                            uint3* bid, dim3* bd, dim3* gd, int* ws) {
++  if (g_eng8hf2_kn < ENG8HF2_KN) {
++    g_eng8hf2_kern[g_eng8hf2_kn].host = hostFun; g_eng8hf2_kern[g_eng8hf2_kn].name = deviceName; g_eng8hf2_kn++;
++  }
++  eng8hf2_regfn real = (eng8hf2_regfn)dlsym(RTLD_NEXT, "__cudaRegisterFunction");
++  if (!real) {
++    void* lib = dlopen("libcudart.so.12", RTLD_LAZY | RTLD_NOLOAD);
++    if (lib) real = (eng8hf2_regfn)dlsym(lib, "__cudaRegisterFunction");
++  }
++  if (real) real(h, hostFun, deviceFun, deviceName, tl, tid, bid, bd, gd, ws);
++}
++const char* eng8hf2_seq_sym(unsigned long i) {
++  if (!(i < g_eng8hf2_seqn && i < ENG8HF2_SEQN && g_eng8hf2_seq[i].fn)) return 0;
++  for (unsigned long k = 0; k < g_eng8hf2_kn; ++k)
++    if (g_eng8hf2_kern[k].host == g_eng8hf2_seq[i].fn) return g_eng8hf2_kern[k].name;
++  Dl_info d;
++  if (dladdr(g_eng8hf2_seq[i].fn, &d) && d.dli_sname) return d.dli_sname;
++  return 0;
++}
++
++#include <stdio.h>
++#include <string.h>
++static char g_eng8hf3_args[ENG8HF2_SEQN][96];
++static void eng8hf3_pack(const void* f, void** a) {
++  unsigned long i = g_eng8hf2_seqn - 1;
++  if (i >= ENG8HF2_SEQN) return;
++  g_eng8hf3_args[i][0] = 0;
++  for (unsigned long k = 0; k < g_eng8hf2_kn; ++k)
++    if (g_eng8hf2_kern[k].host == f && g_eng8hf2_kern[k].name && strstr(g_eng8hf2_kern[k].name, "apa_int4_pack_rows_kernel"))
++      snprintf(g_eng8hf3_args[i], sizeof g_eng8hf3_args[i], "{\"src_s\": %d, \"dst_s\": %d, \"row0\": %d, \"nrows\": %d}",
++               *(int*)a[4], *(int*)a[5], *(int*)a[6], *(int*)a[7]);
++}
++const char* eng8hf3_seq_args(unsigned long i) {
++  return i < g_eng8hf2_seqn && i < ENG8HF2_SEQN && g_eng8hf3_args[i][0] ? g_eng8hf3_args[i] : 0;
++}
++
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -71,25 +123,25 @@
+ unsigned long eng8h_copy_calls(void) { return g_copy; }
+ unsigned long eng8h_attr_calls(void) { return g_attr; }
+ 
+-cudaError_t cudaGetLastError(void) { cudaError_t e = g_slot; g_slot = cudaSuccess; return e; }
+-cudaError_t cudaPeekAtLastError(void) { return g_slot; }
+-cudaError_t cudaGetDeviceCount(int* n) { cudaError_t e = inj("cudaGetDeviceCount"); if (e) return e; *n = 2; return cudaSuccess; }
+-cudaError_t cudaGetDevice(int* d) { cudaError_t e = inj("cudaGetDevice"); if (e) return e; *d = g_dev; return cudaSuccess; }
+-cudaError_t cudaSetDevice(int d) {
++cudaError_t cudaGetLastError(void) { eng8hf2_seq("cudaGetLastError", 0); cudaError_t e = g_slot; g_slot = cudaSuccess; return e; }
++cudaError_t cudaPeekAtLastError(void) { eng8hf2_seq("cudaPeekAtLastError", 0); return g_slot; }
++cudaError_t cudaGetDeviceCount(int* n) { eng8hf2_seq("cudaGetDeviceCount", 0); cudaError_t e = inj("cudaGetDeviceCount"); if (e) return e; *n = 2; return cudaSuccess; }
++cudaError_t cudaGetDevice(int* d) { eng8hf2_seq("cudaGetDevice", 0); cudaError_t e = inj("cudaGetDevice"); if (e) return e; *d = g_dev; return cudaSuccess; }
++cudaError_t cudaSetDevice(int d) { eng8hf2_seq("cudaSetDevice", 0);
+   g_setdev++;
+   cudaError_t e = inj("cudaSetDevice"); if (e) return e;
+   if (d < 0 || d > 1) return fail(cudaErrorInvalidDevice);
+   g_dev = d;
+   return cudaSuccess;
+ }
+-cudaError_t cudaDeviceGetDefaultMemPool(cudaMemPool_t* p, int d) {
++cudaError_t cudaDeviceGetDefaultMemPool(cudaMemPool_t* p, int d) { eng8hf2_seq("cudaDeviceGetDefaultMemPool", 0);
+   (void)d; cudaError_t e = inj("cudaDeviceGetDefaultMemPool"); if (e) return e;
+   *p = (cudaMemPool_t)(uintptr_t)0x1000; return cudaSuccess;
+ }
+-cudaError_t cudaMemPoolSetAttribute(cudaMemPool_t p, enum cudaMemPoolAttr a, void* v) {
++cudaError_t cudaMemPoolSetAttribute(cudaMemPool_t p, enum cudaMemPoolAttr a, void* v) { eng8hf2_seq("cudaMemPoolSetAttribute", 0);
+   (void)p; (void)a; (void)v; return inj("cudaMemPoolSetAttribute");
+ }
+-cudaError_t cudaMemPoolTrimTo(cudaMemPool_t p, size_t n) { (void)p; (void)n; return inj("cudaMemPoolTrimTo"); }
++cudaError_t cudaMemPoolTrimTo(cudaMemPool_t p, size_t n) { eng8hf2_seq("cudaMemPoolTrimTo", 0); (void)p; (void)n; return inj("cudaMemPoolTrimTo"); }
+ static cudaError_t alloc(const char* name, void** p, size_t n) {
+   cudaError_t e = inj(name); if (e) { *p = 0; return e; }
+   if (n > oom_bytes()) { g_oom++; *p = 0; return fail(cudaErrorMemoryAllocation); }
+@@ -98,54 +150,54 @@
+   g_alloc[g_dev]++;
+   return cudaSuccess;
+ }
+-cudaError_t cudaMalloc(void** p, size_t n) { return alloc("cudaMalloc", p, n); }
+-cudaError_t cudaMallocAsync(void** p, size_t n, cudaStream_t s) { (void)s; return alloc("cudaMallocAsync", p, n); }
+-cudaError_t cudaFree(void* p) { cudaError_t e = inj("cudaFree"); if (e) return e; free(p); return cudaSuccess; }
+-cudaError_t cudaFreeAsync(void* p, cudaStream_t s) { (void)s; cudaError_t e = inj("cudaFreeAsync"); if (e) return e; free(p); return cudaSuccess; }
+-cudaError_t cudaMemcpy(void* d, const void* s, size_t n, enum cudaMemcpyKind k) {
++cudaError_t cudaMalloc(void** p, size_t n) { eng8hf2_seq("cudaMalloc", 0); return alloc("cudaMalloc", p, n); }
++cudaError_t cudaMallocAsync(void** p, size_t n, cudaStream_t s) { eng8hf2_seq("cudaMallocAsync", 0); (void)s; return alloc("cudaMallocAsync", p, n); }
++cudaError_t cudaFree(void* p) { eng8hf2_seq("cudaFree", 0); cudaError_t e = inj("cudaFree"); if (e) return e; free(p); return cudaSuccess; }
++cudaError_t cudaFreeAsync(void* p, cudaStream_t s) { eng8hf2_seq("cudaFreeAsync", 0); (void)s; cudaError_t e = inj("cudaFreeAsync"); if (e) return e; free(p); return cudaSuccess; }
++cudaError_t cudaMemcpy(void* d, const void* s, size_t n, enum cudaMemcpyKind k) { eng8hf2_seq("cudaMemcpy", 0);
+   (void)k; g_copy++; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+ }
+-cudaError_t cudaMemcpyAsync(void* d, const void* s, size_t n, enum cudaMemcpyKind k, cudaStream_t st) {
++cudaError_t cudaMemcpyAsync(void* d, const void* s, size_t n, enum cudaMemcpyKind k, cudaStream_t st) { eng8hf2_seq("cudaMemcpyAsync", 0);
+   (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
+ }
+ cudaError_t cudaMemcpy2DAsync(void* d, size_t dp, const void* s, size_t sp, size_t w, size_t h, enum cudaMemcpyKind k,
+-                              cudaStream_t st) {
++                              cudaStream_t st) { eng8hf2_seq("cudaMemcpy2DAsync", 0);
+   (void)k; (void)st; g_copy++; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
+   for (size_t r = 0; r < h; ++r) memmove((char*)d + r * dp, (const char*)s + r * sp, w);
+   return cudaSuccess;
+ }
+-cudaError_t cudaMemset(void* d, int v, size_t n) { g_memset++; cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
+-cudaError_t cudaMemsetAsync(void* d, int v, size_t n, cudaStream_t s) {
++cudaError_t cudaMemset(void* d, int v, size_t n) { eng8hf2_seq("cudaMemset", 0); g_memset++; cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
++cudaError_t cudaMemsetAsync(void* d, int v, size_t n, cudaStream_t s) { eng8hf2_seq("cudaMemsetAsync", 0);
+   (void)s; g_memset++; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
+ }
+-cudaError_t cudaStreamSynchronize(cudaStream_t s) { (void)s; return inj("cudaStreamSynchronize"); }
+-cudaError_t cudaDeviceSynchronize(void) { return inj("cudaDeviceSynchronize"); }
+-cudaError_t cudaFuncSetAttribute(const void* f, enum cudaFuncAttribute a, int v) {
++cudaError_t cudaStreamSynchronize(cudaStream_t s) { eng8hf2_seq("cudaStreamSynchronize", 0); (void)s; return inj("cudaStreamSynchronize"); }
++cudaError_t cudaDeviceSynchronize(void) { eng8hf2_seq("cudaDeviceSynchronize", 0); return inj("cudaDeviceSynchronize"); }
++cudaError_t cudaFuncSetAttribute(const void* f, enum cudaFuncAttribute a, int v) { eng8hf2_seq("cudaFuncSetAttribute", 0);
+   (void)f; (void)a; (void)v; g_attr++; return inj("cudaFuncSetAttribute");
+ }
+-cudaError_t cudaFuncGetAttributes(struct cudaFuncAttributes* a, const void* f) {
++cudaError_t cudaFuncGetAttributes(struct cudaFuncAttributes* a, const void* f) { eng8hf2_seq("cudaFuncGetAttributes", 0);
+   (void)f; cudaError_t e = inj("cudaFuncGetAttributes"); if (e) return e; memset(a, 0, sizeof *a); return cudaSuccess;
+ }
+-cudaError_t cudaOccupancyMaxActiveBlocksPerMultiprocessor(int* n, const void* f, int b, size_t sh) {
++cudaError_t cudaOccupancyMaxActiveBlocksPerMultiprocessor(int* n, const void* f, int b, size_t sh) { eng8hf2_seq("cudaOccupancyMaxActiveBlocksPerMultiprocessor", 0);
+   (void)f; (void)b; (void)sh; cudaError_t e = inj("cudaOccupancyMaxActiveBlocksPerMultiprocessor"); if (e) return e;
+   *n = 1; return cudaSuccess;
+ }
+-cudaError_t cudaDeviceGetAttribute(int* v, enum cudaDeviceAttr a, int d) {
++cudaError_t cudaDeviceGetAttribute(int* v, enum cudaDeviceAttr a, int d) { eng8hf2_seq("cudaDeviceGetAttribute", 0);
+   (void)a; (void)d; cudaError_t e = inj("cudaDeviceGetAttribute"); if (e) return e; *v = 1; return cudaSuccess;
+ }
+-cudaError_t cudaEventCreate(cudaEvent_t* ev) {
++cudaError_t cudaEventCreate(cudaEvent_t* ev) { eng8hf2_seq("cudaEventCreate", 0);
+   cudaError_t e = inj("cudaEventCreate"); if (e) return e; *ev = (cudaEvent_t)malloc(8); return cudaSuccess;
+ }
+-cudaError_t cudaEventCreateWithFlags(cudaEvent_t* ev, unsigned f) {
++cudaError_t cudaEventCreateWithFlags(cudaEvent_t* ev, unsigned f) { eng8hf2_seq("cudaEventCreateWithFlags", 0);
+   (void)f; cudaError_t e = inj("cudaEventCreateWithFlags"); if (e) return e; *ev = (cudaEvent_t)malloc(8); return cudaSuccess;
+ }
+-cudaError_t cudaEventRecord(cudaEvent_t ev, cudaStream_t s) { (void)ev; (void)s; return inj("cudaEventRecord"); }
+-cudaError_t cudaEventSynchronize(cudaEvent_t ev) { (void)ev; return inj("cudaEventSynchronize"); }
+-cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t a, cudaEvent_t b) {
++cudaError_t cudaEventRecord(cudaEvent_t ev, cudaStream_t s) { eng8hf2_seq("cudaEventRecord", 0); (void)ev; (void)s; return inj("cudaEventRecord"); }
++cudaError_t cudaEventSynchronize(cudaEvent_t ev) { eng8hf2_seq("cudaEventSynchronize", 0); (void)ev; return inj("cudaEventSynchronize"); }
++cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t a, cudaEvent_t b) { eng8hf2_seq("cudaEventElapsedTime", 0);
+   (void)a; (void)b; cudaError_t e = inj("cudaEventElapsedTime"); if (e) return e; *ms = 0.f; return cudaSuccess;
+ }
+-cudaError_t cudaEventDestroy(cudaEvent_t ev) { cudaError_t e = inj("cudaEventDestroy"); if (e) return e; free(ev); return cudaSuccess; }
+-cudaError_t cudaLaunchKernel(const void* f, dim3 g, dim3 b, void** a, size_t sh, cudaStream_t s) {
++cudaError_t cudaEventDestroy(cudaEvent_t ev) { eng8hf2_seq("cudaEventDestroy", 0); cudaError_t e = inj("cudaEventDestroy"); if (e) return e; free(ev); return cudaSuccess; }
++cudaError_t cudaLaunchKernel(const void* f, dim3 g, dim3 b, void** a, size_t sh, cudaStream_t s) { eng8hf2_seq("cudaLaunchKernel", f); eng8hf3_pack(f, a);
+   (void)f; (void)g; (void)b; (void)a; (void)sh; (void)s;
+   cudaError_t e = inj("cudaLaunchKernel"); if (e) return e;
+   g_launch[g_dev]++;
+@@ -156,22 +208,22 @@
+  * getters report the configuration the engine's backward handle requires (legacy stream, host pointer mode). */
+ static unsigned long g_blas;
+ unsigned long eng8h_blas_calls(void) { return g_blas; }
+-cublasStatus_t cublasCreate_v2(cublasHandle_t* h) { g_blas++; *h = (cublasHandle_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasDestroy_v2(cublasHandle_t h) { g_blas++; free(h); return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasSetStream_v2(cublasHandle_t h, cudaStream_t s) { (void)h; (void)s; g_blas++; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasGetStream_v2(cublasHandle_t h, cudaStream_t* s) { (void)h; g_blas++; *s = cudaStreamLegacy; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasCreate_v2(cublasHandle_t* h) { eng8hf2_seq("cublasCreate_v2", 0); g_blas++; *h = (cublasHandle_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasDestroy_v2(cublasHandle_t h) { eng8hf2_seq("cublasDestroy_v2", 0); g_blas++; free(h); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetStream_v2(cublasHandle_t h, cudaStream_t s) { eng8hf2_seq("cublasSetStream_v2", 0); (void)h; (void)s; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetStream_v2(cublasHandle_t h, cudaStream_t* s) { eng8hf2_seq("cublasGetStream_v2", 0); (void)h; g_blas++; *s = cudaStreamLegacy; return CUBLAS_STATUS_SUCCESS; }
+ static cublasAtomicsMode_t g_atomics = CUBLAS_ATOMICS_NOT_ALLOWED;
+ static cublasMath_t g_math = CUBLAS_DEFAULT_MATH;
+-cublasStatus_t cublasSetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t m) { (void)h; g_blas++; g_atomics = m; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasGetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t* m) { (void)h; g_blas++; *m = g_atomics; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasSetMathMode(cublasHandle_t h, cublasMath_t m) { (void)h; g_blas++; g_math = m; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasGetMathMode(cublasHandle_t h, cublasMath_t* m) { (void)h; g_blas++; *m = g_math; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasGetPointerMode_v2(cublasHandle_t h, cublasPointerMode_t* m) { (void)h; g_blas++; *m = CUBLAS_POINTER_MODE_HOST; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasSetWorkspace_v2(cublasHandle_t h, void* w, size_t n) { (void)h; (void)w; (void)n; g_blas++; return CUBLAS_STATUS_SUCCESS; }
+-cublasStatus_t cublasGetVersion_v2(cublasHandle_t h, int* v) { (void)h; g_blas++; *v = 120000; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t m) { eng8hf2_seq("cublasSetAtomicsMode", 0); (void)h; g_blas++; g_atomics = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t* m) { eng8hf2_seq("cublasGetAtomicsMode", 0); (void)h; g_blas++; *m = g_atomics; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetMathMode(cublasHandle_t h, cublasMath_t m) { eng8hf2_seq("cublasSetMathMode", 0); (void)h; g_blas++; g_math = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetMathMode(cublasHandle_t h, cublasMath_t* m) { eng8hf2_seq("cublasGetMathMode", 0); (void)h; g_blas++; *m = g_math; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetPointerMode_v2(cublasHandle_t h, cublasPointerMode_t* m) { eng8hf2_seq("cublasGetPointerMode_v2", 0); (void)h; g_blas++; *m = CUBLAS_POINTER_MODE_HOST; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetWorkspace_v2(cublasHandle_t h, void* w, size_t n) { eng8hf2_seq("cublasSetWorkspace_v2", 0); (void)h; (void)w; (void)n; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetVersion_v2(cublasHandle_t h, int* v) { eng8hf2_seq("cublasGetVersion_v2", 0); (void)h; g_blas++; *v = 120000; return CUBLAS_STATUS_SUCCESS; }
+ cublasStatus_t cublasSgemmStridedBatched(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
+                                          const float* al, const float* a, int lda, long long sa, const float* b, int ldb,
+-                                         long long sb, const float* be, float* c, int ldc, long long sc, int bc) {
++                                         long long sb, const float* be, float* c, int ldc, long long sc, int bc) { eng8hf2_seq("cublasSgemmStridedBatched", 0);
+   (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)lda; (void)sa; (void)b; (void)ldb;
+   (void)sb; (void)be; (void)c; (void)ldc; (void)sc; (void)bc; g_blas++; return CUBLAS_STATUS_SUCCESS;
+ }
+@@ -179,7 +231,7 @@
+                                           int k, const void* al, const void* a, cudaDataType at, int lda, long long sa,
+                                           const void* b, cudaDataType bt, int ldb, long long sb, const void* be, void* c,
+                                           cudaDataType ct, int ldc, long long sc, int bc, cublasComputeType_t cp,
+-                                          cublasGemmAlgo_t al2) {
++                                          cublasGemmAlgo_t al2) { eng8hf2_seq("cublasGemmStridedBatchedEx", 0);
+   (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)sa; (void)b;
+   (void)bt; (void)ldb; (void)sb; (void)be; (void)c; (void)ct; (void)ldc; (void)sc; (void)bc; (void)cp; (void)al2;
+   g_blas++; return CUBLAS_STATUS_SUCCESS;
+@@ -187,7 +239,7 @@
+ cublasStatus_t cublasGemmEx(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
+                             const void* al, const void* a, cudaDataType at, int lda, const void* b, cudaDataType bt,
+                             int ldb, const void* be, void* c, cudaDataType ct, int ldc, cublasComputeType_t cp,
+-                            cublasGemmAlgo_t al2) {
++                            cublasGemmAlgo_t al2) { eng8hf2_seq("cublasGemmEx", 0);
+   (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)b; (void)bt;
+   (void)ldb; (void)be; (void)c; (void)ct; (void)ldc; (void)cp; (void)al2; g_blas++; return CUBLAS_STATUS_SUCCESS;
+ }

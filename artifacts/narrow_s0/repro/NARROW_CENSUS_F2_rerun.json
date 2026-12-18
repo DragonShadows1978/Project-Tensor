@@ -1,0 +1,4397 @@
+{
+ "tree": "pre-F2 tree (F1-A1, reviewed by ENG6-REV2); line numbers are that tree's; fixes cite EF3",
+ "scanner": "scripts/eng6_narrowscan.py: explicit casts in host code plus GCC -Wconversion on the host translation (nvcc -cuda) of every .cu and on every .cpp (logs: artifacts/eng6/f2/wconv/)",
+ "definition": "  python3 -B -P scripts/eng6_narrow_census.py artifacts/eng6/f2/narrow_scan_F1A1.json artifacts/eng6/NARROW_CENSUS_F2.json",
+ "n_sites": 375,
+ "counts_per_class": {
+  "outside: the narrowed value is not an operand extent or computed from one": 49,
+  "cannot_overflow": 16,
+  "defect": 64,
+  "guarded": 98,
+  "outside: the operand is already 32-bit (narrowed at its caller; see that row)": 7,
+  "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)": 78,
+  "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header": 63
+ },
+ "unclassified": 0,
+ "defect_lines": [
+  "tensor_cuda/src/conv.cu:131",
+  "tensor_cuda/src/conv.cu:154",
+  "tensor_cuda/src/conv.cu:155",
+  "tensor_cuda/src/gemm_apa.cu:153",
+  "tensor_cuda/src/gemm_apa.cu:154",
+  "tensor_cuda/src/kernels.cu:1536",
+  "tensor_cuda/src/kernels.cu:1537",
+  "tensor_cuda/src/kernels.cu:1538",
+  "tensor_cuda/src/kernels.cu:1539",
+  "tensor_cuda/src/kernels.cu:3014",
+  "tensor_cuda/src/kernels.cu:3015",
+  "tensor_cuda/src/kernels.cu:3016",
+  "tensor_cuda/src/kernels.cu:3018",
+  "tensor_cuda/src/kernels.cu:3320",
+  "tensor_cuda/src/kernels.cu:3321",
+  "tensor_cuda/src/kernels.cu:3322",
+  "tensor_cuda/src/kernels.cu:3323",
+  "tensor_cuda/src/kernels.cu:3696",
+  "tensor_cuda/src/kernels.cu:3697",
+  "tensor_cuda/src/kernels.cu:3698",
+  "tensor_cuda/src/kernels.cu:3699",
+  "tensor_cuda/src/kernels.cu:3742",
+  "tensor_cuda/src/kernels.cu:3743",
+  "tensor_cuda/src/kernels.cu:3744",
+  "tensor_cuda/src/kernels.cu:3745",
+  "tensor_cuda/src/kernels.cu:4466",
+  "tensor_cuda/src/kernels.cu:4471",
+  "tensor_cuda/src/kernels.cu:4628",
+  "tensor_cuda/src/kernels.cu:4633",
+  "tensor_cuda/src/kernels.cu:4883",
+  "tensor_cuda/src/kernels.cu:4910",
+  "tensor_cuda/src/kernels.cu:4911",
+  "tensor_cuda/src/kernels.cu:5323",
+  "tensor_cuda/src/kernels.cu:5349",
+  "tensor_cuda/src/kernels.cu:5350",
+  "tensor_cuda/src/kernels.cu:5571",
+  "tensor_cuda/src/kernels.cu:5596",
+  "tensor_cuda/src/kernels.cu:5597",
+  "tensor_cuda/src/kernels.cu:6239",
+  "tensor_cuda/src/kernels.cu:8373",
+  "tensor_cuda/src/kernels.cu:8438",
+  "tensor_cuda/src/kernels.cu:8567",
+  "tensor_cuda/src/kernels.cu:8588",
+  "tensor_cuda/src/kernels.cu:9408",
+  "tensor_cuda/src/kernels.cu:9409",
+  "tensor_cuda/src/kernels.cu:9410",
+  "tensor_cuda/src/kernels.cu:9413"
+ ],
+ "defects_without_an_EF3_refusal": [],
+ "residuals_outside_definition": [
+  "kernel and library arguments narrowed from extents (class 'outside: ... kernel or library arguments'): a value above INT_MAX there is a wrong argument, not covered by F01's definition",
+  "Tensor.sort (bindings.cpp:2046): a last extent above INT_MAX narrows topk's k",
+  "included .cuh headers (apa_sp2.cuh, apa_spo/*.cuh): 63 implicit narrowings of extents, listed, not classified or fixed (outside the registered glob)"
+ ],
+ "rows": [
+  {
+   "site": "tensor_cuda/src/bindings.cpp:752",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(kDLCUDA)",
+   "text": "return py::make_tuple(static_cast<int>(kDLCUDA), t.device().index);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "DLDeviceType enum"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1190",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(dl->device.device_type)",
+   "text": "\"got device type \" + std::to_string(static_cast<int>(dl->device.device_type)) +",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "DLDeviceType enum"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:1314",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(shape.size())",
+   "text": "const int nd = static_cast<int>(shape.size());",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2537",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq",
+   "text": "is_causal, (int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "Lq and window: caller scalars, not operand extents; no division or launch"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2537",
+   "col": 39,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "window",
+   "text": "is_causal, (int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "Lq and window: caller scalars, not operand extents; no division or launch"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2549",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq",
+   "text": "is_causal, (int)Lq, row0, (int)window,",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2549",
+   "col": 39,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "window",
+   "text": "is_causal, (int)Lq, row0, (int)window,",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2571",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq",
+   "text": "(int)Lq, row0, (int)window);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2571",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "window",
+   "text": "(int)Lq, row0, (int)window);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2641",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq",
+   "text": "(int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2641",
+   "col": 62,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "window",
+   "text": "(int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2650",
+   "col": 49,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq",
+   "text": "(float)zthr, (int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2650",
+   "col": 64,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "window",
+   "text": "(float)zthr, (int)Lq, row0, (int)window),",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "as :2537"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:3028",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": ";",
+   "text": "std::vector<unsigned> apa_p1f1_merge_tickets(int);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "not a cast: a function declaration"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:25",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((n + kT - 1) / kT)",
+   "text": "inline int nblk(int64_t n) { return (int)((n + kT - 1) / kT); }",
+   "class": "cannot_overflow",
+   "check_or_reason": "(n + 255) / 256 with n the element count of a buffer the launched kernel covers: below 2^31 for every n below 2^39"
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:131",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "xs[0]",
+   "text": "d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];",
+   "class": "defect",
+   "check_or_reason": "make_dims: N, C, H, W narrowed before floor_div by the stride and the output shape",
+   "fixed_in_EF3": {
+    "refusal": "exceeds 2147483647, the range conv/pool computes in int; refused\");",
+    "ef3_lines": [
+     135
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_H_2pow32_plus4",
+    "max_pool2d-f2_W_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:131",
+   "col": 27,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "xs[1]",
+   "text": "d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];",
+   "class": "defect",
+   "check_or_reason": "make_dims: N, C, H, W narrowed before floor_div by the stride and the output shape",
+   "fixed_in_EF3": {
+    "refusal": "exceeds 2147483647, the range conv/pool computes in int; refused\");",
+    "ef3_lines": [
+     135
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_H_2pow32_plus4",
+    "max_pool2d-f2_W_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:131",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "xs[2]",
+   "text": "d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];",
+   "class": "defect",
+   "check_or_reason": "make_dims: N, C, H, W narrowed before floor_div by the stride and the output shape",
+   "fixed_in_EF3": {
+    "refusal": "exceeds 2147483647, the range conv/pool computes in int; refused\");",
+    "ef3_lines": [
+     135
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_H_2pow32_plus4",
+    "max_pool2d-f2_W_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:131",
+   "col": 63,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "xs[3]",
+   "text": "d.N = (int)xs[0]; d.C = (int)xs[1]; d.H = (int)xs[2]; d.W = (int)xs[3];",
+   "class": "defect",
+   "check_or_reason": "make_dims: N, C, H, W narrowed before floor_div by the stride and the output shape",
+   "fixed_in_EF3": {
+    "refusal": "exceeds 2147483647, the range conv/pool computes in int; refused\");",
+    "ef3_lines": [
+     135
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_H_2pow32_plus4",
+    "max_pool2d-f2_W_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:154",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "oh",
+   "text": "d.OH = (int)oh;",
+   "class": "defect",
+   "check_or_reason": "make_dims: OH narrowed (padding can make it exceed INT_MAX)",
+   "fixed_in_EF3": {
+    "refusal": "if (oh > std::numeric_limits<int>::max() || ow > std::numeric_limits<int>::max())",
+    "ef3_lines": [
+     160
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_OH_2pow32_plus1"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/conv.cu:155",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "ow",
+   "text": "d.OW = (int)ow;",
+   "class": "defect",
+   "check_or_reason": "make_dims: OW, as :154",
+   "fixed_in_EF3": {
+    "refusal": "if (oh > std::numeric_limits<int>::max() || ow > std::numeric_limits<int>::max())",
+    "ef3_lines": [
+     160
+    ]
+   },
+   "g1_rows": [
+    "im2col-f2_OH_2pow32_plus1"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/dda.cu:248",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "((ray_count + threads - 1) / threads)",
+   "text": "const int blocks = static_cast<int>((ray_count + threads - 1) / threads);",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:58",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "status",
+   "text": "std::to_string((int)status));",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "cublasStatus_t code"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "B",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 27,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "KVH",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(H / KVH)",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "L",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:119",
+   "col": 61,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "return {(int)B, (int)H, (int)KVH, (int)(H / KVH), (int)L, (int)S,",
+   "class": "guarded",
+   "check_or_reason": "validate() refuses every extent and rows, M, batches, Spad, full_lq > INT_MAX first (gemm_apa.cu:114-116)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "VD",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 28,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 39,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Spad",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:120",
+   "col": 58,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "batches",
+   "text": "(int)D, (int)VD, (int)rows, (int)M, (int)Spad, (int)batches,",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:121",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "full_lq",
+   "text": "(int)full_lq};",
+   "class": "guarded",
+   "check_or_reason": "as :119"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:153",
+   "col": 20,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(x.numel() / x.shape.back())",
+   "text": "const int rows = (int)(x.numel() / x.shape.back());",
+   "class": "defect",
+   "check_or_reason": "quantize rows (int)(numel / D): guarded on validate()'s path (rows * S <= INT_MAX, gemm_apa.cu:117); apa_gemm_selective_quantize_k's path refused only D <= 0, so rows and D could exceed INT_MAX under the bound",
+   "fixed_in_EF3": {
+    "refusal": "if (k.shape[3] > std::numeric_limits<int>::max() || k.numel() / k.shape[3] > std::numeric_limits<int>::max())",
+    "ef3_lines": [
+     678
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:154",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "x.shape.back()",
+   "text": "const int D = (int)x.shape.back();",
+   "class": "defect",
+   "check_or_reason": "quantize D, as :153",
+   "fixed_in_EF3": {
+    "refusal": "if (k.shape[3] > std::numeric_limits<int>::max() || k.numel() / k.shape[3] > std::numeric_limits<int>::max())",
+    "ef3_lines": [
+     678
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:339",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "std::max",
+   "text": "int hi = (int)std::max<int64_t>(0, std::min<int64_t>(s.S, hi64));",
+   "class": "guarded",
+   "check_or_reason": "clamped to [0, S] with S <= INT_MAX (validate)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:341",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "(hi - lo)",
+   "text": "total += (unsigned)(hi - lo);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "hi - lo of two ints"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:438",
+   "col": 28,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((elems + kThreads - 1) / kThreads)",
+   "text": "gather_selected_bf16<<<(unsigned)((elems + kThreads - 1) / kThreads),",
+   "class": "cannot_overflow",
+   "check_or_reason": "(n * D + 255) / 256 over the gathered [cap, D] buffer"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:657",
+   "col": 21,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(kChunkTransientBudget / bytes_per_query_position)",
+   "text": "? (int)(kChunkTransientBudget / bytes_per_query_position)",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "a double budget quotient, clamped to [1, L]"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:667",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "raw",
+   "text": "return (int)raw;",
+   "class": "guarded",
+   "check_or_reason": "raw >= INT_MAX returns INT_MAX first (gemm_apa.cu:665)"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:719",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((qelems + kThreads - 1) / kThreads)",
+   "text": "copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads),",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:746",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((matrix_elems + kThreads - 1) / kThreads)",
+   "text": "(unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:763",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((matrix_elems + kThreads - 1) / kThreads)",
+   "text": "(unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:782",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((oelems + kThreads - 1) / kThreads)",
+   "text": "copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads),",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/gemm_apa.cu:827",
+   "col": 26,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((n + kThreads - 1) / kThreads)",
+   "text": "widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads),",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:93",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(shape.size())",
+   "text": "for (int i = static_cast<int>(shape.size()) - 1; i >= 0; --i) {",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank loop index"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:286",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(e)",
+   "text": "r.error = static_cast<int>(e);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "cudaError_t code"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:291",
+   "col": 28,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(e)",
+   "text": "r.unreported_error = static_cast<int>(e);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "cudaError_t code"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:634",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "((n + kT - 1) / kT)",
+   "text": "inline int nblk(int64_t n) { return static_cast<int>((n + kT - 1) / kT); }",
+   "class": "cannot_overflow",
+   "check_or_reason": "(n + 255) / 256 with n the element count of a buffer the launched kernel covers: below 2^31 for every n below 2^39"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:708",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "((u >> 16) & 0x8000u)",
+   "text": "const uint16_t sign = static_cast<uint16_t>((u >> 16) & 0x8000u);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:710",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "(sign | 0x7C00u)",
+   "text": "if (exp == 0xFFu) return man ? kHostF32NaNToF16 : static_cast<uint16_t>(sign | 0x7C00u);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:712",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(exp)",
+   "text": "const int e = static_cast<int>(exp) - 127;",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion exponent"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:713",
+   "col": 22,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "(sign | 0x7C00u)",
+   "text": "if (e > 15) return static_cast<uint16_t>(sign | 0x7C00u);  // >= 2^16: overflow to Inf",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:717",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint32_t>",
+   "operand": "(e + 15)",
+   "text": "uint32_t h = (static_cast<uint32_t>(e + 15) << 10) | (man >> 13);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:720",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "(sign | h)",
+   "text": "return static_cast<uint16_t>(sign | h);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:724",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "(sign | host_rne_shift(man | 0x800000u, -(e + 1)))",
+   "text": "return static_cast<uint16_t>(sign | host_rne_shift(man | 0x800000u, -(e + 1)));",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:729",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint32_t>",
+   "operand": "(h & 0x8000u)",
+   "text": "const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:737",
+   "col": 34,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint32_t>",
+   "operand": "(e + 127)",
+   "text": "return host_bits_f32(sign | (static_cast<uint32_t>(e + 127) << 23) | ((man & 0x3FFu) << 13));",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host float16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:748",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint16_t>",
+   "operand": "((u + 0x7FFFu + lsb) >> 16)",
+   "text": "return static_cast<uint16_t>((u + 0x7FFFu + lsb) >> 16);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host bfloat16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:752",
+   "col": 66,
+   "kind": "explicit",
+   "narrowing": "static_cast<uint32_t>",
+   "operand": "(b)",
+   "text": "inline float host_bf16_to_f32(uint16_t b) { return host_bits_f32(static_cast<uint32_t>(b) << 16); }",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "host bfloat16 conversion bits"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:919",
+   "col": 22,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned int>",
+   "operand": "(blocks)",
+   "text": "fill_kernel<T><<<static_cast<unsigned int>(blocks), kT>>>(static_cast<T*>(a.data_ptr()), n, (float)value);",
+   "class": "guarded",
+   "check_or_reason": "fill_grid_blocks refuses blocks > 2^31-1 first (kernels.cu:887-889, P1T-FIX5)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1054",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(d)",
+   "text": "infer_at = static_cast<int>(d);",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "axis index"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1113",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "a.size()",
+   "text": "int na = (int)a.size(), nb = (int)b.size(), n = na > nb ? na : nb;",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "ranks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1113",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "b.size()",
+   "text": "int na = (int)a.size(), nb = (int)b.size(), n = na > nb ? na : nb;",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "ranks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1185",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "out.size()",
+   "text": "int n = (int)out.size(), nin = (int)in.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "ranks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1185",
+   "col": 34,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "in.size()",
+   "text": "int n = (int)out.size(), nin = (int)in.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "ranks"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1305",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "out_shape.size()",
+   "text": "s.ndim = (int)out_shape.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1380",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "shape.size()",
+   "text": "const int nd = (int)shape.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1536",
+   "col": 52,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "out_n",
+   "text": "if (mode == 1) reduce_lastdim_kernel<T, 1><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);",
+   "class": "defect",
+   "check_or_reason": "reduce: (unsigned)out_n as grid.x; out_n can exceed 2^32 (wraps) or 2^31-1",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"reduce\", \"output element count (launch grid)\", out_n);",
+    "ef3_lines": [
+     1565
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1537",
+   "col": 57,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "out_n",
+   "text": "else if (mode == 2) reduce_lastdim_kernel<T, 2><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);",
+   "class": "defect",
+   "check_or_reason": "reduce: as :1536",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"reduce\", \"output element count (launch grid)\", out_n);",
+    "ef3_lines": [
+     1565
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1538",
+   "col": 57,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "out_n",
+   "text": "else if (mode == 3) reduce_lastdim_kernel<T, 3><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);",
+   "class": "defect",
+   "check_or_reason": "reduce: as :1536",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"reduce\", \"output element count (launch grid)\", out_n);",
+    "ef3_lines": [
+     1565
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1539",
+   "col": 42,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "out_n",
+   "text": "else reduce_lastdim_kernel<T, 0><<<(unsigned)out_n, 256>>>(static_cast<T*>(a.data_ptr()), static_cast<T*>(out.data_ptr()), s.red_size, out_n);",
+   "class": "defect",
+   "check_or_reason": "reduce: as :1536",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"reduce\", \"output element count (launch grid)\", out_n);",
+    "ef3_lines": [
+     1565
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1574",
+   "col": 27,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "target.size()",
+   "text": "int nd = a.ndim(), nt = (int)target.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1691",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "os.size()",
+   "text": "DimSpec s{}; s.ndim = (int)os.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1726",
+   "col": 26,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "os.size()",
+   "text": "Dim3Spec s{}; s.ndim = (int)os.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:1752",
+   "col": 44,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "shape.size()",
+   "text": "check_meta_rank(\"broadcast_to\", std::max((int)shape.size(), a.ndim()),  // BWD-F2 R2: before the zeros allocation",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2088",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "boundaries.numel()",
+   "text": "int nb = (int)boundaries.numel();",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "boundaries.numel() passed to apa_qg_kernel only"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2905",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "parsed",
+   "text": "return (int)parsed;",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "an environment value, bounded by S"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2984",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows",
+   "text": "dim3 grid2((unsigned)rows, (unsigned)num_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "rows and num_parts are int parameters (apa_selective_attention, fixed at its :3014 rows)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:2984",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "num_parts",
+   "text": "dim3 grid2((unsigned)rows, (unsigned)num_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "rows and num_parts are int parameters (apa_selective_attention, fixed at its :3014 rows)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3018",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "k.shape[1]",
+   "text": "int KVH = (int)k.shape[1];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: KVH narrowed feeds H / KVH",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3323",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "k.shape[1]",
+   "text": "int KVH = (int)k.shape[1];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention_sink: as :3018",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3699",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "k.shape[1]",
+   "text": "int KVH=(int)k.shape[1]; int group=(KVH>0)?(H/KVH):1;",
+   "class": "defect",
+   "check_or_reason": "apa_selective_fwd_train: as :3018",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3745",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "k.shape[1]",
+   "text": "int KVH=(int)k.shape[1]; int group=(KVH>0)?(H/KVH):1;",
+   "class": "defect",
+   "check_or_reason": "apa_selective_bwd: as :3018",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4466",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "apa_blend_softmax_kernel2<T, true><<<(int)rows, 256>>>(",
+   "class": "defect",
+   "check_or_reason": "apa_blend_softmax: (int)rows as grid.x, rows = numel / S up to 2^38",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);",
+    "ef3_lines": [
+     4508
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4468",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "(int)S, (int)Lchunk kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4468",
+   "col": 60,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lchunk",
+   "text": "static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "(int)S, (int)Lchunk kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4471",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "apa_blend_softmax_kernel2<T, false><<<(int)rows, 256>>>(",
+   "class": "defect",
+   "check_or_reason": "apa_blend_softmax: as :4466",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_blend_softmax\", \"rows (launch grid)\", rows);",
+    "ef3_lines": [
+     4508
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4473",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :4468"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4473",
+   "col": 60,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lchunk",
+   "text": "static_cast<T*>(out.data_ptr()), (int)S, zthr, (int)Lchunk, Lq,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :4468"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4628",
+   "col": 50,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "apa_blend_softmax_sink_kernel<T, true><<<(int)rows, 256>>>(",
+   "class": "defect",
+   "check_or_reason": "apa_blend_softmax_sink: (int)rows as grid.x, rows = B * H * L",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_blend_softmax_sink\", \"rows B * H * L (launch grid)\", rows);",
+    "ef3_lines": [
+     4673
+    ]
+   },
+   "g1_rows": [
+    "apa_blend_softmax_sink-f2_rows_over_int_empty"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4631",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "(int)H, (int)L, (int)S kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4631",
+   "col": 21,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "L",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "(int)H, (int)L, (int)S kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4631",
+   "col": 29,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "(int)H, (int)L, (int)S kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4633",
+   "col": 51,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "apa_blend_softmax_sink_kernel<T, false><<<(int)rows, 256>>>(",
+   "class": "defect",
+   "check_or_reason": "as :4628",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_blend_softmax_sink\", \"rows B * H * L (launch grid)\", rows);",
+    "ef3_lines": [
+     4673
+    ]
+   },
+   "g1_rows": [
+    "apa_blend_softmax_sink-f2_rows_over_int_empty"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4636",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :4631"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4636",
+   "col": 21,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "L",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :4631"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4636",
+   "col": 29,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "(int)H, (int)L, (int)S, zthr, Lq, row0, window);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :4631"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4872",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(K / group_size)",
+   "text": "int G = (int)(K / group_size);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "G = K / group_size is divided in int64 first; the narrowed G is a kernel argument"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4883",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + warps - 1) / warps)",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused GEMV grid (N + 7) / 8 narrowed; N can exceed 2^34 under the bound",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"int4_linear_fused\", \"launch grid (N + 7) / 8\"",
+    "ef3_lines": [
+     4933
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4899",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, group_size,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4899",
+   "col": 54,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, group_size,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4900",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "G",
+   "text": "(int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel argument"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4910",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "defect",
+   "check_or_reason": "int4_linear_fused tile grid (N + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"int4_linear_fused\", \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     4961
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4911",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((M + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "defect",
+   "check_or_reason": "tile grid (M + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"int4_linear_fused\", \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     4961
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4917",
+   "col": 42,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, group_size, G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4917",
+   "col": 50,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, group_size, G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4917",
+   "col": 58,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, group_size, G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5102",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((N + kW8TileN - 1) / kW8TileN)",
+   "text": "dim3 grid((unsigned)((N + kW8TileN - 1) / kW8TileN),",
+   "class": "guarded",
+   "check_or_reason": "w8a16_matmul refuses M, N, K > INT_MAX first (kernels.cu:5092-5094)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5103",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "((M + kW8TileM - 1) / kW8TileM)",
+   "text": "(unsigned)((M + kW8TileM - 1) / kW8TileM));",
+   "class": "guarded",
+   "check_or_reason": "as :5102"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5108",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5108",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5108",
+   "col": 61,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<__half*>(out.data_ptr()), (int)M, (int)N, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5109",
+   "col": 7,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(K / kW8Group)",
+   "text": "(int)(K / kW8Group));",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel argument"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5323",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + warps - 1) / warps)",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "defect",
+   "check_or_reason": "intn_linear_fused GEMV grid (N + 7) / 8 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"intn_linear_fused\", \"launch grid (N + 7) / 8\"",
+    "ef3_lines": [
+     5376
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5338",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)bytes, bits,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5338",
+   "col": 54,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)bytes, bits,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5338",
+   "col": 62,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "bytes",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)bytes, bits,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5339",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "G",
+   "text": "group_size, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel argument"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5349",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "defect",
+   "check_or_reason": "intn_linear_fused tile grid (N + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"intn_linear_fused\", \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     5403
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5350",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((M + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "defect",
+   "check_or_reason": "intn tile grid (M + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"intn_linear_fused\", \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     5403
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5356",
+   "col": 42,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)bytes,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5356",
+   "col": 50,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)bytes,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5356",
+   "col": 58,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)bytes,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5356",
+   "col": 66,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "bytes",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)bytes,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5357",
+   "col": 27,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "G",
+   "text": "bits, group_size, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5571",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + warps - 1) / warps)",
+   "text": "dim3 ggrid((int)((N + warps - 1) / warps));",
+   "class": "defect",
+   "check_or_reason": "mxfp4_linear(_expert) GEMV grid (N + 7) / 8 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(where, \"launch grid (N + 7) / 8\"",
+    "ef3_lines": [
+     5627
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5585",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5585",
+   "col": 54,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5585",
+   "col": 62,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "G",
+   "text": "static_cast<T*>(out.data_ptr()), (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5596",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((N + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "dim3 grid((int)((N + TC_I4_TILE - 1) / TC_I4_TILE),",
+   "class": "defect",
+   "check_or_reason": "mxfp4 tile grid (N + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(where, \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     5653
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5597",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "((M + TC_I4_TILE - 1) / TC_I4_TILE)",
+   "text": "(int)((M + TC_I4_TILE - 1) / TC_I4_TILE));",
+   "class": "defect",
+   "check_or_reason": "mxfp4 tile grid (M + 15) / 16 narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(where, \"launch grid (N + 15) / 16\"",
+    "ef3_lines": [
+     5653
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5603",
+   "col": 42,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5603",
+   "col": 50,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5603",
+   "col": 58,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:5603",
+   "col": 66,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "G",
+   "text": "static_cast<T*>(out.data_ptr()), (int)M, (int)N, (int)K, (int)G);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6054",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "shape.size()",
+   "text": "int nd = (int)shape.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6096",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "shape.size()",
+   "text": "int nd = (int)shape.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6239",
+   "col": 36,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "outer",
+   "text": "argmax_last_axis_kernel<T><<<(unsigned)outer, kT>>>(",
+   "class": "defect",
+   "check_or_reason": "argmax_last_axis: (unsigned)outer as grid.x, outer = numel / N up to 2^38",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"argmax_last_axis\", \"rows (launch grid)\", outer);",
+    "ef3_lines": [
+     6366
+    ]
+   },
+   "g1_rows": [
+    "argmax_last_axis-f2_rows_2pow31_heavy"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6261",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "big_shape.size()",
+   "text": "int nd = (int)big_shape.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6453",
+   "col": 20,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows64",
+   "text": "const int rows = (int)rows64;",
+   "class": "guarded",
+   "check_or_reason": "fused_sdpa_noncausal refuses rows64, Lq64, Lk64 > INT_MAX and D outside [1, 128] first (kernels.cu:6439-6449)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6454",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq64",
+   "text": "const int Lq = (int)Lq64;",
+   "class": "guarded",
+   "check_or_reason": "as :6453"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6455",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lk64",
+   "text": "const int Lk = (int)Lk64;",
+   "class": "guarded",
+   "check_or_reason": "as :6453"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:6456",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D64",
+   "text": "const int D = (int)D64;",
+   "class": "guarded",
+   "check_or_reason": "as :6453"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7288",
+   "col": 23,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows",
+   "text": "dim3 stats_grid((unsigned)rows, (unsigned)layout.stats_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "rows and layout parts are int (apa_selective_attention_int4_impl, guarded at :8107-8114)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7288",
+   "col": 39,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "layout.stats_parts",
+   "text": "dim3 stats_grid((unsigned)rows, (unsigned)layout.stats_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "rows and layout parts are int (apa_selective_attention_int4_impl, guarded at :8107-8114)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7318",
+   "col": 15,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows",
+   "text": "dim3 grid((unsigned)rows, (unsigned)layout.split_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "as :7288"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:7318",
+   "col": 31,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "layout.split_parts",
+   "text": "dim3 grid((unsigned)rows, (unsigned)layout.split_parts);",
+   "class": "outside: the operand is already 32-bit (narrowed at its caller; see that row)",
+   "check_or_reason": "as :7288"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8034",
+   "col": 10,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "blocks",
+   "text": "<<<(unsigned)blocks, qtile::kThreads>>>(",
+   "class": "guarded",
+   "check_or_reason": "blocks <= rows64 <= INT_MAX (fused_sdpa_noncausal / apa_int4_sdpa_noncausal refusals)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8058",
+   "col": 36,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "blocks64",
+   "text": "apa_int4_pack_rows_kernel<T><<<(unsigned)blocks64, threads>>>(",
+   "class": "guarded",
+   "check_or_reason": "blocks64 <= UINT_MAX refused first (kernels.cu:8053-8054)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8062",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S64",
+   "text": "(int)S64, (int)workspace.capacity, (int)workspace.valid_rows,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8062",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "workspace.capacity",
+   "text": "(int)S64, (int)workspace.capacity, (int)workspace.valid_rows,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8062",
+   "col": 44,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "workspace.valid_rows",
+   "text": "(int)S64, (int)workspace.capacity, (int)workspace.valid_rows,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8063",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "nrows64",
+   "text": "(int)nrows64, (int)workspace.head_dim);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8063",
+   "col": 23,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "workspace.head_dim",
+   "text": "(int)nrows64, (int)workspace.head_dim);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8119",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "B64",
+   "text": "const int B = (int)B64, H = (int)H64, L = (int)L64;",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_int4 refuses every extent and rows64 > INT_MAX first (kernels.cu:8107-8115)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8119",
+   "col": 31,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H64",
+   "text": "const int B = (int)B64, H = (int)H64, L = (int)L64;",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_int4 refuses every extent and rows64 > INT_MAX first (kernels.cu:8107-8115)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8119",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "L64",
+   "text": "const int B = (int)B64, H = (int)H64, L = (int)L64;",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_int4 refuses every extent and rows64 > INT_MAX first (kernels.cu:8107-8115)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8120",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S64",
+   "text": "const int S = (int)S64, D = (int)D64, VD = (int)VD64;",
+   "class": "guarded",
+   "check_or_reason": "as :8119"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8120",
+   "col": 31,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D64",
+   "text": "const int S = (int)S64, D = (int)D64, VD = (int)VD64;",
+   "class": "guarded",
+   "check_or_reason": "as :8119"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8120",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "VD64",
+   "text": "const int S = (int)S64, D = (int)D64, VD = (int)VD64;",
+   "class": "guarded",
+   "check_or_reason": "as :8119"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8121",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "KVH64",
+   "text": "const int KVH = (int)KVH64, group = H / KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :8119"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8122",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "cap64",
+   "text": "const int cap = (int)cap64;",
+   "class": "guarded",
+   "check_or_reason": "as :8119 (cap64 <= TC_APA_MAXD)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8141",
+   "col": 14,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "workspace->capacity",
+   "text": "code_s = (int)workspace->capacity;",
+   "class": "guarded",
+   "check_or_reason": "workspace capacity <= INT_MAX refused at its creation (kernels.cu:8226)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8156",
+   "col": 33,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "pack_blocks64",
+   "text": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks64, threads>>>(",
+   "class": "guarded",
+   "check_or_reason": "pack_blocks64 <= UINT_MAX refused first (kernels.cu:8152-8153)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8171",
+   "col": 57,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows64",
+   "text": "(override_path == 0 && apa_selective_use_splitk((int)rows64, S, L));",
+   "class": "guarded",
+   "check_or_reason": "rows64 <= INT_MAX (:8114)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8180",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows64",
+   "text": "apa_selective_int4_kernel<T, DMAX, WCOOP><<<(unsigned)rows64, threads>>>(",
+   "class": "guarded",
+   "check_or_reason": "as :8171"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8189",
+   "col": 41,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows64",
+   "text": "if (apa_selective_decode_shaped((int)rows64, L))",
+   "class": "guarded",
+   "check_or_reason": "as :8171"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8287",
+   "col": 7,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "(int)rows, (int)sequence, grid_fill, cache_bulk, split_stats);",
+   "class": "guarded",
+   "check_or_reason": "rows and sequence <= INT_MAX refused first (kernels.cu:8283-8285)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8287",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "sequence",
+   "text": "(int)rows, (int)sequence, grid_fill, cache_bulk, split_stats);",
+   "class": "guarded",
+   "check_or_reason": "rows and sequence <= INT_MAX refused first (kernels.cu:8283-8285)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8344",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lq64",
+   "text": "const int Lq = (int)Lq64;",
+   "class": "guarded",
+   "check_or_reason": "apa_int4_sdpa_noncausal refuses rows64, Lq64, Lk64 > INT_MAX first (kernels.cu:8338-8340)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8345",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "Lk64",
+   "text": "const int Lk = (int)Lk64;",
+   "class": "guarded",
+   "check_or_reason": "as :8344"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8346",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D64",
+   "text": "const int D = (int)D64;",
+   "class": "guarded",
+   "check_or_reason": "as :8344 (D <= 128)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8373",
+   "col": 38,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "pack_blocks",
+   "text": "apa_int4_pack_kernel<__half><<<(unsigned)pack_blocks, threads>>>(",
+   "class": "defect",
+   "check_or_reason": "apa_int4_sdpa_noncausal pack grid (unsigned)((B * H * Lk + 3) / 4) can exceed 2^32 under the bound",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_int4_sdpa_noncausal\", \"pack launch grid\", pack_blocks);",
+    "ef3_lines": [
+     8505,
+     8571
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8386",
+   "col": 14,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "blocks",
+   "text": "<<<(unsigned)blocks, qtile::kThreads>>>(",
+   "class": "guarded",
+   "check_or_reason": "blocks <= rows64 <= INT_MAX (:8338)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8411",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "blocks",
+   "text": "<<<(unsigned)blocks, qtile::kThreads>>>(",
+   "class": "guarded",
+   "check_or_reason": "as :8386"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8421",
+   "col": 16,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "blocks",
+   "text": "<<<(unsigned)blocks, qtile::kThreads>>>(",
+   "class": "guarded",
+   "check_or_reason": "as :8386"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8438",
+   "col": 33,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "pack_blocks",
+   "text": "apa_int4_pack_kernel<T><<<(unsigned)pack_blocks, threads>>>(",
+   "class": "defect",
+   "check_or_reason": "apa_int4_sdpa_noncausal pack grid, as :8373",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"apa_int4_sdpa_noncausal\", \"pack launch grid\", pack_blocks);",
+    "ef3_lines": [
+     8505,
+     8571
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8445",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows64",
+   "text": "apa_int4_sdpa_noncausal_kernel<T, 64><<<(unsigned)rows64, threads, smem>>>(",
+   "class": "guarded",
+   "check_or_reason": "rows64 <= INT_MAX (:8338)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8452",
+   "col": 48,
+   "kind": "explicit",
+   "narrowing": "(unsigned)",
+   "operand": "rows64",
+   "text": "apa_int4_sdpa_noncausal_kernel<T, 128><<<(unsigned)rows64, threads, smem>>>(",
+   "class": "guarded",
+   "check_or_reason": "as :8445"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8567",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "causal_softmax_kernel<T><<<(int)rows, kT>>>(",
+   "class": "defect",
+   "check_or_reason": "causal_softmax: (int)rows as grid.x, rows = numel / S up to 2^38",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"causal_softmax\", \"rows (launch grid)\", scores.numel() / S);",
+    "ef3_lines": [
+     8694
+    ]
+   },
+   "g1_rows": []
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8588",
+   "col": 33,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "rows",
+   "text": "rms_norm_kernel<XT, OT><<<(int)rows, kT>>>(",
+   "class": "defect",
+   "check_or_reason": "rms_norm: (int)rows as grid.x, rows = numel / D up to 2^38",
+   "fixed_in_EF3": {
+    "refusal": "check_int_value(\"rms_norm\", \"rows (launch grid)\", x.numel() / D);",
+    "ef3_lines": [
+     8715
+    ]
+   },
+   "g1_rows": [
+    "rms_norm-f2_rows_2pow31_heavy"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:8864",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "insert_shape.size()",
+   "text": "if (old_cache.ndim() == 0 || (int)insert_shape.size() != old_cache.ndim())",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank comparison"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9408",
+   "col": 17,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "state.shape[0]",
+   "text": "const int B = (int)state.shape[0], H = (int)state.shape[1];",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step (ENG6R2-F01): B, H narrowed before H % Hk and the grid",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9408",
+   "col": 42,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "state.shape[1]",
+   "text": "const int B = (int)state.shape[0], H = (int)state.shape[1];",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step (ENG6R2-F01): B, H narrowed before H % Hk and the grid",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9409",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "state.shape[2]",
+   "text": "const int Dk = (int)state.shape[2], Dv = (int)state.shape[3];",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: Dk, Dv narrowed before Dk % 32, Dv % 4 and grid.x = Dv / 4",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9409",
+   "col": 44,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "state.shape[3]",
+   "text": "const int Dk = (int)state.shape[2], Dv = (int)state.shape[3];",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: Dk, Dv narrowed before Dk % 32, Dv % 4 and grid.x = Dv / 4",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9410",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "q.shape[1]",
+   "text": "const int Hk = (int)q.shape[1];",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: Hk narrowed before Hk == 0 and H % Hk",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9413",
+   "col": 7,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "v.shape[1]",
+   "text": "if ((int)v.shape[1] != H)",
+   "class": "defect",
+   "check_or_reason": "gated_delta_step: (int)v.shape[1] compared after narrowing",
+   "fixed_in_EF3": {
+    "refusal": "for (int d = 0; d < 4; ++d) check_int_extent(\"gated_delta_step\", \"state\", state.shape, d);",
+    "ef3_lines": [
+     9544
+    ]
+   },
+   "g1_rows": [
+    "gated_delta_step-f2_H_intmin_Hk_minus1",
+    "gated_delta_step-f2_q_heads_2pow32",
+    "gated_delta_step-f2_q_heads_2pow32_minus1",
+    "gated_delta_step-f2_state_Dv_2pow32_plus4"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9553",
+   "col": 19,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(D > VD ? D : VD)",
+   "text": "const int cap = (int)(D > VD ? D : VD);",
+   "class": "guarded",
+   "check_or_reason": "apa_sp refuses every extent <= 0 or > INT_MAX and B > INT_MAX / H / L first (kernels.cu:9543-9555)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9559",
+   "col": 20,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(B * H * L)",
+   "text": "const int rows = (int)(B * H * L);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9565",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H",
+   "text": "(int)H,(int)S,(int)D,(int)VD,(int)KVH,rows,cap);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9565",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "(int)H,(int)S,(int)D,(int)VD,(int)KVH,rows,cap);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9565",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D",
+   "text": "(int)H,(int)S,(int)D,(int)VD,(int)KVH,rows,cap);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9565",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "VD",
+   "text": "(int)H,(int)S,(int)D,(int)VD,(int)KVH,rows,cap);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9565",
+   "col": 40,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "KVH",
+   "text": "(int)H,(int)S,(int)D,(int)VD,(int)KVH,rows,cap);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 11,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "H",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 18,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "L",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 25,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "S",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "D",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 39,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "VD",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 47,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "KVH",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9576",
+   "col": 56,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "(H/KVH)",
+   "text": "(int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,(int)(H/KVH),scale,delta,is_causal);",
+   "class": "guarded",
+   "check_or_reason": "as :9553"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:219",
+   "col": 23,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "int ldb = trans_b ? (int)K : (int)N;",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld arguments (matmul.cu:135 also refuses extent > INT_MAX / batch)"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:219",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "int ldb = trans_b ? (int)K : (int)N;",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld arguments (matmul.cu:135 also refuses extent > INT_MAX / batch)"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:224",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:224",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:224",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:226",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "reinterpret_cast<const float*>(ap), (int)K, strideA,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:227",
+   "col": 46,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "&beta, reinterpret_cast<float*>(cp), (int)N, strideC, (int)batch);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:227",
+   "col": 63,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "batch",
+   "text": "&beta, reinterpret_cast<float*>(cp), (int)N, strideC, (int)batch);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:230",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:230",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:230",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:231",
+   "col": 58,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "&alpha, bp, CUDA_R_16F, ldb, sB, ap, CUDA_R_16F, (int)K, strideA,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:232",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "&beta, cp, CUDA_R_16F, (int)N, strideC, (int)batch,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:232",
+   "col": 49,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "batch",
+   "text": "&beta, cp, CUDA_R_16F, (int)N, strideC, (int)batch,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:236",
+   "col": 37,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:236",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "M",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:236",
+   "col": 53,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS dims"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:237",
+   "col": 60,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "K",
+   "text": "&alpha, bp, CUDA_R_16BF, ldb, sB, ap, CUDA_R_16BF, (int)K, strideA,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:238",
+   "col": 33,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "N",
+   "text": "&beta, cp, CUDA_R_16BF, (int)N, strideC, (int)batch,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:238",
+   "col": 50,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "batch",
+   "text": "&beta, cp, CUDA_R_16BF, (int)N, strideC, (int)batch,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "cuBLAS ld and batch"
+  },
+  {
+   "site": "tensor_cuda/src/matmul.cu:249",
+   "col": 45,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(status)",
+   "text": "std::to_string(static_cast<int>(status)) + \")\");",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "cublasStatus_t code"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:1040",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "in.size()",
+   "text": "int nd = (int)in.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:1271",
+   "col": 12,
+   "kind": "explicit",
+   "narrowing": "(int)",
+   "operand": "dims.size()",
+   "text": "int nd = (int)dims.size();",
+   "class": "outside: the narrowed value is not an operand extent or computed from one",
+   "check_or_reason": "rank"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:356",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(view.shape[2])",
+   "text": "const int channels = static_cast<int>(view.shape[2]);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "channels: a kernel argument and a switch over 1..4"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:369",
+   "col": 32,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "bake_back_project_kernel<<<static_cast<unsigned>(blocks64), threads>>>(",
+   "class": "guarded",
+   "check_or_reason": "blocks64 <= UINT_MAX refused first (paint_bake.cu:365-367)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:372",
+   "col": 9,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(view.shape[0])",
+   "text": "static_cast<int>(view.shape[0]), channels,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "kernel arguments"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:437",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(view_colors.shape[2])",
+   "text": "const int channels = static_cast<int>(view_colors.shape[2]);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :356"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:459",
+   "col": 29,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "const unsigned blocks = static_cast<unsigned>(blocks64);",
+   "class": "guarded",
+   "check_or_reason": "blocks64 <= UINT_MAX refused first (paint_bake.cu:446-448)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:464",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(views)",
+   "text": "static_cast<int>(views), samples, texture_ptr, trust_ptr,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "views: kernel argument"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:470",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(views)",
+   "text": "static_cast<int>(views), samples, texture_ptr, trust_ptr,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :464"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:476",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(views)",
+   "text": "static_cast<int>(views), samples, texture_ptr, trust_ptr,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :464"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:482",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(views)",
+   "text": "static_cast<int>(views), samples, texture_ptr, trust_ptr,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :464"
+  },
+  {
+   "site": "tensor_cuda/src/paint_bake.cu:488",
+   "col": 13,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(views)",
+   "text": "static_cast<int>(views), samples, channels, texture_ptr,",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "as :464"
+  },
+  {
+   "site": "tensor_cuda/src/paint_inpaint.cu:198",
+   "col": 36,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "inpaint_island_passes_kernel<<<static_cast<unsigned>(blocks64), threads>>>(",
+   "class": "guarded",
+   "check_or_reason": "blocks64 <= UINT_MAX refused first (paint_inpaint.cu:195-197)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:348",
+   "col": 29,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "unpack_winners_kernel<<<static_cast<unsigned>(blocks64), threads>>>(",
+   "class": "cannot_overflow",
+   "check_or_reason": "pixel_count of an int64 buffer, threads >= 32 (validate_launch_threads): below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:396",
+   "col": 40,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "packed_winner_scatter_min_kernel<<<static_cast<unsigned>(blocks64),",
+   "class": "cannot_overflow",
+   "check_or_reason": "as :348"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:423",
+   "col": 30,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "triangle_winner_kernel<<<static_cast<unsigned>(blocks64), face_threads>>>(",
+   "class": "cannot_overflow",
+   "check_or_reason": "face_count of an int64 [F, 3] buffer / threads >= 32"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:447",
+   "col": 22,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(winner_face_ids.shape[0])",
+   "text": "const int height = static_cast<int>(winner_face_ids.shape[0]);",
+   "class": "guarded",
+   "check_or_reason": "winner extents > INT_MAX refused first (paint_raster.cu:442-446)"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:448",
+   "col": 21,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(winner_face_ids.shape[1])",
+   "text": "const int width = static_cast<int>(winner_face_ids.shape[1]);",
+   "class": "guarded",
+   "check_or_reason": "as :447"
+  },
+  {
+   "site": "tensor_cuda/src/paint_raster.cu:464",
+   "col": 27,
+   "kind": "explicit",
+   "narrowing": "static_cast<unsigned>",
+   "operand": "(blocks64)",
+   "text": "winner_resolve_kernel<<<static_cast<unsigned>(blocks64), pixel_threads>>>(",
+   "class": "cannot_overflow",
+   "check_or_reason": "pixel_count of the int64 winner buffer / threads >= 32"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2097",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "((count + threads - 1) / threads)",
+   "text": "const int blocks = static_cast<int>((count + threads - 1) / threads);",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/terrain.cu:2207",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "((pixel_count + threads - 1) / threads)",
+   "text": "const int blocks = static_cast<int>((pixel_count + threads - 1) / threads);",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/terrain_objects.cu:388",
+   "col": 26,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "(objects.size())",
+   "text": "kernel_objects.count = static_cast<int>(objects.size());",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "a host vector's size passed to the kernel"
+  },
+  {
+   "site": "tensor_cuda/src/terrain_objects.cu:431",
+   "col": 24,
+   "kind": "explicit",
+   "narrowing": "static_cast<int>",
+   "operand": "((pixel_count + threads - 1) / threads)",
+   "text": "const int blocks = static_cast<int>((pixel_count + threads - 1) / threads);",
+   "class": "cannot_overflow",
+   "check_or_reason": "(count + 255) / 256 (or a larger block) over the element count of an allocated buffer: below 2^31"
+  },
+  {
+   "site": "tensor_cuda/src/bindings.cpp:2046",
+   "col": 46,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "auto pr = ops::topk(t, t.shape().back(), descending);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "Tensor.sort: the last extent narrowed to topk's int k (output shape and kernel argument; no division or launch). Residual: wrong for a last extent > INT_MAX"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3014",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: q extents narrowed to int feed H / KVH and the launch grid rows = B * H * L",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3014",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: q extents narrowed to int feed H / KVH and the launch grid rows = B * H * L",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3014",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: q extents narrowed to int feed H / KVH and the launch grid rows = B * H * L",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3014",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: q extents narrowed to int feed H / KVH and the launch grid rows = B * H * L",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3015",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S = k.shape[2];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: S narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3016",
+   "col": 21,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int VD = v.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention: VD narrowed",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention\", q, k, v);",
+    "ef3_lines": [
+     3045
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention-f2_q_heads_2pow32",
+    "apa_selective_attention-f2_rows_2pow32_VD0"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3320",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention_sink: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3320",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention_sink: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3320",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention_sink: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3320",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B = q.shape[0], H = q.shape[1], L = q.shape[2], D = q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_attention_sink: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3321",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S = k.shape[2];",
+   "class": "defect",
+   "check_or_reason": "as :3015",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3322",
+   "col": 21,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int VD = v.shape[3];",
+   "class": "defect",
+   "check_or_reason": "as :3016",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_attention_sink\", q, k, v);",
+    "ef3_lines": [
+     3356
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_attention_sink-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3696",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_fwd_train: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3696",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_fwd_train: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3696",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_fwd_train: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3696",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_fwd_train: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3697",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S=k.shape[2];",
+   "class": "defect",
+   "check_or_reason": "as :3015",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3698",
+   "col": 21,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int VD=v.shape[3];",
+   "class": "defect",
+   "check_or_reason": "as :3016",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_fwd_train\", q, k, v);",
+    "ef3_lines": [
+     3737
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_fwd_train-f2_q_heads_2pow32",
+    "apa_selective_fwd_train-f2_rows_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3742",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_bwd: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3742",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_bwd: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3742",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_bwd: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3742",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "defect",
+   "check_or_reason": "apa_selective_bwd: as :3014",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3743",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S=k.shape[2];",
+   "class": "defect",
+   "check_or_reason": "as :3015",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3744",
+   "col": 21,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int VD=v.shape[3];",
+   "class": "defect",
+   "check_or_reason": "as :3016",
+   "fixed_in_EF3": {
+    "refusal": "check_attention_int_extents(\"apa_selective_bwd\", q, k, v);",
+    "ef3_lines": [
+     3785
+    ]
+   },
+   "g1_rows": [
+    "apa_selective_bwd-f2_q_heads_2pow32"
+   ]
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3908",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk1_cuda's only caller apa_selective_bwd_variant refuses every extent <= 0, B * H * L > 2147483647 and S > 2147483647 in int64 first (ops.cpp:1450-1452)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3908",
+   "col": 44,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk1_cuda's only caller apa_selective_bwd_variant refuses every extent <= 0, B * H * L > 2147483647 and S > 2147483647 in int64 first (ops.cpp:1450-1452)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3908",
+   "col": 62,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk1_cuda's only caller apa_selective_bwd_variant refuses every extent <= 0, B * H * L > 2147483647 and S > 2147483647 in int64 first (ops.cpp:1450-1452)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3908",
+   "col": 80,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk1_cuda's only caller apa_selective_bwd_variant refuses every extent <= 0, B * H * L > 2147483647 and S > 2147483647 in int64 first (ops.cpp:1450-1452)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3909",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3909",
+   "col": 45,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:3909",
+   "col": 65,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4025",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk2_cuda: as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4025",
+   "col": 44,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk2_cuda: as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4025",
+   "col": 62,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk2_cuda: as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4025",
+   "col": 80,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk2_cuda: as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4026",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4026",
+   "col": 45,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4026",
+   "col": 65,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int S=k.shape[2], VD=v.shape[3], KVH=k.shape[1], group=H/KVH;",
+   "class": "guarded",
+   "check_or_reason": "as :3908"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4247",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk3_cuda: as :3908 (B * KVH <= B * H <= B * H * L)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4247",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk3_cuda: as :3908 (B * KVH <= B * H <= B * H * L)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4247",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk3_cuda: as :3908 (B * KVH <= B * H <= B * H * L)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4247",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],L=q.shape[2],D=q.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "apa_selective_bwd_bk3_cuda: as :3908 (B * KVH <= B * H <= B * H * L)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4248",
+   "col": 22,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "as :4247"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4248",
+   "col": 40,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "as :4247"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:4248",
+   "col": 59,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int KVH=k.shape[1],S=k.shape[2],VD=v.shape[3];",
+   "class": "guarded",
+   "check_or_reason": "as :4247"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:80",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:80",
+   "col": 44,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:80",
+   "col": 62,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:80",
+   "col": 80,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:81",
+   "col": 28,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int KVH=k.shape[1], S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:81",
+   "col": 46,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int KVH=k.shape[1], S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:100",
+   "col": 26,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:100",
+   "col": 44,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:100",
+   "col": 62,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:100",
+   "col": 80,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int B=q.shape[0], H=q.shape[1], L=q.shape[2], D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:101",
+   "col": 29,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int KVH=kq.shape[1], S=kq.shape[2], rows=B*H*L;",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_sp2.cuh:101",
+   "col": 48,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "const int KVH=kq.shape[1], S=kq.shape[2], rows=B*H*L;",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 304,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 309,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 201,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 204,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 209,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 212,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9751",
+   "col": 215,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "if(diagnostic)bk4::a_mask<<<B*H*L,128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)kq.data_ptr(),(float*)thr.data_ptr(),(unsigned char*)mask.data_ptr(),H,KVH,L,S,D,scale,causal,!((D>VD?D:VD)<=64 && apa_selective_decode_shaped(B*H",
+   "class": "guarded",
+   "check_or_reason": "bp_kernel_4 refuses B * H * L > 2147483647, S > 2147483647, B * H > 65535 first (kernels.cu:9741)"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9755",
+   "col": 48,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(un",
+   "class": "guarded",
+   "check_or_reason": "as :9751"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9755",
+   "col": 60,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(un",
+   "class": "guarded",
+   "check_or_reason": "as :9751"
+  },
+  {
+   "site": "tensor_cuda/src/kernels.cu:9755",
+   "col": 106,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "bk4::forward<DIAG><<<dim3((L+15)/16,B*H),128>>>((bk4::BF*)q.data_ptr(),(bk4::BF*)k.data_ptr(),(bk4::BF*)kq.data_ptr(),(bk4::BF*)v.data_ptr(),(bk4::BF*)out.data_ptr(),(float*)lse.data_ptr(),(float*)thr.data_ptr(),DIAG?(un",
+   "class": "guarded",
+   "check_or_reason": "as :9751"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:213",
+   "col": 45,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int np,pk;apa_int4_fixed_partition_layout(S,np,pk);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:214",
+   "col": 43,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int nc=((int64_t)S+spo2::C-1)/spo2::C,rows=B*H;",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:214",
+   "col": 63,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int nc=((int64_t)S+spo2::C-1)/spo2::C,rows=B*H;",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:220",
+   "col": 19,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "dim3 chunk_grid(B*KVH,std::min(nc,65535),(nc+65534)/65535);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 745,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 818,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 1171,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 2033,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 3384,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 3591,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 3806,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/launcher.cuh:247",
+   "col": 4004,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:31",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int D=q.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 102,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 157,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 362,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 418,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 631,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:34",
+   "col": 694,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{spq1::rotate<T><<<q.shape[0]*q.shape[1],128>>>((T*)q.data_ptr(),(float*)r.data_ptr(),(float*)out.data_ptr(),q.shape[1],KVH,D,tq);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:50",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=k.shape[0],H=k.shape[1],S=k.shape[2],D=k.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:50",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=k.shape[0],H=k.shape[1],S=k.shape[2],D=k.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:50",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=k.shape[0],H=k.shape[1],S=k.shape[2],D=k.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:50",
+   "col": 74,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=k.shape[0],H=k.shape[1],S=k.shape[2],D=k.shape[3];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:76",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S=k.shape[2],D=k.shape[3],BH=k.shape[0]*k.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:76",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S=k.shape[2],D=k.shape[3],BH=k.shape[0]*k.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:76",
+   "col": 59,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int S=k.shape[2],D=k.shape[3],BH=k.shape[0]*k.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:84",
+   "col": 72,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "spq1::pack_tq<<<(int64_t(BH)*N*(D/2)+127)/128,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,N,D,codes.shape[2],start);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:84",
+   "col": 112,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "spq1::pack_tq<<<(int64_t(BH)*N*(D/2)+127)/128,128>>>((float*)rotated.data_ptr(),(float*)norms.data_ptr(),(float*)bnd.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,N,D,codes.shape[2],start);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 117,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 171,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 408,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 463,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 708,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:88",
+   "col": 770,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(k.dtype,T,{spq1::pack_int4_rows<T><<<(int64_t(BH)*N+3)/4,128>>>((T*)k.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),BH,S,codes.shape[2],start,N,D);});",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:101",
+   "col": 29,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "NDArray pq=apa_spq1_rotate(q,r,k.shape[1],fmt==\"tq4\");",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:126",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],D=q.shape[3],KVH=codes.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:126",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],D=q.shape[3],KVH=codes.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:126",
+   "col": 56,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],D=q.shape[3],KVH=codes.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:126",
+   "col": 80,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],D=q.shape[3],KVH=codes.shape[1];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:129",
+   "col": 289,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:129",
+   "col": 992,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/packed_launcher.cuh:129",
+   "col": 1703,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "DISPATCH_FLOAT(q.dtype,T,{",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:118",
+   "col": 64,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "NDArray out(v.shape,v.dtype,v.device);int total=v.numel()/8;",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:119",
+   "col": 86,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "eb2b::values_dump<<<(total+127)/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)vs.data_ptr(),(uint8_t*)flags.data_ptr(),(eb2b::bf16*)out.data_ptr(),v.shape[2],total);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:133",
+   "col": 40,
+   "kind": "implicit",
+   "narrowing": "implicit to unsigned int",
+   "operand": null,
+   "text": "eb2b::quantize<<<v.numel()/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)scales.data_ptr(),v.numel()/128);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:133",
+   "col": 173,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "eb2b::quantize<<<v.numel()/128,128>>>((eb2b::bf16*)v.data_ptr(),(int8_t*)vi.data_ptr(),(float*)scales.data_ptr(),v.numel()/128);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:168",
+   "col": 20,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],KVH=k.shape[1],S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:168",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],KVH=k.shape[1],S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:168",
+   "col": 58,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],KVH=k.shape[1],S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:168",
+   "col": 76,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "int B=q.shape[0],H=q.shape[1],KVH=k.shape[1],S=k.shape[2];",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/apa_spo/eb2b.cuh:214",
+   "col": 81,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "spq6::bulk_mma_tq<128,2><<<grid,128>>>((float*)pq.data_ptr(),(uint8_t*)codes.data_ptr(),(float*)sc.data_ptr(),(float*)cb.data_ptr(),BS,CM,H,KVH,S,NC,codes.shape[2],scale);",
+   "class": "outside the registered glob (tensor_cuda/src/*.cu and *.cpp): an included .cuh header",
+   "check_or_reason": "listed as a residual for the lead (not in the registered glob)"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:837",
+   "col": 35,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "backward_gemm.run's int parameters (cuBLAS); matmul_operand_plan bounds them"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:837",
+   "col": 38,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "backward_gemm.run's int parameters (cuBLAS); matmul_operand_plan bounds them"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:837",
+   "col": 41,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "backward_gemm.run's int parameters (cuBLAS); matmul_operand_plan bounds them"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:837",
+   "col": 55,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "backward_gemm.run's int parameters (cuBLAS); matmul_operand_plan bounds them"
+  },
+  {
+   "site": "tensor_cuda/src/ops.cpp:837",
+   "col": 78,
+   "kind": "implicit",
+   "narrowing": "implicit to int",
+   "operand": null,
+   "text": "backward_gemm(device).run(op_b, n, m, k, alpha, bp, ldb, stride_b, ap, cp, batches);",
+   "class": "outside: the narrowed extent feeds only kernel or library arguments (no host division, modulo or launch dimension)",
+   "check_or_reason": "backward_gemm.run's int parameters (cuBLAS); matmul_operand_plan bounds them"
+  }
+ ]
+}

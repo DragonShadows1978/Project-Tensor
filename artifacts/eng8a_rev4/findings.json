@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ENG8AREV4-F01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 254,
+    "summary": "nan_to_num backward tests the current contents of shared Storage. An in-place write after forward can silently erase a finite input's gradient.",
+    "producing_path": "With a CUDA float32 leaf x = tc.tensor([2.], requires_grad=True), take y = x.nan_to_num(), then x.detach().fill_(float('inf')), then y.backward(). G and the forward-input rule give x.grad = [1]. H selects [0]. Reversing the finite and infinite values passes a gradient that should be zero.",
+    "evidence": "Source inference. ops.cpp:253-257,1378 and include/tc/core.h:113-119 share Storage. bindings.cpp:1942-1954 and kernels.cu:963-983,998 allow this write. autograd.cpp:237-249 seeds one and invokes the closure with no saved revision check. The public causal_pv example in REPORT.md loses a finite component too."
+  },
+  {
+    "id": "ENG8AREV4-F02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 257,
+    "summary": "Calling where_nd introduces a rank-8 ceiling in backward for an operation that accepted larger ranks in G.",
+    "producing_path": "x = tc.ones([0] + [1]*8, device='cpu', requires_grad=True). Call x.nan_to_num().backward(). H forward succeeds but backward raises a new where rank error. A one-element CUDA tensor of rank nine reaches the same guard.",
+    "evidence": "Build H empty.py, exit 0, reproduced 'where: rank 9 exceeds TC_MAX_DIMS=8' with rank eight as control. kernels.cu:1773 checks before :1789. G ops.cpp:254 passed g to autograd.cpp:90-92 and kernels.cu:1635-1636,1029-1040 clone equal shapes without this limit."
+  },
+  {
+    "id": "ENG8AREV4-F03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 264,
+    "summary": "Formatting the named refusal can replace an ordinary index failure with an unrelated exception.",
+    "producing_path": "Use an np.int64 subclass BadName with __index__ = None and a metaclass whose __name__ property raises RuntimeError('name lookup failed'). Pass BadName(4) in any of the three index positions with CPU tensors.",
+    "evidence": "Build H index2.py, exit 0. In each position line 262 raised TypeError, then line 264 raised RuntimeError: name lookup failed with TypeError as context and no explicit cause. G propagated the conversion TypeError. The required named TypeError was never built."
+  },
+  {
+    "id": "ENG8AREV4-F04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 263,
+    "summary": "The handler omits direct BaseException subclasses under R-K2's unqualified requirement.",
+    "producing_path": "Define StopIndex(BaseException) and an np.int64 subclass Stop whose __index__ raises StopIndex('bad index'). Pass Stop(4) in any index position. This is a caller-defined exception, independent of process interrupts.",
+    "evidence": "Build H index2.py, exit 0. All three cases propagated StopIndex: bad index with no cause before tensor work. Line 263 catches Exception only. orders/ENG8A_F3_REV3_FIXES.md:68-69 gives no exclusion. This gap persists from G."
+  },
+  {
+    "id": "ENG8AREV4-F05",
+    "severity": "NIT",
+    "file": "artifacts/eng8a_f3/CLEANUP_CENSUS.json",
+    "line": 312,
+    "summary": "The Build H Scope description still points to Build G's APA line.",
+    "producing_path": "Follow the Scope locator ops.cpp:1014 in the cleanup census against H. It lands on the replay flag declaration.",
+    "evidence": "ops.cpp:1014-1017 and OPERAND_CENSUS.txt:33-35,43 put the Scope at 1017 after the three added lines. The R-K4 classification and fixed_this_round are unaffected."
+  }
+]

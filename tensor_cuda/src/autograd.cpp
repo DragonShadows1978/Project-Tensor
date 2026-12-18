@@ -87,6 +87,8 @@ void Variable::accumulate_grad(const NDArray& g) {
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
+  DeferredStorageCheck pending("accumulate_grad", {{"grad", &grad}, {"g", &g}},  // ENG8H-F2 R-HG4
+                               grad.defined() && grad.numel() > 0);
   NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
   if (!grad.defined()) grad = gr;
   else grad = ew_binary(grad, gr, /*add=*/0);
@@ -111,8 +113,13 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
   v->requires_grad = req;
   v->op = op;
   if (req) {
+    // ENG8H-F3 R-HH2. Prior art: PyTorch autograd fixes a node's next edges at forward (collect_next_edges;
+    // unverified -- lead to check).
     for (auto& p : parents)
-      if (p.v && p.v->requires_grad) v->parents.push_back(p.v);
+      if (p.v) {
+        v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
+        v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2
+      }
     v->grad_fn = std::move(grad_fn);
   }
   return Tensor(v);
@@ -218,7 +225,7 @@ void Tensor::backward_impl(const NDArray* seed) {
     if (top.second < top.first->parents.size()) {
       Variable* p = top.first->parents[top.second].get();
       top.second++;
-      if (p && p->requires_grad && !visited.count(p)) {
+      if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {
         visited.insert(p);
         stack.push_back({p, 0});
       }
@@ -234,6 +241,20 @@ void Tensor::backward_impl(const NDArray* seed) {
     if (node->attached_vjp && !node->attached_vjp->callback)
       throw std::runtime_error(node->attached_vjp->prefix() + "callback already consumed");
 
+  // ENG8H-F2 R-HG5. Prior art: exception safety, the strong guarantee (Abrahams, 1998); snapshot and restore on
+  // unwind. Ours: the snapshot set.
+  std::vector<std::pair<Variable*, NDArray>> saved_grads;
+  {
+    std::unordered_set<Variable*> reached{v.get()};
+    std::vector<Variable*> todo{v.get()};
+    while (!todo.empty()) {
+      Variable* node = todo.back();
+      todo.pop_back();
+      if (!node->grad_fn || !visited.count(node)) saved_grads.emplace_back(node, node->grad);
+      for (const auto& p : node->parents)
+        if (p && reached.insert(p.get()).second) todo.push_back(p.get());
+    }
+  }
   try {
     if (seed) v->accumulate_grad(*seed);
     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));
@@ -252,6 +273,7 @@ void Tensor::backward_impl(const NDArray* seed) {
       node->grad = NDArray();
     }
   } catch (...) {
+    for (auto& s : saved_grads) s.first->grad = s.second;
     for (auto* node : order)
       if (node->grad_fn) node->grad = NDArray();
     throw;

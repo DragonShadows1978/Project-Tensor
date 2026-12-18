@@ -1,0 +1,33 @@
+{
+ "order": "orders/ENG8H_F3_REV3_FIXES.md GHH6",
+ "registered_utc": "2026-12-15T15:26:30.981576+00:00",
+ "marker_rule": "the mutated line writes 'ENG8H_MUTANT_LINE <id>' to stderr when it executes; a kill needs the registered assertion to fail on the mutant AND the marker in the killing row's captured stderr",
+ "base": "Build H's tree /tmp/eng8hf3_src_H (engine mutants, copied to /tmp/eng8hf3_mut/src, restored and sha-checked after each build); scripts/eng8h_gh0_lint.py (lint mutant, a patched copy under /tmp/eng8hf3_mut/mHH3/)",
+ "mutants": {
+  "mHH1": {
+   "mutation": "the rewind assigns S - append_rows again",
+   "file": "tensor_cuda/src/kernels.cu",
+   "old": "      workspace->valid_rows = std::min(restore.saved, k.shape[2] - profile_append_rows);  // ENG8H-F3 R-HH1; prior art: none known to me\n",
+   "new": "      { std::fprintf(stderr, \"ENG8H_MUTANT_LINE mHH1\\n\"); workspace->valid_rows = k.shape[2] - profile_append_rows; }\n",
+   "killing_row": "GHH1 R3-01 row: scripts/eng8hf3_rows.py r3_01_review_reset_zero_row_profile, judged by scripts/eng8hf3_gates.py ghh1 (R-HH1)",
+   "expected_failing_assertion": "valid_rows_after == valid_rows_before == 0 (observed 1 expected), and the next call's pack range equals the fresh workspace's (row0 1, nrows 1 against row0 0, nrows 2)"
+  },
+  "mHH2": {
+   "mutation": "traversal uses the parent's current flag again",
+   "file": "tensor_cuda/src/autograd.cpp",
+   "old": "      if (p && top.first->parent_active[top.second - 1] && p->requires_grad && !visited.count(p)) {\n",
+   "new": "      if (p && (std::fprintf(stderr, \"ENG8H_MUTANT_LINE mHH2\\n\"), true) && p->requires_grad && !visited.count(p)) {\n",
+   "also": "#include <cstdio> added after #include <atomic> (no behaviour)",
+   "killing_row": "GHH1 R3-02 rows: r3_02_thaw_frozen_parent and r3_02_consumed_vjp_inactive_edge, judged by scripts/eng8hf3_gates.py ghh1 (R-HH2)",
+   "expected_failing_assertion": "thaw: after_second['x'] is None (observed: x receives the old gradient); consumed: second == 'ok' (observed: 'attach_vjp(old): callback already consumed')"
+  },
+  "mHH3": {
+   "mutation": "the lint parser drops +++ lines again",
+   "file": "scripts/eng8h_gh0_lint.py",
+   "old": "        if ln.startswith(\"+\") and new_left > 0:\n",
+   "new": "        if ln.startswith(\"+++\") and new_left > 0:\n            sys.stderr.write(\"ENG8H_MUTANT_LINE mHH3\\n\")\n        elif ln.startswith(\"+\") and new_left > 0:\n",
+   "killing_row": "GHH1 R3-06 rows: scripts/eng8hf3_lint_rows.py p_added_pp_column0 and t_pp_column0_backward (G's tree), judged by scripts/eng8hf3_gates.py ghh1 (R-HH6)",
+   "expected_failing_assertion": "p_added_pp_column0 observed == [[202, '++v->data.offset;']] (observed []); t_pp_column0_backward verdict FAIL naming the line (observed PASS)"
+  }
+ }
+}

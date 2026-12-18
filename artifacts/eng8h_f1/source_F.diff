@@ -1,0 +1,174 @@
+diff --git a/tensor_cuda/include/tc/core.h b/tensor_cuda/include/tc/core.h
+index 35d2ab6d7..425fe9220 100644
+--- a/tensor_cuda/include/tc/core.h
++++ b/tensor_cuda/include/tc/core.h
+@@ -17,6 +17,7 @@
+ 
+ #include <cstdint>
+ #include <memory>
++#include <stdexcept>
+ #include <string>
+ #include <tuple>
+ #include <utility>
+@@ -726,7 +727,9 @@ void cuda_check_last(const char* where);
+ // (cudaGetErrorName) when `status` is not cudaSuccess. It checks the call's OWN returned status; it never reads or
+ // clears the last-error slot (cudaGetLastError could report an earlier error under this call's name: ENG4-F3).
+ void check_cuda_status(int status, const char* entry, const char* call);
+-// ENG8-H R-H1: refuse the first listed non-empty operand that is not on CUDA, naming the primitive and the operand.
++struct HostStorageRefusal : std::runtime_error {
++  using std::runtime_error::runtime_error;
++};
+ void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands);
+ 
+ // Release all device blocks held idle by the caching allocator back to the
+diff --git a/tensor_cuda/src/autograd.cpp b/tensor_cuda/src/autograd.cpp
+index be78f3be5..18ee14335 100644
+--- a/tensor_cuda/src/autograd.cpp
++++ b/tensor_cuda/src/autograd.cpp
+@@ -87,7 +87,10 @@ void Variable::accumulate_grad(const NDArray& g) {
+   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
+   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
+                                                    : "intermediate_gradient_accumulation") : "");
+-  if (grad.defined() && grad.numel() > 0) require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
++  if (grad.defined() && grad.numel() > 0 && g.numel() > 0 && g.device.is_cuda() &&  // ENG8H-F1 R-HF2 R-HF3
++      (g.shape == data.shape || (g.ndim() <= TC_MAX_DIMS && (g.dtype == DType::Float32 || g.dtype == DType::Float16 ||
++                                                              g.dtype == DType::BFloat16))))
++    require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});
+   NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
+   if (!grad.defined()) grad = gr;
+   else grad = ew_binary(grad, gr, /*add=*/0);
+@@ -235,6 +238,9 @@ void Tensor::backward_impl(const NDArray* seed) {
+     if (node->attached_vjp && !node->attached_vjp->callback)
+       throw std::runtime_error(node->attached_vjp->prefix() + "callback already consumed");
+ 
++  std::vector<std::pair<Variable*, NDArray>> leaf_grads;  // ENG8H-F1 R-HF4
++  for (auto* node : order)
++    if (!node->grad_fn) leaf_grads.emplace_back(node, node->grad);
+   try {
+     if (seed) v->accumulate_grad(*seed);
+     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));
+@@ -252,6 +258,11 @@ void Tensor::backward_impl(const NDArray* seed) {
+       // Free the temporary after its last use. Leaves retain their gradients.
+       node->grad = NDArray();
+     }
++  } catch (const HostStorageRefusal&) {
++    for (auto& leaf : leaf_grads) leaf.first->grad = leaf.second;  // ENG8H-F1 R-HF4
++    for (auto* node : order)
++      if (node->grad_fn) node->grad = NDArray();
++    throw;
+   } catch (...) {
+     for (auto* node : order)
+       if (node->grad_fn) node->grad = NDArray();
+diff --git a/tensor_cuda/src/kernels.cu b/tensor_cuda/src/kernels.cu
+index a89479965..641e0b29c 100644
+--- a/tensor_cuda/src/kernels.cu
++++ b/tensor_cuda/src/kernels.cu
+@@ -177,7 +177,7 @@ void check_cuda_status(int status, const char* entry, const char* call) {
+ void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {
+   for (const auto& op : operands)
+     if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())
+-      throw std::runtime_error(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
++      throw HostStorageRefusal(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");
+ }
+ void cuda_sync() {
+   // ENG5-S site 1 (ENG5-F1 P4, ENG5-REV1 F10): the synchronize's own returned status is checked (a later
+@@ -3093,6 +3093,9 @@ static NDArray apa_selective_splitk_dispatch(
+   auto launch = [&](auto dmax_tag, auto wcoop_tag) {
+     constexpr int DMAX = decltype(dmax_tag)::value;
+     constexpr bool WCOOP = decltype(wcoop_tag)::value;
++    require_cuda_storage("apa_selective_splitk_stats", {{"q", &q}, {"kq", &kq}, {"thr_ws", &thr_ws}});  // ENG8H-F1 R-HF3
++    require_cuda_storage("apa_selective_splitk_split", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"thr_ws", &thr_ws}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}});  // ENG8H-F1 R-HF3
++    require_cuda_storage("apa_selective_splitk_merge", {{"sinks", sinks}, {"part_m", &part_m}, {"part_l", &part_l}, {"part_acc", &part_acc}, {"out", &out}});  // ENG8H-F1 R-HF3
+     require_cuda_storage("apa_selective_splitk_stats", {{"q", &q}, {"kq", &kq}, {"thr_ws", &thr_ws}});
+     apa_selective_stats_kernel<T, DMAX, WCOOP><<<rows, threads>>>(
+         static_cast<T*>(q.data_ptr()), static_cast<T*>(kq.data_ptr()),
+@@ -3887,6 +3890,9 @@ std::tuple<NDArray, NDArray, NDArray> apa_selective_bwd(
+   if (v.shape[0] != B || v.shape[1] != KVH || v.shape[2] != S) throw std::runtime_error("apa_selective_bwd: v shape mismatch");
+   if (dO.shape[0] != B || dO.shape[1] != H || dO.shape[2] != L || dO.shape[3] != VD) throw std::runtime_error("apa_selective_bwd: dO shape mismatch");
+   NDArray dq({(int64_t)B,(int64_t)H,(int64_t)L,(int64_t)D}, q.dtype, q.device);
++  if (q.device.is_cuda() && (numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}) > 0 ||  // ENG8H-F1 R-HF3
++                             numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}) > 0))
++    require_cuda_storage("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}});
+   NDArray dk = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}, q.dtype, q.device);
+   NDArray dv = NDArray::zeros({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}, q.dtype, q.device);
+   const int64_t rows64 = saturating_extent_product({B, H, L});
+@@ -4975,6 +4981,7 @@ NDArray int4_linear_fused(const NDArray& x, const NDArray& packed,
+       // native-dtype staging: bf16/fp16 x needs K*2 bytes (fp32 K*4).
+       size_t shmem = (size_t)K * sizeof(T);
+       if (shmem <= 96 * 1024) {
++        require_cuda_storage("int4_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});  // ENG8H-F1 R-HF3
+         if (shmem > 48 * 1024) {
+           check_cuda_status(cudaFuncSetAttribute(int4_gemv_kernel<T>,
+                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
+@@ -5433,6 +5440,7 @@ NDArray intn_linear_fused(const NDArray& x, const NDArray& packed,
+     DISPATCH_FLOAT(x.dtype, T, {
+       size_t shmem = (size_t)K * sizeof(T);
+       if (shmem <= 96 * 1024) {
++        require_cuda_storage("intn_gemv", {{"x", &x}, {"packed", &packed}, {"scales", &scales}, {"zeros", zeros.numel() ? &zeros : nullptr}, {"out", &out}});  // ENG8H-F1 R-HF3
+         if (shmem > 48 * 1024) {
+           check_cuda_status(cudaFuncSetAttribute(intn_gemv_kernel<T>,
+                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
+@@ -5692,6 +5700,7 @@ static NDArray mxfp4_linear_launch(const NDArray& x,
+     DISPATCH_FLOAT(x.dtype, T, {
+       size_t shmem = (size_t)K * sizeof(T);
+       if (shmem <= 96 * 1024) {
++        require_cuda_storage(where, {{"x", &x}, {"blocks", &blocks}, {"scales", &scales}, {"out", &out}});  // ENG8H-F1 R-HF3
+         if (shmem > 48 * 1024) {
+           check_cuda_status(cudaFuncSetAttribute(mxfp4_gemv_kernel<T>,
+                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
+@@ -6028,6 +6037,9 @@ NDArray embedding_forward(const NDArray& weight, const NDArray& idx) {
+   NDArray out(os, weight.dtype, weight.device);
+   const int64_t n = out.numel();
+   if (!dev_idx && n == 0) return out;
++  if (dev_idx && row == 0) require_cuda_storage("embedding_fwd", {{"idx", &idx}});  // ENG8H-F1 R-HF2 R-HF3
++  if (dev_idx && row != 0)  // ENG8H-F1 R-HF2 R-HF3
++    DISPATCH_FLOAT(weight.dtype, T, { require_cuda_storage("embedding_fwd", {{"weight", &weight}, {"idx", &idx}, {"out", &out}}); });
+   EmbedIndexRecord* rec = dev_idx ? &embedding_index_record("embedding") : nullptr;
+   unsigned long long* bad = rec ? rec->dev : nullptr;
+   if (rec) rec->dirty = true;
+@@ -6114,7 +6126,8 @@ void axpy_(NDArray& param, const NDArray& other, double alpha) {
+                                bcast_shape_text(other.shape) + " broadcasts to " + bcast_shape_text(upd_shape) +
+                                ", which does not map element for element onto param; refused before any launch");
+   }
+-  require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}});
++  if (other.numel() > 0)  // ENG8H-F1 R-HF2
++    DISPATCH_FLOAT(other.dtype, T, { require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}}); });
+   NDArray upd = ew_binary(param, ew_scalar(other, alpha, 2, false), 0);
+   size_t bytes = param.numel() * dtype_size(param.dtype);
+   // ENG5-S site 8 (ENG5 S2): the in-place copy's own returned status is checked (a failed copy left `param` unchanged
+@@ -8481,6 +8494,8 @@ std::vector<float> apa_selective_attention_int4_profile(
+       profile_append_rows >= k.shape[2])
+     throw std::runtime_error(
+         "apa_int4_profile requires warmup>=0, repeats>0, 0<=append_rows<S");
++  if (workspace && profile_append_rows > 0)  // ENG8H-F1 R-HF1
++    require_cuda_storage("apa_int4_profile", {{"q", &q}, {"k", &k}, {"v", &v}, {"workspace.codes", &workspace->codes}, {"workspace.scales", &workspace->scales}});
+   auto rewind_append = [&]() {
+     if (workspace && profile_append_rows > 0)
+       workspace->valid_rows = k.shape[2] - profile_append_rows;
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index 0525b4173..91a422174 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -1176,6 +1176,9 @@ Tensor masked_fill(const Tensor& a, const Tensor& mask, double value) {
+     tc::check_meta_rank("masked_fill", std::max(mask.data().ndim(), a.data().ndim()),
+                         "mask " + text(mask.data().shape) + ", a " + text(a.data().shape));
+   }
++  if (a.device().is_cuda() && a.data().numel() > 0 &&  // ENG8H-F1 R-HF3
++      (a.dtype() == DType::Float32 || a.dtype() == DType::Float16 || a.dtype() == DType::BFloat16))
++    tc::require_cuda_storage("where", {{"c", &mask.data()}});
+   NDArray fill = NDArray::full(a.shape(), value, a.dtype(), a.device());
+   NDArray out = where_nd(mask.data(), fill, a.data());
+   NDArray m = mask.data();
+@@ -1361,6 +1364,12 @@ Tensor log_softmax(const Tensor& a, int axis) {
+   return sub(shifted, log(s));
+ }
+ Tensor cross_entropy(const Tensor& logits, const Tensor& onehot) {
++  const NDArray& lg = logits.data();
++  if (lg.device.is_cuda() && lg.ndim() >= 1 && lg.ndim() <= TC_MAX_DIMS &&  // ENG8H-F1 R-HF3
++      (lg.dtype == DType::Float32 || lg.dtype == DType::Float16 || lg.dtype == DType::BFloat16)) {
++    const int64_t rows = numel_of(Shape(lg.shape.begin(), lg.shape.end() - 1));
++    if (rows > 0 && (lg.shape.back() <= 1 || rows <= INT_MAX)) tc::require_cuda_storage("ew_binary", {{"a", &onehot.data()}});
++  }
+   Tensor ls = log_softmax(logits, -1);
+   Tensor per = sum(mul(onehot, ls), {-1}, false);
+   return mul_scalar(mean(per, {}, false), -1.0);

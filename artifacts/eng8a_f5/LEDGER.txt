@@ -1,0 +1,88 @@
+ENG8A-F5 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8A_F5_REV5_FIXES.md at 59fe8d62e; branch eng8a)
+
+11:13 EST  Read HOUSE_RULES, AGENTS.md, the order, ENG8A_F4_REV4_FIXES.md (mechanism doc), ENG8A-REV5 REPORT.md +
+       findings.json, F4's REPORT.md / LEDGER.txt and every scripts/eng8af4_*.py I copy or import.
+11:19  L01 preflight (preflight_L01.txt): python 3.12.3 (numpy 2.4.2), gcc/g++ 13.3.0, nvcc 12.6.85, cmake 3.28.3, bwrap
+       0.9.0, systemd 255, forge-gpu-run --status (halted, budget 600, rc 0). NVMe 41,547,329,536 B free, /
+       64,990,269,440 B, MemAvailable 24.8 GB. Stand-in control row on Build I's package: 1 passed. strace 6.8 and gdb 15.1
+       appended at 16:58 UTC (L56(a) slip: missing from the first pass).
+11:19  L58 census (L58_CENSUS.txt, 420 lines): tensor_cuda/tensor_cuda has none; test_eng8a_{stand_in,gpu}.py only read
+       CUDA_VISIBLE_DEVICES; test files that set it set "" (hidden) for their own children. No CPU row of mine imports a file
+       that exposes a GPU.
+11:20  HEAD's tensor_cuda/{src,include,tensor_cuda} archive equals BUILD_I.json's source map (49 files): HEAD = Build I.
+11:20  New stand-in rows (additions only, test_eng8a_stand_in.py +114/-0): CHILD_F5, run_row_f5, gm1_mask_taken,
+       gm1_backward_ran, test_gm1_hooked_toggle[A0|A1|B0|B1] (skip when grad mode is unchanged by the call, i.e. no hook)
+       and test_gm1_one_decision[on|off x grad|nograd]. Mask observable: nan_to_num's forward under the stand-in makes 1
+       launch / 1 allocation without the mask and 2 / 2 with it (RL1_FORWARD_WORK.json).
+11:21  scripts/eng8af5_hook.py (test-only hook, exact-anchor patches, writes only under /tmp/eng8af5_repro|_mut): sites A
+       (immediately before from_op; in I after the mask read) and B (immediately after from_op), and a result line
+       (registered, mask_defined). ENG8AF5_HOOK=<site><0|1> sets the process-wide mode there (tc::set_grad_enabled), as
+       another thread calling the C++ API would. Prior art: deterministic schedule forcing at an interleaving point (CHESS,
+       Musuvathi et al., 2008, by hand at one point here); unverified, lead to check "CHESS systematic concurrency testing".
+11:22-11:27  GM0 repro build: /tmp/eng8af5_repro/src = git archive HEAD (source map equal to Build I's), ops.cpp hooked (kind
+       I, b02e715b...), configure + build in its own scope (MemAvailable 29.1 GB): module 90463bbd...62d9; source map differs
+       from I's only in ops.cpp.
+11:27  L56(a) slip: the first GM0 row run failed at setup (pytest basetemp parent /tmp/eng8af5_pt absent); receipts moved to
+       cpu_rows/gm0.r0_slip and GM0_CPU_ROWS.r0_slip.json (not deleted); parent created; re-run.
+11:28  GM0 (GM0_CPU_ROWS.json, Build I hooked; Build I as control): A1 (mode off at entry, on at site A) -> hook lines
+       "site=A mode=0 mask_defined=0", "toggled site=A mode=1", "result registered=1 mask_defined=0"; y.requires_grad True;
+       forward 1 launch / 1 allocation (no mask); y.backward() ends the child with -11 (SIGSEGV). A0 -> mask taken (2/2),
+       registered=0 (the reverse waste). B0/B1 and the four one-decision rows pass. Build I: hooked rows skip, one-decision
+       rows pass. GM0_REPRODUCE_I_hooked.json: faulthandler "Fatal Python error: Segmentation fault" at the child's
+       y.backward() line; gdb: "Thread 1 received signal SIGSEGV", 5 frames inside the (stripped) engine module under
+       _PyObject_MakeTpCall. REV5-F01 reproduced.
+11:29  Product edit (R-M1), tensor_cuda/src/ops.cpp nan_to_num: a shared holder (std::make_shared<NDArray>) captured by the
+       closure; from_op first; `if (r.v->grad_fn) *finite = ew_unary(a.data(), U_ISFINITE);` before the return. No grad-mode
+       read in nan_to_num; the backward reads only the holder. +8/-6.
+11:29-11:34  Build J: tree /tmp/eng8af5_src_J (HEAD + ops.cpp + the stand-in test), configure + build in their own scopes:
+       module 18782f35...ba57, source map d35dc9ed...d554; differs from I's only in ops.cpp (b5b78c47...). Same single nvcc
+       warning as I (kernels.cu(4210) unused "lane"). Package tensor_cuda/build-eng8a/J/pkg.
+11:34  J hooked: hooked copy of the worktree ops.cpp (kind J, 0d93de07...) into /tmp/eng8af5_repro/src, incremental build:
+       module 467b182a...5dc4; source map differs from J's only in ops.cpp.
+11:35  GM1 (GM1_CPU_ROWS.json): J_hooked 8/8 pass (A1: registered=1 mask_defined=1, 2/2, backward ok; A0: registered=0,
+       1/1; B0: registered=1, mask taken after a mode change to off, backward ok; B1: registered=0, 1/1). J: 4 passed, 4
+       skipped (no hook). I: 4 passed, 4 skipped. I_hooked: A0, A1 fail; 6 pass.
+11:35  GM1 forward work (GM1_FORWARD_WORK.json, F4's probe child unchanged): I, J and J_hooked equal RL1_FORWARD_WORK.json's
+       Build I values in all three cases (requires grad 2/2; not requiring grad 1/1; requiring grad under no_grad 1/1). PASS.
+11:36  MUTANTS.json written 16:36:11 UTC, before any mutant ran (mM1: I's separate read restored ahead of from_op, the
+       registration-following decision removed; hook kind J applied after the mutation).
+11:36-11:39  mM1 build in /tmp/eng8af5_mut/build (fresh configure, own scopes): module afcef2e0...fc9d; differs from J and from
+       J_hooked only in ops.cpp; source restored and sha-checked.
+11:40  mM1 CPU: KILLED. test_gm1_hooked_toggle[A1]: "assert False == True where False = gm1_mask_taken(...)", child -11,
+       result registered=1 mask_defined=0; [A0]: "assert True == False", registered=0 mask_defined=1; marker
+       ENG8_MUTANT_LINE mM1 in both rows' stderr.
+11:40  scripts/eng8af5_suite.py (F4 copy; floor check now waits 20 min in 60 s steps). Tree /tmp/eng8af5_tree_J: 10,963
+       files; differs from F4's TREE_I in ops.cpp and test_eng8a_stand_in.py only.
+11:40-11:45  cpu99_J in its own scope (budget 380 s, finished in one part): 6351 IDs, 3184 passed / 2451 failed / 716
+       skipped, 298 s, the same collection error as I (test_selector_accuracy.py), 0 tree writes.
+11:45  Observed differences I (F4 cpu99_I) vs J: 8, all absent in I (4 hooked rows skipped, 4 one-decision rows passed).
+11:46  INTENDED_CHANGES.json written 16:46:09 UTC, before the verdict: gm2_cpu = the 8 observed IDs; gm3_gpu = F4's gl3_gpu (93
+       IDs carried) + the 8 (skipped with a GPU visible). GM2 verdict: PASS, 8 differences, all intended, 0 existing IDs
+       changed (GM2_CPU_COMPARE.json).
+11:47  GRAD_MODE_CENSUS.json (R-M2): 62 hits in tensor_cuda/src + include, each classified by exactly one rule. Split
+       decision: nan_to_num only (Build I ops.cpp:256), fixed; J has 0 reads inside nan_to_num. checkpoint_py
+       (bindings.cpp:148-149) listed as two reads whose closure state is taken on the from_op path, unchanged. Single-read
+       guards: 10 inference-only refusals (ops.cpp:486-638 at J, 484-636 at I), unchanged. from_op/attach_vjp excluded by
+       R-M2. Package reads outside the root listed: functional.py:167 and :194.
+11:48  SOURCE_MAP_COMPARE.json (GM5): J vs I, J_hooked vs J, I_hooked vs I, mM1 vs J: only ops.cpp each; worktree = J's map
+       (49 files); no ENG8AF5_HOOK / eng8af5_hook in J's ops.cpp (worktree and build tree); ENG8AF5_HOOK absent from J's and
+       I's module bytes, present in I_hooked's, J_hooked's and mM1's (control). PASS.
+11:49  GPU staging scripts: eng8af5_gpu_step.py, eng8af5_gpu_line.py, eng8af5_gpu_verdict.py, eng8af5_host_proof.py,
+       eng8af5_lease_side.py.
+11:50  HOST_PROOF.json: 24/24 step rows (gm3_J's 12 rows on I and on J) with entries ok, 0 child errors; host rows 48/48 as
+       expected (forward-mask rule passes all 12; backward-read fails the 6 in-place rows; identity fails all but rank9_one;
+       rank-limited raises on rank9/rank10); helpers ok; verdict driver as expected on the passing and failing sets.
+11:50  GPU_LINES.json staged (5 lines). LEASE_SIDE.json: gm3_J (12 rows, exit 0) and gpu_J_01 (suite part, runner exit 0,
+       one part of 284 s on the CPU lane: 3184/2451/716) under bwrap, no NVIDIA nodes, host-only lease-check stand-in,
+       tmpfs over artifacts/eng8a_f5/gpu, suite/gpu_J and /tmp/eng8af5_pt; each in its own scope. Empty folders
+       artifacts/eng8a_f5/gpu and suite/gpu_J created before the tmpfs mounts, as in F1-F4.
+11:57  Dry runs: 5/5 exit 78, budget 540 >= min, no governor or lease record (gpu_dry/).
+11:58  OPERAND_CENSUS.txt: package callers functional.py:159 and :192 (unchanged); test files calling Tensor.nan_to_num:
+       test_eng8a_gpu.py and test_eng8a_stand_in.py; consumer roots: GRM 0, Voice 0, GRAPA 104 (52 numpy, 52 binding-line
+       copies under artifacts/); 22 test files reach nan_to_num, all in the GM2 suite.
+11:59  source.diff (e5f21c81...), test_change.diff (d0f013a7...; 0 removed lines), COPIED_SCRIPTS.json. Scope audit (GM5): git
+       status shows only ops.cpp, the stand-in test, scripts/eng8af5_*, artifacts/eng8a_f5/, logs/eng8af5_* and
+       build-eng8a/J (plus artifacts/eng8a_f4/gpu/*/records, the lead's T23 lines); nothing under build-eng8a/{B,E,F,G,H,I},
+       tests/support, the package, include or orders is newer than 11:19; no __pycache__; scratch only /tmp/eng8af5_*. No
+       GPU use, no git writes, nothing deleted.
+Prior art: see the report's "Prior art" heading and each script's docstring / code-site tag. Deviations: see the report.

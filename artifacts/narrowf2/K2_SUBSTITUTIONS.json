@@ -1,0 +1,242 @@
+{
+ "source": "artifacts/narrowf2/k12/models_G.xml and rows_G/k2_sub_*.json (Build G source)",
+ "tests": {
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm1_D8c_group_size_1]": "passed",
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm2_D4_checks_K]": "passed",
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm3_D2_returns_bulk]": "passed",
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm4_blend_lo_minus_tid]": "passed",
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm5_blend_bound_lo]": "passed",
+  "tensor_cuda.tests.test_narrow_f2_models::test_k2_rev2_substitution_fails_its_model[gm6_gather_lo_mid]": "passed"
+ },
+ "rows": [
+  {
+   "substitution": "gm1_D8c_group_size_1",
+   "substituted_line": "\"D8c\": (*IN, \"K\", lambda v: intn_ops(K=v, gs=1 << 30) if v % (1 << 30) == 0 else intn_ops(K=v, gs=1),  # NARROWF2 gm1",
+   "markers": [
+    "NARROWF2 gm1"
+   ],
+   "model_failed": true,
+   "violations": [
+    [
+     4294967295,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ],
+    [
+     4294967301,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ]
+   ],
+   "first_failing_events": []
+  },
+  {
+   "substitution": "gm2_D4_checks_K",
+   "substituted_line": "\"G = K / group_size\", K);  // NARROWF2 gm2",
+   "markers": [
+    "NARROWF2 gm2"
+   ],
+   "model_failed": true,
+   "violations": [
+    [
+     2147483647,
+     "the operand's own check refuses a value that fits int"
+    ]
+   ],
+   "first_failing_events": []
+  },
+  {
+   "substitution": "gm3_D2_returns_bulk",
+   "substituted_line": "if (S > 2147483647) return bulk;  // NARROWF2 gm3\n  check_int_value(\"apa_blend_softmax\", \"S",
+   "markers": [
+    "NARROWF2 gm3"
+   ],
+   "model_failed": true,
+   "violations": [
+    [
+     2147483648,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ],
+    [
+     4294967295,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ],
+    [
+     4294967296,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ],
+    [
+     4294967301,
+     "the target check is not the first refusal (an earlier check refuses or an exit precedes it)"
+    ]
+   ],
+   "first_failing_events": []
+  },
+  {
+   "substitution": "gm4_blend_lo_minus_tid",
+   "substituted_line": "for (int64_t j = (int64_t)lo - tid; j < hi; j += nt) {  // NARROWF2 gm4\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+   "markers": [
+    "NARROWF2 gm4"
+   ],
+   "model_failed": true,
+   "violations": null,
+   "first_failing_events": [
+    [
+     2147483647,
+     0,
+     null,
+     [
+      {
+       "event": "index outside [0, S)",
+       "j_first": -255,
+       "j_last": 2147483393,
+       "S": 2147483647
+      }
+     ]
+    ],
+    [
+     2147483646,
+     0,
+     null,
+     [
+      {
+       "event": "index outside [0, S)",
+       "j_first": -255,
+       "j_last": 2147483393,
+       "S": 2147483646
+      }
+     ]
+    ],
+    [
+     2147483392,
+     0,
+     null,
+     [
+      {
+       "event": "index outside [0, S)",
+       "j_first": -255,
+       "j_last": 2147483137,
+       "S": 2147483392
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "substitution": "gm5_blend_bound_lo",
+   "substituted_line": "for (int64_t j = (int64_t)lo + tid; j < lo; j += nt) {  // NARROWF2 gm5\n      float a = fabsf(ld<T>(brow, j)); sum += a; sumsq += a*a;",
+   "markers": [
+    "NARROWF2 gm5"
+   ],
+   "model_failed": true,
+   "violations": null,
+   "first_failing_events": [
+    [
+     2147483647,
+     2147483646,
+     null,
+     [
+      {
+       "event": "loop interval differs from the registered interval",
+       "expected": [
+        2147483646,
+        2147483647
+       ],
+       "bound_evaluated": 2147483646,
+       "min_start": 2147483646,
+       "max_start": 2147483901
+      }
+     ]
+    ],
+    [
+     2147483647,
+     0,
+     null,
+     [
+      {
+       "event": "loop interval differs from the registered interval",
+       "expected": [
+        0,
+        2147483647
+       ],
+       "bound_evaluated": 0,
+       "min_start": 0,
+       "max_start": 255
+      }
+     ]
+    ],
+    [
+     2147483647,
+     0,
+     null,
+     [
+      {
+       "event": "loop interval differs from the registered interval",
+       "expected": [
+        0,
+        1073741823
+       ],
+       "bound_evaluated": 0,
+       "min_start": 0,
+       "max_start": 255
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "substitution": "gm6_gather_lo_mid",
+   "substituted_line": "lo = mid; else hi = mid; }  // NARROWF2 gm6",
+   "markers": [
+    "NARROWF2 gm6"
+   ],
+   "model_failed": true,
+   "violations": null,
+   "first_failing_events": [
+    [
+     2147483647,
+     null,
+     "right",
+     [
+      {
+       "event": "search does not converge within the step cap",
+       "cap": 31,
+       "lo": 2147483646,
+       "hi": 2147483647
+      }
+     ]
+    ],
+    [
+     2147483647,
+     null,
+     "split",
+     [
+      {
+       "event": "search does not converge within the step cap",
+       "cap": 31,
+       "lo": 715827882,
+       "hi": 715827883
+      }
+     ]
+    ],
+    [
+     2147483646,
+     null,
+     "right",
+     [
+      {
+       "event": "search does not converge within the step cap",
+       "cap": 31,
+       "lo": 2147483645,
+       "hi": 2147483646
+      }
+     ]
+    ]
+   ]
+  }
+ ],
+ "all_substitutions_fail_their_model": true,
+ "suite_counts": {
+  "passed": 124,
+  "failed": 0,
+  "skipped": 0
+ }
+}

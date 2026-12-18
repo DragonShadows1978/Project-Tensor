@@ -42,6 +42,7 @@ struct Variable {
   bool requires_grad = false;
   GradFn grad_fn;               // null for leaves
   std::vector<VarPtr> parents;  // inputs that this node depends on
+  std::vector<bool> parent_active;  // ENG8H-F3 R-HH2
   std::shared_ptr<AttachedVjp> attached_vjp;
   const char* op = "leaf";
   // Render-only derived state.  Entries are level-specific so an A/B switch

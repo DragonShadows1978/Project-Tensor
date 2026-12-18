@@ -175,28 +175,28 @@ NDArray im2col(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw)
   Shape os = {(int64_t)d.N, ckk, (int64_t)d.OH * d.OW};
   NDArray out(os, x.dtype, x.device);
   int64_t n = out.numel();
-  if (n) { DISP(x.dtype, T, { im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("im2col"); }
+  if (n) { DISP(x.dtype, T, { require_cuda_storage("im2col", {{"x", &x}, {"out", &out}}); im2col_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("im2col"); }
   return out;
 }
 NDArray col2im(const NDArray& cols, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
   ConvDims d = make_dims("col2im", x_shape, kh, kw, sh, sw, ph, pw);
   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, cols.device);
   int64_t n = cols.numel();
-  if (n) { DISP(cols.dtype, T, { col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("col2im"); }
+  if (n) { DISP(cols.dtype, T, { require_cuda_storage("col2im", {{"cols", &cols}, {"xgf", &xgf}}); col2im_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(cols.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("col2im"); }
   return xgf.astype(cols.dtype);
 }
 NDArray avgpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw) {
   ConvDims d = make_dims("avg_pool2d", x.shape, kh, kw, sh, sw, ph, pw);
   NDArray out({(int64_t)d.N, (int64_t)d.C, (int64_t)d.OH, (int64_t)d.OW}, x.dtype, x.device);
   int64_t n = out.numel();
-  if (n) { DISP(x.dtype, T, { avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("avgpool"); }
+  if (n) { DISP(x.dtype, T, { require_cuda_storage("avgpool", {{"x", &x}, {"out", &out}}); avgpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), d, n); }); cuda_check_last("avgpool"); }
   return out;
 }
 NDArray avgpool2d_bwd(const NDArray& g, const Shape& x_shape, int kh, int kw, int sh, int sw, int ph, int pw) {
   ConvDims d = make_dims("avg_pool2d backward", x_shape, kh, kw, sh, sw, ph, pw);
   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, g.device);
   int64_t n = g.numel();
-  if (n) { DISP(g.dtype, T, { avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("avgpool_bwd"); }
+  if (n) { DISP(g.dtype, T, { require_cuda_storage("avgpool_bwd", {{"g", &g}, {"xgf", &xgf}}); avgpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<float*>(xgf.data_ptr()), d, n); }); cuda_check_last("avgpool_bwd"); }
   return xgf.astype(g.dtype);
 }
 NDArray maxpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int pw, NDArray& argmax_out) {
@@ -205,13 +205,13 @@ NDArray maxpool2d(const NDArray& x, int kh, int kw, int sh, int sw, int ph, int 
   NDArray out(os, x.dtype, x.device);
   argmax_out = NDArray(os, DType::Int64, x.device);
   int64_t n = out.numel();
-  if (n) { DISP(x.dtype, T, { maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n); }); cuda_check_last("maxpool"); }
+  if (n) { DISP(x.dtype, T, { require_cuda_storage("maxpool", {{"x", &x}, {"argmax_out", &argmax_out}, {"out", &out}}); maxpool_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(x.data_ptr()), static_cast<T*>(out.data_ptr()), static_cast<int64_t*>(argmax_out.data_ptr()), d, n); }); cuda_check_last("maxpool"); }
   return out;
 }
 NDArray maxpool2d_bwd(const NDArray& g, const NDArray& argmax, const Shape& x_shape) {
   NDArray xgf = NDArray::zeros(x_shape, DType::Float32, g.device);
   int64_t n = g.numel();
-  if (n) { DISP(g.dtype, T, { maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n); }); cuda_check_last("maxpool_bwd"); }
+  if (n) { DISP(g.dtype, T, { require_cuda_storage("maxpool_bwd", {{"g", &g}, {"argmax", &argmax}, {"xgf", &xgf}}); maxpool_bwd_kernel<T><<<nblk(n), kT>>>(static_cast<T*>(g.data_ptr()), static_cast<int64_t*>(argmax.data_ptr()), static_cast<float*>(xgf.data_ptr()), n); }); cuda_check_last("maxpool_bwd"); }
   return xgf.astype(g.dtype);
 }
 

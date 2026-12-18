@@ -1,0 +1,31 @@
+--- scripts/eng8hf2_operand_census.py	2026-12-15 09:46:29.862982900 -0500
++++ scripts/eng8hf3_operand_census.py	2026-12-15 13:32:04.208654079 -0500
+@@ -1,10 +1,10 @@
+-"""ENG8H-F2 operand census (order: Mechanism & scope, L118): callers of the changed entries in the package, the engine
++"""ENG8H-F3 operand census (copy of scripts/eng8hf2_operand_census.py, patterns changed; order: Mechanism & scope, L118): callers of the changed entries in the package, the engine
+ sources, the tests and the three consumer roots (grep only), and every test file that calls a changed entry.
+ 
+-Usage (worktree root): python3 -B -P scripts/eng8hf2_operand_census.py <out.json>
++Usage (worktree root): python3 -B -P scripts/eng8hf3_operand_census.py <out.json>
+ 
+-Changed entries: _apa_int4_profile_stages (R-HG1), apa_selective_bwd (R-HG2/R-HG3), cross_entropy (R-HG2/R-HG3),
+-accumulate_grad and backward (R-HG4/R-HG5; Tensor::from_op's parent list feeds backward's snapshot).
++Changed entries: _apa_int4_profile_stages (R-HH1), backward and attach_vjp (R-HH2; Tensor::from_op records each edge's
++activity, which backward's traversal reads); cross_entropy (A1-2).
+ 
+ Prior art: grep-style call-site inventories (ENG3/ENG5/ENG8-H/ENG8H-F1 censuses, this repo); no other prior art known
+ to me.
+@@ -19,10 +19,10 @@
+              "/mnt/ForgeRealm/Project-Voice/engine"]
+ PATTERNS = {
+     "_apa_int4_profile_stages": r"_apa_int4_profile_stages\|apa_selective_attention_int4_profile",
+-    "apa_selective_bwd": r"apa_selective_bwd\b\|apa_selective_bwd(",
++    "backward": r"\.backward(\|backward_impl\|backward(",
++    "attach_vjp": r"attach_vjp",
++    "from_op": r"from_op(",
+     "cross_entropy": r"cross_entropy",
+-    "accumulate_grad": r"accumulate_grad",
+-    "backward": r"\.backward(",
+ }
+ 
+ 

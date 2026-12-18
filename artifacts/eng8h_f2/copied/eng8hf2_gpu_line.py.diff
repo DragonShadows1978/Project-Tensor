@@ -1,0 +1,172 @@
+1c1
+< """ENG8H-F1 staged GPU lines (adapted from scripts/eng8h_gpu_line.py): write GPU_LINES.json, preflight a line (outside
+---
+> """ENG8H-F2 staged GPU lines (adapted from scripts/eng8hf1_gpu_line.py): write GPU_LINES.json, preflight a line (outside
+4,7c4,7
+<   python3 -B -P scripts/eng8hf1_gpu_line.py stage              write artifacts/eng8h_f1/GPU_LINES.json
+<   python3 -B -P scripts/eng8hf1_gpu_line.py preflight <line>   L103 module check, line dir absent, suite tree present
+<   python3 -B -P scripts/eng8hf1_gpu_line.py dry <line>         FORGE_GPU_DRY_RUN=1 (exit 78) -> artifacts/eng8h_f1/gpu_dry/
+<   python3 -B -P scripts/eng8hf1_gpu_line.py run <line>         preflight, then the staged command; records forge's exit,
+---
+>   python3 -B -P scripts/eng8hf2_gpu_line.py stage              write artifacts/eng8h_f2/GPU_LINES.json
+>   python3 -B -P scripts/eng8hf2_gpu_line.py preflight <line>   L103 module check, line dir absent, suite tree present
+>   python3 -B -P scripts/eng8hf2_gpu_line.py dry <line>         FORGE_GPU_DRY_RUN=1 (exit 78) -> artifacts/eng8h_f2/gpu_dry/
+>   python3 -B -P scripts/eng8hf2_gpu_line.py run <line>         preflight, then the staged command; records forge's exit,
+9,11c9,11
+< Each line's command is exactly `forge-gpu-run --min <s> --max 540 --label eng8hf1-<line> -- timeout <s>s python3 -B -P
+< scripts/eng8hf1_gpu_step.py <line>`, run from the worktree root. Exit 124 is a timeout, never a pass; 75/76/124 may be
+< retried after the lead moves the attempt's receipts to artifacts/eng8h_f1/gpu/<line>.attempt<k>/.
+---
+> Each line's command is exactly `forge-gpu-run --min <s> --max 540 --label eng8hf2-<line> -- timeout <s>s python3 -B -P
+> scripts/eng8hf2_gpu_step.py <line>`, run from the worktree root. Exit 124 is a timeout, never a pass; 75/76/124 may be
+> retried after the lead moves the attempt's receipts to artifacts/eng8h_f2/gpu/<line>.attempt<k>/.
+13c13
+< Prior art: ENG5/ENG6/ENG8-A/ENG8-H GPU line wrappers (this repo). No other prior art known to me.
+---
+> Prior art: ENG5/ENG6/ENG8-A/ENG8-H/ENG8H-F1 GPU line wrappers (this repo). No other prior art known to me.
+26,27c26
+< RECEIPTS = {"B": "artifacts/eng8h/build/BUILD_B.json", "E": "artifacts/eng8h/build/BUILD_E.json",
+<             "F": "artifacts/eng8h_f1/build/BUILD_F.json"}
+---
+> RECEIPTS = {"F": "artifacts/eng8h_f1/build/BUILD_F.json", "G": "artifacts/eng8h_f2/build/BUILD_G.json"}
+33,34c32,33
+<         "gh5_F": dict(small, gate="GHF8 GH5 (with R-HF5's two mixed matmul rows)",
+<                       expect="Build F only: each of the 21 rows (scripts/eng8hf1_gpu_step.py GH5_ROWS) raises exactly its "
+---
+>         "gh5_G": dict(small, gate="GHG5 GH5 on G",
+>                       expect="Build G only: each of the 21 rows (scripts/eng8hf2_gpu_step.py GH5_ROWS) raises exactly its "
+37,41c36,42
+<                       estimate_s="30 (ENG8-H's gh5_E: 30 s for 19 rows)"),
+<         "cost_BEF": dict(small, gate="GHF8 GH9 cost (report only, no bar)",
+<                          expect="interleaved B, E, F, B, E, F children: decode-cell (apa_selective_attention L=1, "
+<                                 "S=4096, bf16) and GEMV-cell (int4_linear_fused M=1, N=K=4096) median ms",
+<                          estimate_s="6 (ENG8-H's cost_BE: 4 s for 4 children)"),
+---
+>                       estimate_s="30 (F's gh5_F in T22, 21 rows)"),
+>         "cost_FG": dict(small, gate="GHG5 GH9 cost and R-HG5 snapshot cost (report only, no bar)",
+>                         expect="interleaved F, G, F, G, F, G children: decode-cell (apa_selective_attention L=1, S=4096, "
+>                                "bf16) and GEMV-cell (int4_linear_fused M=1, N=K=4096) forward medians, and the two "
+>                                "backward cells' median Tensor.backward() wall time",
+>                         estimate_s="40 (F1's cost_BEF: 6 s for 6 children of two forward cells; the backward cells add "
+>                                    "70 backward calls per child)"),
+44,45c45,47
+<         out[f"gpu_F_{i:02d}"] = {"min": 480, "timeout": 500, "peak_host_bytes": 6 * GIB, "gate": "GHF8 GH7",
+<                                  "expect": "one budgeted part (200 s) of series gpu_F; a line after the series "
+---
+>         out[f"gpu_G_{i:02d}"] = {"min": 480, "timeout": 500, "peak_host_bytes": 6 * GIB,
+>                                  "gate": "GHG5 suite per test ID, F against G",
+>                                  "expect": "one budgeted part (200 s) of series gpu_G; a line after the series "
+47c49
+<                                  "estimate_s": "<= 470 (ENG8-H's gpu_E parts ran 214, 209 and 149 s inside the step's "
+---
+>                                  "estimate_s": "<= 470 (F's gpu_F parts in T22 ran 202, 202 and 84 s inside the step's "
+50,53c52,55
+<         l["command"] = (f"forge-gpu-run --min {l['min']} --max 540 --label eng8hf1-{name} -- timeout {l['timeout']}s "
+<                         f"python3 -B -P scripts/eng8hf1_gpu_step.py {name}")
+<         l["write_once"] = [f"artifacts/eng8h_f1/gpu/{name}/"] + (
+<             ["artifacts/eng8h_f1/suite/gpu_F/part_<n>/", "/tmp/eng8hf1_pt/gpu_F_<n>/ (pytest basetemp)"]
+---
+>         l["command"] = (f"forge-gpu-run --min {l['min']} --max 540 --label eng8hf2-{name} -- timeout {l['timeout']}s "
+>                         f"python3 -B -P scripts/eng8hf2_gpu_step.py {name}")
+>         l["write_once"] = [f"artifacts/eng8h_f2/gpu/{name}/"] + (
+>             ["artifacts/eng8h_f2/suite/gpu_G/part_<n>/", "/tmp/eng8hf2_pt/gpu_G_<n>/ (pytest basetemp)"]
+55,56c57,58
+<             ["/tmp/eng8hf1_gpu_shim/, /tmp/eng8hf1_gpu_tmp/ (probe scratch, rewritten)"] if name == "gh5_F" else [])
+<         l["preflight"] = f"python3 -B -P scripts/eng8hf1_gpu_line.py preflight {name}"
+---
+>             ["/tmp/eng8hf2_gpu_shim/, /tmp/eng8hf2_gpu_tmp/ (probe scratch, rewritten)"] if name == "gh5_G" else [])
+>         l["preflight"] = f"python3 -B -P scripts/eng8hf2_gpu_line.py preflight {name}"
+62c64
+<     if name == "gh5_F":
+---
+>     if name == "gh5_G":
+64c66
+<                 "eng8hf1_gpu_verdict.py GH5 checks, driven on the stand-in rows and on constructed pass/fail results "
+---
+>                 "eng8hf2_gpu_verdict.py GH5 checks, driven on the stand-in rows and on constructed pass/fail results "
+66,70c68,72
+<     if name == "cost_BEF":
+<         return ["COST_CHILD timing loop and median, driven under the stand-in on B, E and F (HOST_PROOF.json), and "
+<                 "eng8hf1_gpu_verdict.gh9 on a constructed result"]
+<     return ["eng8hf1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F / cpuempty_F series) and "
+<             "eng8hf1_compare.py --gate --lane gpu, driven on a constructed gpu_F series (HOST_PROOF.json)"]
+---
+>     if name == "cost_FG":
+>         return ["COST_CHILD timing loops and medians (forward and backward cells), driven under the stand-in on F and "
+>                 "G (HOST_PROOF.json), and eng8hf2_gpu_verdict.gh9 on a constructed result"]
+>     return ["eng8hf2_suite.py per-ID plugin and merge (driven on CPU by the cpu99_G / cpuempty_G series) and "
+>             "eng8hf2_compare.py --gate --lane gpu, driven on a constructed gpu_G series (HOST_PROOF.json)"]
+75,80c77,82
+<             "how_to_run": "python3 -B -P scripts/eng8hf1_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+<             "after_all": ["python3 -B -P scripts/eng8hf1_gpu_verdict.py   (GH5 and the GH9 cost summary -> "
+<                           "artifacts/eng8h_f1/GPU_VERDICT.json)",
+<                           "python3 -B -P scripts/eng8hf1_compare.py artifacts/eng8h/suite/gpu_E "
+<                           "artifacts/eng8h_f1/suite/gpu_F artifacts/eng8h_f1/GHF8_GH7_GPU_COMPARE.json --gate --lane gpu"],
+<             "order": "gh5_F and cost_BEF first; then gpu_F_01.. until series gpu_F is complete (ENG8-H's gpu_E took 3 "
+---
+>             "how_to_run": "python3 -B -P scripts/eng8hf2_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+>             "after_all": ["python3 -B -P scripts/eng8hf2_gpu_verdict.py   (GH5 and the GH9 / snapshot cost summary -> "
+>                           "artifacts/eng8h_f2/GPU_VERDICT.json)",
+>                           "python3 -B -P scripts/eng8hf2_compare.py artifacts/eng8h_f1/suite/gpu_F "
+>                           "artifacts/eng8h_f2/suite/gpu_G artifacts/eng8h_f2/GHG5_GPU_COMPARE.json --gate --lane gpu"],
+>             "order": "gh5_G and cost_FG first; then gpu_G_01.. until series gpu_G is complete (F's gpu_F took 3 "
+82,83c84,85
+<             "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8h_f1/gpu/<line>/ to "
+<                      "artifacts/eng8h_f1/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded "
+---
+>             "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8h_f2/gpu/<line>/ to "
+>                      "artifacts/eng8h_f2/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded "
+89c91
+<     with open(os.path.join(ROOT, "artifacts/eng8h_f1/GPU_LINES.json"), "w") as f:
+---
+>     with open(os.path.join(ROOT, "artifacts/eng8h_f2/GPU_LINES.json"), "w") as f:
+107,110c109,112
+<     if os.path.exists(os.path.join(ROOT, "artifacts/eng8h_f1/gpu", name)):
+<         raise SystemExit(f"REFUSED: artifacts/eng8h_f1/gpu/{name} exists (write-once)")
+<     if name.startswith("gpu_F_"):
+<         subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf1_suite.py"), "tree", "F"],
+---
+>     if os.path.exists(os.path.join(ROOT, "artifacts/eng8h_f2/gpu", name)):
+>         raise SystemExit(f"REFUSED: artifacts/eng8h_f2/gpu/{name} exists (write-once)")
+>     if name.startswith("gpu_G_"):
+>         subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf2_suite.py"), "tree", "G"],
+112,115c114,117
+<         return {"tree": "/tmp/eng8hf1_tree_F", "module": preflight_arm("F")}
+<     if name == "cost_BEF":
+<         return {a: preflight_arm(a) for a in ("B", "E", "F")}
+<     return preflight_arm("F")
+---
+>         return {"tree": "/tmp/eng8hf2_tree_G", "module": preflight_arm("G")}
+>     if name == "cost_FG":
+>         return {a: preflight_arm(a) for a in ("F", "G")}
+>     return preflight_arm("G")
+119c121
+<     l = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f1/GPU_LINES.json")))["lines"][name]
+---
+>     l = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f2/GPU_LINES.json")))["lines"][name]
+121c123
+<     log = f"/tmp/eng8hf1_tmp/fgr_dry_{name}.log"
+---
+>     log = f"/tmp/eng8hf2_tmp/fgr_dry_{name}.log"
+132,133c134,135
+<     os.makedirs(os.path.join(ROOT, "artifacts/eng8h_f1/gpu_dry"), exist_ok=True)
+<     with open(os.path.join(ROOT, "artifacts/eng8h_f1/gpu_dry", name + ".json"), "w") as f:
+---
+>     os.makedirs(os.path.join(ROOT, "artifacts/eng8h_f2/gpu_dry"), exist_ok=True)
+>     with open(os.path.join(ROOT, "artifacts/eng8h_f2/gpu_dry", name + ".json"), "w") as f:
+140c142
+<     l = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f1/GPU_LINES.json")))["lines"][name]
+---
+>     l = json.load(open(os.path.join(ROOT, "artifacts/eng8h_f2/GPU_LINES.json")))["lines"][name]
+142c144
+<     log = os.path.join(ROOT, f"logs/eng8hf1_gpu_{name}.log")
+---
+>     log = os.path.join(ROOT, f"logs/eng8hf2_gpu_{name}.log")
+145c147
+<     res_path = os.path.join(ROOT, "artifacts/eng8h_f1/gpu", name, "RESULT.json")
+---
+>     res_path = os.path.join(ROOT, "artifacts/eng8h_f2/gpu", name, "RESULT.json")
+150c152
+<     with open(os.path.join(ROOT, "artifacts/eng8h_f1/gpu", name, "LINE_RUN.json"), "w") as f:
+---
+>     with open(os.path.join(ROOT, "artifacts/eng8h_f2/gpu", name, "LINE_RUN.json"), "w") as f:

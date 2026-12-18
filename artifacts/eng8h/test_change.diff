@@ -1,0 +1,517 @@
+diff --git a/tensor_cuda/tests/test_bwdf1_zero_extent.py b/tensor_cuda/tests/test_bwdf1_zero_extent.py
+index 0cbb10fbd..60298fbe1 100644
+--- a/tensor_cuda/tests/test_bwdf1_zero_extent.py
++++ b/tensor_cuda/tests/test_bwdf1_zero_extent.py
+@@ -407,7 +407,8 @@ def test_cpu_z3_zero_axis_gradient_reaches_the_sum():
+     with pytest.raises(RuntimeError) as e:
+         z.backward()
+     assert "element count mismatch" not in str(e.value), str(e.value)
+-    assert "CUDA error at reduce" in str(e.value), str(e.value)
++    assert ("CUDA error at reduce" in str(e.value) or  # ENG8-H R-H6
++            re.fullmatch(r"reduce\w*: \S+ must be a CUDA tensor \(got host storage\)", str(e.value))), str(e.value)
+ 
+ 
+ # --------------------------------------------------------------------------------------------------- H3 (core)
+diff --git a/tensor_cuda/tests/test_bwdf2_fixes.py b/tensor_cuda/tests/test_bwdf2_fixes.py
+index 7d17cc201..1c72322f5 100644
+--- a/tensor_cuda/tests/test_bwdf2_fixes.py
++++ b/tensor_cuda/tests/test_bwdf2_fixes.py
+@@ -21,6 +21,7 @@ named in artifacts/bwdf1/f2/MUTANTS_F2.json kill n01, n02, n03, n06). Ours: the
+ """
+ import json
+ import os
++import re
+ import shutil
+ import subprocess
+ import sys
+@@ -283,8 +284,12 @@ def verdict(row, r):
+             return f"{r['calls']} CUDA calls: {r['by_function']}"
+         return None
+     if kind == "preflight":
+-        if r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or \
+-                "no CUDA-capable device" not in r["message"]:
++        steps = [want[0][len("CUDA error at "):]] + (["axpy_"] if rid.startswith("f12-axpy") else [])  # ENG8-H R-H6
++        guarded = r["raised"] == "RuntimeError" and any(  # ENG8-H R-H6
++            re.fullmatch(re.escape(op) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", r["message"] or "")
++            for op in steps)
++        if not guarded and (r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or
++                            "no CUDA-capable device" not in r["message"]):
+             return f"did not reach the device step: {r['raised']}: {r.get('message')}"
+         if flags.get("no_alloc"):
+             bad = {k: v for k, v in r["by_function"].items() if k in ("cudaMalloc", "cudaMallocAsync",
+diff --git a/tensor_cuda/tests/test_eng4_matmul.py b/tensor_cuda/tests/test_eng4_matmul.py
+index 395bf6974..daf5b7873 100644
+--- a/tensor_cuda/tests/test_eng4_matmul.py
++++ b/tensor_cuda/tests/test_eng4_matmul.py
+@@ -167,7 +167,8 @@ def test_g1_accepted_controls_reach_the_gemm(case):
+     a, b = host(sa), host(sb)
+     with pytest.raises(RuntimeError) as err:
+         tc.matmul(a, b, trans_b=tb)
+-    assert str(err.value).startswith("CUDA error at matmul: "), str(err.value)
++    assert (str(err.value).startswith("CUDA error at matmul: ") or  # ENG8-H R-H6
++            re.fullmatch(r"matmul: \S+ must be a CUDA tensor \(got host storage\)", str(err.value))), str(err.value)
+ 
+ 
+ UNLISTED = [np.float64, np.int32, np.uint16]
+diff --git a/tensor_cuda/tests/test_eng6_operand_contracts.py b/tensor_cuda/tests/test_eng6_operand_contracts.py
+index d232d42c7..65c48f013 100644
+--- a/tensor_cuda/tests/test_eng6_operand_contracts.py
++++ b/tensor_cuda/tests/test_eng6_operand_contracts.py
+@@ -12,6 +12,7 @@ Prior art: LD_PRELOAD + dlsym(RTLD_NEXT) call counting (ENG3's counter, this rep
+ import hashlib
+ import json
+ import os
++import re
+ import subprocess
+ import sys
+ 
+@@ -131,10 +132,29 @@ def test_g1_empty_no_calls(key, e_rows):
+     assert e.get("values", {}).get("nbytes") == 0 and e["cuda_calls"] == 0, (key, e)
+ 
+ 
++HOST_LAUNCH = {  # ENG8-H R-H6 (A1-2): Build B's recorded host launch; Build E refuses at the same step
++    "apa_selective_attention-f3_splitk_parts_65535_admitted", "apa_selective_attention_sink-f3_splitk_parts_65535_admitted",
++    "avg_pool2d-admitted", "col2im-admitted", "embedding-admitted", "embedding-admitted_rank1_weight",
++    "fused_sdpa_noncausal-f3_Lq_intmax_heavy", "gated_delta_step-admitted", "im2col-admitted", "int4_dequant-admitted",
++    "int4_dequant-admitted_gs_eq_K", "int4_dequant-admitted_symmetric", "int4_linear-admitted",
++    "int4_linear-admitted_gs_eq_K", "int4_linear-admitted_symmetric", "int4_linear_fused-admitted",
++    "int4_linear_fused-admitted_gs_eq_K", "int4_linear_fused-admitted_symmetric", "kv_int4_pack-admitted",
++    "kv_int4_unpack-admitted", "max_pool2d-admitted", "mxfp4_linear-admitted"}
++
++
++def _guard_at_b_step(e, b):
++    m = re.match(r"CUDA error at (.+?): ", b.get("message") or "")
++    return bool(m) and e.get("cuda_calls", 0) <= b.get("cuda_calls", 0) and bool(
++        re.fullmatch(re.escape(m.group(1)) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", e.get("message") or ""))
++
++
+ @pytest.mark.parametrize("key", SAME)
+ def test_g1_admitted_unchanged(key, e_rows, b_rows):
+     e, b = e_rows[key], b_rows[key]
++    guarded = key in HOST_LAUNCH and _guard_at_b_step(e, b)  # ENG8-H R-H6
+     for k in ("outcome", "exc_type", "message", "result", "cuda_calls"):
++        if guarded and k in ("message", "cuda_calls"):  # ENG8-H R-H6
++            continue
+         assert e.get(k) == b.get(k), (key, k, b.get(k), e.get(k))
+ 
+ 
+diff --git a/tensor_cuda/tests/test_eng8h_host_guard.py b/tensor_cuda/tests/test_eng8h_host_guard.py
+new file mode 100644
+index 000000000..39ff5c531
+--- /dev/null
++++ b/tensor_cuda/tests/test_eng8h_host_guard.py
+@@ -0,0 +1,219 @@
++"""ENG8-H CPU rows: a CUDA call that would receive the storage of a non-empty host tensor is refused first, naming the
++primitive and the operand, with no launch, copy or cuBLAS call; empty operands are not checked; in-place entries leave
++their CUDA operands' bytes and revisions unchanged; a refusal leaves the next launch working.
++
++Each row runs in its own child interpreter on the tensor_cuda package this pytest process imported, with the GPU hidden
++and the host-memory runtime stand-in tests/support/eng8h_fakert.c preloaded (CUDA-labelled tensors are host memory;
++launches and cuBLAS calls are counted, not executed). ENG8H_ROW_RECORD_DIR, when set, receives each row as <row>.json.
++The source rows apply scripts/eng8h_gh0_lint.py's statement rule to this package's sources when both are present.
++
++Prior art: LD_PRELOAD interposition (ENG3/ENG5 counters, ENG8 S0/ENG8-A stand-in, this repo); library-level fault
++injection (LFI, Marinescu and Candea, 2009; unverified -- lead to check).
++"""
++import json
++import os
++import shutil
++import subprocess
++import sys
++
++import pytest
++
++import tensor_cuda as tc
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++SRC = os.path.join(HERE, "support", "eng8h_fakert.c")
++PKG_PARENT = os.path.dirname(os.path.dirname(os.path.abspath(tc.__file__)))
++HIDDEN = os.environ.get("CUDA_VISIBLE_DEVICES") in ("", "99")
++CUDA_INCLUDE = next((d for d in ("/usr/local/cuda-12.6/include", "/usr/local/cuda/include")
++                     if os.path.exists(os.path.join(d, "cuda_runtime_api.h"))), None)
++REFUSAL = "{}: {} must be a CUDA tensor (got host storage)"
++
++CHILD = r'''
++import ctypes, hashlib, json, os, sys
++sys.path.insert(0, sys.argv[1])
++import numpy as np
++import tensor_cuda as tc
++L = ctypes.CDLL(None)
++for n in ("eng8_launch", "eng8_calls", "eng8h_blas_calls", "eng8_alloc"):
++    getattr(L, n).restype = ctypes.c_ulong
++row = sys.argv[2]
++rec = {"row": row, "module": os.path.realpath(tc._C.__file__)}
++RNG = np.random.default_rng(20261214)
++def H(shape, dtype="float32"):
++    a = RNG.standard_normal(shape).astype(np.float32)
++    t = tc._C.tensor(a, "cpu", False)
++    return t if dtype == "float32" else t.astype(dtype)
++def C(shape, dtype="float32"):
++    return tc._C._core_to(H(shape, dtype), "cuda")
++def I(values, device):
++    t = tc._C.tensor(np.asarray(values, np.int64), "cpu", False)
++    return t if device == "cpu" else tc._C._core_to(t, "cuda")
++def state(t):
++    h = tc._C._core_to(t, "cpu") if t.device != "cpu" else t
++    a = np.ascontiguousarray(h.astype("float32").numpy() if h.dtype == "bfloat16" else h.numpy())
++    return {"sha256": hashlib.sha256(a.tobytes()).hexdigest(), "revision": int(t.revision),
++            "nonzero": int(np.count_nonzero(a)), "distinct": int(np.unique(a).size)}
++def work():
++    return {"launch": L.eng8_launch(0) + L.eng8_launch(1), "blas": L.eng8h_blas_calls(), "calls": L.eng8_calls()}
++def step(name, fn, watch=()):
++    before = [state(t) for t in watch]
++    w0 = work()
++    try:
++        fn()
++        out = {"outcome": "ok"}
++    except Exception as e:
++        out = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
++    w1 = work()
++    out["launches"] = w1["launch"] - w0["launch"]
++    out["blas_calls"] = w1["blas"] - w0["blas"]
++    out["watch_before"] = before
++    out["watch_after"] = [state(t) for t in watch]
++    rec[name] = out
++def after():
++    a = C((4,))
++    step("after_add", lambda: a + a)
++if row == "control":
++    after()
++elif row == "relu_host":
++    a = H((2, 3)); step("call", lambda: a.relu())
++elif row == "matmul_host":
++    a, b = H((2, 3)), H((3, 2)); step("call", lambda: tc._C.matmul(a, b))
++elif row == "add_b_host":
++    a, b = C((2, 3)), H((2, 3)); step("call", lambda: a + b); after()
++elif row == "add_a_host":
++    a, b = H((2, 3)), C((2, 3)); step("call", lambda: a + b); after()
++elif row == "where_cond_host":
++    c, x, y = H((2, 3)), C((2, 3)), C((2, 3)); step("call", lambda: tc._C.where(c, x, y)); after()
++elif row == "gather_index_host":
++    a, ix = C((2, 3)), I([[0], [1]], "cpu"); step("call", lambda: a.gather(1, ix)); after()
++elif row == "embedding_idx_host":
++    w, ix = C((4, 3)), I([0, 2], "cpu"); step("call", lambda: tc._C.embedding(w, ix)); after()
++elif row == "adam_grad_host":
++    p, g, m, v = C((2, 3)), H((2, 3)), C((2, 3)), C((2, 3))
++    step("call", lambda: tc._C.adam_step(p, g, m, v, 1e-3, 0.9, 0.999, 1e-8, 1, 0.0, False), watch=(p, m, v))
++elif row == "adam_param_host":
++    p, g, m, v = H((2, 3)), C((2, 3)), C((2, 3)), C((2, 3))
++    step("call", lambda: tc._C.adam_step(p, g, m, v, 1e-3, 0.9, 0.999, 1e-8, 1, 0.0, False), watch=(g, m, v))
++elif row == "axpy_other_host":
++    p, o = C((2, 3)), H((2, 3)); step("call", lambda: tc._C.axpy_(p, o, 0.5), watch=(p,)); after()
++elif row == "axpy_param_host":
++    p, o = H((2, 3)), C((2, 3)); step("call", lambda: tc._C.axpy_(p, o, 0.5), watch=(o,)); after()
++elif row == "scale_param_host":
++    p = H((2, 3)); step("call", lambda: tc._C.scale_(p, 2.0))
++elif row == "int4_empty_zeros_sentinel":
++    K, N = 128, 2
++    x = C((1, K), "float16")
++    pk = tc._C._core_to(tc._C.tensor(np.zeros((N, K // 2), np.uint8), "cpu", False), "cuda")
++    s = C((N, 1), "float16"); z = H((0,), "float16")
++    step("call", lambda: tc._C.int4_linear_fused(x, pk, s, z, 128))
++elif row == "blend_sink_empty_rank":
++    bulk, rank, sinks = H((1, 1, 1, 0)), H((1, 1, 1, 0)), C((1,))
++    step("call", lambda: tc._C.apa_blend_softmax_sink(bulk, rank, sinks, 1.0, 0, 0, 0))
++elif row == "empty_host_relu":
++    a = H((0, 3)); step("call", lambda: a.relu())
++print(json.dumps(rec))
++'''
++
++
++@pytest.fixture(scope="module")
++def stand_in(tmp_path_factory):
++    cc = shutil.which("gcc") or shutil.which("cc")
++    if not HIDDEN or cc is None or CUDA_INCLUDE is None:
++        pytest.skip("stand-in rows run only with the GPU hidden, a C compiler and the CUDA headers")
++    so = tmp_path_factory.mktemp("eng8h_fakert") / "eng8h_fakert.so"
++    subprocess.run([cc, "-O1", "-fPIC", "-shared", "-I" + CUDA_INCLUDE, "-o", str(so), SRC], check=True, timeout=120)
++    return str(so)
++
++
++def run_row(stand_in, row):
++    env = dict(os.environ, LD_PRELOAD=stand_in, TC_APA_SP="1", PYTHONDONTWRITEBYTECODE="1")
++    p = subprocess.run([sys.executable, "-B", "-P", "-c", CHILD, PKG_PARENT, row], env=env, capture_output=True,
++                       text=True, timeout=300)
++    assert p.returncode == 0, (row, p.returncode, p.stderr[-2000:])
++    rec = json.loads(p.stdout.strip().splitlines()[-1])
++    out = os.environ.get("ENG8H_ROW_RECORD_DIR")
++    if out:
++        os.makedirs(out, exist_ok=True)
++        with open(os.path.join(out, row + ".json"), "w") as f:
++            json.dump(rec, f, indent=1)
++    return rec
++
++
++def refused(step, primitive, operand):
++    assert step["outcome"] == "raised" and step["exc_type"] == "RuntimeError", step
++    assert step["message"] == REFUSAL.format(primitive, operand), step
++    assert step["launches"] == 0 and step["blas_calls"] == 0, step
++
++
++def test_control_row(stand_in):
++    rec = run_row(stand_in, "control")
++    assert rec["after_add"]["outcome"] == "ok" and rec["after_add"]["launches"] == 1, rec
++
++
++@pytest.mark.parametrize("row,primitive,operand", [
++    ("relu_host", "ew_unary", "a"),
++    ("matmul_host", "matmul", "a"),
++    ("add_b_host", "ew_binary", "b"),
++    ("add_a_host", "ew_binary", "a"),
++    ("where_cond_host", "where", "c"),
++    ("gather_index_host", "gather", "index"),
++    ("embedding_idx_host", "embedding_fwd", "idx"),
++    ("scale_param_host", "scale_", "param"),
++])
++def test_refused_naming_the_operand(stand_in, row, primitive, operand):
++    rec = run_row(stand_in, row)
++    refused(rec["call"], primitive, operand)
++    if "after_add" in rec:
++        assert rec["after_add"]["outcome"] == "ok" and rec["after_add"]["launches"] == 1, rec
++
++
++@pytest.mark.parametrize("row,primitive,operand", [
++    ("adam_grad_host", "adam_step", "grad"),
++    ("adam_param_host", "adam_step", "param"),
++    ("axpy_other_host", "axpy_", "other"),
++    ("axpy_param_host", "axpy_", "param"),
++])
++def test_in_place_operands_unchanged(stand_in, row, primitive, operand):
++    rec = run_row(stand_in, row)
++    call = rec["call"]
++    refused(call, primitive, operand)
++    for b in call["watch_before"]:
++        assert b["nonzero"] > 0 and b["distinct"] > 1, call
++    assert call["watch_after"] == call["watch_before"], call
++
++
++def test_empty_zeros_sentinel_is_not_checked(stand_in):
++    call = run_row(stand_in, "int4_empty_zeros_sentinel")["call"]
++    assert call["outcome"] == "ok" and call["launches"] >= 1, call
++
++
++def test_zero_trip_rank_row_launches(stand_in):
++    call = run_row(stand_in, "blend_sink_empty_rank")["call"]
++    assert call["outcome"] == "ok", call
++
++
++def test_empty_host_operand_makes_no_call(stand_in):
++    call = run_row(stand_in, "empty_host_relu")["call"]
++    assert call["outcome"] == "ok" and call["launches"] == 0, call
++
++
++def _lint():
++    root = os.path.dirname(os.path.dirname(HERE))
++    script = os.path.join(root, "scripts", "eng8h_gh0_lint.py")
++    if not os.path.exists(script) or not os.path.isdir(os.path.join(root, "tensor_cuda", "src")):
++        pytest.skip("scripts/eng8h_gh0_lint.py or the sources are not beside this package")
++    sys.path.insert(0, os.path.dirname(script))
++    import eng8h_gh0_lint as lint
++    rows = []
++    for d, _, names in os.walk(os.path.join(root, "tensor_cuda", "src")):
++        for n in sorted(names):
++            if n.endswith((".cu", ".cpp", ".cuh")):
++                rows += lint.lint_file(root, os.path.relpath(os.path.join(d, n), root))
++    return rows
++
++
++def test_source_every_statement_guarded():
++    rows = _lint()
++    bad = [r for r in rows if r["status"].startswith("FAIL")]
++    assert not bad, bad[:5]
++    assert sum(1 for r in rows if r["kind"] == "launch") == 201, len(rows)
+diff --git a/tensor_cuda/tests/support/eng8h_fakert.c b/tensor_cuda/tests/support/eng8h_fakert.c
+new file mode 100644
+index 000000000..fc1a97208
+--- /dev/null
++++ b/tensor_cuda/tests/support/eng8h_fakert.c
+@@ -0,0 +1,189 @@
++/* ENG8-H copy of tests/support/eng8_fakert.c (ENG8-A), with cuBLAS stand-ins added (changes listed in
++ * artifacts/eng8h/COPIED_SCRIPTS.json). ENG8-A text: CPU instrument (copied from artifacts/eng8_s0/support/eng8s0_fakert.c, ENG8 S0): a host-memory stand-in for
++ * the CUDA runtime calls the engine makes on its allocation, copy, launch, event and error-slot paths, preloaded with
++ * the GPU hidden. Device memory is host memory, a launch is recorded and not executed, and every failing call sets a
++ * per-thread last-error slot that cudaGetLastError returns and resets and cudaPeekAtLastError returns. Two devices
++ * exist; cudaSetDevice/cudaGetDevice keep a per-thread current device. Allocations above ENG8_FAKERT_OOM_BYTES (default
++ * 1 GiB) fail with cudaErrorMemoryAllocation.
++ * ENG8-A addition, slot-setting injection: eng8_arm(name, nth, code) makes the nth call of `name` after arming (nth 0:
++ * every call) return `code` and set the slot, as the runtime does for a failing call. Counters: allocations and
++ * launches per current device, cudaSetDevice calls, every intercepted call (eng8_calls), injected failures.
++ *
++ * Prior art: LD_PRELOAD interposition (ENG3's cudart_count.c, ENG5's eng5_cuda_shim.c, this repo); library-level fault
++ * injection (LFI, Marinescu and Candea, 2009; unverified -- lead to check); the slot semantics are the CUDA Runtime
++ * API's documented error model ("returns the last error ... and resets it"). Ours: the stand-in as a whole. */
++#define _GNU_SOURCE
++#include <cuda_runtime_api.h>
++#include <cublas_v2.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++
++static __thread cudaError_t g_slot = cudaSuccess;
++static __thread int g_dev = 0;
++static unsigned long g_alloc[2], g_launch[2], g_setdev, g_oom, g_calls, g_injected;
++
++#define ARMS 8
++static struct { char name[64]; int nth; int seen; int code; int live; } g_arm[ARMS];
++
++static cudaError_t fail(cudaError_t e) { g_slot = e; return e; }
++static size_t oom_bytes(void) {
++  const char* s = getenv("ENG8_FAKERT_OOM_BYTES");
++  return s ? (size_t)strtoull(s, 0, 10) : (size_t)1 << 30;
++}
++static cudaError_t inj(const char* name) {
++  g_calls++;
++  for (int i = 0; i < ARMS; ++i) {
++    if (!g_arm[i].live || strcmp(g_arm[i].name, name)) continue;
++    g_arm[i].seen++;
++    if (g_arm[i].nth == 0 || g_arm[i].seen == g_arm[i].nth) {
++      if (g_arm[i].nth) g_arm[i].live = 0;
++      g_injected++;
++      return fail((cudaError_t)g_arm[i].code);
++    }
++  }
++  return cudaSuccess;
++}
++
++void eng8_reset(void) {
++  memset(g_alloc, 0, sizeof g_alloc); memset(g_launch, 0, sizeof g_launch);
++  g_setdev = 0; g_oom = 0; g_calls = 0; g_injected = 0;
++}
++int eng8_arm(const char* name, int nth, int code) {
++  for (int i = 0; i < ARMS; ++i) {
++    if (g_arm[i].live) continue;
++    strncpy(g_arm[i].name, name, sizeof g_arm[i].name - 1);
++    g_arm[i].name[sizeof g_arm[i].name - 1] = 0;
++    g_arm[i].nth = nth; g_arm[i].seen = 0; g_arm[i].code = code; g_arm[i].live = 1;
++    return i;
++  }
++  return -1;
++}
++void eng8_disarm(void) { memset(g_arm, 0, sizeof g_arm); }
++unsigned long eng8_alloc(int d) { return (d == 0 || d == 1) ? g_alloc[d] : 0; }
++unsigned long eng8_launch(int d) { return (d == 0 || d == 1) ? g_launch[d] : 0; }
++unsigned long eng8_setdev(void) { return g_setdev; }
++unsigned long eng8_oom(void) { return g_oom; }
++unsigned long eng8_calls(void) { return g_calls; }
++unsigned long eng8_injected(void) { return g_injected; }
++
++cudaError_t cudaGetLastError(void) { cudaError_t e = g_slot; g_slot = cudaSuccess; return e; }
++cudaError_t cudaPeekAtLastError(void) { return g_slot; }
++cudaError_t cudaGetDeviceCount(int* n) { cudaError_t e = inj("cudaGetDeviceCount"); if (e) return e; *n = 2; return cudaSuccess; }
++cudaError_t cudaGetDevice(int* d) { cudaError_t e = inj("cudaGetDevice"); if (e) return e; *d = g_dev; return cudaSuccess; }
++cudaError_t cudaSetDevice(int d) {
++  g_setdev++;
++  cudaError_t e = inj("cudaSetDevice"); if (e) return e;
++  if (d < 0 || d > 1) return fail(cudaErrorInvalidDevice);
++  g_dev = d;
++  return cudaSuccess;
++}
++cudaError_t cudaDeviceGetDefaultMemPool(cudaMemPool_t* p, int d) {
++  (void)d; cudaError_t e = inj("cudaDeviceGetDefaultMemPool"); if (e) return e;
++  *p = (cudaMemPool_t)(uintptr_t)0x1000; return cudaSuccess;
++}
++cudaError_t cudaMemPoolSetAttribute(cudaMemPool_t p, enum cudaMemPoolAttr a, void* v) {
++  (void)p; (void)a; (void)v; return inj("cudaMemPoolSetAttribute");
++}
++cudaError_t cudaMemPoolTrimTo(cudaMemPool_t p, size_t n) { (void)p; (void)n; return inj("cudaMemPoolTrimTo"); }
++static cudaError_t alloc(const char* name, void** p, size_t n) {
++  cudaError_t e = inj(name); if (e) { *p = 0; return e; }
++  if (n > oom_bytes()) { g_oom++; *p = 0; return fail(cudaErrorMemoryAllocation); }
++  *p = malloc(n ? n : 1);
++  if (!*p) return fail(cudaErrorMemoryAllocation);
++  g_alloc[g_dev]++;
++  return cudaSuccess;
++}
++cudaError_t cudaMalloc(void** p, size_t n) { return alloc("cudaMalloc", p, n); }
++cudaError_t cudaMallocAsync(void** p, size_t n, cudaStream_t s) { (void)s; return alloc("cudaMallocAsync", p, n); }
++cudaError_t cudaFree(void* p) { cudaError_t e = inj("cudaFree"); if (e) return e; free(p); return cudaSuccess; }
++cudaError_t cudaFreeAsync(void* p, cudaStream_t s) { (void)s; cudaError_t e = inj("cudaFreeAsync"); if (e) return e; free(p); return cudaSuccess; }
++cudaError_t cudaMemcpy(void* d, const void* s, size_t n, enum cudaMemcpyKind k) {
++  (void)k; cudaError_t e = inj("cudaMemcpy"); if (e) return e; memmove(d, s, n); return cudaSuccess;
++}
++cudaError_t cudaMemcpyAsync(void* d, const void* s, size_t n, enum cudaMemcpyKind k, cudaStream_t st) {
++  (void)k; (void)st; cudaError_t e = inj("cudaMemcpyAsync"); if (e) return e; memmove(d, s, n); return cudaSuccess;
++}
++cudaError_t cudaMemcpy2DAsync(void* d, size_t dp, const void* s, size_t sp, size_t w, size_t h, enum cudaMemcpyKind k,
++                              cudaStream_t st) {
++  (void)k; (void)st; cudaError_t e = inj("cudaMemcpy2DAsync"); if (e) return e;
++  for (size_t r = 0; r < h; ++r) memmove((char*)d + r * dp, (const char*)s + r * sp, w);
++  return cudaSuccess;
++}
++cudaError_t cudaMemset(void* d, int v, size_t n) { cudaError_t e = inj("cudaMemset"); if (e) return e; memset(d, v, n); return cudaSuccess; }
++cudaError_t cudaMemsetAsync(void* d, int v, size_t n, cudaStream_t s) {
++  (void)s; cudaError_t e = inj("cudaMemsetAsync"); if (e) return e; memset(d, v, n); return cudaSuccess;
++}
++cudaError_t cudaStreamSynchronize(cudaStream_t s) { (void)s; return inj("cudaStreamSynchronize"); }
++cudaError_t cudaDeviceSynchronize(void) { return inj("cudaDeviceSynchronize"); }
++cudaError_t cudaFuncSetAttribute(const void* f, enum cudaFuncAttribute a, int v) {
++  (void)f; (void)a; (void)v; return inj("cudaFuncSetAttribute");
++}
++cudaError_t cudaFuncGetAttributes(struct cudaFuncAttributes* a, const void* f) {
++  (void)f; cudaError_t e = inj("cudaFuncGetAttributes"); if (e) return e; memset(a, 0, sizeof *a); return cudaSuccess;
++}
++cudaError_t cudaOccupancyMaxActiveBlocksPerMultiprocessor(int* n, const void* f, int b, size_t sh) {
++  (void)f; (void)b; (void)sh; cudaError_t e = inj("cudaOccupancyMaxActiveBlocksPerMultiprocessor"); if (e) return e;
++  *n = 1; return cudaSuccess;
++}
++cudaError_t cudaDeviceGetAttribute(int* v, enum cudaDeviceAttr a, int d) {
++  (void)a; (void)d; cudaError_t e = inj("cudaDeviceGetAttribute"); if (e) return e; *v = 1; return cudaSuccess;
++}
++cudaError_t cudaEventCreate(cudaEvent_t* ev) {
++  cudaError_t e = inj("cudaEventCreate"); if (e) return e; *ev = (cudaEvent_t)malloc(8); return cudaSuccess;
++}
++cudaError_t cudaEventCreateWithFlags(cudaEvent_t* ev, unsigned f) {
++  (void)f; cudaError_t e = inj("cudaEventCreateWithFlags"); if (e) return e; *ev = (cudaEvent_t)malloc(8); return cudaSuccess;
++}
++cudaError_t cudaEventRecord(cudaEvent_t ev, cudaStream_t s) { (void)ev; (void)s; return inj("cudaEventRecord"); }
++cudaError_t cudaEventSynchronize(cudaEvent_t ev) { (void)ev; return inj("cudaEventSynchronize"); }
++cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t a, cudaEvent_t b) {
++  (void)a; (void)b; cudaError_t e = inj("cudaEventElapsedTime"); if (e) return e; *ms = 0.f; return cudaSuccess;
++}
++cudaError_t cudaEventDestroy(cudaEvent_t ev) { cudaError_t e = inj("cudaEventDestroy"); if (e) return e; free(ev); return cudaSuccess; }
++cudaError_t cudaLaunchKernel(const void* f, dim3 g, dim3 b, void** a, size_t sh, cudaStream_t s) {
++  (void)f; (void)g; (void)b; (void)a; (void)sh; (void)s;
++  cudaError_t e = inj("cudaLaunchKernel"); if (e) return e;
++  g_launch[g_dev]++;
++  return cudaSuccess;
++}
++
++/* ENG8-H addition: cuBLAS handle, configuration and GEMM calls are recorded (eng8h_blas_calls) and not executed; the
++ * getters report the configuration the engine's backward handle requires (legacy stream, host pointer mode). */
++static unsigned long g_blas;
++unsigned long eng8h_blas_calls(void) { return g_blas; }
++cublasStatus_t cublasCreate_v2(cublasHandle_t* h) { g_blas++; *h = (cublasHandle_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasDestroy_v2(cublasHandle_t h) { g_blas++; free(h); return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetStream_v2(cublasHandle_t h, cudaStream_t s) { (void)h; (void)s; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetStream_v2(cublasHandle_t h, cudaStream_t* s) { (void)h; g_blas++; *s = cudaStreamLegacy; return CUBLAS_STATUS_SUCCESS; }
++static cublasAtomicsMode_t g_atomics = CUBLAS_ATOMICS_NOT_ALLOWED;
++static cublasMath_t g_math = CUBLAS_DEFAULT_MATH;
++cublasStatus_t cublasSetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t m) { (void)h; g_blas++; g_atomics = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetAtomicsMode(cublasHandle_t h, cublasAtomicsMode_t* m) { (void)h; g_blas++; *m = g_atomics; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetMathMode(cublasHandle_t h, cublasMath_t m) { (void)h; g_blas++; g_math = m; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetMathMode(cublasHandle_t h, cublasMath_t* m) { (void)h; g_blas++; *m = g_math; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetPointerMode_v2(cublasHandle_t h, cublasPointerMode_t* m) { (void)h; g_blas++; *m = CUBLAS_POINTER_MODE_HOST; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSetWorkspace_v2(cublasHandle_t h, void* w, size_t n) { (void)h; (void)w; (void)n; g_blas++; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasGetVersion_v2(cublasHandle_t h, int* v) { (void)h; g_blas++; *v = 120000; return CUBLAS_STATUS_SUCCESS; }
++cublasStatus_t cublasSgemmStridedBatched(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
++                                         const float* al, const float* a, int lda, long long sa, const float* b, int ldb,
++                                         long long sb, const float* be, float* c, int ldc, long long sc, int bc) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)lda; (void)sa; (void)b; (void)ldb;
++  (void)sb; (void)be; (void)c; (void)ldc; (void)sc; (void)bc; g_blas++; return CUBLAS_STATUS_SUCCESS;
++}
++cublasStatus_t cublasGemmStridedBatchedEx(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n,
++                                          int k, const void* al, const void* a, cudaDataType at, int lda, long long sa,
++                                          const void* b, cudaDataType bt, int ldb, long long sb, const void* be, void* c,
++                                          cudaDataType ct, int ldc, long long sc, int bc, cublasComputeType_t cp,
++                                          cublasGemmAlgo_t al2) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)sa; (void)b;
++  (void)bt; (void)ldb; (void)sb; (void)be; (void)c; (void)ct; (void)ldc; (void)sc; (void)bc; (void)cp; (void)al2;
++  g_blas++; return CUBLAS_STATUS_SUCCESS;
++}
++cublasStatus_t cublasGemmEx(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb, int m, int n, int k,
++                            const void* al, const void* a, cudaDataType at, int lda, const void* b, cudaDataType bt,
++                            int ldb, const void* be, void* c, cudaDataType ct, int ldc, cublasComputeType_t cp,
++                            cublasGemmAlgo_t al2) {
++  (void)h; (void)ta; (void)tb; (void)m; (void)n; (void)k; (void)al; (void)a; (void)at; (void)lda; (void)b; (void)bt;
++  (void)ldb; (void)be; (void)c; (void)ct; (void)ldc; (void)cp; (void)al2; g_blas++; return CUBLAS_STATUS_SUCCESS;
++}

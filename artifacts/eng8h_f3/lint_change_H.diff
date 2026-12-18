@@ -1,0 +1,56 @@
+diff --git a/scripts/eng8h_gh0_lint.py b/scripts/eng8h_gh0_lint.py
+index 122f45954..b3efc2dae 100644
+--- a/scripts/eng8h_gh0_lint.py
++++ b/scripts/eng8h_gh0_lint.py
+@@ -358,17 +358,35 @@ def function_of_lines(raw):
+     return names
+ 
+ 
+-def added_lines_with_lines(diff_text):
+-    out, new_line = [], None
++def diff_body(diff_text):  # ENG8H-F3 R-HH6; prior art: unified-diff hunk header line counts (GNU diffutils)
++    old_left = new_left = 0
++    new_line = None
+     for ln in diff_text.splitlines():
+-        m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", ln)
++        m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", ln)
+         if m:
+-            new_line = int(m.group(1))
++            old_left = int(m.group(1)) if m.group(1) is not None else 1
++            new_line = int(m.group(2))
++            new_left = int(m.group(3)) if m.group(3) is not None else 1
+             continue
+-        if ln.startswith("+") and not ln.startswith("+++"):
+-            out.append((new_line, ln[1:]))
++        if ln.startswith("+") and new_left > 0:
++            yield "+", new_line, ln[1:]
+             new_line += 1
+-    return out
++            new_left -= 1
++        elif ln.startswith("-") and old_left > 0:
++            yield "-", None, ln[1:]
++            old_left -= 1
++        elif ln.startswith(" ") and old_left > 0 and new_left > 0:
++            new_line += 1
++            old_left -= 1
++            new_left -= 1
++
++
++def added_lines_with_lines(diff_text):
++    return [(n, t) for k, n, t in diff_body(diff_text) if k == "+"]
++
++
++def removed_lines(diff_text):
++    return [t for k, _, t in diff_body(diff_text) if k == "-"]
+ 
+ 
+ def diff_lint(root, base):
+@@ -382,7 +400,7 @@ def diff_lint(root, base):
+                                    capture_output=True, text=True)
+                 if p.returncode == 0:
+                     continue
+-                removed = [l[1:] for l in p.stdout.splitlines() if l.startswith("-") and not l.startswith("---")]
++                removed = removed_lines(p.stdout)
+                 rem_pool = list(removed)
+                 fnmap = function_of_lines(open(os.path.join(root, rel)).read())
+                 used = {}

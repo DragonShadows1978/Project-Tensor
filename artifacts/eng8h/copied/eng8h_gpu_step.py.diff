@@ -1,0 +1,294 @@
+--- scripts/eng8a_gpu_step.py	2026-12-14 20:00:49.860816209 -0500
++++ scripts/eng8h_gpu_step.py	2026-12-15 00:33:38.800620548 -0500
+@@ -1,17 +1,26 @@
+-"""ENG8-A GPU step: the command each staged line runs inside its forge-gpu-run lease (artifacts/eng8a/GPU_LINES.json).
++"""ENG8-H GPU step, copied from ENG8-A's scripts/eng8a_gpu_step.py with the changes in artifacts/eng8h/COPIED_SCRIPTS.json:
++the command each staged line runs inside its forge-gpu-run lease (artifacts/eng8h/GPU_LINES.json).
+ 
+-  python3 -B -P scripts/eng8a_gpu_step.py <line>
++  python3 -B -P scripts/eng8h_gpu_step.py <line>
+ 
+-First statement: the lease check. Then it refuses if artifacts/eng8a/gpu/<line>/ exists, creates it, checks the
+-package's module sha256 against its build receipt (L103), and runs the line's rows, each in its own child (pytest -s,
+-or a short script), capturing stdout/stderr per row. RESULT.json holds per-row exits, verdict inputs and markers.
++First statement: the lease check (--require-held), before the engine is imported. Then it refuses if
++artifacts/eng8h/gpu/<line>/ exists, creates it, checks the package's module sha256 against its build receipt (L103),
++and runs the line. Lines:
++- gh5_E: Build E only. The GH5 rows (one mixed row per primitive family, GH5_ROWS) through scripts/eng8h_probe.py's gpu
++  lane, one child per row, ENG3/ENG5 counters forwarding to the real runtime. Never Build B or a mutant.
++- cost_BE: R-H9 report-only cost, interleaved B,E,B,E children, every operand CUDA (no host operand on any build).
++- gpu_E_<nn> / gpu_B_<nn>: one budgeted part (200 s) of the GPU suite series gpu_E / gpu_B. A gpu_B line refuses unless
++  series gpu_E is complete and no failure in it carries G's refusal text (no test fed host storage into compute on E's
++  GPU run; R-H8: Build B never runs with host operands on a GPU).
++RESULT.json holds the line's records.
+ 
+-Prior art: ENG5/ENG6 GPU step scripts (this repo). No other prior art known to me.
++Prior art: ENG5/ENG6/ENG8-A GPU step scripts (this repo). No other prior art known to me.
+ """
+ import subprocess
+-if subprocess.run(["forge-gpu-lease-check"]).returncode != 0:
+-    raise SystemExit("not inside a forge-gpu-run lease")
++if subprocess.run(["forge-gpu-lease-check", "--require-held"]).returncode != 0:
++    raise SystemExit("not inside a held forge-gpu-run lease")
+ import datetime  # noqa: E402
++import glob  # noqa: E402
+ import hashlib  # noqa: E402
+ import json  # noqa: E402
+ import os  # noqa: E402
+@@ -19,64 +28,58 @@
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+-GPU_TEST = "tensor_cuda/tests/test_eng8a_gpu.py"
+-GA4 = ["test_ga4_band_mask_future_inf[float32]", "test_ga4_band_mask_future_inf[bfloat16]",
+-       "test_ga4_causal_and_mask_inside_window[float32]", "test_ga4_causal_and_mask_inside_window[bfloat16]",
+-       "test_ga4_finite_negative_mask_stays_visible[float32]", "test_ga4_finite_negative_mask_stays_visible[bfloat16]"]
+-GA4_REC = [f"test_ga4_finite_v_record[{c}-{d}]" for d in ("float32", "bfloat16") for c in ("band", "causal_mask", "negative")]
+-GA5 = ["test_ga5_causal_pv_rows[0]", "test_ga5_causal_pv_rows[3]", "test_ga5_causal_pv_finite_v_is_matmul",
+-       "test_ga5_bottom_right_equals_private_causal_pv", "test_ga5_autograd_matches_composed_reference"]
+-MUT_ROWS = {"mA6": ["test_ga4_band_mask_future_inf[float32]", "test_ga4_band_mask_future_inf[bfloat16]"],
+-            "mA7": ["test_ga4_finite_negative_mask_stays_visible[float32]",
+-                    "test_ga4_finite_negative_mask_stays_visible[bfloat16]"],
+-            "mA8": ["test_ga5_causal_pv_rows[3]"], "mA12": ["test_ga5_autograd_matches_composed_reference"]}
+-GA3_CHILD = r'''
+-import json, sys
+-sys.path.insert(0, sys.argv[1])
+-import numpy as np
+-import tensor_cuda as tc
+-rec = {}
+-try:
+-    x = tc.tensor(np.ones(1, np.float32), device="cuda")
+-    x.expand([2 ** 38]); rec["oom"] = {"outcome": "ok"}
+-except Exception as e:
+-    rec["oom"] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+-try:
+-    y = tc.tensor(np.ones(4, np.float32), device="cuda")
+-    z = (y + y).numpy()
+-    rec["next"] = {"outcome": "ok", "values": z.tolist()}
+-except Exception as e:
+-    rec["next"] = {"outcome": "raised", "exc_type": type(e).__name__, "message": str(e)}
+-print("ENG8AGA3 " + json.dumps(rec), flush=True)
+-'''
+-
+-
++REFUSAL_TEXT = "must be a CUDA tensor (got host storage)"
++GH5_ROWS = [  # (catalogue key, probe mode, expected refusal) -- each family's row; expectations from GH2's CPU rows
++    ("C.add", "mixed:1", "ew_binary: b must be a CUDA tensor (got host storage)"),
++    ("T.relu", "mixed:0", "ew_unary: a must be a CUDA tensor (got host storage)"),
++    ("T.gt", "mixed:1", "compare: b must be a CUDA tensor (got host storage)"),
++    ("C.where", "mixed:0", "where: c must be a CUDA tensor (got host storage)"),
++    ("T.sum", "mixed:0", "reduce_lastdim: a must be a CUDA tensor (got host storage)"),
++    ("T.softmax", "mixed:0", "reduce_lastdim: a must be a CUDA tensor (got host storage)"),
++    ("T.gather", "mixed:1", "gather: index must be a CUDA tensor (got host storage)"),
++    ("C.matmul", "host", "matmul: a must be a CUDA tensor (got host storage)"),
++    ("C.adam_step", "mixed:1", "adam_step: grad must be a CUDA tensor (got host storage)"),
++    ("C.axpy_", "mixed:1", "axpy_: other must be a CUDA tensor (got host storage)"),
++    ("C.int4_linear_fused", "mixed:0", "int4_gemv: x must be a CUDA tensor (got host storage)"),
++    ("C.mxfp4_linear", "mixed:1", "mxfp4_linear: blocks must be a CUDA tensor (got host storage)"),
++    ("C.embedding", "mixed:1", "embedding_fwd: idx must be a CUDA tensor (got host storage)"),
++    ("C.apa_selective_attention", "mixed:2", "apa_selective_attention: kq must be a CUDA tensor (got host storage)"),
++    ("C.apa_blend_softmax_sink", "mixed:2", "apa_blend_softmax_sink: sinks must be a CUDA tensor (got host storage)"),
++    ("C.im2col", "mixed:0", "im2col: x must be a CUDA tensor (got host storage)"),
++    ("C.gated_delta_step", "mixed:7", "gated_delta_step: state must be a CUDA tensor (got host storage)"),
++    ("C.kv_int4_pack", "mixed:0", "ew_unary: a must be a CUDA tensor (got host storage)"),
++    ("C.rms_norm", "mixed:1", "rms_norm: w must be a CUDA tensor (got host storage)"),
++]
+ COST_CHILD = r'''
+ import json, sys, time
+ sys.path.insert(0, sys.argv[1])
+ import numpy as np
+ import tensor_cuda as tc
+-from tensor_cuda import functional as F
+ rng = np.random.default_rng(20261214)
+-B, H, L, S, D = 1, 8, 512, 512, 64
+-dev = lambda a, dt: tc.tensor(np.asarray(a, np.float32), device="cuda", dtype=dt)
+-q, k, v = (dev(rng.standard_normal((B, H, n, D)), "bfloat16") for n in (L, S, S))
+-m = np.zeros((L, S), np.float32); m[np.triu_indices(L, 1, S)] = -np.inf
+-mask = dev(m, "bfloat16")
+-def timed(fn, reps=30):
+-    fn(); tc.synchronize()
++def dev(a, dt):
++    t = tc._C.tensor(np.ascontiguousarray(np.asarray(a, np.float32)), "cuda", False)
++    return t if dt == "float32" else t.astype(dt)
++def timed(fn, reps=50):
++    fn(); tc._C.synchronize()
+     out = []
+     for _ in range(reps):
+-        t0 = time.perf_counter(); fn(); tc.synchronize(); out.append(time.perf_counter() - t0)
++        t0 = time.perf_counter(); fn(); tc._C.synchronize(); out.append(time.perf_counter() - t0)
+     return float(np.median(out)) * 1e3
+-rec = {"shape": [B, H, L, S, D], "dtype": "bfloat16", "reps": 30, "unit": "ms median"}
+-rec["sdpa_masked_ms"] = timed(lambda: F.scaled_dot_product_attention(q, k, v, attn_mask=mask))
+-if hasattr(tc, "causal_pv"):
+-    w = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+-    wt = dev(rng.random((B, H, L, S)), "bfloat16")
+-    rec["matmul_ms"] = timed(lambda: tc.matmul(wt, v))
+-    rec["causal_pv_ms"] = timed(lambda: tc.causal_pv(wt, v, chunk_rows=L, first_query=S - L))
+-print("ENG8ACOST " + json.dumps(rec), flush=True)
++B, H, KVH, S, D = 1, 16, 8, 4096, 128
++q = dev(rng.standard_normal((B, H, 1, D)), "bfloat16")
++k = dev(rng.standard_normal((B, KVH, S, D)), "bfloat16")
++kq = dev(rng.standard_normal((B, KVH, S, D)), "bfloat16")
++v = dev(rng.standard_normal((B, KVH, S, D)), "bfloat16")
++N, K = 4096, 4096
++x = dev(rng.standard_normal((1, K)), "float16")
++packed = tc._C.tensor(rng.integers(0, 255, size=(N, K // 2)).astype(np.uint8), "cuda", False)
++scales = dev(rng.random((N, K // 128)) * 0.01, "float16")
++zeros = dev(np.full((N, K // 128), 8.0), "float16")
++rec = {"unit": "ms median of 50", "decode_cell": {"entry": "apa_selective_attention", "q": [B, H, 1, D],
++       "k": [B, KVH, S, D], "dtype": "bfloat16"}, "gemv_cell": {"entry": "int4_linear_fused", "M": 1, "N": N, "K": K}}
++rec["decode_ms"] = timed(lambda: tc._C.apa_selective_attention(q, k, kq, v, 1.0 / np.sqrt(D), 1.0, False))
++rec["gemv_ms"] = timed(lambda: tc._C.int4_linear_fused(x, packed, scales, zeros, 128))
++print("ENG8HCOST " + json.dumps(rec), flush=True)
+ '''
+ 
+ 
+@@ -85,81 +88,82 @@
+ 
+ 
+ def pkg_for(arm):
+-    if arm in ("B", "E"):
+-        rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8a/build/BUILD_{arm}.json")))
+-        return os.path.join(ROOT, f"tensor_cuda/build-eng8a/{arm}/pkg"), rec["module_sha256"]
+-    res = json.load(open(os.path.join(ROOT, "artifacts/eng8a/MUTANT_RESULTS.json")))["mutants"][arm]["pkg"]
+-    if sha(os.path.join(res["pkg"], "tensor_cuda", os.path.basename(res["patched_file"]))) != res["patched_sha256"]:
+-        raise SystemExit(f"REFUSED: mutant {arm} patched file differs from its receipt")
+-    return res["pkg"], res["module_sha256"]
+-
+-
+-def pytest_rows(pkg, rows, out, extra_env=None):
+-    recs = []
+-    for r in rows:
+-        env = dict(os.environ, PYTHONPATH=pkg, TMPDIR="/tmp/eng8a_tmp/gpu", PYTHONDONTWRITEBYTECODE="1",
+-                   ENG8A_ROW_RECORD_DIR=os.path.join(out, "records"), **(extra_env or {}))
+-        os.makedirs("/tmp/eng8a_tmp/gpu", exist_ok=True)
+-        p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "--no-header",
+-                            f"--basetemp=/tmp/eng8a_pt/gpu_{os.path.basename(out)}_{len(recs)}", "--rootdir=" + ROOT,
+-                            os.path.join(ROOT, GPU_TEST) + "::" + r], cwd=ROOT, env=env, capture_output=True,
+-                           text=True, timeout=240)
+-        recs.append({"row": r, "exit": p.returncode, "passed": p.returncode == 0,
+-                     "markers": sorted({l.strip() for l in p.stderr.splitlines() + p.stdout.splitlines()
+-                                        if "ENG8_MUTANT_LINE" in l}),
+-                     "stdout_tail": p.stdout[-1500:], "stderr_tail": p.stderr[-800:]})
+-    return recs
++    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng8h/build/BUILD_{arm}.json")))
++    pkg = os.path.join(ROOT, f"tensor_cuda/build-eng8h/{arm}/pkg")
++    got = sha(os.path.join(pkg, "tensor_cuda", SO))
++    if got != rec["module_sha256"]:
++        raise SystemExit(f"REFUSED (L103): {pkg} module {got} differs from its receipt {rec['module_sha256']}")
++    return pkg, got
++
++
++def e_series_clean():
++    d = os.path.join(ROOT, "artifacts/eng8h/suite/gpu_E")
++    try:
++        merged = json.load(open(os.path.join(d, "outcomes.json")))
++    except (OSError, ValueError):
++        return False, ["series gpu_E has no merged outcomes.json"]
++    if not merged.get("complete"):
++        return False, ["series gpu_E is not complete"]
++    hits = []
++    for p in sorted(glob.glob(os.path.join(d, "part_*", "outcomes.json"))):
++        for tid, text in json.load(open(p)).get("failures", {}).items():
++            if REFUSAL_TEXT in text:
++                hits.append(tid)
++    return not hits, hits
+ 
+ 
+ def main():
+     line = sys.argv[1]
+-    out = os.path.join(ROOT, "artifacts/eng8a/gpu", line)
++    out = os.path.join(ROOT, "artifacts/eng8h/gpu", line)
+     os.makedirs(out)
+-    kind, arm = line.rsplit("_", 1) if not line.startswith("gpu_") else ("suite", line.split("_")[1])
+-    t0 = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-    res = {"line": line, "start": t0, "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES", "<unset>")}
+-    if kind == "suite":
+-        rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8a_suite.py"), "run",
+-                             f"gpu_{arm}", arm, "--budget", "360"], cwd=ROOT, timeout=480).returncode
+-        res.update(kind="GA9 suite part", series=f"gpu_{arm}", runner_exit=rc)
++    res = {"line": line, "start": datetime.datetime.now(datetime.timezone.utc).isoformat(),
++           "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES", "<unset>")}
++    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng8h_tmp/gpu", ENG8H_FLOOR_ONCE="1",
++               ENG8H_SCRATCH="/tmp/eng8h_gpu")
++    os.makedirs("/tmp/eng8h_tmp/gpu", exist_ok=True)
++    if line.startswith("gpu_"):
++        arm = line.split("_")[1]
++        if arm == "B":
++            ok, why = e_series_clean()
++            res["b_interlock"] = {"gpu_E_clean_and_complete": ok, "detail": why[:50]}
++            if not ok:
++                res.update(kind="GH7 suite part", refused="Build B GPU suite refused: " + "; ".join(why[:5]))
++                json.dump(res, open(os.path.join(out, "RESULT.json"), "w"), indent=1)
++                raise SystemExit(res["refused"])
++        try:
++            rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8h_suite.py"), "run",
++                                 f"gpu_{arm}", arm, "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
++            timed_out = False
++        except subprocess.TimeoutExpired:
++            rc, timed_out = None, True
++        res.update(kind="GH7 suite part", series=f"gpu_{arm}", runner_exit=rc, runner_timeout_470s=timed_out)
++    elif line == "gh5_E":
++        pkg, got = pkg_for("E")
++        res.update(kind="GH5", pkg=pkg, module_sha256=got, rows=[])
++        for key, mode, want in GH5_ROWS:
++            rp = os.path.join(out, f"row_{key}_{mode.replace(':', '_')}.json")
++            p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8h_probe.py"), pkg, rp,
++                                "--lane", "gpu", "--modes", mode, "--only", key], cwd=ROOT, env=env,
++                               capture_output=True, text=True, timeout=300)
++            row = json.load(open(rp))["rows"][0] if p.returncode == 0 and os.path.exists(rp) else None
++            res["rows"].append({"key": key, "mode": mode, "expected": want, "probe_exit": p.returncode,
++                                "row": row, "stderr_tail": p.stderr[-600:]})
++    elif line == "cost_BE":
++        runs = []
++        for a in ("B", "E", "B", "E"):
++            pk, got = pkg_for(a)
++            p = subprocess.run([sys.executable, "-B", "-P", "-c", COST_CHILD, pk], capture_output=True, text=True,
++                               timeout=200, env=env)
++            ls = [x for x in p.stdout.splitlines() if x.startswith("ENG8HCOST ")]
++            runs.append({"arm": a, "module_sha256": got, "exit": p.returncode,
++                         "record": json.loads(ls[-1][10:]) if ls else None, "stderr_tail": p.stderr[-600:]})
++        res.update(kind="R-H9 cost (report only)", runs=runs)
+     else:
+-        pkg, want = pkg_for("E" if kind == "cost" else arm)
+-        got = sha(os.path.join(pkg, "tensor_cuda", SO))
+-        if got != want:
+-            raise SystemExit(f"REFUSED (L103): {pkg} module {got} differs from its receipt {want}")
+-        res.update(pkg=pkg, module_sha256=got)
+-        if kind == "cost":
+-            runs = []
+-            for a in ("B", "E", "B", "E"):
+-                pk, want = pkg_for(a)
+-                if sha(os.path.join(pk, "tensor_cuda", SO)) != want:
+-                    raise SystemExit(f"REFUSED (L103): cost arm {a}")
+-                p = subprocess.run([sys.executable, "-B", "-P", "-c", COST_CHILD, pk], capture_output=True, text=True,
+-                                   timeout=200, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+-                lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8ACOST ")]
+-                runs.append({"arm": a, "exit": p.returncode, "record": json.loads(lines[-1][10:]) if lines else None,
+-                             "stderr_tail": p.stderr[-600:]})
+-            res.update(kind="R-A8 cost (report only)", runs=runs)
+-        elif kind == "ga3":
+-            p = subprocess.run([sys.executable, "-B", "-P", "-c", GA3_CHILD, pkg], capture_output=True, text=True,
+-                               timeout=240, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+-            lines = [l for l in p.stdout.splitlines() if l.startswith("ENG8AGA3 ")]
+-            res.update(kind="GA3", exit=p.returncode, record=json.loads(lines[-1][9:]) if lines else None,
+-                       stderr_tail=p.stderr[-800:])
+-        elif kind == "ga4":
+-            res.update(kind="GA4", rows=pytest_rows(pkg, GA4 + GA4_REC, out))
+-        elif kind == "ga5":
+-            res.update(kind="GA5", rows=pytest_rows(pkg, GA5, out))
+-        elif kind == "w1b":
+-            lib = os.path.join(ROOT, "artifacts/eng8a/w1b/eng8a_w1b_probe.so")
+-            res.update(kind="W1b", lib_sha256=sha(lib),
+-                       rows=pytest_rows(pkg, ["test_w1b_multi_pair_refine"], out, {"ENG8A_W1B_LIB": lib}))
+-        elif kind == "mut":
+-            res.update(kind="GPU mutant", mutant=arm, rows=pytest_rows(pkg, MUT_ROWS[arm], out))
++        raise SystemExit(f"unknown line {line}")
+     res["end"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+     with open(os.path.join(out, "RESULT.json"), "w") as f:
+         json.dump(res, f, indent=1)
+-    print("ENG8A gpu step", line, "done", flush=True)
++    print("ENG8H gpu step", line, "done", flush=True)
+ 
+ 
+ if __name__ == "__main__":

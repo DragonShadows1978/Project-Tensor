@@ -1,0 +1,2368 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="38" skipped="28" tests="187" time="19.829" timestamp="2026-12-14T22:17:36.903212-05:00" hostname="MilleniumFalcon"><testcase classname="" name="tensor_cuda.tests.test_apa_ds1_pitched" time="0.000"><skipped message="collection skipped">('/tmp/eng8h_tree_E/tensor_cuda/tests/test_apa_ds1_pitched.py', 11, 'Skipped: CUDA device required')</skipped></testcase><testcase classname="" name="tensor_cuda.tests.test_selector_accuracy" time="0.000"><error message="collection failure">tensor_cuda/tests/test_selector_accuracy.py:40: in &lt;module&gt;
+    BITS = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 4
+           ^^^^^^^^^^^^^^^^
+E   ValueError: invalid literal for int() with base 10: 'run'</error></testcase><testcase classname="" name="tests.test_bp_kernel_2" time="0.000"><skipped message="collection skipped">('/tmp/eng8h_tree_E/tests/conftest.py', 135, "Skipped: campaign receipt (registration=artifacts/bp_kernel_2/census/registration.json): scripts/bp_census_2.py resolves the pruned worktree /mnt/ForgeRealm/wt/grapa-bp1 at module scope ([Errno 2] No such file or directory: '/mnt/ForgeRealm/wt/grapa-bp1/scripts/bp_census_1.py'); bound to its campaign; the binding is reproduced by the campaign_receipt-marked test in the companion *_receipt.py module -- run with -m campaign_receipt")</skipped></testcase><testcase classname="tensor_cuda.tests.test_paint_inpaint" name="test_g_cap_global_pass_and_receipt_semantics_identical[island-cap]" time="0.027"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">island_iteration_cap = 2, launch_budget = None
+expected_reason = 'island_iteration'
+
+    @pytest.mark.parametrize(
+        ("island_iteration_cap", "launch_budget", "expected_reason"),
+        [
+            (2, None, "island_iteration"),
+            (64, 1, "wall_clock"),
+            (64, None, None),
+        ],
+        ids=["island-cap", "deadline-between-launches", "exact-completion"],
+    )
+    def test_g_cap_global_pass_and_receipt_semantics_identical(
+        island_iteration_cap, launch_budget, expected_reason
+    ):
+        fixture = _mixed_cap_fixture()
+        expected = _drive_cpu(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+        )
+&gt;       actual = _drive_device(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+            threads=128,
+        )
+
+tensor_cuda/tests/test_paint_inpaint.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_inpaint.py:316: in _drive_device
+    colors, mask, counts = _device_passes(
+tensor_cuda/tests/test_paint_inpaint.py:197: in _device_passes
+    tc.tensor(fixture["positions"], dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[0.28125   , 0.27755675, 0.9607092 ],
+       [0.29425   , 0.43609077, 0.98537254],
+       [0.30725   , 0.582052... 0.40962812],
+       [0.46325   , 0.46208298, 0.30700684],
+       [0.47625   , 0.305385  , 0.20067447]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_inpaint" name="test_g_cap_global_pass_and_receipt_semantics_identical[deadline-between-launches]" time="0.003"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">island_iteration_cap = 64, launch_budget = 1, expected_reason = 'wall_clock'
+
+    @pytest.mark.parametrize(
+        ("island_iteration_cap", "launch_budget", "expected_reason"),
+        [
+            (2, None, "island_iteration"),
+            (64, 1, "wall_clock"),
+            (64, None, None),
+        ],
+        ids=["island-cap", "deadline-between-launches", "exact-completion"],
+    )
+    def test_g_cap_global_pass_and_receipt_semantics_identical(
+        island_iteration_cap, launch_budget, expected_reason
+    ):
+        fixture = _mixed_cap_fixture()
+        expected = _drive_cpu(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+        )
+&gt;       actual = _drive_device(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+            threads=128,
+        )
+
+tensor_cuda/tests/test_paint_inpaint.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_inpaint.py:316: in _drive_device
+    colors, mask, counts = _device_passes(
+tensor_cuda/tests/test_paint_inpaint.py:197: in _device_passes
+    tc.tensor(fixture["positions"], dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[0.28125   , 0.27755675, 0.9607092 ],
+       [0.29425   , 0.43609077, 0.98537254],
+       [0.30725   , 0.582052... 0.40962812],
+       [0.46325   , 0.46208298, 0.30700684],
+       [0.47625   , 0.305385  , 0.20067447]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_inpaint" name="test_g_cap_global_pass_and_receipt_semantics_identical[exact-completion]" time="0.010"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">island_iteration_cap = 64, launch_budget = None, expected_reason = None
+
+    @pytest.mark.parametrize(
+        ("island_iteration_cap", "launch_budget", "expected_reason"),
+        [
+            (2, None, "island_iteration"),
+            (64, 1, "wall_clock"),
+            (64, None, None),
+        ],
+        ids=["island-cap", "deadline-between-launches", "exact-completion"],
+    )
+    def test_g_cap_global_pass_and_receipt_semantics_identical(
+        island_iteration_cap, launch_budget, expected_reason
+    ):
+        fixture = _mixed_cap_fixture()
+        expected = _drive_cpu(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+        )
+&gt;       actual = _drive_device(
+            fixture,
+            island_iteration_cap=island_iteration_cap,
+            launch_budget=launch_budget,
+            threads=128,
+        )
+
+tensor_cuda/tests/test_paint_inpaint.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_inpaint.py:316: in _drive_device
+    colors, mask, counts = _device_passes(
+tensor_cuda/tests/test_paint_inpaint.py:197: in _device_passes
+    tc.tensor(fixture["positions"], dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[0.28125   , 0.27755675, 0.9607092 ],
+       [0.29425   , 0.43609077, 0.98537254],
+       [0.30725   , 0.582052... 0.40962812],
+       [0.46325   , 0.46208298, 0.30700684],
+       [0.47625   , 0.305385  , 0.20067447]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_inpaint" name="test_g_det_five_reruns_two_launch_configurations_byte_equal" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_g_det_five_reruns_two_launch_configurations_byte_equal():
+        fixture = _swarm_fixture(islands=257)
+        reference = None
+        for threads in (32, 256):
+            configuration = None
+            for _ in range(5):
+&gt;               outputs = _device_passes(fixture, pass_count=7, threads=threads)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_inpaint.py:365: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_inpaint.py:197: in _device_passes
+    tc.tensor(fixture["positions"], dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.5       ,  0.47942555,  0.87758255],
+       [ 0.513     ,  0.620986  ,  0.92490906],
+       [ 0.526     ,  ...     , -0.6570477 , -0.7431669 ],
+       [10.51      , -0.5200398 , -0.81212896]],
+      shape=(771, 3), dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_inpaint" name="test_public_contract_host_builder_shapes_stability_and_validation" time="0.007"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_public_contract_host_builder_shapes_stability_and_validation():
+        faces = np.asarray([[3, 4, 5], [0, 1, 2], [0, 2, 1]], dtype=np.int64)
+        labels = np.asarray([2, 2, 2, 9, 9, 9], dtype=np.int64)
+        occurrences = np.asarray([4, 2, 5, 1, 3, 2], dtype=np.int64)
+        offsets, neighbors, active, island_offsets, grouped = (
+            tc.build_inpaint_island_csr(faces, labels, occurrences)
+        )
+        assert offsets.dtype == neighbors.dtype == np.int64
+        assert active.tolist() == [2, 9]
+        assert island_offsets.tolist() == [0, 3, 6]
+        assert grouped.tolist() == [2, 1, 2, 4, 5, 3]
+        # Source 0 occurs in the second and third face. Stable source sorting keeps
+        # its original target order (1 then 2).
+        assert neighbors[offsets[0] : offsets[1]].tolist() == [1, 2]
+    
+        with pytest.raises(ValueError, match="shape"):
+            tc.build_inpaint_island_csr(np.asarray([0, 1, 2]), labels, occurrences)
+        bad_labels = labels.copy()
+        bad_labels[1] = 7
+        with pytest.raises(ValueError, match="splits an edge"):
+            tc.build_inpaint_island_csr(faces, bad_labels, occurrences)
+    
+        fixture = _chain_fixture()
+        args = (
+&gt;           tc.tensor(fixture["positions"], dtype="float32"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            tc.tensor(fixture["colors"], dtype="float32"),
+            tc.tensor(fixture["mask"], dtype="float32"),
+            tc.tensor(fixture["neighbor_offsets"], dtype="int64"),
+            tc.tensor(fixture["neighbors"], dtype="int64"),
+            tc.tensor(fixture["island_offsets"], dtype="int64"),
+            tc.tensor(fixture["island_occurrences"], dtype="int64"),
+        )
+
+tensor_cuda/tests/test_paint_inpaint.py:401: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.15625   ,  0.15561499,  0.98781776],
+       [ 0.16925   ,  0.3204931 ,  0.99893063],
+       [ 0.18225   ,  ...97015],
+       [ 0.36425   ,  0.2622399 , -0.0329477 ],
+       [ 0.37725002,  0.09519816, -0.14246728]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_public_contract_shapes_dtypes_and_background" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_public_contract_shapes_dtypes_and_background():
+&gt;       pixel = tc.tensor(np.asarray([0, 0, 2], dtype=np.int64), dtype="int64")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:371: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([0, 0, 2])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g1_winding_and_shared_edge_final_ownership" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_g1_winding_and_shared_edge_final_ownership():
+        clip, faces, height, width = _shared_edge_fixture()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:419: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8      , -0.8      , -0.25     ,  1.       ],
+       [ 0.6666667, -0.8      , -0.25     ,  1.       ],
+    ....6666667,  0.6666667, -0.25     ,  1.       ],
+       [-0.8      ,  0.6666667, -0.25     ,  1.       ]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g2_scatter_signed_depth_and_lower_face_ties" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_g2_scatter_signed_depth_and_lower_face_ties():
+        pixel = np.asarray([0, 0, 0, 1, 1, 2, 2], dtype=np.int64)
+        depth = np.asarray([7, -3, -3, 0, 0, INT32_MAX, -INT32_MAX], dtype=np.int64)
+        face = np.asarray([2, 9, 4, 8, 1, 5, 7], dtype=np.int64)
+        expected_depth = np.asarray([-3, 0, -INT32_MAX, INT32_MAX], dtype=np.int64)
+        expected_face = np.asarray([4, 1, 7, 0], dtype=np.int64)
+    
+        for order, threads in ((np.arange(len(pixel)), 64), (np.arange(len(pixel))[::-1], 256)):
+            got_depth, got_face = tc.raster_winner_scatter_min(
+&gt;               tc.tensor(pixel[order], dtype="int64"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                tc.tensor(depth[order], dtype="int64"),
+                tc.tensor(face[order], dtype="int64"),
+                4,
+                threads=threads,
+            )
+
+tensor_cuda/tests/test_paint_raster.py:452: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([0, 0, 0, 1, 1, 2, 2])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g3_synthetic_degeneracies_match_frozen_oracle" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_g3_synthetic_degeneracies_match_frozen_oracle():
+        clip, faces, height, width = _degeneracy_fixture()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:475: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8       , -0.8       , -0.5       ,  1.        ],
+       [-0.4       , -0.4       , -0.5       ,  1.       ...8       , -0.5       ,  1.        ],
+       [-0.8       ,  0.4       , -0.5       ,  1.        ]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g4_five_reruns_and_two_launch_configurations_are_byte_equal" time="0.012"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_g4_five_reruns_and_two_launch_configurations_are_byte_equal():
+        clip, faces, height, width = _determinism_fixture()
+&gt;       clip_device = tc.tensor(clip, dtype="float32")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:490: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.81909895, -1.1312189 , -1.0403657 ,  1.262901  ],
+       [-0.8677194 , -0.9245722 ,  0.9573319 ,  1.0089896...0668 ,  1.5851156 ],
+       [-0.58327883,  0.44874522, -2.376735  ,  0.74159133]],
+      shape=(336, 4), dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[shared_edge]" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'shared_edge'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8      , -0.8      , -0.25     ,  1.       ],
+       [ 0.6666667, -0.8      , -0.25     ,  1.       ],
+    ....6666667,  0.6666667, -0.25     ,  1.       ],
+       [-0.8      ,  0.6666667, -0.25     ,  1.       ]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[reversed_winding]" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'reversed_winding'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8      , -0.8      , -0.25     ,  1.       ],
+       [ 0.6666667, -0.8      , -0.25     ,  1.       ],
+    ....6666667,  0.6666667, -0.25     ,  1.       ],
+       [-0.8      ,  0.6666667, -0.25     ,  1.       ]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[signed_overlap]" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'signed_overlap'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8       , -0.8       ,  0.        ,  1.        ],
+       [ 0.6666667 , -0.6666667 ,  0.        ,  1.       ...6666667 , -4.        ,  1.        ],
+       [-0.53333336,  0.6666667 , -4.        ,  1.        ]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[degeneracies]" time="0.003"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'degeneracies'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.8       , -0.8       , -0.5       ,  1.        ],
+       [-0.4       , -0.4       , -0.5       ,  1.       ...8       , -0.5       ,  1.        ],
+       [-0.8       ,  0.4       , -0.5       ,  1.        ]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[perspective]" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'perspective'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.62903225, -0.58064514, -0.8       ,  0.75      ],
+       [ 0.88709676, -0.80645156, -0.3       ,  1.25     ...05483871, -1.        ,  0.85      ],
+       [-0.7225806 ,  0.81290317,  0.4       ,  1.4       ]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_paint_raster" name="test_g5_cpu_parity_is_bit_exact[random_overlap]" time="0.028"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">fixture_name = 'random_overlap'
+
+    @pytest.mark.parametrize("fixture_name", tuple(PARITY_FIXTURES))
+    def test_g5_cpu_parity_is_bit_exact(fixture_name):
+        clip, faces, height, width = PARITY_FIXTURES[fixture_name]()
+        expected = _numpy_rasterize_clip(clip, faces, height, width)
+&gt;       actual = _cuda_raster(clip, faces, height, width, face_threads=128, pixel_threads=256)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_paint_raster.py:523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_paint_raster.py:227: in _cuda_raster
+    tc.tensor(clip, dtype="float32"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.81909895, -1.1312189 , -1.0403657 ,  1.262901  ],
+       [-0.8677194 , -0.9245722 ,  0.9573319 ,  1.0089896...0668 ,  1.5851156 ],
+       [-0.58327883,  0.44874522, -2.376735  ,  0.74159133]],
+      shape=(336, 4), dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_einsum_matches_numpy" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_einsum_matches_numpy():
+        rng = np.random.default_rng(0)
+        a = rng.standard_normal((2, 3, 4)).astype(np.float32)
+        b = rng.standard_normal((2, 4, 5)).astype(np.float32)
+&gt;       out = tc.einsum("bij,bjk-&gt;bik", tc.tensor(a), tc.tensor(b))
+                                        ^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:18: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[ 0.12573022, -0.13210486,  0.64042264,  0.10490011],
+        [-0.5356694 ,  0.36159506,  1.304     ,  0.94708...630015,  0.41163054,  1.0425134 ],
+        [-0.12853466,  1.3664634 , -0.6651947 ,  0.35151008]]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_einsum_grad" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_einsum_grad():
+        rng = np.random.default_rng(1)
+        A = rng.standard_normal((3, 4)).astype(np.float32)
+&gt;       a = tc.tensor(A, requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:30: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.34558418,  0.82161814,  0.33043706, -1.3031572 ],
+       [ 0.9053559 ,  0.44637457, -0.5369532 ,  0.5811181 ],
+       [ 0.3645724 ,  0.2941325 ,  0.02842224,  0.546713  ]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_topk" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_topk():
+&gt;       x = tc.tensor(np.array([[1.0, 5.0, 3.0, 2.0, 4.0]], np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:38: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[1., 5., 3., 2., 4.]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_depthwise_separable_conv" time="0.004"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_depthwise_separable_conv():
+&gt;       x = tc.tensor(np.random.randn(2, 4, 8, 8).astype(np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[[-1.80604243e+00,  7.13331282e-01,  7.20182002e-01,
+          -4.24872562e-02,  6.55914605e-01,  2.96670616e-...       3.11666727e+00, -4.72990692e-01,  3.52988452e-01,
+          -6.61318719e-01,  1.56545684e-01]]]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_sort" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_sort():
+&gt;       x = tc.tensor(np.array([[3.0, 1.0, 2.0]], np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[3., 1., 2.]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_conv_transpose_upsamples" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_conv_transpose_upsamples():
+&gt;       x = tc.tensor(np.random.randn(2, 3, 4, 4).astype(np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[[-0.59476984, -0.7151411 , -1.1185119 , -1.202902  ],
+         [ 0.1839886 ,  0.04287735, -0.7896775 , -2.112...4418,  1.1454439 ,  2.9038846 ],
+         [ 0.48346066, -0.3987561 , -0.2500426 , -0.13129711]]]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_phase9" name="test_cosine_triplet_losses" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_cosine_triplet_losses():
+        rng = np.random.default_rng(2)
+&gt;       a = tc.tensor(rng.standard_normal((5, 8)).astype(np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_phase9.py:67: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.18905339, -0.5227485 , -0.41306356, -2.4414673 ,  1.7997074 ,
+         1.1441659 , -0.32542282,  0.7738066 ...4 ,  0.7224309 ,  0.21057181,  0.28403816, -0.1697605 ,
+         0.86846024, -1.1297159 , -0.42185882]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_sdpa_matches_legacy_fp16[shape0]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_sdpa_matches_legacy_fp16[shape1]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_sdpa_matches_legacy_fp16[shape2]" time="0.009"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_sdpa_matches_legacy_fp16[shape3]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_sdpa_matches_legacy_fp16[shape4]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_matches_legacy_fp16[shape0]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_matches_legacy_fp16[shape1]" time="0.009"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_matches_legacy_fp16[shape2]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_matches_legacy_fp16[shape3]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_refine_all_matches_legacy_fp16" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_dispatch_leaves_fp32_on_streaming_kernels" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_long_keys_no_shared_cache_cap" time="0.119"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_welford_matches_np_mirror[shape0]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_welford_matches_np_mirror[shape1]" time="0.008"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_welford_matches_np_mirror[shape2]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_welford_matches_np_mirror[shape3]" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_apa_welford_survives_ladder_overflow_magnitudes" time="0.295"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_apa_refine_stats_counter_matches_np_mask" time="0.038"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_qtile_refine_all_ignores_thr_env" time="0.005"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_qtile_attention" name="test_tc_apa_thr_invalid_raises" time="0.001"><skipped type="pytest.skip" message="CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected">/tmp/eng8h_tree_E/tensor_cuda/tests/test_qtile_attention.py:28: CUDA unavailable: cudaMalloc failed: no CUDA-capable device is detected</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_quantization_math" name="test_lowbit_pack_roundtrip_handles_int3_padding" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_quantization_math" name="test_affine_per_group_roundtrip_matches_manual_formula" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_quantization_math" name="test_symmetric_grid_math_is_explicit" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_rnn_phase5b" name="test_rnn_lstm_gru_shapes" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_rnn_lstm_gru_shapes():
+&gt;       x = tc.tensor(np.random.randn(3, 7, 8).astype(np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_rnn_phase5b.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[-1.4357802 ,  0.45125023, -0.56321293,  0.4941478 ,
+          0.71818423,  0.68038636, -0.3668397 , -0.226151...361088 , -0.10874019, -2.5766485 ,
+         -1.1667291 , -0.0951509 , -1.2965473 ,  0.22509776]]],
+      dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_rnn_phase5b" name="test_lstm_trains" time="0.002"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_lstm_trains():
+        rng = np.random.default_rng(0)
+        X = rng.standard_normal((6, 5, 4)).astype(np.float32)
+        Y = rng.standard_normal((6, 5, 8)).astype(np.float32)
+&gt;       model = nn.LSTM(4, 8)
+                ^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_rnn_phase5b.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tensor_cuda/nn.py:734: in __init__
+    self.cell = self.cell_cls(input_size, hidden_size)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/tensor_cuda/nn.py:694: in __init__
+    self.ih = Linear(input_size, 4 * hidden_size)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/tensor_cuda/nn.py:101: in __init__
+    self.weight = parameter(
+tensor_cuda/tensor_cuda/nn.py:18: in parameter
+    return tc.tensor(array, device=device, dtype=dtype, requires_grad=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.11742552,  0.46579454,  0.41825353,  0.05490484],
+       [ 0.39204801,  0.22188062,  0.33503265,  0.4024555...    [-0.12413481,  0.46849696, -0.01034297, -0.05127617],
+       [ 0.49794365,  0.08174767, -0.00866108,  0.02435939]])
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_rnn_phase5b" name="test_losses" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_losses():
+&gt;       pred = tc.tensor(np.array([[0.5, -1.0], [2.0, 0.0]], np.float32), requires_grad=True)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_rnn_phase5b.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.5, -1. ],
+       [ 2. ,  0. ]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_rnn_phase5b" name="test_rope_shape_and_norm" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_rope_shape_and_norm():
+&gt;       x = tc.tensor(np.random.randn(2, 4, 6, 16).astype(np.float32))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_rnn_phase5b.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[[ 1.73139200e-02,  4.67712939e-01, -4.32629317e-01,
+           8.88863876e-02, -2.16113165e-01, -2.61203140e-...8168530e+00,
+           1.23655140e-01, -3.68828267e-01,  3.20886165e-01,
+          -2.02465668e-01]]]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_w8a16_trinity_layout_and_batched_shape" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_w8a16_trinity_layout_and_batched_shape():
+&gt;       x = tc.tensor(np.ones((2, 3, 64), dtype=np.float16), dtype="float16")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:319: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.,
+         1., 1., 1., 1., 1., 1., 1., 1., 1., ...., 1., 1., 1., 1., 1.,
+         1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.]]],
+      dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_w8a16_single_group_tail_matches_two_stage" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_w8a16_single_group_tail_matches_two_stage():
+        """K is contracted at group-32, not tile-64: exercise the zero-padded
+        final half-stage plus M/N tails with nonzero values."""
+        case = {"family": "k32_tail", "shape": (7, 96), "O": 70}
+&gt;       x_t, codes_t, scales_t, _x, codes, scales = _device_inputs(case, 20260716)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:333: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_w8a16_matmul.py:69: in _device_inputs
+    tc.tensor(np.ascontiguousarray(x), dtype="float16"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-1.6772e-01,  1.7456e-02,  1.7654e-02, -1.8225e-01,  7.9773e-02,
+        -9.2224e-02,  1.4221e-01,  1.6565e-01...718e-02,
+         2.3401e-01,  2.5464e-01, -1.6077e-01, -6.1989e-04, -1.5271e-01,
+        -9.4299e-02]], dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_w8a16_contract_errors" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_w8a16_contract_errors():
+&gt;       x_bad_k = tc.tensor(np.ones((2, 33), dtype=np.float16), dtype="float16")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.,
+        1., 1., 1., 1., 1., 1., 1., 1., 1., 1....., 1., 1., 1., 1.,
+        1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.,
+        1.]], dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_q_k0_oracle_report_is_finite" time="0.138"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_q_k0_oracle_report_is_finite():
+&gt;       assert len(collect_oracle_report()) == len(ORACLE_SHAPES) * len(LAUNCH_CONFIGS)
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:360: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_w8a16_matmul.py:101: in collect_oracle_report
+    x_t, codes_t, scales_t, _x, codes, scales = _device_inputs(case, 7000 + index)
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/tests/test_w8a16_matmul.py:69: in _device_inputs
+    tc.tensor(np.ascontiguousarray(x), dtype="float16"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-0.06384 ,  0.0985  ,  0.05426 , ...,  0.1945  ,  0.1664  ,
+         0.02904 ],
+       [ 0.0635  ,  0.10364 , ...    [ 0.1226  ,  0.0966  , -0.12006 , ...,  0.02348 , -0.1254  ,
+         0.0294  ]], shape=(512, 8640), dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_q_k0_det_byte_equal_x5_two_launch_configs" time="0.005"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_q_k0_det_byte_equal_x5_two_launch_configs():
+&gt;       rows = collect_determinism_report()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:364: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_w8a16_matmul.py:120: in collect_determinism_report
+    x_t, codes_t, scales_t, *_ = _device_inputs(DETERMINISM_SHAPE, 7100)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/tests/test_w8a16_matmul.py:69: in _device_inputs
+    tc.tensor(np.ascontiguousarray(x), dtype="float16"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[[ 0.1985  , -0.05734 , -0.0876  , ..., -0.1688  ,  0.08246 ,
+         -0.2603  ],
+        [-0.2515  ,  0.01243...[ 0.02168 , -0.2756  , -0.03586 , ..., -0.0552  ,  0.1372  ,
+         -0.0834  ]]], shape=(2, 17, 1280), dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tensor_cuda.tests.test_w8a16_matmul" name="test_q_k0_vram_no_full_weight_transient" time="0.454"><failure message="RuntimeError: cudaMallocAsync failed: no CUDA-capable device is detected">def test_q_k0_vram_no_full_weight_transient():
+&gt;       report = collect_vram_report()
+                 ^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_w8a16_matmul.py:370: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_w8a16_matmul.py:191: in collect_vram_report
+    x_t, codes_t, scales_t, _x, codes, scales = _device_inputs(VRAM_SHAPE, 7200)
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tensor_cuda/tests/test_w8a16_matmul.py:69: in _device_inputs
+    tc.tensor(np.ascontiguousarray(x), dtype="float16"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 0.0504  , -0.1348  ,  0.2141  , ...,  0.01223 ,  0.003372,
+        -0.1019  ],
+       [-0.01784 ,  0.11084 , ...    [-0.0999  , -0.2896  ,  0.05832 , ..., -0.1514  ,  0.11633 ,
+         0.11755 ]], shape=(512, 8640), dtype=float16)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMallocAsync failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_registration_and_immutability" time="0.000"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_1.py:35: campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_source_drift_closed" time="0.000"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_1.py:61: campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_default_regions_unchanged_vs_pinned_main" time="0.000"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_1/baseline_pins.json + artifacts/bp_kernel_1/baseline/ops.cpp): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_1.py:79: campaign receipt (registration=artifacts/bp_kernel_1/baseline_pins.json + artifacts/bp_kernel_1/baseline/ops.cpp): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_tolerance_twice_spread_boundary" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_one_bad_gradient_red_and_relative_error_reported" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_zero_spread_has_no_epsilon_floor" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_nonfinite_control_and_candidate[nan]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_nonfinite_control_and_candidate[inf]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_nonfinite_control_and_candidate[-inf]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_zero_norm_relative_rule" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_verdict_exact_boundaries" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_incomplete_or_bad_timing_inconclusive[short]" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_incomplete_or_bad_timing_inconclusive[nan]" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_incomplete_or_bad_timing_inconclusive[zero]" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_incomplete_or_bad_timing_inconclusive[negative]" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_incomplete_or_bad_timing_inconclusive[incomplete]" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_create_only_receipt_and_npz" time="0.022"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_cpu_shared_protocol_and_schema" time="0.061"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_dry_run_subprocess_precedence_and_schema" time="0.000"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_1.py:204: campaign receipt (registration=artifacts/bp_kernel_1/registration.json): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_seeded_bf16_fixture" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_budget_expiry_before_forward" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_1" name="test_no_vacuous_gradients" time="0.002"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_2_receipt" name="test_bp_census_2_import_binding_is_a_campaign_receipt" time="0.001"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_2/census/registration.json): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_2_receipt.py:42: campaign receipt (registration=artifacts/bp_kernel_2/census/registration.json): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths0-False]" time="0.031"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths0-True]" time="0.022"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths1-False]" time="0.037"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths1-True]" time="0.033"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths2-False]" time="0.046"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths2-True]" time="0.028"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths3-False]" time="0.082"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths3-True]" time="0.036"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths4-False]" time="0.090"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.0-lengths4-True]" time="0.066"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths0-False]" time="0.005"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths0-True]" time="0.009"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths1-False]" time="0.025"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths1-True]" time="0.017"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths2-False]" time="0.021"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths2-True]" time="0.015"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths3-False]" time="0.043"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths3-True]" time="0.048"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths4-False]" time="0.100"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[0.25-lengths4-True]" time="0.059"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths0-False]" time="0.005"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths0-True]" time="0.005"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths1-False]" time="0.031"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths1-True]" time="0.016"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths2-False]" time="0.025"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths2-True]" time="0.019"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths3-False]" time="0.065"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths3-True]" time="0.062"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths4-False]" time="0.146"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_owner_tiles_dense_oracle[100.0-lengths4-True]" time="0.069"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_selection_equality_negative_causal_and_width_tail" time="0.087"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_width_fragments_and_bf16_route[16]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_width_fragments_and_bf16_route[96]" time="0.005"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_width_fragments_and_bf16_route[128]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_gate_boundaries_zero_nonfinite_shape" time="0.002"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_decision_registered_threshold_and_red" time="0.000"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_variant_a_bytes_and_default_body_unchanged" time="0.006"><failure message="FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_3/baseline/kernels.cu'">def test_variant_a_bytes_and_default_body_unchanged():
+        r=json.loads((k.ROOT/'artifacts/bp_kernel_1/registration.json').read_text());p=r['variant_a_region']
+&gt;       src=(k.ROOT/'tensor_cuda/src/kernels.cu').read_bytes();before=(k.ART/'baseline/kernels.cu').read_bytes()
+                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_bp_kernel_3.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/pathlib.py:1021: in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/eng8h_tree_E/artifacts/bp_kernel_3/baseline/kernels.cu')
+mode = 'rb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_3/baseline/kernels.cu'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_native_ownership_and_mma_sites" time="0.001"><failure message="ValueError: substring not found">def test_native_ownership_and_mma_sites():
+&gt;       s=(k.ROOT/'tensor_cuda/src/kernels.cu').read_text();s=s[s.index('// BP-KERNEL-3 g1/g2.'):s.index('// ----------------------------------------------- APA blend+softmax')]
+                                                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       ValueError: substring not found
+
+tests/test_bp_kernel_3.py:124: ValueError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_create_only" time="0.006"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_registration_fail_closed_on_synthetic_pins" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[schema]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[missing_half]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[cpu_claim]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[red_counts]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[mean]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[samples]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[order]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_schema_rejects_mutated_receipts[best]" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[5000-2500-True-CONFIRMED]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[5000-2500.01-True-STEP_GT_2_5S]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[4500-2400-True-CONFIRMED]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[5500-2400-True-CONFIRMED]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[5500.1-2000-True-F_REPRODUCTION_FAILED]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_decisions[5000-2000-False-TIMING_ONLY_NOT_A_VALID_STEP]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_canonical_paths_and_missing_gate" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_amendments_preserve_protocol_and_detect_broken_chain" time="0.013"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_3" name="test_census_keeps_best_green_when_f_is_red" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths0-True]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths0-False]" time="0.002"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths1-True]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths1-False]" time="0.012"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths2-True]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths2-False]" time="0.011"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths3-True]" time="0.016"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths3-False]" time="0.020"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths4-True]" time="0.025"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[-1.0-lengths4-False]" time="0.042"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths0-True]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths0-False]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths1-True]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths1-False]" time="0.012"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths2-True]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths2-False]" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths3-True]" time="0.014"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths3-False]" time="0.018"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths4-True]" time="0.022"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[0.0-lengths4-False]" time="0.038"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths0-True]" time="0.004"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths0-False]" time="0.006"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths1-True]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths1-False]" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths2-True]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths2-False]" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths3-True]" time="0.014"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths3-False]" time="0.016"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths4-True]" time="0.020"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[1.0364333894937898-lengths4-False]" time="0.032"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths0-True]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths0-False]" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths1-True]" time="0.008"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths1-False]" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths2-True]" time="0.007"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths2-False]" time="0.010"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths3-True]" time="0.013"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths3-False]" time="0.016"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths4-True]" time="0.020"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_dense_oracle[20.0-lengths4-False]" time="0.030"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_percentile_contract_is_not_order_statistic" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_forward_gate_and_flip_exact_boundaries" time="0.003"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_downstream_red_stops_timing" time="0.004"><failure message="FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz'">def test_downstream_red_stops_timing():
+        b=k.CPU();b.downstream=lambda v:tuple(np.full_like(b.backref[n],1e10) for n in k.parent.NAMES)
+&gt;       r=k.empty_receipt(True);k.experiment(b,r,lambda e:None)
+          ^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_bp_kernel_4.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/bp_kernel_4.py:196: in empty_receipt
+    registration_sha256=sha(REG),reference_sha256=sha(REFERENCE),back_reference_sha256=sha(BACK_REFERENCE),
+                                                  ^^^^^^^^^^^^^^
+scripts/bp_kernel_1.py:46: in sha
+    with Path(path).open('rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz')
+mode = 'rb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_receipt_adversarial_schema" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz'">def test_receipt_adversarial_schema():
+&gt;       r=k.empty_receipt(True);k.experiment(k.CPU(),r,lambda e:None);k.validate_receipt(r)
+          ^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_bp_kernel_4.py:97: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/bp_kernel_4.py:196: in empty_receipt
+    registration_sha256=sha(REG),reference_sha256=sha(REFERENCE),back_reference_sha256=sha(BACK_REFERENCE),
+                                                  ^^^^^^^^^^^^^^
+scripts/bp_kernel_1.py:46: in sha
+    with Path(path).open('rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz')
+mode = 'rb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/eng8h_tree_E/artifacts/bp_kernel_4/reference.npz'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_original_regions_and_backward_switch" time="0.002"><failure message="AssertionError: bp_kernel_1&#10;assert 'b5922bd9305a...65c04168e16ff' == 'e7adc1e34427...410e0fb090a95'&#10;  &#10;  - e7adc1e3442732b2fa221513ad75e2bdf665f62703f74b8b9c7410e0fb090a95&#10;  + b5922bd9305a9d53aabc4aa4650a87e05dbac8d637a08dfe70565c04168e16ff">def test_original_regions_and_backward_switch():
+        reg=json.loads(k.REG.read_text());data=(k.ROOT/'tensor_cuda/src/kernels.cu').read_bytes()
+&gt;       for name,p in reg['regions'].items():assert hashlib.sha256(data[p['start_byte']:p['end_byte_exclusive']]).hexdigest()==p['sha256'],name
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: bp_kernel_1
+E       assert 'b5922bd9305a...65c04168e16ff' == 'e7adc1e34427...410e0fb090a95'
+E         
+E         - e7adc1e3442732b2fa221513ad75e2bdf665f62703f74b8b9c7410e0fb090a95
+E         + b5922bd9305a9d53aabc4aa4650a87e05dbac8d637a08dfe70565c04168e16ff
+
+tests/test_bp_kernel_4.py:106: AssertionError</failure><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_registration_pins_and_protocol" time="0.000"><skipped type="pytest.skip" message="campaign receipt (registration=artifacts/bp_kernel_4/registration.json): bound to its campaign; run with -m campaign_receipt">/tmp/eng8h_tree_E/tests/test_bp_kernel_4.py:118: campaign receipt (registration=artifacts/bp_kernel_4/registration.json): bound to its campaign; run with -m campaign_receipt</skipped><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_create_only" time="0.005"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase><testcase classname="tests.test_bp_kernel_4" name="test_census_maps_native_forward_without_double_counting" time="0.001"><system-out>--------------------------------- Captured Log ---------------------------------
+
+--------------------------------- Captured Out ---------------------------------
+
+</system-out><system-err>--------------------------------- Captured Err ---------------------------------
+
+</system-err></testcase></testsuite></testsuites>

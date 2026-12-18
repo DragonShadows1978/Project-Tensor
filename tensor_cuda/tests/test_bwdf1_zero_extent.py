@@ -407,7 +407,8 @@ def test_cpu_z3_zero_axis_gradient_reaches_the_sum():
     with pytest.raises(RuntimeError) as e:
         z.backward()
     assert "element count mismatch" not in str(e.value), str(e.value)
-    assert "CUDA error at reduce" in str(e.value), str(e.value)
+    assert ("CUDA error at reduce" in str(e.value) or  # ENG8-H R-H6
+            re.fullmatch(r"reduce\w*: \S+ must be a CUDA tensor \(got host storage\)", str(e.value))), str(e.value)
 
 
 # --------------------------------------------------------------------------------------------------- H3 (core)

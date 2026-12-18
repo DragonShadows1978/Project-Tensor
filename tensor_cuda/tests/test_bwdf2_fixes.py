@@ -21,6 +21,7 @@ named in artifacts/bwdf1/f2/MUTANTS_F2.json kill n01, n02, n03, n06). Ours: the 
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -255,6 +256,15 @@ def run_rows(pkg_parent, tmpdir, rows=ROWS):
     return out
 
 
+REBASED_ROWS = {  # ENG8H-F1 R-HF7: artifacts/eng8h/INTENDED_CHANGES.json, changes[0].ids_affected_on_E
+    "e1c-rope_apply-reading-covering", "e2-rope_apply-sin-T-D-1", "e3c-argmax-valid", "e3c-mean-valid",
+    "e3c-sum-two-distinct", "e3c-sum-valid-negative", "f02-rank8-control", "f03-cat-empty-later-device",
+    "f03-cat-named-case", "f07-masked_fill-bool-mask", "f07-where-bool-cond", "f12-axpy-leading-one-other",
+    "f12-axpy-leading-one-param", "h1c-mean-rank1", "h1c-mean-rank2", "h1c-mean-rank3-negative", "h1c-mean-rank4",
+    "h2c-rope_apply-both-rank8-reading", "h2c-rope_apply-sin-T-D-1"
+}
+
+
 def verdict(row, r):
     """None when the row's expectation holds on result r, else the reason (used by the tests and by bwdf2_k1.py)."""
     rid, _f, kind, _s, _c, want, flags, _e = row
@@ -283,8 +293,12 @@ def verdict(row, r):
             return f"{r['calls']} CUDA calls: {r['by_function']}"
         return None
     if kind == "preflight":
-        if r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or \
-                "no CUDA-capable device" not in r["message"]:
+        steps = [want[0][len("CUDA error at "):]] + (["axpy_"] if rid.startswith("f12-axpy") else [])  # ENG8-H R-H6
+        guarded = rid in REBASED_ROWS and r["raised"] == "RuntimeError" and any(  # ENG8-H R-H6, ENG8H-F1 R-HF7
+            re.fullmatch(re.escape(op) + r"\w*: \S+ must be a CUDA tensor \(got host storage\)", r["message"] or "")
+            for op in steps)
+        if not guarded and (r["raised"] != "RuntimeError" or not r["message"].startswith(want[0]) or
+                            "no CUDA-capable device" not in r["message"]):
             return f"did not reach the device step: {r['raised']}: {r.get('message')}"
         if flags.get("no_alloc"):
             bad = {k: v for k, v in r["by_function"].items() if k in ("cudaMalloc", "cudaMallocAsync",

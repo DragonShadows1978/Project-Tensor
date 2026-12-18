@@ -1,0 +1,83 @@
+[
+  {
+    "id": "ENG8AREV1-F01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 256,
+    "summary": "tc.causal_pv computes `hi = np.clip(int(first_query) + np.arange(rows) % chunk_rows + 1, 0, S)` in wrapping NumPy int64 arithmetic before clamping. For any `first_query` in `[2**63 - chunk_rows, 2**63 - 1]` (valid signed 64-bit integers, including `INT64_MAX = 2**63 - 1`), `first_query + r + 1` wraps around to negative int64 and `np.clip` clamps `hi` to `0` instead of `S`, silently hiding visible non-finite `value` keys and returning a wrong numerical result.",
+    "producing_path": "tc.causal_pv(weights, value, chunk_rows=4, first_query=2**63 - 1, window=0) (or first_query=2**63 - 4, where rows r=0..2 get hi=S while row r=3 wraps to hi=0) on CUDA tensors where `value` contains a non-finite key.",
+    "evidence": "Host arithmetic and NumPy-reference probe (`/tmp/eng8arev1_scratch/probe_functional_numpy.py`): with `S=6, chunk_rows=4, rows=8` and `value[..., 5, :] = +inf`, `first_query = 2**63 - 1` produced `hi = [0, 0, 0, 0, 0, 0, 0, 0]` (`dtype=int64`) and all 8 output rows were wrongly finite instead of `+inf`; `first_query = 2**63 - 4` made rows 3 and 7 wrongly finite while rows 0..2 and 4..6 stayed `+inf`. (Note: C++ `tc::causal_pv` at `tensor_cuda/src/matmul.cu:317` also evaluates `first + r + 1` in signed `int64_t`.)"
+  },
+  {
+    "id": "ENG8AREV1-F02",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 220,
+    "summary": "`_masked_pv` sets `L, S = weights.shape[-2], weights.shape[-1]` instead of using `query.shape[-2]`. In `F.scaled_dot_product_attention(..., attn_mask=..., is_causal=True)` with grad enabled (default), `is_causal` masks `scores` before `+ attn_mask` using `_causal_mask(query.shape[-2], S)`. When `query.shape[-2] == 1` and `attn_mask` broadcasts the query dimension to `L_mask > 1`, `scores` has all `S` keys causally visible (`_causal_mask(1, S)` is all zeros) and `weights` assigns positive weight to key `S - 1` on every broadcast row `0..L_mask - 1`, but `_masked_pv` applies an `L_mask x S` causal mask (`keys > (S - L_mask) + arange(L_mask)`) and falsely zeroes non-finite `V[j]` on rows `0..L_mask - 2`.",
+    "producing_path": "F.scaled_dot_product_attention(query, key, value, attn_mask=mask, is_causal=True) (or `tc.nn.MultiheadAttention.forward`) with grad enabled (default), `query` shaped `(1, 1, 1, 8)`, `key` and `value` shaped `(1, 1, 4, 8)` with `value[..., 3, :] = +inf`, and `mask` shaped `(1, 1, 4, 4)` of all zeros (`0.0`).",
+    "evidence": "NumPy-reference probe (`/tmp/eng8arev1_scratch/probe_functional_numpy.py`, `sdpa_L1_broadcast_mask_is_causal_rows_finite`): `scores` had no `-inf` entries and all 4 broadcast rows of `weights` had positive weight on key 3 (`V[3] = +inf`), yet output rows 0, 1, 2 were wrongly finite (`[True, True, True, False]`)."
+  },
+  {
+    "id": "ENG8AREV1-F03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/bwd_selftest.cpp",
+    "line": 114,
+    "summary": "R-A2 requires every `raises_slot_kept` site in `artifacts/eng8_s0/SLOT_CENSUS.json` (85 sites) to build its exception from the call's returned status, consume the thread's CUDA error slot (`cudaGetLastError()`), and throw. Site #1 of those 85 sites — `current_cuda_device()` at `tensor_cuda/src/bwd_selftest.cpp:114-116` — was not updated (`bwd_selftest.cpp` was absent from the order's writable list and untouched). Moreover, `check()` at `bwd_selftest.cpp:64-71` catches the `std::runtime_error` and returns a Python dict (`status='failed'`) with the thread's CUDA error slot still set (`!= 0`), causing the next unrelated CUDA op on the thread to raise the stale error. (At `bwd_selftest.cpp:158-160`, a failing `cudaDriverGetVersion` after `cudaErrorInsufficientDriver` likewise re-sets the slot after line 154's `cudaGetLastError()` and throws without consuming.)",
+    "producing_path": "`tc._C._bwd_native_selftest('current-device')` (or `'zero-k'`) when `cudaGetDevice` fails after `has_cuda_device()` succeeds, followed by `tc.tensor(np.ones(4, np.float32), device='cuda')` on the same thread.",
+    "evidence": "Live Build E stand-in probe (`/tmp/eng8arev1_scratch/probe_standin.py`, case `bwd_selftest_getdevice`): `_bwd_native_selftest('current-device')` returned `{'status': 'failed', ...}` with `cudaPeekAtLastError() == 1` (`cudaErrorInvalidValue`), and the immediately following `tc.tensor` upload raised `RuntimeError: CUDA error at from_host: invalid argument`."
+  },
+  {
+    "id": "ENG8AREV1-F04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 6682,
+    "summary": "`ApaDfStageTimer::~ApaDfStageTimer()` (`kernels.cu:6681-6684`, misclassified as `assigned` in `SLOT_CENSUS.json` because the 4-line text scan matched `float* accumulator_ = nullptr;` below it) calls `cudaEventDestroy(start_)` and `cudaEventDestroy(stop_)` without consuming the error slot on failure. When `ApaDfStageTimer::finish()` throws via `throw_after_consuming(...)` (`kernels.cu:6674, 6677`), stack unwinding runs `~ApaDfStageTimer()`, and a failing `cudaEventDestroy` re-populates the thread's CUDA error slot after `throw_after_consuming` cleared it — leaving the slot dirty after an engine raise and breaking the next unrelated op. On normal timer destruction, a failing `cudaEventDestroy` leaves the slot dirty and is misattributed to the next stage's `cuda_check_last('apa_selective_int4')`.",
+    "producing_path": "`tc._apa_int4_profile_stages(...)` / `tc._C._apa_int4_profile_stages(...)` when `finish()` fails (e.g., `cudaEventSynchronize` on a sticky device error) and `cudaEventDestroy` in `~ApaDfStageTimer()` also fails during unwind, followed by an unrelated `tc.tensor` upload; or when `cudaEventDestroy` fails during normal timer cleanup.",
+    "evidence": "Live Build E stand-in probe (`/tmp/eng8arev1_scratch/probe_standin.py`): in `apamq_timer_finish_unwind_destroy`, `_apa_int4_profile_stages` raised `'APAMQ-DF1 CUDA event completion failed'` with `slot_after == 1`, and the next `tc.tensor` upload failed with `'CUDA error at from_host: invalid argument'`; in `apamq_timer_destroy_normal`, `cudaEventDestroy` failure was misattributed as `'CUDA error at apa_selective_int4: invalid argument'`."
+  },
+  {
+    "id": "ENG8AREV1-F05",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 252,
+    "summary": "R-A5 requires `tc.causal_pv` argument refusals to occur before any CUDA call (`0` CUDA calls). Because `_C._nonfinite_value_keys(weights, value)` runs at line 252 before integer range or `_pv_hiding` rank preconditions are checked: (a) `first_query >= 2**63`, `first_query < -2**63`, or `window >= 2**63` passes lines 239-251, succeeds when `value` is finite, and when `value` has a non-finite key makes 5 CUDA runtime calls (1 allocation, 1 memset, 1 kernel launch, 1 memcpy, 1 error check) before raising `OverflowError` at line 256/257; (b) rank > 8 (`TC_MAX_DIMS = 8`) tensors succeed when `value` is finite (`tc.matmul` and C++ `tc::causal_pv` accept rank > 8), but when `value` has a hidden non-finite key make 8 CUDA runtime calls before raising `RuntimeError: slice: rank 9 exceeds TC_MAX_DIMS=8` inside `_pv_hiding` (`functional.py:200`).",
+    "producing_path": "`tc.causal_pv(w, v, chunk_rows=4, first_query=2**63)` or `tc.causal_pv(w, v, chunk_rows=4, first_query=4, window=2**63)` or `tc.causal_pv(w_9d, v_9d, chunk_rows=4, first_query=0)` on CUDA tensors when `v` has at least one non-finite element.",
+    "evidence": "Live Build E stand-in probes (`/tmp/eng8arev1_scratch/probe_standin.py` cases `causal_pv_overflow_fq_2p63`, `causal_pv_overflow_fq_neg2p63m1`, `causal_pv_overflow_win_2p63` each recorded `calls=5, alloc_dev0=1, launch_dev0=1` before `OverflowError`; `rank9_hidden` recorded `calls=8` before `RuntimeError: slice: rank 9 exceeds TC_MAX_DIMS=8`)."
+  },
+  {
+    "id": "ENG8AREV1-F06",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/tests/test_eng8a_gpu.py",
+    "line": 198,
+    "summary": "`test_ga5_autograd_matches_composed_reference` (the only autograd test in `test_eng8a_gpu.py` and `test_eng8a_stand_in.py`) passes `v0 = values([])` (all-finite `V`). Because `keys` is empty on finite `V`, `tc.causal_pv` immediately returns `tc.matmul(weights, value)` at `functional.py:254` without ever calling `_pv_hiding` (`functional.py:182-212`). Thus `_pv_hiding`'s autograd branching (`grad = tc.is_grad_enabled() and weights.requires_grad`, `tc.where(select, weights, weights.detach())`, `value.nan_to_num`, `tc.cat`, `tc.where(select, product, out)`) is completely unexercised and any autograd defect or mutant inside `_pv_hiding` passes this test trivially.",
+    "producing_path": "`pytest tensor_cuda/tests/test_eng8a_gpu.py::test_ga5_autograd_matches_composed_reference` (note: follows the order's GA5 wording 'on finite V' at `orders/ENG8A_DEVICE_SLOT_MASK_FIXES.md:89-90`, leaving non-finite-V autograd untested).",
+    "evidence": "Source reading of `tensor_cuda/tests/test_eng8a_gpu.py:200` (`v0 = values([])`) and `tensor_cuda/tensor_cuda/functional.py:252-254` (`if not keys: return tc.matmul(weights, value)`)."
+  },
+  {
+    "id": "ENG8AREV1-F07",
+    "severity": "MINOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 696,
+    "summary": "`BackwardGemm::~BackwardGemm()` (`ops.cpp:691-701`, listed as `assigned` in `SLOT_CENSUS.json`) calls `cudaGetDevice`, `cudaSetDevice`, and `cudaFree` without consuming the CUDA error slot on failure. During `backward_gemm(device)` lazy initialization (`ops.cpp:776-778`), if `created->initialize()` throws after `cublasCreate(&handle_)` succeeds (e.g. `cudaMalloc` OOM at `ops.cpp:685` or `cublasSetWorkspace` failure at `:686`), `~BackwardGemm()` runs on stack unwinding and any failing runtime call inside it leaves the thread's CUDA error slot dirty after the engine raise.",
+    "producing_path": "First `matmul` backward on a device (`c.backward()`) where `cublasCreate` succeeds, `BackwardGemm::initialize()` throws on `cudaMalloc` or `cublasSetWorkspace`, and `cudaGetDevice`/`cudaSetDevice`/`cudaFree` fails in `~BackwardGemm()` during unwind.",
+    "evidence": "Source reading of `tensor_cuda/src/ops.cpp:680-701` and `776-779`."
+  },
+  {
+    "id": "ENG8AREV1-F08",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/support/eng8_fakert.c",
+    "line": 90,
+    "summary": "Stand-in fidelity and test-row gaps: (a) `eng8_fakert.c:90` uses `malloc` (16-byte alignment on x86_64 glibc) rather than CUDA's 256-byte `cudaMalloc` alignment guarantee, and uses non-atomic globals for `g_alloc`, `g_launch`, `g_setdev`, `g_calls`, `g_injected`, and `g_arm` (`eng8_fakert.c:20, 23`); (b) `test_eng8a_stand_in.py` tests `CheckedDeviceGuard` switch failure and `restore()` failure for the compact packed entries, but omits an unwind-between-switch-and-restore row (`~CheckedDeviceGuard()`) and omits `cudaDeviceGetDefaultMemPool` failure rows for `init_default_pool` / `empty_cache` (`kernels.cu:209, 224`).",
+    "producing_path": "Stand-in tests on code checking >16-byte CUDA pointer alignment or multithreaded calls; unwind-restore or `cudaDeviceGetDefaultMemPool` regressions in `packed_launcher.cuh` / `kernels.cu`.",
+    "evidence": "Source reading of `tensor_cuda/tests/support/eng8_fakert.c:20, 23, 87-94` and `tensor_cuda/tests/test_eng8a_stand_in.py:103-134, 296-312`; verified Build E handles both omitted cases cleanly in `/tmp/eng8arev1_scratch/probe_standin.py` (`ra1_unwind_*`, `pool_getdefault_fail`, `empty_getdefault_fail`)."
+  },
+  {
+    "id": "ENG8AREV1-F09",
+    "severity": "NIT",
+    "file": "tensor_cuda/tensor_cuda/functional.py",
+    "line": 234,
+    "summary": "Lean-code and CLI polish: `functional.py:234-238` uses a multi-line docstring on `causal_pv` (`HOUSE_RULES.md` §3: docstrings are one line at most); and `scripts/eng6_probe.py:126-128` indexes `argv[i + 1]` without bounds checking when `--shim-dir` is passed with no value.",
+    "producing_path": "Static reading of `tensor_cuda/tensor_cuda/functional.py:234-238`; running `python3 -B -P scripts/eng6_probe.py <pkg> <out> --shim-dir`.",
+    "evidence": "Source reading of `tensor_cuda/tensor_cuda/functional.py:234-238` and `scripts/eng6_probe.py:125-128`."
+  }
+]

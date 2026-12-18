@@ -1,0 +1,79 @@
+--- scripts/eng8hf3_gpu_step.py	2026-12-15 11:39:29.817881767 -0500
++++ scripts/eng8hf3_h2_gpu_step.py	2026-12-15 13:02:11.696058144 -0500
+@@ -1,18 +1,18 @@
+-"""ENG8H-F3 GPU step (scripts/eng8hf2_gpu_step.py with lines, arms and paths changed; ENG8H-F2 text: adapted from scripts/eng8hf1_gpu_step.py): the command each staged line runs inside its
+-forge-gpu-run lease (artifacts/eng8h_f3/GPU_LINES.json).
++"""ENG8H-F3 A1-4 (Build H2; scripts/eng8hf3_gpu_step.py with lines, arms and receipt names changed to H2). ENG8H-F3 text: GPU step (scripts/eng8hf2_gpu_step.py with lines, arms and paths changed; ENG8H-F2 text: adapted from scripts/eng8hf1_gpu_step.py): the command each staged line runs inside its
++forge-gpu-run lease (artifacts/eng8h_f3/GPU_LINES_H2.json).
+ 
+-  python3 -B -P scripts/eng8hf3_gpu_step.py <line>
++  python3 -B -P scripts/eng8hf3_h2_gpu_step.py <line>
+ 
+ First statement: the lease check (--require-held), before the engine is imported. Then it refuses if
+ artifacts/eng8h_f3/gpu/<line>/ exists, creates it, checks each package's module sha256 against its build receipt
+ (L103), and runs the line. Lines:
+-- gh5_H: Build H only. ENG8H-F1's 21 GH5 rows (ENG8-H's 19 plus R-HF5's two mixed matmul rows), through
++- gh5_H2: Build H2 only. ENG8H-F1's 21 GH5 rows (ENG8-H's 19 plus R-HF5's two mixed matmul rows), through
+   scripts/eng8h_probe.py's gpu lane, one child per row, ENG3/ENG5 counters forwarding to the real runtime.
+-- cost_FH: GH9's cost line (and R-HG5's snapshot cost, as F2 staged it), report only: interleaved F, H, F, H, F, H children, every
++- cost_FH2: GH9's cost line (and R-HG5's snapshot cost, as F2 staged it), report only: interleaved F, H2, F, H2, F, H2 children, every
+   operand CUDA; per child the decode-cell and GEMV-cell forward medians and two backward cells on GH9's shapes
+   (apa_selective_train on the decode cell; int4_linear_fused with a trainable x on the GEMV cell): the median
+   Tensor.backward() wall time.
+-- gpu_H_<nn>: one budgeted part (200 s) of the GPU suite series gpu_H (scripts/eng8hf3_suite.py), compared per test ID
++- gpu_H2_<nn>: one budgeted part (200 s) of the GPU suite series gpu_H2 (scripts/eng8hf3_suite.py), compared per test ID
+   with Build F's series artifacts/eng8h_f1/suite/gpu_F (T22).
+ RESULT.json holds the line's records.
+ 
+@@ -29,7 +29,7 @@
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+-GH5_ROWS = [  # ENG8H-F1's 21 GH5 rows (scripts/eng8hf1_gpu_step.py), expectations unchanged on H
++GH5_ROWS = [  # ENG8H-F1's 21 GH5 rows (scripts/eng8hf1_gpu_step.py), expectations unchanged on H2
+     ("C.add", "mixed:1", "ew_binary: b must be a CUDA tensor (got host storage)"),
+     ("T.relu", "mixed:0", "ew_unary: a must be a CUDA tensor (got host storage)"),
+     ("T.gt", "mixed:1", "compare: b must be a CUDA tensor (got host storage)"),
+@@ -54,7 +54,7 @@
+     ("C.matmul", "mixed:1", "matmul refused: operands are on different devices (A [2, 3] on cuda:0, B [3, 2] on cpu, "
+                             "trans_b=false)"),
+ ]
+-RECEIPTS = {"F": "artifacts/eng8h_f1/build/BUILD_F.json", "H": "artifacts/eng8h_f3/build/BUILD_H.json"}
++RECEIPTS = {"F": "artifacts/eng8h_f1/build/BUILD_F.json", "H2": "artifacts/eng8h_f3/build/BUILD_H2.json"}
+ COST_CHILD = r'''
+ import json, sys, time
+ sys.path.insert(0, sys.argv[1])
+@@ -124,16 +124,16 @@
+     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng8hf3_tmp/gpu", ENG8H_FLOOR_ONCE="1",
+                ENG8H_SCRATCH="/tmp/eng8hf3_gpu")
+     os.makedirs("/tmp/eng8hf3_tmp/gpu", exist_ok=True)
+-    if line.startswith("gpu_H_"):
++    if line.startswith("gpu_H2_"):
+         try:
+             rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng8hf3_suite.py"), "run",
+-                                 "gpu_H", "H", "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
++                                 "gpu_H2", "H2", "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
+             timed_out = False
+         except subprocess.TimeoutExpired:
+             rc, timed_out = None, True
+-        res.update(kind="GHH5 suite part", series="gpu_H", runner_exit=rc, runner_timeout_470s=timed_out)
+-    elif line == "gh5_H":
+-        pkg, got = pkg_for("H")
++        res.update(kind="GHH5 suite part", series="gpu_H2", runner_exit=rc, runner_timeout_470s=timed_out)
++    elif line == "gh5_H2":
++        pkg, got = pkg_for("H2")
+         res.update(kind="GHH5 GH5", pkg=pkg, module_sha256=got, rows=[])
+         for key, mode, want in GH5_ROWS:
+             rp = os.path.join(out, f"row_{key}_{mode.replace(':', '_')}.json")
+@@ -143,9 +143,9 @@
+             row = json.load(open(rp))["rows"][0] if p.returncode == 0 and os.path.exists(rp) else None
+             res["rows"].append({"key": key, "mode": mode, "expected": want, "probe_exit": p.returncode,
+                                 "row": row, "stderr_tail": p.stderr[-600:]})
+-    elif line == "cost_FH":
++    elif line == "cost_FH2":
+         runs = []
+-        for a in ("F", "H", "F", "H", "F", "H"):
++        for a in ("F", "H2", "F", "H2", "F", "H2"):
+             pk, got = pkg_for(a)
+             p = subprocess.run([sys.executable, "-B", "-P", "-c", COST_CHILD, pk], capture_output=True, text=True,
+                                timeout=200, env=env)

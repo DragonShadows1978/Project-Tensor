@@ -1,0 +1,47 @@
+{
+ "order": "orders/ENG8H_HOST_OPERAND_GUARD.md (c3b3c3741), GH8, L41, L47, L77",
+ "written_utc": "2026-12-15T02:19:32.090382+00:00",
+ "written_before": "any mutant source was patched, built or run",
+ "base": "Build E sources (/tmp/eng8h_src_E, module bfb67d16...24dd6, source map 68b0187b...1234)",
+ "marker": "each mutated line carries std::fprintf(stderr, \"ENG8H_MUTANT_LINE <id>\\n\") (in an expression for mH6), so the killing row's captured stderr shows the mutated line ran; a kill needs the registered assertion to fail AND the marker in that row's stderr",
+ "never_on_gpu": "no mutant is staged on a GPU; mH1, mH3 and mH5 drop or move a guard (L77, R-H8)",
+ "mutants": {
+  "mH1": {
+   "mutation": "the ew_unary guard dropped (kernels.cu ew_unary: require_cuda_storage(\"ew_unary\", ...) replaced by the marker)",
+   "killing_row": "GH1 hidden lane, host mode, T.relu",
+   "killing_assertion": "E row raises G's refusal and its work calls (launch, copy, fill, cuBLAS) == 0",
+   "expected_on_mutant": "the launch is made (cudaLaunchKernel 1) and the row raises 'CUDA error at ew_unary' (order table: work_calls == 0 fails)"
+  },
+  "mH2": {
+   "mutation": "the ew_binary guard checks the first operand only ({\"a\", &a})",
+   "killing_row": "GH2 stand-in lane, C.add mixed:1 (a CUDA-labelled, b host)",
+   "killing_assertion": "E raises 'ew_binary: b must be a CUDA tensor (got host storage)'",
+   "expected_on_mutant": "no refusal; the stand-in records the launch (order table)"
+  },
+  "mH3": {
+   "mutation": "the ew_unary guard moved after its launch statement (before cuda_check_last)",
+   "killing_row": "GH1 hidden lane, host mode, T.relu",
+   "killing_assertion": "no cudaLaunchKernel before the refusal: work calls == 0 with G's refusal",
+   "expected_on_mutant": "cudaLaunchKernel 1 before the refusal (order table)"
+  },
+  "mH4": {
+   "mutation": "empty operands checked: the helper's numel() > 0 condition removed (every non-null operand off CUDA refused)",
+   "killing_row": "GH3 named row rev3f02_s0 (ENG5-REV3 F02 zero-trip rank row: host bulk and rank [1,1,1,0], CUDA sink)",
+   "killing_assertion": "E equals B exactly (outcome ok, message, per-function counts, host result sha256)",
+   "expected_on_mutant": "refused naming bulk (an empty host operand), unlike B (order table)"
+  },
+  "mH5": {
+   "mutation": "the multi-launch hoist dropped in adam_step. At this base adam_step has one launch, so its in-place hoist is the guard directly before that launch; the mutant drops it",
+   "killing_row": "GH4 stand-in lane, C.adam_step mixed:<i> (each operand position host, the others CUDA-labelled)",
+   "killing_assertion": "GH4's registered comparison (L09): every CUDA-labelled operand's bytes sha256 AND revision equal their values at creation, after a refusal",
+   "expected_on_mutant": "no refusal; the launch is recorded and the revisions of param/m/v are bumped (order table: 'GH4: bytes unchanged'; under the stand-in a launch is not executed, so the bytes half alone cannot fail: the kill is expected through the refusal and revision clauses, reported separately)"
+  },
+  "mH6": {
+   "mutation": "the ew_unary guard written inside the launch argument list (a comma expression in the first kernel argument)",
+   "killing_row": "GH2 follow-up, stand-in lane, T.relu followup:0 (a host: refused; then the same entry all CUDA-labelled in the same child)",
+   "killing_assertion": "the follow-up call succeeds AND the row's __cudaPushCallConfiguration and __cudaPopCallConfiguration counts are equal",
+   "expected_on_mutant": "the refusal is thrown after the configuration push, so pushes exceed pops by 1 (survey 1.3 and probe/LAUNCH_EXPANSION.txt: an unbalanced call configuration fails it)",
+   "additional_row": "GH0 lint on the mutant source: FAIL_guard_in_argument_list (reported, not the registered kill)"
+  }
+ }
+}

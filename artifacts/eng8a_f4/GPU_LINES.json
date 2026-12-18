@@ -1,0 +1,168 @@
+{
+ "written_utc": "2026-12-15T15:41:36.778280+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8af4_gpu_line.py run <line> (preflight, then exactly 'command')",
+ "order": [
+  "gl0_H",
+  "gl1v_G",
+  "gl3_I",
+  "mut_mL1",
+  "gpu_I_01",
+  "gpu_I_02",
+  "gpu_I_03",
+  "gpu_I_04"
+ ],
+ "after_all": [
+  "python3 -B -P scripts/eng8af4_gpu_verdict.py   (-> artifacts/eng8a_f4/GPU_VERDICT.json: GL0 H reproduction with the H vs I in-place gradient records, GL3 rows on I, finite-V records I vs F bitwise, GL1 rank values G vs I, GL4 mL1, GL3 suite per-ID compare gpu_F vs gpu_I)"
+ ],
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8a_f4/gpu/<line>/ to artifacts/eng8a_f4/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "inputs": [
+  "/tmp/eng8af4_mut/mL1/pkg (mut_mL1)",
+  "/tmp/eng8af4_tree_I (gpu_I_*)",
+  "tensor_cuda/build-eng8a/{G,H,I}/pkg"
+ ],
+ "estimate_basis": "ENG8A-F1 T22 RESULT.json times (artifacts/eng8a_f1/gpu/*/RESULT.json start/end): gf4_F 22.0 s (14 rows), ga45_F 19.4 s (17 rows), mut_mF2 2.3 s, mut_mF6 2.5 s, gpu_F_01 376.7 s, gpu_F_02 112.3 s, gpu_F_03/04 0.1 s. About 1.4 s per row: gl0_H 6 rows (~9 s), gl1v_G 3 rows (~5 s), gl3_I 44 rows (~62 s), mut_mL1 6 rows (~9 s); the I suite adds 93 IDs to F's (84 skip on a GPU, 13 GPU rows ~19 s), so ~510 s in 2 budgeted parts of <= 360 s + one test",
+ "lines": {
+  "gl0_H": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GL0 (Build H, reproduce REV4-F01): GL3's in-place rows on H (forward, an in-place write of +inf or 3.0 over the input through a detached alias, backward)",
+   "expect": "all 6 rows FAIL: after the +inf write the gradient is 0 at the forward-time finite positions, after the 3.0 write it is the upstream gradient at the forward-time non-finite positions; gradient records kept for the H vs I compare",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af4-gl0_H -- timeout 300s python3 -B -P scripts/eng8af4_gpu_step.py gl0_H",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gl0_H/",
+    "/tmp/eng8af4_pt/gpu_gl0_H_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gl0_H",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks (finite positions for the nan_to_num gradient), the in-place write readback, nonfinite_rows(), grads_equal(), np.array_equal (the GL3 rows driven end to end on the host engine under each backward rule, and the helpers on constructed arrays: HOST_PROOF.json host_rows and helper rows)",
+    "eng8af4_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gl1v_G": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GL1 values reference (Build G): the rank-9 one-element, rank-9 and rank-10 rows on G",
+   "expect": "rank9_one passes (gradient 1); rank9 and rank10 fail only at the non-finite positions (G's identity) with records kept; I's records equal G's at the finite positions",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af4-gl1v_G -- timeout 300s python3 -B -P scripts/eng8af4_gpu_step.py gl1v_G",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gl1v_G/",
+    "/tmp/eng8af4_pt/gpu_gl1v_G_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gl1v_G",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks (finite positions for the nan_to_num gradient), the in-place write readback, nonfinite_rows(), grads_equal(), np.array_equal (the GL3 rows driven end to end on the host engine under each backward rule, and the helpers on constructed arrays: HOST_PROOF.json host_rows and helper rows)",
+    "eng8af4_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gl3_I": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GL3 (Build I): the in-place rows (both directions, float32/float16/bfloat16), the rank 9/10 rows, F3's nan_to_num gradient rows, R-G2's row, R-F5's two autograd rows, F1's F01/F02 rows and the C++ rows (GF4's 14), GA4/GA5's 17 rows",
+   "expect": "all 44 rows pass; the 12 gf4 and 7 ga45 finite-V records equal Build F's T22 records bitwise; the in-place gradient records differ from gl0_H's exactly where H read the written storage",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8af4-gl3_I -- timeout 300s python3 -B -P scripts/eng8af4_gpu_step.py gl3_I",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gl3_I/",
+    "/tmp/eng8af4_pt/gpu_gl3_I_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gl3_I",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks (finite positions for the nan_to_num gradient), the in-place write readback, nonfinite_rows(), grads_equal(), np.array_equal (the GL3 rows driven end to end on the host engine under each backward rule, and the helpers on constructed arrays: HOST_PROOF.json host_rows and helper rows)",
+    "eng8af4_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "mut_mL1": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GL4 mL1",
+   "expect": "a killing row (the in-place rows) fails with marker ENG8_MUTANT_LINE mL1",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af4-mut_mL1 -- timeout 300s python3 -B -P scripts/eng8af4_gpu_step.py mut_mL1",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/mut_mL1/",
+    "/tmp/eng8af4_pt/gpu_mut_mL1_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight mut_mL1",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks (finite positions for the nan_to_num gradient), the in-place write readback, nonfinite_rows(), grads_equal(), np.array_equal (the GL3 rows driven end to end on the host engine under each backward rule, and the helpers on constructed arrays: HOST_PROOF.json host_rows and helper rows)",
+    "eng8af4_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_I_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GL3 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_I; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af4-gpu_I_01 -- timeout 500s python3 -B -P scripts/eng8af4_gpu_step.py gpu_I_01",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gpu_I_01/",
+    "artifacts/eng8a_f4/suite/gpu_I/part_<n>/",
+    "/tmp/eng8af4_pt/gpu_I_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gpu_I_01",
+   "post_device_steps": [
+    "eng8af4_suite.py per-ID plugin (driven on CPU by GL2's cpu99_I series)",
+    "eng8af4_compare.py gl3_gpu gpu_F vs gpu_I (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_I_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GL3 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_I; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af4-gpu_I_02 -- timeout 500s python3 -B -P scripts/eng8af4_gpu_step.py gpu_I_02",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gpu_I_02/",
+    "artifacts/eng8a_f4/suite/gpu_I/part_<n>/",
+    "/tmp/eng8af4_pt/gpu_I_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gpu_I_02",
+   "post_device_steps": [
+    "eng8af4_suite.py per-ID plugin (driven on CPU by GL2's cpu99_I series)",
+    "eng8af4_compare.py gl3_gpu gpu_F vs gpu_I (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_I_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GL3 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_I; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af4-gpu_I_03 -- timeout 500s python3 -B -P scripts/eng8af4_gpu_step.py gpu_I_03",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gpu_I_03/",
+    "artifacts/eng8a_f4/suite/gpu_I/part_<n>/",
+    "/tmp/eng8af4_pt/gpu_I_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gpu_I_03",
+   "post_device_steps": [
+    "eng8af4_suite.py per-ID plugin (driven on CPU by GL2's cpu99_I series)",
+    "eng8af4_compare.py gl3_gpu gpu_F vs gpu_I (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_I_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GL3 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_I; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af4-gpu_I_04 -- timeout 500s python3 -B -P scripts/eng8af4_gpu_step.py gpu_I_04",
+   "write_once": [
+    "artifacts/eng8a_f4/gpu/gpu_I_04/",
+    "artifacts/eng8a_f4/suite/gpu_I/part_<n>/",
+    "/tmp/eng8af4_pt/gpu_I_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af4_gpu_line.py preflight gpu_I_04",
+   "post_device_steps": [
+    "eng8af4_suite.py per-ID plugin (driven on CPU by GL2's cpu99_I series)",
+    "eng8af4_compare.py gl3_gpu gpu_F vs gpu_I (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  }
+ }
+}

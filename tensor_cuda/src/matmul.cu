@@ -76,10 +76,14 @@ NDArray zeros_checked(const Shape& shape, DType dtype, Device device, const char
   if (n == 0) return out;
   const size_t bytes = static_cast<size_t>(n) * dtype_size(dtype);
   if (device.is_cuda()) {
+    require_cuda_storage(where, {{"out", &out}});
     const cudaError_t status = cudaMemset(out.data_ptr(), 0, bytes);
-    if (status != cudaSuccess)
-      throw std::runtime_error(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
-                               cudaGetErrorString(status));
+    if (status != cudaSuccess) {
+      std::runtime_error report(std::string(where) + ": cudaMemset failed: " + cudaGetErrorName(status) + ": " +
+                                cudaGetErrorString(status));
+      cudaGetLastError();
+      throw report;
+    }
   } else {
     std::memset(out.data_ptr(), 0, bytes);
   }
@@ -220,6 +224,7 @@ NDArray matmul(const NDArray& a, const NDArray& b, float alpha, bool trans_b) {
   int ldb = trans_b ? (int)K : (int)N;
 
   cublasStatus_t status = CUBLAS_STATUS_NOT_SUPPORTED;
+  require_cuda_storage("matmul", {{"a", &a}, {"b", &b}, {"out", &out}});
   if (a.dtype == DType::Float32) {
     status = cublasSgemmStridedBatched(
         handle(), opB, CUBLAS_OP_N, (int)N, (int)M, (int)K,
@@ -277,7 +282,11 @@ __global__ void select_values(Word* output, const Word* value, int64_t n, int co
 }
 
 void pv_check(cudaError_t status) {
-  if (status != cudaSuccess) throw std::runtime_error(std::string("causal PV: ") + cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string("causal PV: ") + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 // ENG7 SB2 (2026), IEEE 754 exponent test. A2 shares the scan across causal PV callers.
@@ -285,10 +294,12 @@ template<class Word>
 std::vector<int> nonfinite_keys(const NDArray& value, int keys, int cols, Word exponent, int first_key) {
   int grid = (int)std::min<int64_t>(65535, (value.numel() - 1) / 256 + 1);
   NDArray flags = zeros_checked({keys}, DType::Float32, value.device, "causal PV key flags");
+  require_cuda_storage("causal PV mark keys", {{"value", &value}, {"flags", &flags}});
   mark_nonfinite_keys<<<grid, 256>>>(static_cast<const Word*>(value.data_ptr()),
       static_cast<unsigned int*>(flags.data_ptr()), value.numel(), cols, keys, exponent);
   cuda_check_last("causal PV mark keys");
   std::vector<unsigned int> host(keys - first_key);
+  require_cuda_storage("causal PV key flags", {{"flags", &flags}});
   pv_check(cudaMemcpy(host.data(), static_cast<unsigned int*>(flags.data_ptr()) + first_key,
                       host.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost));
   std::vector<int> exceptional;
@@ -306,8 +317,9 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
   if (exceptional.empty()) return matmul(weights, value);
   NDArray filtered(value.shape, value.dtype, value.device);
   NDArray out(plan.out_shape, weights.dtype, weights.device);
+  // ENG8A-F1 R-F1. Prior art: saturating arithmetic before a clamp (CERT INT32-C).
   auto bounds = [&](int r) {
-    int hi = (int)std::clamp<int64_t>(first + r + 1, 0, keys);
+    int hi = (int)std::clamp<int64_t>(std::clamp<int64_t>(first, -int64_t(rows) - 1, keys) + r + 1, 0, keys);
     return std::pair<int,int>{window > 0 ? std::max(0, hi - window) : 0, hi};
   };
   auto visible = [&](std::pair<int,int> range) {
@@ -321,6 +333,7 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
     while (end < rows && visible(bounds(end)) == span) ++end;
     bool mask = span.first != exceptional.begin() || span.second != exceptional.end();
     if (mask) {
+      require_cuda_storage("causal PV select", {{"value", &value}, {"filtered", &filtered}});
       select_values<<<grid, 256>>>(static_cast<Word*>(filtered.data_ptr()), static_cast<const Word*>(value.data_ptr()),
                                    value.numel(), cols, keys, range.first, range.second, exponent);
       cuda_check_last("causal PV select");
@@ -331,6 +344,7 @@ NDArray causal_pv_typed(const NDArray& weights, const NDArray& value, int rows,
     size_t width = (size_t)(end - r) * cols * sizeof(Word);
     for (int64_t start = 0; start < out.numel(); start += (int64_t)rows * cols) {
       size_t byte = (size_t)start * sizeof(Word) + offset;
+      require_cuda_storage("causal PV", {{"group", &group}, {"out", &out}});
       pv_check(cudaMemcpyAsync(static_cast<char*>(out.data_ptr()) + byte,
                                static_cast<const char*>(group.data_ptr()) + byte,
                                width, cudaMemcpyDeviceToDevice));
@@ -350,6 +364,16 @@ std::vector<int> masked_nonfinite_keys(const NDArray& weights, const NDArray& va
     return nonfinite_keys(value, plan.k, plan.n, uint32_t(0x7f800000), first_key);
   return nonfinite_keys(value, plan.k, plan.n,
                         uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80), first_key);
+}
+
+// ENG8-A R-A4/R-A5: the same scan from key 0, for a general mask and tc.causal_pv. Prior art: ENG7 SB2 (this repo).
+std::vector<int> nonfinite_value_keys(const NDArray& weights, const NDArray& value) {
+  const auto plan = matmul_operand_plan(weights, value, false);
+  if (plan.issue != MatmulOperandIssue::None || !value.device.is_cuda() || !plan.k || !plan.m || !plan.n ||
+      !plan.batch) return {};
+  if (value.dtype == DType::Float32)
+    return nonfinite_keys(value, plan.k, plan.n, uint32_t(0x7f800000), 0);
+  return nonfinite_keys(value, plan.k, plan.n, uint16_t(value.dtype == DType::Float16 ? 0x7c00 : 0x7f80), 0);
 }
 
 NDArray causal_pv(const NDArray& weights, const NDArray& value, int chunk_rows,

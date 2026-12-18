@@ -1,0 +1,136 @@
+{
+ "findings": {
+  "R4-01": {
+   "reproduced": true,
+   "signal": {
+    "c06_absurd_view_fp32": {
+     "H2": {
+      "outcome": "raised",
+      "exc_type": "RuntimeError",
+      "message": "reduce: out must be a CUDA tensor (got host storage)",
+      "sequence": [
+       "cudaDeviceGetDefaultMemPool",
+       "cudaMemPoolSetAttribute",
+       "cudaMalloc"
+      ],
+      "big_mallocs": 0
+     },
+     "G": {
+      "outcome": "raised",
+      "exc_type": "MemoryError",
+      "message": "std::bad_alloc",
+      "sequence": [
+       "cudaDeviceGetDefaultMemPool",
+       "cudaMemPoolSetAttribute",
+       "cudaMalloc",
+       "launch tc::reduce_kernel",
+       "cudaMalloc",
+       "launch tc::reduce_kernel",
+       "cudaMalloc",
+       "launch tc::unary_kernel"
+      ],
+      "big_mallocs": 1,
+      "big_malloc_max_bytes": 4611686018427387904
+     }
+    },
+    "c07_absurd_view_fp16": {
+     "H2": {
+      "outcome": "raised",
+      "exc_type": "RuntimeError",
+      "message": "reduce: out must be a CUDA tensor (got host storage)",
+      "sequence": [
+       "cudaDeviceGetDefaultMemPool",
+       "cudaMemPoolSetAttribute",
+       "cudaMalloc"
+      ],
+      "big_mallocs": 0
+     },
+     "G": {
+      "outcome": "raised",
+      "exc_type": "MemoryError",
+      "message": "std::bad_alloc",
+      "sequence": [
+       "cudaDeviceGetDefaultMemPool",
+       "cudaMemPoolSetAttribute",
+       "cudaMalloc",
+       "launch tc::reduce_kernel",
+       "cudaMalloc",
+       "launch tc::reduce_kernel",
+       "cudaMalloc",
+       "launch tc::unary_kernel"
+      ],
+      "big_mallocs": 1,
+      "big_malloc_max_bytes": 2305843009213693952
+     }
+    }
+   },
+   "host_reasoning": "Build G: mul returns the empty host [2**60, 0] product; sum over the last axis constructs a host [2**60] output before its storage check, so std::malloc(2**62) (FP32; 2**61 FP16) returns null and Storage throws std::bad_alloc -> MemoryError. Build H2: A1-2's probe passes, the one-element host surrogate arms 'reduce: out', and the first guarded call refuses."
+  },
+  "R4-02": {
+   "reproduced": true,
+   "signal": {
+    "injected": {
+     "message": "reduce: out must be a CUDA tensor (got host storage)",
+     "sequence": [
+      "cudaDeviceGetDefaultMemPool",
+      "cudaMemPoolSetAttribute",
+      "cudaMalloc",
+      "launch tc::reduce_kernel",
+      "cudaMalloc",
+      "launch tc::reduce_kernel",
+      "cudaMalloc",
+      "launch tc::unary_kernel"
+     ]
+    },
+    "injected_work": {
+     "cudaLaunchKernel": 3,
+     "__cudaPushCallConfiguration": 3
+    },
+    "control_same_build": {
+     "message": "reduce: out must be a CUDA tensor (got host storage)",
+     "sequence": [
+      "cudaDeviceGetDefaultMemPool",
+      "cudaMemPoolSetAttribute",
+      "cudaMalloc"
+     ]
+    }
+   }
+  },
+  "R4-04": {
+   "reproduced": true,
+   "signal": {
+    "parser_input": "@@ -1,0 +2,2 @@\n+  require_cuda_storage(\"x\", {}); // ENG8H-F1 R-HF1\f@@ -0,0 +0,0 @@\n+  ++v->data.offset;\n",
+    "parser_observed": [
+     [
+      2,
+      "  require_cuda_storage(\"x\", {}); // ENG8H-F1 R-HF1"
+     ]
+    ],
+    "ff_tree_verdict": "PASS",
+    "control_tree_verdict": "FAIL",
+    "control_failures": [
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "function": "Tensor::backward",
+      "line": "  ++v->data.offset;",
+      "class": "FAIL_unclassified"
+     }
+    ],
+    "other_separators_tree": {
+     "t_ff_comment_backward": "PASS",
+     "t_vt_comment_backward": "PASS",
+     "t_cr_comment_backward": "PASS",
+     "t_ls_comment_backward": "PASS"
+    },
+    "lint": "/tmp/eng8hf4_scratch/lint_H2/eng8h_gh0_lint.py"
+   }
+  }
+ },
+ "verdict": "PASS",
+ "inputs": [
+  "artifacts/eng8h_f4/repro/ROWS_H2.json",
+  "artifacts/eng8h_f4/repro/ROWS_G.json",
+  "artifacts/eng8h_f4/repro/ROWS_REPRO.json",
+  "artifacts/eng8h_f4/repro/LINT_ROWS_H2.json"
+ ]
+}

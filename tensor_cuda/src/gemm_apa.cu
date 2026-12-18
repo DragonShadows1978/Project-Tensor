@@ -28,11 +28,14 @@ namespace tc {
 namespace {
 
 constexpr int kThreads = 256;
+static_assert(kThreads % 32 == 0, "ENG7REV2-F04: gemm_apa_refine.cuh's warp loop needs kThreads to be a multiple of 32");
 constexpr size_t kLtWorkspaceBytes = 32ull * 1024 * 1024;
 // Chunk-owned score/index/probability storage. Call-global K codes/scales,
 // output, and the cuBLASLt workspace leave headroom below the 384 MiB rail.
 constexpr size_t kChunkTransientBudget = 288ull * 1024 * 1024;
-constexpr size_t kSparseGatherBudget = 128ull * 1024 * 1024;
+// ENG7REV2-F02: the dense-branch routing budget. A call whose capacity * (2 * D * bf16 + float) exceeds it takes the
+// dense branch; the sparse branch allocates no buffer of that size (pricing kept from SB2; re-pricing is deferred).
+constexpr size_t kDenseRoutingBudget = 128ull * 1024 * 1024;
 
 #if defined(TC_APA_GEMM_DEBUG_ASSERTS)
 #define SB2_DASSERT(expr) assert(expr)
@@ -46,9 +49,11 @@ struct SbShape {
 };
 
 void check_cuda(cudaError_t status, const char* where) {
-  if (status != cudaSuccess)
-    throw std::runtime_error(std::string(where) + ": " +
-                             cudaGetErrorString(status));
+  if (status != cudaSuccess) {
+    std::runtime_error report(std::string(where) + ": " + cudaGetErrorString(status));
+    cudaGetLastError();
+    throw report;
+  }
 }
 
 void check_blas(cublasStatus_t status, const char* where) {
@@ -151,6 +156,7 @@ __global__ void quantize_bf16_rows(const __nv_bfloat16* src, uint8_t* codes,
 void quantize(const NDArray& x, NDArray& codes, NDArray& scales) {
   const int rows = (int)(x.numel() / x.shape.back());
   const int D = (int)x.shape.back();
+  require_cuda_storage("apa_gemm_selective quantize", {{"x", &x}, {"codes", &codes}, {"scales", &scales}});
   quantize_bf16_rows<<<rows, kThreads>>>(
       static_cast<const __nv_bfloat16*>(x.data_ptr()),
       static_cast<uint8_t*>(codes.data_ptr()),
@@ -229,6 +235,7 @@ void lt_int8_bulk(const NDArray& qcodes, const NDArray& kcodes,
     throw std::runtime_error("SB1 cuBLASLt found no INT8->INT32 row-major algorithm");
   NDArray workspace({(int64_t)workspace_bytes}, DType::Uint8, qcodes.device);
   const int32_t alpha = 1, beta = 0;
+  require_cuda_storage("SB1 cublasLtMatmul INT8->INT32", {{"qcodes", &qcodes}, {"kcodes", &kcodes}, {"accum", &accum}, {"workspace", &workspace}});
   check_blas(cublasLtMatmul(
                  lt_handle(), op, &alpha, qcodes.data_ptr(), ad,
                  kcodes.data_ptr(), bd, &beta, accum.data_ptr(), cd,
@@ -435,6 +442,7 @@ void bf16_exact_scores(const NDArray& q, const NDArray& k, NDArray& exact,
   const int64_t stride_k = (int64_t)s.S * s.D;
   const int64_t stride_c = (int64_t)s.M * s.S;
   // Row-major [M,D]@[S,D]^T is column-major [S,M] = K * Q^T.
+  require_cuda_storage("SB2 dense exact BF16->FP32 GEMM", {{"q", &q}, {"k", &k}, {"exact", &exact}});
   check_blas(cublasGemmStridedBatchedEx(
                  blas_handle(), CUBLAS_OP_T, CUBLAS_OP_N,
                  s.S, s.M, s.D, &scale,
@@ -554,6 +562,7 @@ BulkState make_bulk(const NDArray& q, const NDArray& k, float scale,
     quantize(k, x.kcodes, x.kscales);
   }
   lt_int8_bulk(x.qcodes, x.kcodes, x.accum, s);
+  require_cuda_storage("SB1 scale/stats/select-count", {{"x.accum", &x.accum}, {"x.qscales", &x.qscales}, {"x.kscales", &x.kscales}, {"x.scores", &x.scores}, {"x.thresholds", &x.thresholds}, {"x.counts", &x.counts}});
   scale_stats_count<<<s.rows, kThreads>>>(
       static_cast<const int32_t*>(x.accum.data_ptr()),
       static_cast<const float*>(x.qscales.data_ptr()),
@@ -644,6 +653,7 @@ NDArray apa_gemm_selective_attention(
   NDArray out({q.shape[0], q.shape[1], q.shape[2], v.shape[3]},
               DType::BFloat16, q.device);
   NDArray counters({4}, DType::Int64, q.device);
+  require_cuda_storage("SB2 initialize call counters", {{"counters", &counters}});
   check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, 4 * sizeof(uint64_t), 0),
              "SB2 initialize call counters");
 
@@ -653,6 +663,7 @@ NDArray apa_gemm_selective_attention(
     const int lc = std::min(query_chunk, s.L - q0);
     NDArray qchunk({s.B, s.H, lc, s.D}, DType::BFloat16, q.device);
     int64_t qelems = qchunk.numel();
+    require_cuda_storage("SB2 copy query sub-chunk", {{"q", &q}, {"qchunk", &qchunk}});
     copy_query_chunk<<<(unsigned)((qelems + kThreads - 1) / kThreads),
                        kThreads>>>(
         static_cast<const __nv_bfloat16*>(q.data_ptr()),
@@ -671,20 +682,23 @@ NDArray apa_gemm_selective_attention(
         valid_pairs(cs, is_causal, chunk_row0, window);
     valid_total += chunk_valid;
     const int capacity = compact_capacity(chunk_valid, zthr);
-    const size_t gather_bytes = (size_t)capacity *
+    const size_t routing_bytes = (size_t)capacity *
         ((size_t)2 * cs.D * sizeof(__nv_bfloat16) + sizeof(float));
-    const bool sparse_refine = gather_bytes <= kSparseGatherBudget;
+    const bool sparse_refine = routing_bytes <= kDenseRoutingBudget;
     int64_t matrix_elems = (int64_t)cs.rows * cs.S;
     if (sparse_refine) {
       NDArray ends({cs.rows}, DType::Float32, q.device);
       int* row_ends = static_cast<int*>(ends.data_ptr());
       const int* counts = static_cast<const int*>(x.counts.data_ptr());
       size_t bytes = 0;
+      require_cuda_storage("SB2 size row scan", {{"x.counts", &x.counts}, {"ends", &ends}});
       check_cuda(cub::DeviceScan::InclusiveSum(nullptr, bytes, counts, row_ends, cs.rows),
                  "SB2 size row scan");
       NDArray scratch({(int64_t)bytes}, DType::Uint8, q.device);
+      require_cuda_storage("SB2 scan row counts", {{"x.counts", &x.counts}, {"ends", &ends}, {"scratch", &scratch}});
       check_cuda(cub::DeviceScan::InclusiveSum(scratch.data_ptr(), bytes, counts, row_ends, cs.rows),
                  "SB2 scan row counts");
+      require_cuda_storage("SB2 compact and refine row keys", {{"k", &k}, {"qchunk", &qchunk}, {"x.scores", &x.scores}, {"x.thresholds", &x.thresholds}, {"ends", &ends}, {"x.accum", &x.accum}});
       compact_row_keys<<<cs.rows, kThreads>>>(
           static_cast<const __nv_bfloat16*>(qchunk.data_ptr()),
           static_cast<const __nv_bfloat16*>(k.data_ptr()),
@@ -693,14 +707,17 @@ NDArray apa_gemm_selective_attention(
           static_cast<int*>(x.accum.data_ptr()), cs, scale, is_causal, chunk_row0, window);
       cuda_check_last("SB2 compact and refine row keys");
       const int* total = row_ends + cs.rows - 1;
+      require_cuda_storage("SB2 count refinements", {{"ends", &ends}, {"counters", &counters}});
       count_refinements<<<1,1>>>(total, capacity, static_cast<unsigned long long*>(counters.data_ptr()));
       cuda_check_last("SB2 count refinements");
       x.accum = NDArray();
     } else {
       NDArray pair_rows({capacity}, DType::Float32, q.device);
       NDArray pair_keys({capacity}, DType::Float32, q.device);
+      require_cuda_storage("SB2 reset chunk append cursor", {{"counters", &counters}});
       check_cuda(cudaMemsetAsync(counters.data_ptr(), 0, sizeof(uint64_t), 0),
                  "SB2 reset chunk append cursor");
+      require_cuda_storage("SB2 bounded compact selected pairs", {{"x.scores", &x.scores}, {"x.thresholds", &x.thresholds}, {"pair_rows", &pair_rows}, {"pair_keys", &pair_keys}, {"counters", &counters}});
       compact_pairs_bounded<<<
           (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(
           static_cast<const float*>(x.scores.data_ptr()),
@@ -712,6 +729,7 @@ NDArray apa_gemm_selective_attention(
       cuda_check_last("SB2 bounded compact selected pairs");
       NDArray exact({cs.batches, cs.M, cs.S}, DType::Float32, q.device);
       bf16_exact_scores(qchunk, k, exact, scale, cs);
+      require_cuda_storage("SB2 blend dense exact selected scores", {{"x.scores", &x.scores}, {"exact", &exact}, {"x.thresholds", &x.thresholds}});
       blend_dense_exact<<<
           (unsigned)((matrix_elems + kThreads - 1) / kThreads), kThreads>>>(
           static_cast<float*>(x.scores.data_ptr()),
@@ -723,6 +741,7 @@ NDArray apa_gemm_selective_attention(
     }
 
     NDArray probs({cs.B, cs.H, cs.L, cs.S}, DType::BFloat16, q.device);
+    require_cuda_storage("SB2 fp32-score softmax", {{"x.scores", &x.scores}, {"probs", &probs}});
     fp32_score_softmax_bf16<<<cs.rows, kThreads>>>(
         static_cast<const float*>(x.scores.data_ptr()),
         static_cast<__nv_bfloat16*>(probs.data_ptr()), cs,
@@ -733,6 +752,7 @@ NDArray apa_gemm_selective_attention(
                              : matmul(pg, v, 1.f, false);
     NDArray outchunk = outg.reshape({cs.B, cs.H, cs.L, cs.VD});
     int64_t oelems = outchunk.numel();
+    require_cuda_storage("SB2 copy output sub-chunk", {{"outchunk", &outchunk}, {"out", &out}});
     copy_output_chunk<<<(unsigned)((oelems + kThreads - 1) / kThreads),
                         kThreads>>>(
         static_cast<const __nv_bfloat16*>(outchunk.data_ptr()),
@@ -742,6 +762,7 @@ NDArray apa_gemm_selective_attention(
   }
 
   unsigned long long host_counters[4] = {};
+  require_cuda_storage("SB2 call stats readback", {{"counters", &counters}});
   check_cuda(cudaMemcpy(host_counters, counters.data_ptr(),
                         sizeof(host_counters), cudaMemcpyDeviceToHost),
              "SB2 call stats readback");
@@ -776,6 +797,7 @@ apa_gemm_selective_debug(const NDArray& q, const NDArray& k, float scale,
                DType::Int64, q.device);
   NDArray selected(wide.shape, DType::Uint8, q.device);
   int64_t n = (int64_t)s.rows * s.S;
+  require_cuda_storage("SB1 debug widen/mask", {{"x.accum", &x.accum}, {"x.scores", &x.scores}, {"x.thresholds", &x.thresholds}, {"wide", &wide}, {"selected", &selected}});
   widen_accum_and_mask<<<(unsigned)((n + kThreads - 1) / kThreads),
                           kThreads>>>(
       static_cast<const int32_t*>(x.accum.data_ptr()),

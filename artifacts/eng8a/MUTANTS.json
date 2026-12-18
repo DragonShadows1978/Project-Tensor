@@ -1,0 +1,116 @@
+{
+ "written_utc": "2026-12-14T21:54:37.632482+00:00",
+ "rule": "Each mutant prints ENG8_MUTANT_LINE <id> to stderr at the mutated line (mA10: a #pragma message in the compiler output). KILLED = a registered killing assertion fails AND that row's captured stderr holds the marker. Killing assertions come from the order and survey (L47); none from this round's runs. GPU-only kills are staged lines.",
+ "mutants": [
+  {
+   "id": "mA1",
+   "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+   "mutation": "apa_spq1_prepare: the CheckedDeviceGuard line and its restore() removed (marker in its place)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_ga1_operand_device[packed_prepare]: alloc_dev1 == 0"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA2",
+   "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+   "mutation": "apa_spq1_prepare: device.restore() removed (marker in its place)",
+   "killing_assertions": [
+    "survey/order: test_ga1_operand_device[packed_prepare]: current_device_after == 1",
+    "test_ga1_restore_failure_raised[packed_prepare]: a failed restore raises with the slot consumed"
+   ],
+   "lane": "CPU",
+   "note": "Source-reading prediction recorded before the run: ~CheckedDeviceGuard (kernels.cu) restores whenever restore() was not reached, so the survey's current_device_after assertion is expected NOT to kill mA2; the restore-failure row is the added killing assertion (L35: added, nothing removed)."
+  },
+  {
+   "id": "mA3",
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "check_cuda_status: the consume (cudaGetLastError) after building the report removed",
+   "killing_assertions": [
+    "test_ga2_raise_class[ga2_to]: slot_after == 0 (NDArray::to row)"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA4",
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "Storage constructor: the consume before the throw removed",
+   "killing_assertions": [
+    "test_ga2_raise_class[ga2_storage_oom]: slot_after == 0 and the next upload succeeds"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA5",
+   "file": "tensor_cuda/src/matmul.cu",
+   "mutation": "pv_check: the consume removed",
+   "killing_assertions": [
+    "test_ga2_raise_class[ga2_pv_copy]: slot_after == 0 (causal-PV copy row)"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA6",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_masked_pv: hidden set causal-only (the -inf mask test dropped)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_ga4_band_mask_future_inf[float32|bfloat16]: rows 0-2 finite"
+   ],
+   "lane": "GPU (staged)"
+  },
+  {
+   "id": "mA7",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "_masked_pv: mask test '< 0' instead of '== -inf'",
+   "killing_assertions": [
+    "test_ga4_finite_negative_mask_stays_visible[float32|bfloat16]: row 0 stays non-finite"
+   ],
+   "lane": "GPU (staged)"
+  },
+  {
+   "id": "mA8",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: hi = first_query - (S - chunk_rows) + r + 1 (the S - Lq offset removed, single-chunk form)",
+   "killing_assertions": [
+    "test_ga5_causal_pv_rows[3]: the windowed row equals the reference"
+   ],
+   "lane": "GPU (staged)"
+  },
+  {
+   "id": "mA9",
+   "file": "scripts/eng6_probe.py",
+   "mutation": "build_counter builds into /tmp/eng6_shim again, ignoring --shim-dir and TMPDIR",
+   "killing_assertions": [
+    "GA6 audit of test_eng6_operand_contracts.py: a write-mode open/mkdir/rename outside --basetemp and TMPDIR lists /tmp/eng6_shim"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA10",
+   "file": "tensor_cuda/src/gemm_apa.cu",
+   "mutation": "kThreads = 250",
+   "killing_assertions": [
+    "GA7 compile-fail row: compiling gemm_apa.cu fails and the output holds the static_assert text"
+   ],
+   "lane": "CPU (compile)"
+  },
+  {
+   "id": "mA11",
+   "file": "tensor_cuda/src/kernels.cu",
+   "mutation": "int4_linear_fused: cudaFuncSetAttribute's status ignored again (plain call)",
+   "killing_assertions": [
+    "test_ra3_func_set_attribute[ra3_funcattr_int4]: raises naming the entry before its launch"
+   ],
+   "lane": "CPU"
+  },
+  {
+   "id": "mA12",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "causal_pv: the body runs under tc.no_grad() (autograd dropped)",
+   "killing_assertions": [
+    "test_eng8a_gpu.py::test_ga5_autograd_matches_composed_reference: both gradients equal the composed reference"
+   ],
+   "lane": "GPU (staged)"
+  }
+ ]
+}

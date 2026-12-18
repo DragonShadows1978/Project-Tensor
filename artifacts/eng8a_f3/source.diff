@@ -1,0 +1,128 @@
+diff --git a/tensor_cuda/include/tc/bp_op_timing.h b/tensor_cuda/include/tc/bp_op_timing.h
+index 0c31d44c3..6002f2079 100644
+--- a/tensor_cuda/include/tc/bp_op_timing.h
++++ b/tensor_cuda/include/tc/bp_op_timing.h
+@@ -23,11 +23,13 @@ struct Row {
+   float inclusive_ms = 0, exclusive_ms = 0, child_ms = 0;
+   Sample before, after;
+   cudaEvent_t start = nullptr, stop = nullptr;
++  size_t id = 0;
+ };
+ inline constexpr const char* source_pin = "a9effc827e8fe76bea1af05c636546517ee63cf7d1fa0bb2739a91a6acd5ed38";
+ inline thread_local bool enabled = false;
+ inline thread_local std::vector<Row> rows;
+ inline thread_local std::vector<size_t> stack;
++inline thread_local size_t next_id = 0;
+ // ENG8A-F2 R-G4. Prior art: the CUDA Runtime error model (cudaGetLastError returns and resets); P1T-FIX8 report-first.
+ inline void check(cudaError_t e) {
+   if (e == cudaSuccess) return;
+@@ -61,7 +63,7 @@ inline void configure(bool on) {
+   const char* value = std::getenv("TC_OP_TIMING");
+   if (on && (!value || std::strcmp(value, "1")))
+     throw std::runtime_error("BP timing requires TC_OP_TIMING=1");
+-  enabled = on; rows.clear();
++  enabled = on; rows.clear(); next_id = 0;
+ }
+ inline size_t begin(const std::string& name) {
+   if (!enabled) return static_cast<size_t>(-1);
+@@ -69,37 +71,38 @@ inline size_t begin(const std::string& name) {
+   Row row; row.name = name; row.before = sample();
+   check(cudaEventCreate(&row.start)); check(cudaEventCreate(&row.stop));
+   check(cudaEventRecord(row.start, 0));
+-  size_t index = rows.size(); rows.push_back(row); stack.push_back(index);
+-  return index;
++  row.id = next_id;
++  rows.push_back(row); stack.push_back(rows.size() - 1);
++  return next_id++;
+ }
+ inline void end(size_t index) {
+   if (index == static_cast<size_t>(-1)) return;
+-  if (stack.empty() || stack.back() != index)
++  if (stack.empty() || rows.at(stack.back()).id != index)
+     throw std::runtime_error("BP timer stack mismatch");
+-  Row& row = rows.at(index);
++  Row& row = rows.at(stack.back());
+   check(cudaEventRecord(row.stop, 0)); check(cudaEventSynchronize(row.stop));
+   check(cudaEventElapsedTime(&row.inclusive_ms, row.start, row.stop));
+   row.after = sample();
+   row.exclusive_ms = row.inclusive_ms - row.child_ms;
+-  check(cudaEventDestroy(row.start)); check(cudaEventDestroy(row.stop));
+-  row.start = row.stop = nullptr;
++  check(cudaEventDestroy(row.start)); row.start = nullptr;
++  check(cudaEventDestroy(row.stop)); row.stop = nullptr;
+   stack.pop_back();
+   if (!stack.empty()) rows.at(stack.back()).child_ms += row.inclusive_ms;
+ }
+ inline void quiet(cudaError_t e) noexcept {
+   if (e != cudaSuccess) cudaGetLastError();
+ }
++// ENG8A-F3 R-K5. Prior art: scope guards (Alexandrescu and Marginean, 2000).
+ inline void drop(size_t index) noexcept {
+-  if (std::find(stack.begin(), stack.end(), index) == stack.end()) return;
++  if (std::none_of(stack.begin(), stack.end(), [&](size_t at) { return rows[at].id == index; })) return;
+   while (!stack.empty()) {
+-    const size_t top = stack.back();
++    const size_t at = stack.back();
+     stack.pop_back();
+-    if (top == index) {
+-      quiet(cudaEventDestroy(rows[top].start));
+-      quiet(cudaEventDestroy(rows[top].stop));
+-    }
+-    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(top));
+-    if (top == index) return;
++    const bool own = rows[at].id == index;
++    if (rows[at].start) quiet(cudaEventDestroy(rows[at].start));
++    if (rows[at].stop) quiet(cudaEventDestroy(rows[at].stop));
++    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(at));
++    if (own) return;
+   }
+ }
+ // ENG8A-F2 R-G4. Prior art: C++17 std::uncaught_exceptions (N4259, Sutter 2014).
+diff --git a/tensor_cuda/src/ops.cpp b/tensor_cuda/src/ops.cpp
+index b66565fcc..cea818d1f 100644
+--- a/tensor_cuda/src/ops.cpp
++++ b/tensor_cuda/src/ops.cpp
+@@ -248,10 +248,13 @@ Tensor round(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ROUND),
+ Tensor isnan(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISNAN), false); }
+ Tensor isinf(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISINF), false); }
+ Tensor isfinite(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_ISFINITE), false); }
++// ENG8A-F3 R-K1. Prior art: PyTorch's nan_to_num derivative, grad * isfinite(self) (derivatives.yaml).
+ Tensor nan_to_num(const Tensor& a, double nan, double pinf, double ninf) {
+   NDArray out = ew_nan_to_num(a.data(), nan, pinf, ninf);
+-  return Tensor::from_op(out, {a}, "nan_to_num", [a](const NDArray& g) {
+-    a.v->accumulate_grad(g);  // identity grad where input was finite
++  NDArray ad = a.data();
++  return Tensor::from_op(out, {a}, "nan_to_num", [a, ad](const NDArray& g) {
++    NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
++    a.v->accumulate_grad(where_nd(ew_unary(ad, U_ISFINITE), g, z));
+   });
+ }
+ Tensor reciprocal(const Tensor& a) {
+diff --git a/tensor_cuda/tensor_cuda/functional.py b/tensor_cuda/tensor_cuda/functional.py
+index 7aa22368f..16bbc05b8 100644
+--- a/tensor_cuda/tensor_cuda/functional.py
++++ b/tensor_cuda/tensor_cuda/functional.py
+@@ -249,13 +249,20 @@ def _int_text(value):
+     return f"a {'negative' if value < 0 else 'positive'} integer of {value.bit_length()} bits"
+ 
+ 
+-# ENG8A-F2 R-G1. Prior art: Python's operator.index protocol (PEP 357).
++# ENG8A-F2 R-G1, ENG8A-F3 R-K2. Prior art: Python's operator.index protocol (PEP 357).
+ def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+     """weights @ value with each row's non-finite value keys outside its causal window [lo, hi) zeroed."""
+-    for name, arg in (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window)):
++    named = (("chunk_rows", chunk_rows), ("first_query", first_query), ("window", window))
++    for name, arg in named:
+         if isinstance(arg, (bool, np.timedelta64)) or not isinstance(arg, (int, np.integer)):
+             raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})")
+-    chunk_rows, first_query, window = (operator.index(arg) for arg in (chunk_rows, first_query, window))
++    converted = []
++    for name, arg in named:
++        try:
++            converted.append(operator.index(arg))
++        except Exception as exc:
++            raise TypeError(f"causal_pv: {name} must be an int (got {type(arg).__name__})") from exc
++    chunk_rows, first_query, window = converted
+     if not isinstance(weights, tc.Tensor) or not isinstance(value, tc.Tensor):
+         raise TypeError("causal_pv: weights and value must be tensor_cuda Tensors")
+     for name, arg in (("first_query", first_query), ("window", window)):

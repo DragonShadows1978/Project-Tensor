@@ -1,0 +1,45 @@
+1c1,2
+< """ENG8H-F1 GPU verdicts from the staged lines' RESULT.json files -> artifacts/eng8h_f1/GPU_VERDICT.json.
+---
+> """ENG8H-F2 GPU verdicts (copy of scripts/eng8hf1_gpu_verdict.py, lines and arms changed) from the staged lines'
+> RESULT.json files -> artifacts/eng8h_f2/GPU_VERDICT.json.
+3c4
+<   python3 -B -P scripts/eng8hf1_gpu_verdict.py
+---
+>   python3 -B -P scripts/eng8hf2_gpu_verdict.py
+5c6
+< GH5 (gh5_F): PASS when every one of the 21 registered rows ran (probe exit 0, a row record), raised RuntimeError with
+---
+> GH5 (gh5_G): PASS when every one of the 21 registered rows ran (probe exit 0, a row record), raised RuntimeError with
+10,11c11,14
+< GH9 (cost_BEF): report only -- per arm the decode and GEMV medians and the F/E and F/B ratios of the per-arm means.
+< GH7 is scripts/eng8hf1_compare.py artifacts/eng8h/suite/gpu_E artifacts/eng8h_f1/suite/gpu_F ... --gate --lane gpu.
+---
+> GH9 and R-HG5 (cost_FG): report only -- per arm the decode and GEMV forward medians and the two backward cells'
+> medians, the G/F ratios of the per-arm means, and G - F in ms on the backward cells (the snapshot's added host time
+> plus noise). The suite compare is scripts/eng8hf2_compare.py artifacts/eng8h_f1/suite/gpu_F artifacts/eng8h_f2/suite/gpu_G
+> ... --gate --lane gpu.
+13c16
+< Prior art: no prior art known to me beyond receipt checks (ENG8-A/ENG8-H GPU verdict scripts, this repo).
+---
+> Prior art: no prior art known to me beyond receipt checks (ENG8-A/ENG8-H/ENG8H-F1 GPU verdict scripts, this repo).
+60a64
+>     keys = ("decode_ms", "gemv_ms", "bwd_decode_ms", "bwd_gemv_ms")
+62,64c66,68
+<         mean = {a: {k: sum(x[k] for x in v) / len(v) for k in ("decode_ms", "gemv_ms")} for a, v in per.items()}
+<         out.update(mean_ms=mean, F_over_E={k: mean["F"][k] / mean["E"][k] for k in ("decode_ms", "gemv_ms")},
+<                    F_over_B={k: mean["F"][k] / mean["B"][k] for k in ("decode_ms", "gemv_ms")})
+---
+>         mean = {a: {k: sum(x[k] for x in v) / len(v) for k in keys} for a, v in per.items()}
+>         out.update(mean_ms=mean, G_over_F={k: mean["G"][k] / mean["F"][k] for k in keys},
+>                    snapshot_cost_ms_G_minus_F={k: mean["G"][k] - mean["F"][k] for k in ("bwd_decode_ms", "bwd_gemv_ms")})
+71c75
+<     p = os.path.join(ROOT, "artifacts/eng8h_f1/gpu", line, "RESULT.json")
+---
+>     p = os.path.join(ROOT, "artifacts/eng8h_f2/gpu", line, "RESULT.json")
+76,77c80,81
+<     res = {"GH5": gh5(load("gh5_F")), "GH9": gh9(load("cost_BEF"))}
+<     with open(os.path.join(ROOT, "artifacts/eng8h_f1/GPU_VERDICT.json"), "w") as f:
+---
+>     res = {"GH5": gh5(load("gh5_G")), "GH9": gh9(load("cost_FG"))}
+>     with open(os.path.join(ROOT, "artifacts/eng8h_f2/GPU_VERDICT.json"), "w") as f:

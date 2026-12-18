@@ -1,0 +1,110 @@
+ENG8A-F3 ledger (seat Claude Opus 5.5, Agent tool; order orders/ENG8A_F3_REV3_FIXES.md at 033ab9636; branch eng8a)
+
+08:50 EST  Read HOUSE_RULES, AGENTS.md, the order, ENG8A_F2_REV2_FIXES.md (mechanism doc), ENG8A-REV3 REPORT.md +
+       findings.json, F2 REPORT.md / LEDGER.txt and every scripts/eng8af2_*.py I copy from.
+08:54  L01 preflight (preflight_L01.txt): python 3.12.3 (numpy 2.4.2), gcc/g++ 13.3.0, nvcc 12.6.85, cmake 3.28.3,
+       strace 6.8, bwrap 0.9.0, forge-gpu-run --status (halted, budget 600, rc 0). NVMe 42,514,300,928 B free, /
+       65,399,242,752 B, MemAvailable 27.7 GB. Stand-in control row on Build G's package: 1 passed (after an L56(a)
+       slip: the first run's --basetemp parent /tmp/eng8af3_pt did not exist; re-run).
+08:55  L58 census (L58_CENSUS.txt, 385 lines): tensor_cuda/tensor_cuda has none; test_eng8a_{stand_in,gpu}.py only READ
+       CUDA_VISIBLE_DEVICES; the 14 lines added since F2's census are F2's eng8af2_* scripts. No CPU row of mine
+       imports a file that overrides it.
+08:57-09:00  GK0 on Build G (00dd2070..., functional.py 33d3db08...) BEFORE any edit (git status clean for
+       tensor_cuda/{src,include,tensor_cuda,tests}): scripts/eng8af3_gk0.py -> GK0_REPRODUCE_G.json. L56(b) repair 1:
+       the script lacked a module-level numpy import (NameError in the host engine); added, re-run. Every finding
+       reproduced:
+       REV3-F01 (host arithmetic, the R-G2 row run on a numpy reverse-mode engine transcribing ops.cpp's backward
+       rules; G's nan_to_num backward is identity per its ops.cpp): the row's grads_equal fails at "value"; dV at key 2
+       = 1.75 (0x3fe00000) vs reference 0.25 (0x3e800000), key 6 = 2.125 (0x40080000) vs 1.5 (0x3fc00000), all 4
+       components; 8 differing dV elements, 0 differing dW elements. Equals REV3's table.
+       REV3-F02: np.int64 subclass with __index__ = None -> TypeError "'NoneType' object is not callable" (no causal_pv,
+       no argument name) in all 3 positions; a raising __index__ -> RuntimeError "eng8af3 index refusal" unwrapped; 0
+       CUDA calls each.
+       REV3-F05 (TC_OP_TIMING=1, event interposer AUX_EV): the manual child's 2 events get 0 destroy calls; after the
+       unwind later timers get tokens [3, 4, 5] and the third equals the child token 5; bp_end(5) then closes
+       eng8af3_later2 (outcome ok).
+08:57-08:58  Product edits (after GK0 on G):
+       tensor_cuda/src/ops.cpp (R-K1): nan_to_num's backward passes where_nd(isfinite(input), g, 0): the incoming
+       gradient where the input was finite, exactly 0 where it was NaN, +inf or -inf (a select, not a product, so an
+       incoming non-finite gradient at a non-finite input still gives 0); float32/float16/bfloat16 (DISPATCH_FLOAT, the
+       dtypes nan_to_num accepts). Forward unchanged. The old comment "identity grad where input was finite" removed;
+       prior-art tag (PyTorch derivatives.yaml) at the site.
+       tensor_cuda/tensor_cuda/functional.py (R-K2): each argument that passed the type gate is converted in its own
+       try; an operator.index failure raises TypeError("causal_pv: <arg> must be an int (got <type name>)") from it.
+       tensor_cuda/include/tc/bp_op_timing.h (R-K5): Row gains an id (the token bp::begin returns, from a per-thread
+       counter next_id reset by configure; equal to the row's position whenever nothing was dropped); the stack keeps
+       positions (ops.cpp:1012-1013 reads rows[i] for i in stack). end(token) matches the top row's id; each event
+       handle is nulled right after its successful destroy. drop(token) pops every stack row above and including the
+       token's row, destroys each popped row's still-live (non-null) handles with quiet(), and erases the popped rows.
+       Tokens are never reused within a configure session, so no surviving token names a different row; the erase
+       keeps bp_rows' visible content as Build G's (gg2_unwind asserts the dropped rows are absent, and bp_rows lives
+       in bindings.cpp, outside the writable set). This is R-K5's "or an equivalent" (Deviation 1).
+08:58  scripts/eng8af3_build.py, eng8af3_tree.py = F2 copies, literals moved (COPIED_SCRIPTS.json).
+08:59-09:03  Build H: tree /tmp/eng8af3_src_H (033ab9636 + the 3 product files); configure + build exit 0 in their own
+       scopes (MemoryMax=12G, nice 19; MemAvailable 25.6 GB, disks above floors); module 25b7a425...095f, source map
+       8bffe3c3...b5a; differs from G's source map in exactly bp_op_timing.h (9a2a4259...), ops.cpp (803c2a7b...),
+       functional.py (4649a4b6...). Package tensor_cuda/build-eng8a/H/pkg (PKG_H.json).
+09:04  GK0 probes on H (GK0_AFTER_H.json): F01 host row passes (rule read from H's ops.cpp: isfinite; dV key 2 0.25, key
+       6 1.5, 0 differing elements); F02 all 6 cases TypeError "causal_pv: <arg> must be an int (got Scalar)" with
+       __cause__ TypeError / RuntimeError, 0 calls; F05 child events 1 destroy call / 1 success each, later tokens
+       [6, 7, 8], bp_end(5) raises "BP timer stack mismatch", bp_rows after the unwind identical to G's.
+09:05  New test rows (additions only): test_eng8a_stand_in.py: AUX_EV_SRC (byte-identical to eng8af3_gk0.py's AUX_EV),
+       CHILD_F3, fixture f3_aux (AUX_EV + F2's AUX_BP), run_row_f3, test_gk1_index_failure_named[arg-none|raises] (6),
+       test_gk1_bp_drop_live_child[gk1_drop_manual_child|gk1_drop_after_failed_end] (2). test_eng8a_gpu.py:
+       test_gk3_nan_to_num_grad[float32|float16|bfloat16] (NaN, +inf, -inf at 6 positions, dyadic upstream gradient
+       with an inf at one non-finite position; forward bitwise vs the host expectation; grad = upstream at finite
+       positions bitwise, +0.0 at the non-finite ones; informative() on the finite positions, L19). Harness trial (not a
+       gate): H 8/8 pass, G 8/8 fail.
+09:06  GK1 receipts (scripts/eng8af3_cpu_rows.py -> GK1_CPU_ROWS.json, cpu_rows/{G,H}/): H 8 passed, G 8 failed. See report.
+09:06-09:07  scripts/eng8af3_suite.py = F2 copy, paths moved, arm H overlays. Suite tree /tmp/eng8af3_tree_H differs from
+       F2's TREE_G in exactly 5 files (bp_op_timing.h, ops.cpp, functional.py, the two test files).
+09:06-09:13  GK2 after-run cpu99_H in its own scope (MemoryMax=12G, OOMPolicy=continue, CPUWeight=50, nice 19,
+       CUDA_VISIBLE_DEVICES=99; MemAvailable 24.6 GB at start): 6320 IDs, 3166 passed / 2451 failed / 703 skipped, the
+       same collection error as G (test_selector_accuracy.py), 406 s, 0 tree writes.
+09:14  Observed differences G (F2 GG3 cpu99_G) vs H: 11, every one an ID absent in G (8 GK1 stand-in rows passed, 3 GK3
+       GPU rows skipped). Consumer census for nan_to_num taken (OPERAND_CENSUS.txt): in the package only
+       functional.py:159 and :192; tests: only my new GK3 rows (test_eng1.py:819 is np.nan_to_num); GRM core and Voice
+       engine: 0 hits; GRAPA-Native-LLM: 104 hits, all np.nan_to_num or copies of the binding line under artifacts/.
+09:15  INTENDED_CHANGES.json written (14:15:26 UTC), BEFORE the verdict: gk2_cpu = the 11 observed IDs with rulings
+       and expected outcomes; gk3_gpu = F2's 59 + this round's 11 new IDs relative to F's T22 series (GPU-row
+       expectations passed, stand-in rows skipped); no existing ID registered as changing.
+09:16  scripts/eng8af3_compare.py (adapted: sections, expected outcome per listed ID). GK2 verdict: PASS, 11 differences,
+       all intended, 0 existing IDs changed, collection errors equal (GK2_CPU_COMPARE.json).
+09:17  MUTANTS.json written (14:17:22 UTC), before any mutant ran (scripts/eng8af3_mutants.py = F2 copy, GK4 table; patches
+       checked against Build H's tree /tmp/eng8af3_src_H).
+09:17  mK2 (Python): Build H's package + patched functional.py (bcb428e9...). CPU kill: KILLED,
+       test_gk1_index_failure_named[first_query-none] fails ("'NoneType' object is not callable" != the named message),
+       marker present.
+09:17-09:21  mK1 (C++, ops.cpp patched 04cba5e2...): built in /tmp/eng8af3_mut/build (fresh configure), module
+       eb27a561...330c; source map differs from H only in ops.cpp; source restored to H and sha-checked. GPU kill staged.
+09:21-09:22  mK3 (C++, bp_op_timing.h patched 47221924...): incremental build, module 464a42ec...d123; source map differs
+       from H only in bp_op_timing.h; restored and sha-checked. CPU kill: KILLED,
+       test_gk1_bp_drop_live_child[gk1_drop_manual_child] fails (child events [0/0, 0/0] destroy calls/successes),
+       marker present.
+09:22-09:25  GPU staging scripts: eng8af3_gpu_step.py, eng8af3_gpu_line.py (stage -> GPU_LINES.json, 7 lines),
+       eng8af3_gpu_verdict.py, eng8af3_host_proof.py. HOST_PROOF.json, first run: 30/43 step rows with entries ok; my new
+       Tensor.nan_to_num wrapper applied the GK3 row's preconditions (2-D, requires_grad, NaN/+inf/-inf present) to the
+       hiding path's own nan_to_num calls. Scoped the strict preconditions to the GK3 rows (others: float dtype,
+       replacements (0., 0., 0.), a non-finite input) and re-ran: 43/43 entries ok, 0 child errors; host_rows (GK3 x3 and
+       R-G2 on the host engine) pass under H's rule and fail under the identity rule, as expected; helper rows ok;
+       verdict driver gives the expected verdicts on constructed passing and failing sets. (A design fix of my own
+       script's precondition, not an exception repair.) Under the stand-in the GK3 rows stop at the forward bits
+       assertion (no kernel runs), the others at their first cuBLAS/cuBLASLt call.
+09:27-09:34  LEASE_SIDE.json: gk0_G (4 rows), gk3_H (35), mut_mK1 (4) and gpu_H_01 (suite part) from their sealed argv under
+       bwrap, no NVIDIA nodes, host-only lease-check stand-in, each in its own scope (MemoryMax=12G): all exit 0 with
+       RESULT.json. The empty folders artifacts/eng8a_f3/gpu and artifacts/eng8a_f3/suite/gpu_H were created before the
+       tmpfs mounts, as in F1/F2.
+09:35  Dry runs: 7/7 exit 78, budget 540 >= min, no governor or lease record (gpu_dry/).
+09:36-09:38  CLEANUP_CENSUS.json (scripts/eng8af3_census.py): F2's 45 rows carried (bp rows and ops.cpp:691-701 moved to
+       Build H lines, anchors checked at H), the attached-VJP deleter row added (bindings.cpp:2743-2749 with
+       autograd.cpp:150-167 and :194-196; consumes on failure via ~Storage -> note_storage_free_failure), 46 rows (26
+       consume, 12 cannot leave the slot set, 8 needs the fix); fixed_this_round = this round's bp sites only, earlier
+       fixes under fixed_by_round (F1: 5 sites, F2: 3 bp sites). Search 'shared_ptr<|unique_ptr<' at H: 13 hits read,
+       2 custom deleters (bindings.cpp:2743 new row, packed_launcher.cuh:97 carried).
+09:38  OPERAND_CENSUS.txt (nan_to_num callers incl. quant.py:331 via _causal_pv; bp::Scope sites autograd.cpp:88, :245,
+       bindings.cpp:209, ops.cpp:1017; tests touching changed functions; causal_pv callers: none outside functional.py).
+09:39  source.diff (c1f67d20...), test_change.diff (3bda2d78...; 0 removed lines), COPIED_SCRIPTS.json. Scope audit
+       (GK6): git status shows only the 3 product files, the 2 test files, scripts/eng8af3_* and artifacts/eng8a_f3/;
+       nothing under artifacts/eng8a{,_f1,_f2}, build-eng8a/{B,E,F,G}, /tmp/eng8af{1,2}_* is newer than 08:50; no
+       __pycache__ written; scratch only /tmp/eng8af3_*. No GPU use, no git writes, nothing deleted.
+Prior art: see the report's "Prior art" heading and each script's docstring / code-site tag. Deviations: see the report.

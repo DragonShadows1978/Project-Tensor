@@ -1,0 +1,298 @@
+{
+ "order": "orders/ENG8H_F2_REV2_FIXES.md R-HG3 (and R-HG4's message)",
+ "checks": [
+  {
+   "check": "axpy_ {param, other}",
+   "site": "kernels.cu axpy_ (ENG8-H R-H5; F1 R-HF2)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "other.numel() > 0, inside DISPATCH_FLOAT(other.dtype)",
+   "b_zero_cuda_validations": "axpy_'s shape refusals; ew_scalar's dtype dispatch",
+   "allocation_constructors": "ew_scalar's output NDArray(other.shape, other.dtype), after the check: other is non-empty, so its own allocation already passed the same byte bound; the constructor cannot raise",
+   "input_rows": [
+    "h02_axpy_int64_host",
+    "p_axpy_other_int64_cuda_param_host",
+    "p_axpy_shape_host"
+   ]
+  },
+  {
+   "check": "accumulate_grad {grad, g}",
+   "site": "autograd.cpp Variable::accumulate_grad",
+   "g_mechanism": "deferred check (R-HG4): runs at the entry's first require_cuda_storage call, so after every validation, including allocation-constructor validation, that Build B makes before its first CUDA call (DeferredStorageCheck, R-HG3/R-HG4)",
+   "condition": "grad.defined() && grad.numel() > 0 (Build E's)",
+   "b_zero_cuda_validations": "reduce_to: clone's output constructor, or reduce_impl's rank, axis, reduced-count, output constructor, launch-grid and dtype checks; reshape's count check; ew_binary's dtype, rank (H03), broadcast, readable-operand and output constructor checks",
+   "allocation_constructors": "clone's NDArray(g.shape), reduce_impl's NDArray(keep_shape), ew_binary's NDArray(out_shape): each runs before the first guarded call it precedes",
+   "input_rows": [
+    "h03_accum_rank9_second"
+   ],
+   "e_message_rows": [
+    "r2_06_accum_empty_cuda_contribution",
+    "r2_07_accum_host_broadcast"
+   ]
+  },
+  {
+   "check": "embedding_fwd {weight, idx, out} / {idx}",
+   "site": "kernels.cu embedding_forward (F1 R-HF2/R-HF3)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "dev_idx; row == 0 -> {idx}; row != 0 -> inside DISPATCH_FLOAT(weight.dtype)",
+   "b_zero_cuda_validations": "rank-0 weight, idx dtype, V == 0, host index range read",
+   "allocation_constructors": "NDArray out(os): before the check",
+   "input_rows": [
+    "h04_emb_weight_cuda_idx_host_bad",
+    "p_emb_weight_int64_host_idx_cuda",
+    "p_emb_weight_int64_cuda_idx_host",
+    "p_emb_idx_int32_host"
+   ]
+  },
+  {
+   "check": "int4 workspace append {q, k, v, workspace.codes, workspace.scales}",
+   "site": "kernels.cu apa_selective_attention_int4_impl (ENG8-H R-H5)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "workspace",
+   "b_zero_cuda_validations": "impl's rank, dtype, device, geometry and workspace checks",
+   "allocation_constructors": "NDArray out (before); none between the check and the append launch",
+   "input_rows": [],
+   "note": "cannot refuse: the device checks before it put q, k, v and the CUDA workspace on one device"
+  },
+  {
+   "check": "masked_fill {where: c}",
+   "site": "ops.cpp masked_fill (F1 R-HF3)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "a CUDA, non-empty and float",
+   "b_zero_cuda_validations": "broadcast and rank checks; full's dtype dispatch",
+   "allocation_constructors": "full's NDArray(a.shape, a.dtype), after the check: a is non-empty, so the constructor cannot raise; where_nd's output constructor follows full's launch (B's first CUDA call)",
+   "input_rows": [
+    "p_maskfill_a_int64_cuda_mask_host",
+    "p_maskfill_bcast_mask_host"
+   ]
+  },
+  {
+   "check": "cross_entropy {ew_binary: a = onehot}",
+   "site": "ops.cpp cross_entropy",
+   "g_mechanism": "deferred check (R-HG2/R-HG3): runs at the entry's first require_cuda_storage call, so after every validation, including allocation-constructor validation, that Build B makes before its first CUDA call (DeferredStorageCheck, R-HG3/R-HG4)",
+   "condition": "logits CUDA, rank >= 1 and every extent but the last non-zero (zero rows: no call on the path fires it)",
+   "b_zero_cuda_validations": "reduce_max on logits: rank, axis, reduced-count, output constructor [rows.., 1] (R2-05), launch-grid, dtype",
+   "allocation_constructors": "reduce_max's NDArray(keep_shape): before its guard, so before the check",
+   "input_rows": [
+    "p_xent_rank0_logits_cuda_onehot_host",
+    "p_xent_int64_logits_cuda_onehot_host",
+    "p_xent_rank9_logits_cuda_onehot_host"
+   ],
+   "f2_rows": [
+    "r2_05_xent_reduce_overflow"
+   ]
+  },
+  {
+   "check": "apa_selective_bwd {q, k, kq, v, dO, lse, thr}",
+   "site": "kernels.cu apa_selective_bwd",
+   "g_mechanism": "deferred check (R-HG2/R-HG3): runs at the entry's first require_cuda_storage call, so after every validation, including allocation-constructor validation, that Build B makes before its first CUDA call (DeferredStorageCheck, R-HG3/R-HG4)",
+   "condition": "B * H * L > 0 (zero rows: the path makes only the dk/dv fills into fresh outputs, no operand check, R2-03)",
+   "b_zero_cuda_validations": "check_attention_int_extents, the q/k/kq/v/dO shape checks",
+   "allocation_constructors": "dq's NDArray (before), dk's and dv's NDArray::zeros constructors (R2-04): each before its fill's guard, so before the check",
+   "input_rows": [
+    "p_apabwd_vshape_k_host"
+   ],
+   "f2_rows": [
+    "r2_04_bwd_dk_overflow",
+    "r2_04b_bwd_dk_overflow_host_lse"
+   ]
+  },
+  {
+   "check": "split-K {stats, split, merge operands}",
+   "site": "kernels.cu apa_selective_splitk_dispatch (F1 R-HF3)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "inside the launch lambda (rows > 0)",
+   "b_zero_cuda_validations": "the entry's shape, sinks, rows and head-dim checks, the L == 1 override check, the part-count check, DISPATCH_FLOAT",
+   "allocation_constructors": "out, thr_ws, part_m, part_l, part_acc: all before the check",
+   "input_rows": [
+    "p_splitk_L2_sinks_host"
+   ]
+  },
+  {
+   "check": "large GEMV {x, packed/blocks, scales, zeros, out}",
+   "site": "kernels.cu int4_linear_fused, intn_linear_fused, mxfp4_linear_launch (F1 R-HF3)",
+   "g_mechanism": "hoist, unchanged",
+   "condition": "inside the dtype dispatch and the shared-memory test, before cudaFuncSetAttribute",
+   "b_zero_cuda_validations": "the entry's weight, x and range validations, the launch-grid check, DISPATCH_FLOAT",
+   "allocation_constructors": "NDArray out: before the check",
+   "input_rows": [
+    "p_gemv_x_int64"
+   ]
+  }
+ ],
+ "rows": [
+  {
+   "check": "axpy_ {param, other}",
+   "row": "h02_axpy_int64_host",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "axpy_ {param, other}",
+   "row": "p_axpy_other_int64_cuda_param_host",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "axpy_ {param, other}",
+   "row": "p_axpy_shape_host",
+   "reference": "B",
+   "B_message": "axpy_: the update of param [2, 1] by other [2, 2] broadcasts to [2, 2], which does not map element for element onto param; refused before any launch",
+   "G_message": "axpy_: the update of param [2, 1] by other [2, 2] broadcasts to [2, 2], which does not map element for element onto param; refused before any launch",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "accumulate_grad {grad, g}",
+   "row": "h03_accum_rank9_second",
+   "reference": "B",
+   "B_message": "ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [1, 1, 1, 1, 1, 1, 1, 1, 1], operand b [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+   "G_message": "ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [1, 1, 1, 1, 1, 1, 1, 1, 1], operand b [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "accumulate_grad {grad, g}",
+   "row": "r2_06_accum_empty_cuda_contribution",
+   "reference": "E (R-HG4)",
+   "E_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+   "G_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+   "G_work_before": [],
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "accumulate_grad {grad, g}",
+   "row": "r2_07_accum_host_broadcast",
+   "reference": "E (R-HG4)",
+   "E_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+   "G_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+   "G_work_before": [],
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "embedding_fwd {weight, idx, out} / {idx}",
+   "row": "h04_emb_weight_cuda_idx_host_bad",
+   "reference": "B",
+   "B_message": "embedding: index out of range at position 0 (flat): value 5; weight has 2 rows, so indices must be in [0, 2)",
+   "G_message": "embedding: index out of range at position 0 (flat): value 5; weight has 2 rows, so indices must be in [0, 2)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "embedding_fwd {weight, idx, out} / {idx}",
+   "row": "p_emb_weight_int64_host_idx_cuda",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "embedding_fwd {weight, idx, out} / {idx}",
+   "row": "p_emb_weight_int64_cuda_idx_host",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "embedding_fwd {weight, idx, out} / {idx}",
+   "row": "p_emb_idx_int32_host",
+   "reference": "B",
+   "B_message": "embedding: idx must be int64 (got float32)",
+   "G_message": "embedding: idx must be int64 (got float32)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "masked_fill {where: c}",
+   "row": "p_maskfill_a_int64_cuda_mask_host",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "masked_fill {where: c}",
+   "row": "p_maskfill_bcast_mask_host",
+   "reference": "B",
+   "B_message": "shapes not broadcastable: [4] and [2, 3] (extents 4 and 3 at output axis 1)",
+   "G_message": "shapes not broadcastable: [4] and [2, 3] (extents 4 and 3 at output axis 1)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "cross_entropy {ew_binary: a = onehot}",
+   "row": "p_xent_rank0_logits_cuda_onehot_host",
+   "reference": "B",
+   "B_message": "reduce: axis -1 is out of bounds for array of dimension 0 (axes [-1], operand []); refused before any allocation",
+   "G_message": "reduce: axis -1 is out of bounds for array of dimension 0 (axes [-1], operand []); refused before any allocation",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "cross_entropy {ew_binary: a = onehot}",
+   "row": "p_xent_int64_logits_cuda_onehot_host",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "cross_entropy {ew_binary: a = onehot}",
+   "row": "p_xent_rank9_logits_cuda_onehot_host",
+   "reference": "B",
+   "B_message": "reduce: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+   "G_message": "reduce: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand [1, 1, 1, 1, 1, 1, 1, 1, 1]); refused before any allocation",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "cross_entropy {ew_binary: a = onehot}",
+   "row": "r2_05_xent_reduce_overflow",
+   "reference": "B",
+   "B_message": "NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)",
+   "G_message": "NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "apa_selective_bwd {q, k, kq, v, dO, lse, thr}",
+   "row": "p_apabwd_vshape_k_host",
+   "reference": "B",
+   "B_message": "apa_selective_bwd: v shape mismatch",
+   "G_message": "apa_selective_bwd: v shape mismatch",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "apa_selective_bwd {q, k, kq, v, dO, lse, thr}",
+   "row": "r2_04_bwd_dk_overflow",
+   "reference": "B",
+   "B_message": "NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)",
+   "G_message": "NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "apa_selective_bwd {q, k, kq, v, dO, lse, thr}",
+   "row": "r2_04b_bwd_dk_overflow_host_lse",
+   "reference": "B",
+   "B_message": "NDArray: byte size overflows int64 for shape [1, 2147483647, 2147483647, 1] and dtype float32 (nonzero extents count next to zero)",
+   "G_message": "NDArray: byte size overflows int64 for shape [1, 2147483647, 2147483647, 1] and dtype float32 (nonzero extents count next to zero)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "split-K {stats, split, merge operands}",
+   "row": "p_splitk_L2_sinks_host",
+   "reference": "B",
+   "B_message": "apa_selective_sink: TC_APA_SELECTIVE_PATH=2 (force split-K) requires L==1 (decode-shape only)",
+   "G_message": "apa_selective_sink: TC_APA_SELECTIVE_PATH=2 (force split-K) requires L==1 (decode-shape only)",
+   "equal_byte_for_byte": true
+  },
+  {
+   "check": "large GEMV {x, packed/blocks, scales, zeros, out}",
+   "row": "p_gemv_x_int64",
+   "reference": "B",
+   "B_message": "op supports float32/float16/bfloat16 only",
+   "G_message": "op supports float32/float16/bfloat16 only",
+   "equal_byte_for_byte": true
+  }
+ ],
+ "profiler": "R-HG1 removed R-HF1's pre-check: _apa_int4_profile_stages has no hoisted check; impl's own validations and per-call guards apply, and valid_rows is restored on any exception",
+ "adjacent_guards": "every other guard is the statement directly before its CUDA statement (artifacts/eng8h_f2/GH0_LINT_G.json)",
+ "failing_rows": [],
+ "verdict": "PASS"
+}

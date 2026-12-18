@@ -228,3 +228,272 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
   F1's GPU evidence covers it.
 - Open, not blocking: the session's rotation prefetch covers head 0's visible rows when S < capacity (REV2 Q-1). It
   affects speed only, and is a registered follow-up A/B.
+
+## 2026-12-14 — NARROW-I1 (orders/NARROW_I1_REFUSE_NARROWED_EXTENTS.md), commit: a05dcfefe
+- apa_quantize_gather refuses, before the output allocation: boundaries or codebook of another dtype than rotated's or
+  on another device; boundaries.numel() > INT_MAX; codebook.numel() < boundaries.numel() + 1 (D1; R-6 b).
+- apa_blend_softmax refuses a rank shaped unlike bulk (R-6 a) and S > INT_MAX before the output allocation (D2);
+  apa_blend_softmax_sink refuses S > INT_MAX before the output allocation (D3).
+- int4_linear_fused refuses M, N, G = K/group_size, K > INT_MAX (D4-D6); intn_linear_fused M, N, G, bytes, K (D7, D8);
+  mxfp4_linear and mxfp4_linear_expert (shared launcher) M, N, G, K = 32G, ahead of the x-shape check (D9, D10).
+- Tensor.sort refuses a last extent > INT_MAX in the binding (D11, R-3); apa_gemm_selective_attention(_cached),
+  apa_gemm_selective_debug, apa_blend_softmax and apa_blend_softmax_sink refuse Lq or window outside
+  [INT_MIN, INT_MAX] in the binding (D12, R-2).
+- All refusals are RuntimeError naming entry, operand and value (R-7); nothing is widened or clamped and no value
+  <= INT_MAX is refused (R-1). The extent refusals are unconditional: an extent > INT_MAX is refused even when another
+  extent makes the output empty, where Build B returned the empty result.
+- Measured (CPU): census of 528 narrowing sites, 32 reachable defects before and 0 after; 36 refusal rows with exact
+  messages and 0 CUDA calls; 59 boundary-pair rows pass (the same file fails 58 on Build B); 6,188 CPU suite IDs, 0
+  differences; 21 of 21 CPU mutants killed. GPU lines staged (dry runs exit 78); round accepted only on GPU lines.
+
+## 2026-12-14 — ENG8-A (orders/ENG8A_DEVICE_SLOT_MASK_FIXES.md), commit: 9ab44bb16
+- Compact packed_rotate / packed_prepare / packed_append switch to the operands' CUDA device with CheckedDeviceGuard and
+  restore the caller's on every exit, as the pitched pair (R-A1; PACKED-CURRENT-DEVICE).
+- Engine raises that left the failed call's error in the thread's CUDA error slot now build the report from the call's
+  own status, consume the slot, then throw: check_cuda_status, Storage constructor, gemm_apa check_cuda, matmul
+  pv_check and zeros_checked, ops check_backward_cuda, paint_raster validate_cuda_memset, bk2/bk3 event checks,
+  APAMQ-DF1 timers, apa_refine_stats, the TC_APA_FRAC counter, eb3/eb4 inline throws and eb3 tickets. Messages
+  unchanged (R-A2; ENG-STALE-LAST-ERROR). Not changed: bwd_selftest.cpp current_cuda_device (outside the writable set).
+- init_default_pool and empty_cache consume a failure and raise nothing; event destroys and eb3 ticket frees on an error
+  path consume; cudaFuncSetAttribute at the int4, intn and mxfp4 GEMV sites is checked before its launch (R-A3).
+- Composed SDPA with attn_mask excludes a non-finite V[j] from row i exactly where the mask is -inf at (i, j) or j is
+  causally masked; finite V stays tc.matmul, bitwise. New native scan _C._nonfinite_value_keys (R-A4; ENG7REV-F04).
+- New public tc.causal_pv(weights, value, *, chunk_rows, first_query, window=0) with autograd (R-A5; ENG7REV-F05).
+- scripts/eng6_probe.py --shim-dir; the ENG6 test passes a tmp_path_factory folder (R-A9; ENG6-TEST-FIXED-TMP).
+- gemm_apa: kSparseGatherBudget renamed kDenseRoutingBudget (routing unchanged), static_assert(kThreads % 32 == 0),
+  Harris (2007) and Luitjens (2014) cited (R-A6; F03 deferred). Tests: test_eng8a_stand_in.py, test_eng8a_gpu.py.
+- Measured (CPU, lane 99): B 6135 test IDs against E 6199, 64 differences, all new IDs, 0 unexpected; GA1 and GA2 rows
+  pass on E and fail on B, messages byte-equal; 8 of 8 CPU mutants killed. 43 GPU lines staged (dry runs exit 78).
+
+## 2026-12-14 — NARROW-F1 (orders/NARROW_F1_REV1B_FIXES.md), commit: dcd46abbf
+- Tensor.sort and apa_blend_softmax refuse a rank-0 operand before reading its last axis (R-F1).
+- apa_quantize_gather's binary search computes its midpoint as lo + (hi - lo) / 2 (R-F2).
+- apa_blend_softmax and apa_blend_softmax_sink kernels use 64-bit column counters; int4 and intn tile GEMM kernels use a
+  64-bit k-tile counter (R-F3, R-F4). No accepted operand is refused; results are unchanged where the old arithmetic
+  did not overflow.
+- apa_blend_softmax refuses a rank whose dtype differs from bulk's ("apa_blend_softmax: dtype mismatch") (R-F5).
+- int4_linear_fused refuses M or N above INT_MAX before its K == 0 zero fill (R-F6).
+- Measured (CPU): F0 to F5, F7 and F8 pass; 8 of 8 mutants killed on the CPU (f7 as two CPU rows, R-F8). SASS: the
+  module gains a second 64-bit division helper, and the float32 blend kernels change shape (unbounded 680 to 296
+  instructions); the staged cost lines measure it. 32 GPU lines staged, replacing NARROW-I1's 30.
+
+## 2026-12-14 — NARROW-F2 (orders/NARROW_F2_REV2_FIXES.md), commit: 913705aff
+- apa_blend_softmax and apa_blend_softmax_sink saturate row0 to [-2^33, 2^33] on the host before launch (R-G1, REV2
+  R2-B1). The clamped causal endpoints (hi, lo) equal exact integer arithmetic for every int64 row0, since S and Lq are
+  at most INT_MAX. No new refusal; the kernels' device code is unchanged.
+- Lab models: every model row reaches its target check as the first refusal, with group_size > 1 for the K and G models
+  and impossible inputs skipped with a reason (R-G2); the blend model checks each loop's index interval from the parsed
+  start and bound (R-G3); the gather model evaluates the parsed update expressions and requires convergence within the
+  binary-search step bound (R-G4); the G5 docstring names the verdict directory it reads (N1).
+- Measured (CPU): K0 to K4, K6 and K7 pass; 8 of 8 mutants killed on the CPU. SASS identical, 840 of 840 functions; the
+  module is stripped and about 4,272 normalised host disassembly lines differ, not attributable to functions, with the
+  clamp the only host source change. 33 GPU lines staged; G5 (ii) stays provisional for them (N1 allowed one fix).
+
+## 2026-12-14/15 — ENG8-H (orders/ENG8H_HOST_OPERAND_GUARD.md, amendment orders/ENG8H_A1_RH6_RETAKE.md), commit: 447e27d37
+- require_cuda_storage(primitive, {{name, &tensor}, ...}) (core.h, kernels.cu): raises "<primitive>: <operand> must be a
+  CUDA tensor (got host storage)" for the first listed operand with numel() > 0 not on CUDA (R-H1, R-H4; HOST-COMPUTE-HMM).
+- A guard statement directly before every kernel launch, cuBLAS/cuBLASLt GEMM, cub scan and tensor cudaMemcpy/cudaMemset
+  in kernels.cu, conv.cu, matmul.cu, gemm_apa.cu, apa_sp1_1.cuh, apa_sp2.cuh, and before matmul_backward's BackwardGemm
+  call (ops.cpp); empty operands unchecked (R-H2); packed apa_spo, paint, terrain and dda unchanged (already refuse host).
+- Hoisted union checks before the first CUDA call in axpy_, Variable::accumulate_grad and the int4 workspace append (R-H5).
+- Accepted interpretations (A1-4): mxfp4_linear_launch takes blocks and scales so its guard sees the tensors; NDArray::to
+  guards only the device side of its copy; of 125 compute entries, _apa_int4_profile_stages and
+  apa_selective_attention_int4_workspace are held to Build B; two behaviour changes: embedding with a host idx and a CUDA
+  weight, and apa_blend_softmax_sink with a non-empty host rank, are now refused.
+- Tests (R-H6, completed by A1-2): existing verdict rows accept the guard's refusal at Build B's host-launch step; new
+  tests/test_eng8h_host_guard.py and tests/support/eng8h_fakert.c.
+- Measured (CPU): GH0 lint 145 statements guarded; GH6 0 unexpected differences in lane 99 and the empty lane; 6 of 6
+  mutants killed. 58 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — NARROW-F3 (orders/NARROW_F3_N2_G5_COUNTER_AB.md, amended by orders/NARROW_F3_A1_MODELS_N2.md), commit: d873debf2
+- R-L3 arm U (adoption pending the sealed cost rule): the 12 column loops of apa_blend_softmax_kernel2 and
+  apa_blend_softmax_sink_kernel use unsigned 32-bit counters, with lo, hi and S converted to unsigned before each
+  comparison. Build F2's int64 counters stay unless R-L3's rule adopts U and U's identity and suite lines pass.
+  The committed engine source is unchanged by this round; the lead's R-L3 application (receipts 17c10062c) keeps G.
+- Lab: the n2 GPU case and a host check that refuses to stage a line without a case (R-L1); NARROW-I1's G5 (ii) reads
+  artifacts/narrowf2/gpu and its GPU-fit test asserts the recorded evaluation (R-L2, A1-2); the F2 blend model reads an
+  unsigned counter, and REV2's gm4/gm5 have unsigned-form substitutions (A1-1).
+- Measured (CPU): L0 to L3, L5 and L6 pass; the host check covers all 14 staged lines. Two existing gm4/gm5 search
+  assertions in test_narrow_f2_models.py still fail on U's source (that file is not editable under A1). 14 GPU lines
+  staged; cost_ab ran 9 repeats and its PASS covers identity and completeness only.
+
+## 2026-12-15 — ENG8A-F1 (orders/ENG8A_F1_REV1_FIXES.md), commit: 46c650320
+- tc.causal_pv and the C++ causal_pv bounds() compute hi = clamp(first_query + r + 1, 0, S) exactly for every signed
+  64-bit first_query (clamped into [-(chunk_rows + 1), S] before the add; new private functional._causal_hi). Before,
+  first_query in [2^63 - chunk_rows, 2^63 - 1] wrapped and hid visible non-finite keys (R-F1; ENG8AREV1-F01).
+- Composed SDPA's masked PV takes the causal row count from the query, as the causal score mask does; with Lq equal to
+  the weights' rows the result is unchanged (R-F2; F02). causal_pv semantics moved from its docstring (R-F7).
+- bwd_selftest current_cuda_device and has_cuda_device's cudaDriverGetVersion path build the report, consume the CUDA
+  error slot, then raise; ~ApaDfStageTimer and ~BackwardGemm consume after a failed cleanup call and raise nothing
+  (R-F3; F03, F04, F07). tc.causal_pv refuses first_query or window outside signed 64-bit (OverflowError) and rank above
+  TC_MAX_DIMS (ValueError) before any CUDA call (R-F4; F05).
+- Tests: GPU rows for _pv_hiding autograd and masked SDPA, bitwise against a per-row composed reference (R-F5; F06);
+  stand-in rows for every R-F3 site and the R-F4 refusals, with a test-only row-support interposer (R-F6; F08);
+  eng8_fakert.c returns 256-byte-aligned allocations; eng6_probe.py --shim-dir without a value exits 2 (R-F7; F09).
+- Not changed: include/tc/bp_op_timing.h bp::Scope (outside the writable set; residual in CLEANUP_CENSUS.json).
+- Measured (CPU): all nine findings reproduced on Build E before any edit; GF0 to GF3, GF5, GF8, GF9 pass; 6 of 6 CPU
+  mutants killed. 9 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8H-F1 (orders/ENG8H_F1_REV1_FIXES.md), commit: 9ad4fec22
+- require_cuda_storage throws HostStorageRefusal (a std::runtime_error; core.h) (R-HF4).
+- _apa_int4_profile_stages checks q, k, v and the workspace's codes and scales before its first rewind (R-HF1; H01).
+- Build B's zero-CUDA validation keeps precedence (R-HF2): axpy_'s check runs inside ew_scalar's dtype dispatch;
+  accumulate_grad checks only a CUDA g ahead of reduce_to; embedding's check comes before the index record (H02-H04).
+- No CUDA call before a refusal (R-HF3): split-K, int4/intn/mxfp4 GEMV (before cudaFuncSetAttribute), embedding_fwd,
+  apa_selective_bwd, masked_fill (mask) and cross_entropy (onehot) check before their first launch (H04-H06).
+- Tensor::backward restores every leaf's .grad from a host-side snapshot when a storage refusal is raised (R-HF4 as
+  implemented; H07). R-HF4's literal pre-check could not hold: it conflicts with R-HF2 (H03) and R-HF11. The seat
+  carried on with the rollback and flagged the placement clause for a lead ruling.
+- Tests: the 19 registered rows of test_bwdf2_fixes.py accept the refusal (R-HF7); test_eng6_operand_contracts.py
+  requires cuda_calls == 0 (R-HF8); test_eng8h_host_guard.py gains 19 rows; scripts/eng8h_gh0_lint.py locates each
+  check by the statement it guards (R-HF6, H09).
+- Measured (CPU): all thirteen findings fixed; GHF0 to GHF7, GHF9 and GHF10 pass (123 entries refused with 0 work calls;
+  8 of 8 mutants killed, 6 of them engine mutants). 8 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8A-F2 (orders/ENG8A_F2_REV2_FIXES.md), commit: 261efb7b0
+- tc.causal_pv argument contract (R-G1; ENG8AREV2-F01, F03, F04): chunk_rows, first_query and window must be a Python
+  int (not bool) or a NumPy integer scalar other than np.timedelta64, else TypeError "causal_pv: <arg> must be an int
+  (got <type>)"; each is converted with operator.index and every later comparison uses the converted ints, so an
+  unsigned NumPy chunk_rows no longer wraps the clamp bound. Integers of more than 40 digits are named by bit length
+  (new private functional._int_text).
+- include/tc/bp_op_timing.h (R-G4): bp::check builds its report, consumes the CUDA error slot, then throws (message
+  unchanged), covering begin, end, sample, wall_begin and wall_end. bp::Scope's destructor never throws while an
+  exception is active: it destroys its events, consuming each failure, and drops its row. A failed end() on a normal
+  exit still leaves its index on the timer stack, as before.
+- Cleanup census completed (R-G3; F05): artifacts/eng8a_f2/CLEANUP_CENSUS.json, 45 rows; no tensor_cuda/src change.
+- Tests: a GPU row calls _masked_pv directly and compares weights.grad and value.grad bitwise with the per-row composed
+  reference (R-G2; F02); stand-in rows for every NumPy integer type x argument and for bp::Scope unwind, nested and
+  normal-exit, with a test-only row-support library.
+- Measured (CPU): GG0 to GG3, GG6 and GG7 pass; 53 new rows pass on G and 18 fail on F; 4 of 4 CPU mutants killed. 6 GPU
+  lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8A-F3 (orders/ENG8A_F3_REV3_FIXES.md), commit: 80f705b20
+- src/ops.cpp nan_to_num backward (R-K1; ENG8AREV3-F01): the incoming gradient where the input was finite, exactly 0
+  where it was NaN, +inf or -inf (float32, float16, bfloat16). Deliberate gradient change at non-finite inputs; forward
+  unchanged. Consumers: functional._causal_pv and _pv_hiding (SDPA causal and masked paths, tc.causal_pv, quant's
+  causal path); no engine caller in GRM core, GRAPA or Voice engine.
+- tc.causal_pv (R-K2; F02): an operator.index failure on an argument that passed the type gate raises TypeError
+  "causal_pv: <arg> must be an int (got <type name>)" before any CUDA call.
+- R-K3 (F03), ruled, no code change: for an int subclass causal_pv's messages render the converted integer.
+- include/tc/bp_op_timing.h (R-K5; F05): bp::begin returns a per-session row id; bp::end matches the top row's id and
+  nulls each event handle after its successful destroy; bp::drop pops every row above and including the dropped
+  scope's, destroys each popped row's live handles (failures consumed) and erases them; tokens are never reused.
+- Cleanup census adds the attach_vjp callback deleter's indirect Storage release (R-K4; F04, F06).
+- Tests: stand-in rows for the wrapped index failure and for an unwinding scope over a live manual timer; GPU rows for
+  nan_to_num's gradient at NaN, +inf, -inf in the three dtypes.
+- Measured (CPU): all three findings reproduced on G and gone on H; GK0 (CPU), GK1, GK2, GK5, GK6 pass; the 8 new
+  stand-in rows pass on H and fail on G; mK2 and mK3 killed. 7 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8H-F2 (orders/ENG8H_F2_REV2_FIXES.md), commit: e06f84b1b
+- DeferredStorageCheck (core.h, kernels.cu): an entry's storage check that runs at its first require_cuda_storage call,
+  after the validation Build B makes before its first CUDA call (R-HG3, R-HG4).
+- apa_selective_attention_int4_profile: R-HF1's pre-check removed; valid_rows is saved before the first rewind and
+  restored on any exception, which propagates unchanged (R-HG1; R2-01, R2-02).
+- apa_selective_bwd: check deferred and armed only when B*H*L > 0, so a zero-row call is served as Build B served it
+  (R-HG2, R-HG3; R2-03, R2-04). cross_entropy: onehot check deferred, so reduce_max's constructor error comes first
+  (R2-05). Variable::accumulate_grad: Build E's {grad, g} check, deferred; message "accumulate_grad: grad must be a CUDA
+  tensor (got host storage)" replaces F1's "ew_binary: a" (R-HG4; R2-06, R2-07).
+- Tensor::backward is transactional: it snapshots every node's gradient reachable through all parent edges that the pass
+  does not clear, and on any exception (a Python VJP's included) restores them and rethrows; Tensor::from_op keeps every
+  defined parent, frozen ones too (R-HG5; R2-08, R2-09). Behaviour change: Build E left partial leaf gradients.
+- Tests: test_eng8h_host_guard.py gains 15 rows; the lint allowlist is by file, function and count (R-HG7; R2-11).
+  test_f1_refused_profile_keeps_the_workspace fails by ruling R-HG1.
+- Measured (CPU): all eleven findings reproduced on F; GHG1 rows give each ruling's result (every main finding row fails
+  with F in G's place); GHG2 compares 4,621 rows, 19 differences all in registered classes, 0 unexplained; GHG3 21 rows
+  equal B; GHG4 16 registered differences per lane; 7 of 7 mutants killed. 8 GPU lines staged. Eight inference-only ops
+  now hold their frozen inputs alive with the output's graph (Deviation 3).
+
+## 2026-12-15 — ENG8A-F4 (orders/ENG8A_F4_REV4_FIXES.md), commit: 88004db91
+- src/ops.cpp nan_to_num (R-L1; ENG8AREV4-F01, F02): when the input requires grad (grad mode on), the forward also
+  computes the input's finite mask and the backward captures that mask instead of the input, so it reads no storage the
+  caller can write. The select flattens mask, incoming gradient and zeros to rank 1 and restores the gradient's shape,
+  serving every rank the forward accepts (rank 9 and above and empty tensors as Build G served them). No extra forward
+  work when the input does not require grad or grad mode is off. The saved-input version check is registered separately.
+- tc.causal_pv (R-L2; F03): both named refusals read the argument's type name from the type's own __name__ slot as an
+  exact str, running no caller code. Messages unchanged for every type whose metaclass does not override __name__.
+- R-L3 (F04), ruled, no code change: R-K2 converts Exception subclasses only; a BaseException that is not an Exception
+  propagates unchanged. Cleanup census locators moved to Build I (R-L4; F05).
+- Tests: stand-in rows for the backward at rank 9 and 10 (empty and one element; rank 8 control) and for the type-name
+  refusal; GPU rows for the gradient after an in-place write of +inf or 3.0 over the input (three dtypes) and rank 9/10.
+- Measured (CPU): GL0 (CPU part), GL1, GL2, GL4 (CPU kills), GL5, GL6 pass. One GL1 clause (one-element rank-9 values
+  against G) cannot be observed on the CPU and is staged instead (Deviation 1). 8 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8A-F5 (orders/ENG8A_F5_REV5_FIXES.md), commit: 76f1a0f62
+- src/ops.cpp nan_to_num (R-M1; ENG8AREV5-F01): one decision for the finite mask. The forward calls from_op first with a
+  closure that captures a shared holder, and fills the holder with the input's finite mask exactly when that from_op
+  call registered the backward. nan_to_num no longer reads grad mode or requires_grad itself; the backward reads only
+  the holder. The mask is still taken at forward time and never when no backward is registered; results, messages and
+  device work as Build I's (R-M4).
+- R-M2 census (artifacts/eng8a_f5/GRAD_MODE_CENSUS.json): nan_to_num was the only split grad-mode decision in
+  tensor_cuda/src; checkpoint_py's two reads only choose its path; the ten inference-only refusals are single reads.
+- R-M3 (F02), ruled, no code change: a type whose __name__ is a str subclass with its own formatter renders its plain
+  string, as one with a metaclass override does; R-L5's message exception is widened to these two cases.
+- Tests: stand-in rows for grad mode toggled just before or after from_op in both directions on a test-only hooked
+  build (skipped on builds without the hook), and for grad mode on/off x input requiring grad or not.
+- Measured (CPU): GM0 reproduced a SIGSEGV on the hooked copy of Build I; GM1 8 of 8 hooked rows pass on J's hooked copy;
+  GM2 lane 99, 8 differences, all registered new IDs; mM1 killed. 5 GPU lines staged (dry runs exit 78). The holder
+  costs one host heap allocation per call and no device work (Deviation 2).
+
+## 2026-12-15 — ENG8H-F3 (orders/ENG8H_F3_REV3_FIXES.md; Amendment 1 orders/ENG8H_F3_A1_LINT_XENT.md), commit: 664b03936
+- apa_selective_attention_int4_profile: each rewind sets valid_rows to min(its value at the call's entry,
+  S - append_rows), so a profile call never marks valid a row it did not pack; R-HG1's restore stays (R-HH1; R3-01).
+- Variable::parent_active (autograd.h) records per edge whether the parent required grad when the edge was built;
+  Tensor::backward follows an edge only if it was active then and the parent requires grad now. Frozen parents stay in
+  the list for R-HG5's snapshot (R-HH2; R3-02; A1-3: traversal only; ENG-FROZEN-ACCUM is a separate item).
+- cross_entropy (A1-2): with CUDA logits and an empty host onehot that passes ew_binary's validation, "reduce: out must
+  be a CUDA tensor (got host storage)" now comes at the path's first guarded call. Superseded by R-HI1 in ENG8H-F4.
+- R-HH3 (R3-03) and R-HH4 (R3-04), ruled, no code change: the rollback covers the engine's own writes, not a user VJP's
+  in-place write; an output allocation before the refusal matches Build B.
+- scripts/eng8h_gh0_lint.py: the diff parser reads hunk-header counts, so only file-header lines are headers (R-HH6;
+  R3-06); the allowlist gains F3's lines (A1-1).
+- Tests: test_eng8h_host_guard.py gains 11 rows; test_f1_refused_profile_keeps_the_workspace is rebased (R-HH7).
+- Measured (CPU, Build H2): GHH0 to GHH4, GHH6 and GHH7 pass; 12 registered differences per lane, 0 unexpected; 4 of 4
+  mutants killed. 8 GPU lines staged. Round 1 was RED on GHH2 and GHH3; Amendment 1 fixed both.
+
+## 2026-12-15 — ENG8H-F4 (orders/ENG8H_F4_REV4_FIXES.md), commit: 7e04bb67e
+- cross_entropy: with CUDA logits and a host onehot of any extents (empty included), the call is refused "ew_binary: a
+  must be a CUDA tensor (got host storage)" at the path's first guarded CUDA call; validation Build B makes before its
+  first CUDA call still comes first (R-HI1; R4-01, R4-02). A1-2's probe, swallowed exception and surrogate are removed.
+- DeferredStorageCheck gains include_empty (default false); its other users are unchanged.
+- Message changes by ruling (R-HI1): the empty-onehot class (zero-prefix logits such as [0,3] included), R4-01's absurd
+  view, and host onehots whose broadcast or dtype error Builds B to H2 raised only after the log-softmax launches now
+  all give "ew_binary: a must be a CUDA tensor (got host storage)". Every other input keeps H2's outcome and message.
+- scripts/eng8h_gh0_lint.py: the diff parser splits lines on "\n" only and reads diff output without newline
+  translation, so FF, VT, CR, FS, GS, RS, NEL and the Unicode separators stay inside a line (R-HI3; R4-04). The
+  allowlist takes R-HI1's eight lines and drops A1-2's rows (R-HI4). MULTI_CALL_CENSUS completed (R-HI2).
+- Tests: test_eng8h_host_guard.py gains 14 rows. ENG8H-F3's four A1-2 rows fail by ruling and were retired in ENG8P-S4.
+- Measured (CPU, Build H3): GHI0 to GHI3, GHI5 and GHI6 pass; 18 registered differences per lane, 0 unexpected; mHI1 and
+  mHI2 killed. 8 GPU lines staged (dry runs exit 78).
+
+## 2026-12-15 — ENG8H-F5 to F8B, GH0 lint rounds (orders/ENG8H_F5_REV5_LINT_CR.md to orders/ENG8H_F8B_REV8_FORMAT_RULES.md), commits: f8968f372, 7c2cca0a3, 72c3a0c6f, 6bd02041b
+- Scripts and docs only; no engine or test change (the product diff against the prior round is empty in each round).
+  The changes are to scripts/eng8h_gh0_lint.py and, in F8B, docs/ENG8H_GH0_LINT_CONTRACT.md.
+- F5 (f8968f372, R-HJ1, R-HJ2): both source reads that feed line numbers keep their line endings, so lines count LF only.
+- F6 (7c2cca0a3, R-HK1 to R-HK3): comments and string, character and raw literals are scanned left to right with LF
+  offsets kept; file-level refusals for CR, unapproved backslash-LF splices and unterminated constructs.
+- F7 (72c3a0c6f, R-HL1, R-HL2): refuses sources outside a declared lexical subset; guard conditions compare with their
+  literal spellings (whitespace outside literals dropped, inside kept).
+- F8B (6bd02041b, R-HM1 to R-HM9): input-format refusals (NUL, VT, FF, splice and directive forms, header-name comment
+  openers, literal-prefix macros), FAIL rows for changed files without unified hunks, a preprocessor-directive barrier on
+  guard adjacency, and shared-condition limits for a leading else, spacing and writes; the accepted source format is
+  written in the 88-line contract. F8B first stopped RED (R-HM4's contract could not hold within R-HM5) and again at A1
+  (mutant rows, R-HM7); A2 passed.
+- Measured (CPU): F5 GHJ0 to GHJ4 pass, mHJ1 killed; F6 GHK0 to GHK4 pass; F7 GHL0 to GHL4 pass, H3 receipt
+  byte-identical to F6; F8B A2 GHM0 to GHM4 pass, 8 of 8 mutants killed, H3 receipts identical to F7's (246 statement and
+  247 diff rows), REV8 sweep of 79 pairs gives 73 FAIL and 6 correct PASS.
+
+## 2026-12-17 — ENG8P-S4 (orders/ENG8P_S4_STALE4_RETIRE.md), commit: b966fce66
+- Removed the four ENG8H-F3 cross-entropy rows (two functions, 11 deleted lines) from tests/test_eng8h_host_guard.py,
+  because ruling R-HI1 makes cross_entropy refuse a host onehot at its first guarded call. The F4 rows
+  test_f4_cross_entropy_host_onehot_refused_before_any_call hold the replacement expectations. Retires ENG8H-STALE4.
+- Measured: one file changed, 0 added and 11 deleted lines; top-level tests 33 to 31, the order of the rest preserved, no
+  remaining function's source text changed; py_compile exits 0. No suite, build or GPU run in this round.
+
+## 2026-12-17 — ENG8P-F1 (orders/ENG8P_F1_CLEAN_EXPORT_TESTS.md), commit: 1c4594080
+- tests/test_narrow_f3_models.py: rows of arm G skip when the copied G tree is absent; the two
+  test_a1_rev2_substitution_fails_on_each_form[*-U] rows skip when NARROWF3_PACKAGE_PARENT is unset; the module fixture
+  reads each arm lazily. tests/test_eng8a_stand_in.py: run_row_f1 sets CUDA_VISIBLE_DEVICES=99 in the child of the
+  gf1_bwd_* rows only (ENG8-M1 round 1, RED at M4; rulings R1 and R2).
+- Measured: clean export 37 passed, 41 skipped, 0 failed; lab layout 78 passed with the ID set equal to the recorded 78;
+  arm P in both lanes 170 IDs for the file, 0 outcome differences against Build J (166 passed, 4 skipped); HEAD's file in
+  the empty lane had 3 failures, exactly the gf1_bwd_* rows. The diff is 25 added and 3 deleted lines in two files.

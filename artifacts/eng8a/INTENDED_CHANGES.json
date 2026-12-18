@@ -1,0 +1,45 @@
+{
+ "written_utc": "2026-12-14T21:54:37.632482+00:00",
+ "order": "orders/ENG8A_DEVICE_SLOT_MASK_FIXES.md (5be43944d)",
+ "rule": "GA8/GA9: per test ID, Build B's outcome against Build E's; every difference must match a row here (by exact ID or by the listed file prefix). Written before the GA8 after-run.",
+ "lane_note": "GA8's gated lane runs with CUDA_VISIBLE_DEVICES=99 (order L58). A supplementary lane with CUDA_VISIBLE_DEVICES empty (the lane the repo's CPU-lane tests require) is reported, not gated; see Deviations.",
+ "changes": [
+  {
+   "kind": "new test file (E only)",
+   "id_prefix": "tensor_cuda/tests/test_eng8a_stand_in.py::",
+   "test_ids": [],
+   "ruling": "R-A1, R-A2, R-A3, R-A5 (GA1, GA2, GA5 CPU rows); R-A7 (the stand-in is CPU evidence)",
+   "expected": {
+    "B": "absent (the base tree has no such file)",
+    "E_cpu_99": "passed",
+    "E_cpu_empty": "passed",
+    "E_gpu": "skipped (GPU visible)"
+   }
+  },
+  {
+   "kind": "new test file (E only)",
+   "id_prefix": "tensor_cuda/tests/test_eng8a_gpu.py::",
+   "test_ids": [],
+   "ruling": "R-A2 (GA3), R-A4 (GA4), R-A5 (GA5), R-A6 F05 (W1b)",
+   "expected": {
+    "B": "absent",
+    "E_cpu": "skipped (GPU hidden)",
+    "E_gpu": "passed, except test_w1b_multi_pair_refine skipped unless ENG8A_W1B_LIB is set (the suite line does not set it; the W1b line does)"
+   }
+  },
+  {
+   "kind": "changed test (R-A9)",
+   "id_prefix": "tensor_cuda/tests/test_eng6_operand_contracts.py::",
+   "test_ids": [],
+   "ruling": "R-A9: the probe is given a tmp_path_factory folder through --shim-dir",
+   "expected": {
+    "B_vs_E": "no outcome change: under CUDA_VISIBLE_DEVICES=99 the module is skipped in both builds; with it empty both builds run their own probe and the outcomes are expected equal"
+   },
+   "listed_for": "L38 (the only existing test this round edits); not an expected outcome difference"
+  }
+ ],
+ "excluded_from_suite": [
+  "tensor_cuda/tests/test_terrain_render.py (L40: writes tracked artifacts/wo*.ppm files)"
+ ],
+ "predicted_no_other_difference": "Finite inputs: R-A4/R-A5 keep tc.matmul bitwise; R-A2 keeps every message; R-A1 is a no-op switch on one device; R-A6 changes text and adds a compile-time pin. Source reading, not measured before this file."
+}

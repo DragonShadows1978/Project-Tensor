@@ -1,0 +1,127 @@
+{
+ "written_utc": "2026-12-15T13:25:14.836296+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8af2_gpu_line.py run <line> (preflight, then exactly 'command')",
+ "order": [
+  "gg4_G",
+  "mut_mG5",
+  "gpu_G_01",
+  "gpu_G_02",
+  "gpu_G_03",
+  "gpu_G_04"
+ ],
+ "after_all": [
+  "python3 -B -P scripts/eng8af2_gpu_verdict.py   (-> artifacts/eng8a_f2/GPU_VERDICT.json: GG4 rows, finite-V records G vs F bitwise, GPU mutant mG5, GG4 suite per-ID compare gpu_F vs gpu_G)"
+ ],
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8a_f2/gpu/<line>/ to artifacts/eng8a_f2/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "estimate_basis": "ENG8A-F1 T22 RESULT.json times: gf4_F 22.0 s (14 rows), ga45_F 19.4 s (17 rows), mut_mF2 2.3 s, mut_mF6 2.5 s, gpu_F_01 376.7 s, gpu_F_02 112.3 s, gpu_F_03/04 0.1 s; gg4_G has 32 rows (~45 s), mut_mG5 1 row (~3 s); the G suite adds 59 IDs (58 skip on GPU)",
+ "lines": {
+  "gg4_G": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GG4 (Build G): R-G2 direct _masked_pv row; R-F5's two rows, R-F1's and R-F2's GPU rows (GF4's 14) and ENG8-A's GA4/GA5 rows re-run on G",
+   "expect": "all 32 rows pass; the 12 gf4 and 7 ga45 finite-V records equal Build F's T22 records bitwise",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8af2-gg4_G -- timeout 300s python3 -B -P scripts/eng8af2_gpu_step.py gg4_G",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/gg4_G/",
+    "/tmp/eng8af2_pt/gpu_gg4_G_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight gg4_G",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), grads_equal(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af2_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "mut_mG5": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GG5 mG5",
+   "expect": "the R-G2 row fails with marker ENG8_MUTANT_LINE mG5 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8af2-mut_mG5 -- timeout 300s python3 -B -P scripts/eng8af2_gpu_step.py mut_mG5",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/mut_mG5/",
+    "/tmp/eng8af2_pt/gpu_mut_mG5_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight mut_mG5",
+   "post_device_steps": [
+    "pytest rows: .numpy() readback, uint32 bit views, informative() nonzero/non-constant checks, nonfinite_rows(), grads_equal(), np.array_equal (driven on constructed arrays: HOST_PROOF.json helper rows)",
+    "eng8af2_gpu_verdict.py on RESULT.json + records (driven on constructed passing and failing sets: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_G_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GG4 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_G; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af2-gpu_G_01 -- timeout 500s python3 -B -P scripts/eng8af2_gpu_step.py gpu_G_01",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/gpu_G_01/",
+    "artifacts/eng8a_f2/suite/gpu_G/part_<n>/",
+    "/tmp/eng8af2_pt/gpu_G_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight gpu_G_01",
+   "post_device_steps": [
+    "eng8af2_suite.py per-ID plugin (driven on CPU by GG3's cpu99_G series)",
+    "eng8af2_compare.py gpu_F vs gpu_G (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_G_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GG4 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_G; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af2-gpu_G_02 -- timeout 500s python3 -B -P scripts/eng8af2_gpu_step.py gpu_G_02",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/gpu_G_02/",
+    "artifacts/eng8a_f2/suite/gpu_G/part_<n>/",
+    "/tmp/eng8af2_pt/gpu_G_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight gpu_G_02",
+   "post_device_steps": [
+    "eng8af2_suite.py per-ID plugin (driven on CPU by GG3's cpu99_G series)",
+    "eng8af2_compare.py gpu_F vs gpu_G (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_G_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GG4 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_G; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af2-gpu_G_03 -- timeout 500s python3 -B -P scripts/eng8af2_gpu_step.py gpu_G_03",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/gpu_G_03/",
+    "artifacts/eng8a_f2/suite/gpu_G/part_<n>/",
+    "/tmp/eng8af2_pt/gpu_G_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight gpu_G_03",
+   "post_device_steps": [
+    "eng8af2_suite.py per-ID plugin (driven on CPU by GG3's cpu99_G series)",
+    "eng8af2_compare.py gpu_F vs gpu_G (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_G_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GG4 suite per ID",
+   "expect": "one budgeted part (360 s) of series gpu_G; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8af2-gpu_G_04 -- timeout 500s python3 -B -P scripts/eng8af2_gpu_step.py gpu_G_04",
+   "write_once": [
+    "artifacts/eng8a_f2/gpu/gpu_G_04/",
+    "artifacts/eng8a_f2/suite/gpu_G/part_<n>/",
+    "/tmp/eng8af2_pt/gpu_G_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8af2_gpu_line.py preflight gpu_G_04",
+   "post_device_steps": [
+    "eng8af2_suite.py per-ID plugin (driven on CPU by GG3's cpu99_G series)",
+    "eng8af2_compare.py gpu_F vs gpu_G (driven on constructed outcome maps: HOST_PROOF.json verdict rows)"
+   ]
+  }
+ }
+}

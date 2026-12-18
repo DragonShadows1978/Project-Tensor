@@ -1,0 +1,525 @@
+{
+ "rows": {
+  "R2-01": [
+   {
+    "row": "r2_01_profile_empty_host_q",
+    "pass": false,
+    "message": "apa_selective_int4 device mismatch",
+    "valid_rows": [
+     0,
+     1
+    ],
+    "next_entry": 1,
+    "fresh_entry": 0,
+    "next_sequence": [
+     "cudaMalloc",
+     "launch tc::apa_int4_pack_rows_kernel",
+     "launch tc::apa_selective_int4_kernel"
+    ],
+    "fresh_sequence": [
+     "cudaMalloc",
+     "launch tc::apa_int4_pack_rows_kernel",
+     "launch tc::apa_selective_int4_kernel"
+    ]
+   },
+   {
+    "row": "r2_01b_profile_shape_error",
+    "pass": false,
+    "message": "apa_selective_int4 shape mismatch",
+    "valid_rows": [
+     0,
+     1
+    ],
+    "next_entry": null,
+    "fresh_entry": null,
+    "next_sequence": null,
+    "fresh_sequence": null
+   },
+   {
+    "row": "r2_01c_profile_full_ws_device_mismatch",
+    "pass": true,
+    "message": "apa_int4_profile: q must be a CUDA tensor (got host storage)",
+    "valid_rows": [
+     2,
+     2
+    ],
+    "next_entry": null,
+    "fresh_entry": null,
+    "next_sequence": null,
+    "fresh_sequence": null
+   }
+  ],
+  "R2-02": [
+   {
+    "row": "r2_02_profile_all_host_zero_rows",
+    "pass": false,
+    "outcome": "raised",
+    "result": null,
+    "B_result": [
+     {
+      "type": "float",
+      "value": 0.0
+     },
+     {
+      "type": "float",
+      "value": 0.0
+     },
+     {
+      "type": "float",
+      "value": 0.0
+     },
+     {
+      "type": "float",
+      "value": 0.0
+     }
+    ],
+    "valid_rows": [
+     1,
+     1
+    ]
+   }
+  ],
+  "R2-03": [
+   {
+    "row": "r2_03_bwd_fills_only",
+    "pass": false,
+    "sequence": [],
+    "B_sequence": [
+     "cudaMalloc",
+     "cudaMemset",
+     "cudaMalloc",
+     "cudaMemset"
+    ]
+   },
+   {
+    "row": "r2_03b_bwd_rows_host_k",
+    "pass": true,
+    "message": "apa_selective_bwd: k must be a CUDA tensor (got host storage)",
+    "sequence": [
+     "cudaMalloc"
+    ]
+   }
+  ],
+  "R2-04": [
+   {
+    "row": "r2_04_bwd_dk_overflow",
+    "pass": false,
+    "message": "numel_of: the element count of a shape overflows int64",
+    "B_message": "NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)"
+   },
+   {
+    "row": "r2_04b_bwd_dk_overflow_host_lse",
+    "pass": false,
+    "message": "apa_selective_bwd: lse must be a CUDA tensor (got host storage)",
+    "B_message": "NDArray: byte size overflows int64 for shape [1, 2147483647, 2147483647, 1] and dtype float32 (nonzero extents count next to zero)"
+   }
+  ],
+  "R2-05": [
+   {
+    "row": "r2_05_xent_reduce_overflow",
+    "pass": false,
+    "message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "B_message": "NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)"
+   },
+   {
+    "row": "r2_05b_xent_last_zero_host_onehot",
+    "pass": true,
+    "message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "sequence": []
+   }
+  ],
+  "R2-06": [
+   {
+    "row": "r2_06_accum_empty_cuda_contribution",
+    "pass": false,
+    "message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "E_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+    "sequence": [
+     "cudaDeviceGetDefaultMemPool",
+     "cudaMemPoolSetAttribute",
+     "cudaMalloc",
+     "launch tc::reduce_kernel"
+    ],
+    "grads_before": {
+     "a": null,
+     "b": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 649221104,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    },
+    "grads_after": {
+     "a": null,
+     "b": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 649221104,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    }
+   }
+  ],
+  "R2-07": [
+   {
+    "row": "r2_07_accum_host_broadcast",
+    "pass": false,
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "E_message": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+    "sequence": [],
+    "grads_before": {
+     "a": null,
+     "b": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 689803184,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    },
+    "grads_after": {
+     "a": null,
+     "b": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 689803184,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    }
+   }
+  ],
+  "R2-08": [
+   {
+    "row": "r2_08a_frozen_after_construction",
+    "pass": false,
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "exc_type": "RuntimeError",
+    "grads_before": {
+     "a": null,
+     "b": null
+    },
+    "grads_after": {
+     "a": {
+      "device": "cpu",
+      "shape": [
+       0
+      ],
+      "dtype": "float32",
+      "data_ptr": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "revision": 0,
+      "nonzero": 0,
+      "distinct": 0
+     },
+     "b": null
+    }
+   },
+   {
+    "row": "r2_08b_initially_frozen",
+    "pass": false,
+    "message": "reduce: out must be a CUDA tensor (got host storage)",
+    "exc_type": "RuntimeError",
+    "grads_before": {
+     "a": null,
+     "b": null
+    },
+    "grads_after": {
+     "a": {
+      "device": "cpu",
+      "shape": [
+       0
+      ],
+      "dtype": "float32",
+      "data_ptr": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "revision": 0,
+      "nonzero": 0,
+      "distinct": 0
+     },
+     "b": null
+    }
+   },
+   {
+    "row": "r2_08c_attach_frozen_after",
+    "pass": false,
+    "message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "exc_type": "RuntimeError",
+    "grads_before": {
+     "x1": null,
+     "x2": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 208590976,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    },
+    "grads_after": {
+     "x1": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 209980112,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     },
+     "x2": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 208590976,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     }
+    }
+   }
+  ],
+  "R2-09": [
+   {
+    "row": "r2_09_python_vjp_refusal",
+    "pass": false,
+    "message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "exc_type": "RuntimeError",
+    "grads_before": {
+     "a": null,
+     "b": null
+    },
+    "grads_after": {
+     "a": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 377720416,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     },
+     "b": null
+    }
+   }
+  ],
+  "R-HG5 bytes": [
+   {
+    "row": "r2_hg5_existing_grad_bytes",
+    "pass": false,
+    "message": "eng8hf2 inner callback failure",
+    "exc_type": "ValueError",
+    "grads_before": {
+     "a": {
+      "device": "cuda:0",
+      "shape": [
+       2
+      ],
+      "dtype": "float32",
+      "data_ptr": 222692880,
+      "sha256": "46a0237a1aef3b5b329192ac766d9888f2d144b1fdc8e0e402ef4bfeb93e0185",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 2
+     },
+     "b": null
+    },
+    "grads_after": {
+     "a": {
+      "device": "cuda:0",
+      "shape": [
+       2
+      ],
+      "dtype": "float32",
+      "data_ptr": 223299056,
+      "sha256": "02e7e51f0cd0e805e34ee27f4718f824d5031b9f84c75332ea72fd7238ba2a9f",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 2
+     },
+     "b": null
+    }
+   },
+   {
+    "row": "r2_hg5_success_out_of_place",
+    "pass": true,
+    "note": "accumulation into an existing gradient allocates a new array (ew_binary's output): restoring the reference restores the bytes; the held handle's bytes and revision are unchanged"
+   }
+  ],
+  "controls": [
+   {
+    "row": "r2_hg5_served_host_leaf",
+    "pass": true,
+    "outcome": "ok"
+   },
+   {
+    "row": "r2_07b_accum_host_g_cuda_grad",
+    "pass": true,
+    "outcome": "ok"
+   }
+  ],
+  "R2-11": [
+   {
+    "row": "stray_throw_backward",
+    "pass": false,
+    "failures": []
+   },
+   {
+    "row": "allowlisted_text_other_function",
+    "pass": false,
+    "failures": [
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "line": "void Tensor::zero_grad() {",
+      "class": "FAIL_unclassified"
+     },
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "line": "  bool armed = false;",
+      "class": "FAIL_unclassified"
+     },
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "line": "  if (armed) {",
+      "class": "FAIL_unclassified"
+     },
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "line": "  v->grad = NDArray();",
+      "class": "FAIL_unclassified"
+     },
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "line": "}",
+      "class": "FAIL_unclassified"
+     },
+     {
+      "file": "tensor_cuda/src/autograd.cpp",
+      "removed": "void Tensor::zero_grad() { v->grad = NDArray(); }",
+      "class": "FAIL_removed_without_counterpart"
+     }
+    ]
+   },
+   {
+    "row": "allowlisted_line_count_exceeded",
+    "pass": false,
+    "failures": []
+   },
+   {
+    "row": "control_unchanged",
+    "pass": true
+   }
+  ]
+ },
+ "failing_rows": [
+  [
+   "R2-01",
+   "r2_01_profile_empty_host_q"
+  ],
+  [
+   "R2-01",
+   "r2_01b_profile_shape_error"
+  ],
+  [
+   "R2-02",
+   "r2_02_profile_all_host_zero_rows"
+  ],
+  [
+   "R2-03",
+   "r2_03_bwd_fills_only"
+  ],
+  [
+   "R2-04",
+   "r2_04_bwd_dk_overflow"
+  ],
+  [
+   "R2-04",
+   "r2_04b_bwd_dk_overflow_host_lse"
+  ],
+  [
+   "R2-05",
+   "r2_05_xent_reduce_overflow"
+  ],
+  [
+   "R2-06",
+   "r2_06_accum_empty_cuda_contribution"
+  ],
+  [
+   "R2-07",
+   "r2_07_accum_host_broadcast"
+  ],
+  [
+   "R2-08",
+   "r2_08a_frozen_after_construction"
+  ],
+  [
+   "R2-08",
+   "r2_08b_initially_frozen"
+  ],
+  [
+   "R2-08",
+   "r2_08c_attach_frozen_after"
+  ],
+  [
+   "R2-09",
+   "r2_09_python_vjp_refusal"
+  ],
+  [
+   "R-HG5 bytes",
+   "r2_hg5_existing_grad_bytes"
+  ],
+  [
+   "R2-11",
+   "stray_throw_backward"
+  ],
+  [
+   "R2-11",
+   "allowlisted_text_other_function"
+  ],
+  [
+   "R2-11",
+   "allowlisted_line_count_exceeded"
+  ]
+ ],
+ "verdict": "FAIL",
+ "inputs": [
+  "artifacts/eng8h_f2/repro/ROWS_B.json",
+  "artifacts/eng8h_f2/repro/ROWS_E.json",
+  "artifacts/eng8h_f2/repro/ROWS_F.json",
+  "/tmp/eng8hf2_scratch/lint_F_all.json"
+ ]
+}

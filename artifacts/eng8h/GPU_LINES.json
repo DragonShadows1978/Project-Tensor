@@ -1,0 +1,997 @@
+{
+ "written_utc": "2026-12-15T05:39:18.184548+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8h_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng8h_gpu_verdict.py   (GH5 and the GH9 cost summary -> artifacts/eng8h/GPU_VERDICT.json)",
+  "python3 -B -P scripts/eng8h_compare.py gpu_B gpu_E artifacts/eng8h/GH7_GPU_COMPARE.json"
+ ],
+ "order": "gh5_E and cost_BE first; then gpu_E_01.. until series gpu_E is complete; then gpu_B_01..; a gpu_B line refuses while gpu_E is incomplete or any gpu_E failure carries G's refusal text",
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8h/gpu/<line>/ to artifacts/eng8h/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "lines": {
+  "gh5_E": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GH5",
+   "expect": "Build E only: each of the 19 GH5_ROWS (scripts/eng8h_gpu_step.py) raises its registered refusal with 0 launch, copy, fill and cuBLAS calls; adam_step/axpy_ rows: every CUDA operand's bytes and revision unchanged",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8h-gh5_E -- timeout 300s python3 -B -P scripts/eng8h_gpu_step.py gh5_E",
+   "write_once": [
+    "artifacts/eng8h/gpu/gh5_E/",
+    "/tmp/eng8h_gpu_shim/, /tmp/eng8h_gpu_tmp/ (probe scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gh5_E",
+   "post_device_steps": [
+    "eng8h_probe.py child summary (outcome, message, per-function counts, operand states) and eng8h_gpu_verdict.py GH5 checks (driven on the stand-in rows and on constructed pass/fail results: HOST_PROOF.json)"
+   ]
+  },
+  "cost_BE": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GH9 (R-H9 cost report, no bar)",
+   "expect": "interleaved B,E,B,E children: decode-cell (apa_selective_attention L=1, S=4096, bf16) and GEMV-cell (int4_linear_fused M=1, N=K=4096) median ms on both builds",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8h-cost_BE -- timeout 300s python3 -B -P scripts/eng8h_gpu_step.py cost_BE",
+   "write_once": [
+    "artifacts/eng8h/gpu/cost_BE/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight cost_BE",
+   "post_device_steps": [
+    "COST_CHILD timing loop and median (driven under the stand-in: HOST_PROOF.json cost rows)"
+   ]
+  },
+  "gpu_E_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_01 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_01",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_01/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_01",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_02 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_02",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_02/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_02",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_03 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_03",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_03/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_03",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_04 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_04",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_04/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_04",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_05 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_05",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_05/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_05",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_06": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_06 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_06",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_06/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_06",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_07": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_07 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_07",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_07/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_07",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_08": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_08 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_08",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_08/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_08",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_09": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_09 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_09",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_09/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_09",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_10": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_10 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_10",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_10/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_10",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_11": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_11 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_11",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_11/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_11",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_12": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_12 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_12",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_12/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_12",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_13": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_13 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_13",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_13/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_13",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_14": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_14 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_14",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_14/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_14",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_15": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_15 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_15",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_15/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_15",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_16": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_16 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_16",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_16/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_16",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_17": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_17 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_17",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_17/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_17",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_18": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_18 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_18",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_18/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_18",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_19": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_19 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_19",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_19/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_19",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_20": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_20 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_20",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_20/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_20",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_21": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_21 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_21",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_21/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_21",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_22": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_22 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_22",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_22/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_22",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_23": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_23 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_23",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_23/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_23",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_24": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_24 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_24",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_24/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_24",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_25": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_25 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_25",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_25/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_25",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_26": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_26 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_26",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_26/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_26",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_27": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_27 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_27",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_27/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_27",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_E_28": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_E_28 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_E_28",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_E_28/",
+    "artifacts/eng8h/suite/gpu_E/part_<n>/",
+    "/tmp/eng8h_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_E_28",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_01 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_01",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_01/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_01",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_02 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_02",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_02/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_02",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_03 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_03",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_03/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_03",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_04 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_04",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_04/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_04",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_05 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_05",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_05/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_05",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_06": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_06 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_06",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_06/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_06",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_07": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_07 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_07",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_07/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_07",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_08": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_08 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_08",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_08/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_08",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_09": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_09 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_09",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_09/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_09",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_10": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_10 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_10",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_10/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_10",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_11": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_11 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_11",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_11/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_11",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_12": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_12 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_12",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_12/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_12",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_13": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_13 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_13",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_13/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_13",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_14": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_14 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_14",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_14/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_14",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_15": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_15 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_15",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_15/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_15",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_16": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_16 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_16",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_16/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_16",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_17": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_17 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_17",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_17/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_17",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_18": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_18 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_18",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_18/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_18",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_19": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_19 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_19",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_19/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_19",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_20": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_20 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_20",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_20/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_20",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_21": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_21 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_21",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_21/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_21",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_22": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_22 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_22",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_22/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_22",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_23": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_23 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_23",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_23/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_23",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_24": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_24 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_24",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_24/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_24",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_25": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_25 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_25",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_25/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_25",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_26": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_26 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_26",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_26/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_26",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_27": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_27 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_27",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_27/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_27",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  },
+  "gpu_B_28": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GH7",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'; refuses unless series gpu_E is complete and none of its failures carries G's refusal text (R-H8 interlock)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8h-gpu_B_28 -- timeout 500s python3 -B -P scripts/eng8h_gpu_step.py gpu_B_28",
+   "write_once": [
+    "artifacts/eng8h/gpu/gpu_B_28/",
+    "artifacts/eng8h/suite/gpu_B/part_<n>/",
+    "/tmp/eng8h_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8h_gpu_line.py preflight gpu_B_28",
+   "post_device_steps": [
+    "eng8h_suite.py per-ID plugin and merge (driven on CPU by GH6's series); the gpu_B interlock (driven on constructed series: HOST_PROOF.json)"
+   ]
+  }
+ }
+}

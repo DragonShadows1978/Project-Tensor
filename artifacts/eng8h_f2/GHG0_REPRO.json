@@ -1,0 +1,274 @@
+{
+ "findings": {
+  "R2-01": {
+   "reproduced": true,
+   "signal": {
+    "F_message": "apa_selective_int4 device mismatch",
+    "valid_rows": [
+     0,
+     1
+    ],
+    "next_entry": 1,
+    "fresh_entry": 0
+   }
+  },
+  "R2-02": {
+   "reproduced": true,
+   "signal": {
+    "B": [
+     "ok",
+     null,
+     null
+    ],
+    "E": [
+     "ok",
+     null,
+     null
+    ],
+    "F": [
+     "raised",
+     "RuntimeError",
+     "apa_int4_profile: k must be a CUDA tensor (got host storage)"
+    ]
+   }
+  },
+  "R2-03": {
+   "reproduced": true,
+   "signal": {
+    "B": [
+     "ok",
+     null,
+     null
+    ],
+    "B_sequence": [
+     "cudaMalloc",
+     "cudaMemset",
+     "cudaMalloc",
+     "cudaMemset"
+    ],
+    "F": [
+     "raised",
+     "RuntimeError",
+     "apa_selective_bwd: k must be a CUDA tensor (got host storage)"
+    ]
+   }
+  },
+  "R2-04": {
+   "reproduced": true,
+   "signal": {
+    "B": "NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)",
+    "E": "NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)",
+    "F": "numel_of: the element count of a shape overflows int64",
+    "also": {
+     "r2_04b_bwd_dk_overflow_host_lse": {
+      "B": "NDArray: byte size overflows int64 for shape [1, 2147483647, 2147483647, 1] and dtype float32 (nonzero extents count next to zero)",
+      "F": "apa_selective_bwd: lse must be a CUDA tensor (got host storage)"
+     }
+    }
+   }
+  },
+  "R2-05": {
+   "reproduced": true,
+   "signal": {
+    "B": "NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)",
+    "E": "NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)",
+    "F": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "also": {}
+   }
+  },
+  "R2-06": {
+   "reproduced": true,
+   "signal": {
+    "F": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "F_sequence_before_refusal": [
+     "cudaDeviceGetDefaultMemPool",
+     "cudaMemPoolSetAttribute",
+     "cudaMalloc",
+     "launch tc::reduce_kernel"
+    ],
+    "E": "accumulate_grad: grad must be a CUDA tensor (got host storage)",
+    "E_sequence": []
+   }
+  },
+  "R2-07": {
+   "reproduced": true,
+   "signal": {
+    "F": "reduce: out must be a CUDA tensor (got host storage)",
+    "E": "accumulate_grad: grad must be a CUDA tensor (got host storage)"
+   }
+  },
+  "R2-08": {
+   "reproduced": true,
+   "signal": {
+    "r2_08a_frozen_after_construction": {
+     "before": {
+      "a": null,
+      "b": null
+     },
+     "after": {
+      "a": {
+       "device": "cpu",
+       "shape": [
+        0
+       ],
+       "dtype": "float32",
+       "data_ptr": 0,
+       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+       "revision": 0,
+       "nonzero": 0,
+       "distinct": 0
+      },
+      "b": null
+     }
+    },
+    "r2_08b_initially_frozen": {
+     "before": {
+      "a": null,
+      "b": null
+     },
+     "after": {
+      "a": {
+       "device": "cpu",
+       "shape": [
+        0
+       ],
+       "dtype": "float32",
+       "data_ptr": 0,
+       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+       "revision": 0,
+       "nonzero": 0,
+       "distinct": 0
+      },
+      "b": null
+     }
+    },
+    "r2_08c_attach_frozen_after": {
+     "before": {
+      "x1": null,
+      "x2": {
+       "device": "cpu",
+       "shape": [
+        1
+       ],
+       "dtype": "float32",
+       "data_ptr": 208590976,
+       "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+       "revision": 0,
+       "nonzero": 1,
+       "distinct": 1
+      }
+     },
+     "after": {
+      "x1": {
+       "device": "cpu",
+       "shape": [
+        1
+       ],
+       "dtype": "float32",
+       "data_ptr": 209980112,
+       "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+       "revision": 0,
+       "nonzero": 1,
+       "distinct": 1
+      },
+      "x2": {
+       "device": "cpu",
+       "shape": [
+        1
+       ],
+       "dtype": "float32",
+       "data_ptr": 208590976,
+       "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+       "revision": 0,
+       "nonzero": 1,
+       "distinct": 1
+      }
+     }
+    }
+   }
+  },
+  "R2-09": {
+   "reproduced": true,
+   "signal": {
+    "F_message": "ew_binary: a must be a CUDA tensor (got host storage)",
+    "before": {
+     "a": null,
+     "b": null
+    },
+    "after": {
+     "a": {
+      "device": "cpu",
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "data_ptr": 377720416,
+      "sha256": "e00e5eb9444182f352323374ef4e08ebcb784725fdd4fd612d7730540b3e0c8c",
+      "revision": 0,
+      "nonzero": 1,
+      "distinct": 1
+     },
+     "b": null
+    }
+   }
+  },
+  "R2-10": {
+   "reproduced": true,
+   "signal": {
+    "intn_K16385_group5_sequence": [
+     "cudaMalloc",
+     "cudaFuncSetAttribute",
+     "launch tc::intn_gemv_kernel"
+    ],
+    "variant_f_sequence": [
+     "cudaMalloc",
+     "cudaMalloc",
+     "cudaMalloc",
+     "cudaMalloc",
+     "launch tc::apa_selective_bwd_bk1_kernel",
+     "launch tc::apa_selective_bwd_bk2_kv_kernel"
+    ],
+    "F1_census_claim": "artifacts/eng8h_f1/MULTI_CALL_CENSUS.json: GEMV path selection 'M == 1, group % 8 == 0, K % 8 == 0, ...' for intn ('as int4_linear_fused'); C.apa_selective_bwd_variant 'dk, dv zero fills, one launch'"
+   }
+  },
+  "R2-11": {
+   "reproduced": true,
+   "signal": {
+    "lint": "/tmp/eng8hf2_scratch/lint_F_copy.py",
+    "case": {
+     "tree": "/tmp/eng8hf2_lint/treeF__lint_F_copy/stray_throw_backward",
+     "verdict": "PASS",
+     "failures": [],
+     "classes": [
+      "declaration_change_listed",
+      "f1_R-HF1_hoist_condition",
+      "f1_R-HF1_hoisted_guard",
+      "f1_R-HF2_R-HF3_dispatch_wrapped_guard",
+      "f1_R-HF2_R-HF3_hoist_condition",
+      "f1_R-HF2_R-HF3_hoisted_guard",
+      "f1_R-HF2_dispatch_wrapped_guard",
+      "f1_R-HF2_hoist_condition",
+      "f1_R-HF3_hoist_condition",
+      "f1_R-HF3_hoisted_guard",
+      "f1_R-HF4_helper_declaration",
+      "f1_R-HF4_leaf_snapshot",
+      "f1_R-HF4_leaf_snapshot_or_rollback",
+      "f1_R-HF4_rollback",
+      "f1_hoisted_guard_statement",
+      "guard_inserted_in_existing_line",
+      "guard_statement",
+      "helper_declaration",
+      "helper_definition"
+     ]
+    }
+   }
+  }
+ },
+ "verdict": "PASS",
+ "inputs": [
+  "artifacts/eng8h_f2/repro/ROWS_B.json",
+  "artifacts/eng8h_f2/repro/ROWS_E.json",
+  "artifacts/eng8h_f2/repro/ROWS_F.json",
+  "artifacts/eng8h_f2/repro/LINT_R2_11_F.json"
+ ]
+}

@@ -1,0 +1,34 @@
+--- scripts/eng8a_compare.py	2026-12-14 20:00:49.858816197 -0500
++++ scripts/eng8h_compare.py	2026-12-14 20:57:33.096749345 -0500
+@@ -1,9 +1,9 @@
+-"""ENG8-A GA8/GA9 compare, copied from ENG5's scripts/eng5_g4_compare.py with the changes in COPIED_SCRIPTS.json: per
++"""ENG8-H GH6/GH7 compare, copied from ENG8-A's scripts/eng8h_compare.py with the changes in COPIED_SCRIPTS.json: per
+ test ID, Build B's outcome against Build E's (outcomes only; logs and timings never compared, L09). Every difference
+-must match a row of artifacts/eng8a/INTENDED_CHANGES.json (an exact ID, or an ID under a listed file prefix), else FAIL.
++must match a row of artifacts/eng8h/INTENDED_CHANGES.json (an exact ID, or an ID under a listed file prefix), else FAIL.
+ 
+-Usage: python3 -B -P scripts/eng8a_compare.py <series_B> <series_E> <out.json>
+-       (series dirs under artifacts/eng8a/suite/, each holding the merged outcomes.json of scripts/eng8a_suite.py)
++Usage: python3 -B -P scripts/eng8h_compare.py <series_B> <series_E> <out.json>
++       (series dirs under artifacts/eng8h/suite/, each holding the merged outcomes.json of scripts/eng8h_suite.py)
+ 
+ Prior art: no prior art known to me beyond a keyed diff of two outcome maps (ENG3/ENG5 compares, this repo).
+ """
+@@ -26,12 +26,11 @@
+ 
+ def main():
+     sb, se, out = sys.argv[1], sys.argv[2], sys.argv[3]
+-    ob = json.load(open(os.path.join(ROOT, "artifacts/eng8a/suite", sb, "outcomes.json")))
+-    oe = json.load(open(os.path.join(ROOT, "artifacts/eng8a/suite", se, "outcomes.json")))
+-    intended = json.load(open(os.path.join(ROOT, "artifacts/eng8a/INTENDED_CHANGES.json")))
+-    ids = {t for c in intended["changes"] for t in c.get("test_ids", [])}
+-    prefixes = [c["id_prefix"] for c in intended["changes"] if c.get("id_prefix") and
+-                c.get("kind", "").startswith("new test file")]
++    ob = json.load(open(os.path.join(ROOT, "artifacts/eng8h/suite", sb, "outcomes.json")))
++    oe = json.load(open(os.path.join(ROOT, "artifacts/eng8h/suite", se, "outcomes.json")))
++    intended = json.load(open(os.path.join(ROOT, "artifacts/eng8h/INTENDED_CHANGES.json")))
++    ids = set()
++    prefixes = [c["file"] for c in intended["changes"] if c.get("ruling", "").startswith("new test file")]
+     b = {norm(k): v for k, v in ob["outcomes"].items()}
+     e = {norm(k): v for k, v in oe["outcomes"].items()}
+     diffs = []

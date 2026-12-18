@@ -1,0 +1,58 @@
+--- scripts/eng8a_build.py	2026-12-14 20:00:49.858816197 -0500
++++ scripts/eng8h_build.py	2026-12-14 20:04:34.551135686 -0500
+@@ -1,14 +1,14 @@
+-"""ENG8-A build helper, copied from artifacts/eng8_s0/scripts/eng5_build.py (ENG5's scripts/eng5_build.py) with the
+-literals listed in artifacts/eng8a/COPIED_SCRIPTS.json changed: configure + build one arm of the engine out of tree,
++"""ENG8-H build helper, copied from artifacts/eng8_s0/scripts/eng5_build.py (ENG5's scripts/eng5_build.py) with the
++literals listed in artifacts/eng8h/COPIED_SCRIPTS.json changed: configure + build one arm of the engine out of tree,
+ each step in its own systemd scope (MemoryMax=12G, OOMPolicy=continue, CPUWeight=50, nice 19), then copy the module
+ beside the build and write a build receipt with the module sha256 and a sha256 map of the engine sources.
+ 
+ Usage (any cwd):
+-  python3 -B -P scripts/eng8a_build.py <arm> <source tree holding CMakeLists.txt> [--reconfigure]
++  python3 -B -P scripts/eng8h_build.py <arm> <source tree holding CMakeLists.txt> [--reconfigure]
+       [--build-dir <dir>] [--receipts <dir>]
+-- Default build directory: tensor_cuda/build-eng8a/<arm>; mutants pass --build-dir /tmp/eng8a_mut/<id>/build.
++- Default build directory: tensor_cuda/build-eng8h/<arm>; mutants pass --build-dir /tmp/eng8h_mut/<id>/build.
+ - Floors (order L67/L164), checked before every step: MemAvailable >= 12 GB, /mnt/ForgeRealm free >= 25 GB,
+-  / free >= 20 GB. On a miss: wait 20 min in 60 s steps; still missing -> write artifacts/eng8a/STOPPED.txt and stop.
++  / free >= 20 GB. On a miss: wait 20 min in 60 s steps; still missing -> write artifacts/eng8h/STOPPED.txt and stop.
+ - Receipts: <receipts>/build_receipts.json (one row per step) and <receipts>/BUILD_<arm>.json.
+ 
+ Prior art: CMake out-of-tree builds; content-hash manifests (reproducible-builds practice); ENG3/ENG5 build helpers
+@@ -27,7 +27,7 @@
+ PYB = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ SCOPE = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=12G", "-p", "OOMPolicy=continue",
+-         "-p", "CPUWeight=50", "--setenv=TMPDIR=/tmp/eng8a_tmp", "--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc",
++         "-p", "CPUWeight=50", "--setenv=TMPDIR=/tmp/eng8h_tmp", "--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc",
+          "nice", "-n", "19"]
+ 
+ 
+@@ -35,7 +35,7 @@
+     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+ 
+ 
+-RDIR = os.path.join(ROOT, arg("--receipts", "artifacts/eng8a/build"))
++RDIR = os.path.join(ROOT, arg("--receipts", "artifacts/eng8h/build"))
+ RECEIPTS = os.path.join(RDIR, "build_receipts.json")
+ SRC_ROOTS = ("src", "include", "tensor_cuda")
+ FLOORS = {"/mnt/ForgeRealm": 25 * 10 ** 9, "/": 20 * 10 ** 9}
+@@ -68,7 +68,7 @@
+         if not miss:
+             return avail, free
+         time.sleep(60)
+-    with open(os.path.join(ROOT, "artifacts/eng8a/STOPPED.txt"), "a") as f:
++    with open(os.path.join(ROOT, "artifacts/eng8h/STOPPED.txt"), "a") as f:
+         f.write(f"{now()} STOP before {step}: {'; '.join(miss)}\n")
+     raise SystemExit(f"STOP before {step}: {miss}")
+ 
+@@ -119,7 +119,7 @@
+ 
+ def main():
+     arm, tree = sys.argv[1], os.path.abspath(sys.argv[2])
+-    build = os.path.abspath(arg("--build-dir", os.path.join(ROOT, "tensor_cuda/build-eng8a", arm)))
++    build = os.path.abspath(arg("--build-dir", os.path.join(ROOT, "tensor_cuda/build-eng8h", arm)))
+     if "--reconfigure" in sys.argv or not os.path.exists(os.path.join(build, "CMakeCache.txt")):
+         rc = run(f"configure_{arm}", SCOPE + ["cmake", "-S", tree, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
+                                               "-DCMAKE_CUDA_ARCHITECTURES=89",

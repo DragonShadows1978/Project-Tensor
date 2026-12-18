@@ -1,0 +1,124 @@
+{
+ "order": "orders/ENG8H_HOST_OPERAND_GUARD.md (c3b3c3741), R-H6, L12, L38",
+ "written_utc": "2026-12-15T01:40:56.176104+00:00",
+ "written_before": "every test edit and the GH6 after-run (suite runs of the final Build E)",
+ "how_taken": "by collection: the R-H6 files were collected and run once against the trial Build E1 module (c22c852b...2ee1, scratch tree /tmp/eng8h_trial, CUDA_VISIBLE_DEVICES empty, the lane these CPU-lane-only tests run in); 26 IDs failed on the host-launch expectation. rg -c '\\[\"CUDA error at' tensor_cuda/tests: bwdf2 9, bwdf3 6, bwdf4 6, bwdf1_copy_ops 1 rows (the R1 cat row and the other 'preflight' rows with only empty host operands keep Build B's message on E and are not affected). Three further trial failures (test_bwdf1_zero_extent.py::test_cpu_each_dispatch_calls_the_guard_before_allocating) were trial-tree artifacts: the scratch tree had no tensor_cuda/src for the source-reading test; they are not registered and must pass in the suite trees.",
+ "changes": [
+  {
+   "file": "tensor_cuda/tests/test_bwdf2_fixes.py",
+   "ruling": "R-H6",
+   "change": "verdict(): a 'preflight' row also passes when the call raises RuntimeError with G's refusal at the same device step: '<op>: <operand> must be a CUDA tensor (got host storage)', where <op> is the row's 'CUDA error at <op>' (for the two f12-axpy rows also axpy_'s R-H5 hoist, 'axpy_: ...'); no_alloc keeps its check. The harness is imported unchanged by test_bwdf3_fixes.py, test_bwdf4_hardening.py and test_bwdf1_copy_ops.py, so their rows are rebased by this one change; those files are not edited.",
+   "ids_affected_on_E": [
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f02-rank8-control]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f03-cat-named-case]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f03-cat-empty-later-device]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f07-where-bool-cond]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f07-masked_fill-bool-mask]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f12-axpy-leading-one-other]",
+    "tensor_cuda/tests/test_bwdf2_fixes.py::test_cpu_k1_row[f12-axpy-leading-one-param]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e1c-rope_apply-reading-covering]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e2-rope_apply-sin-T-D-1]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e3c-sum-valid-negative]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e3c-sum-two-distinct]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e3c-mean-valid]",
+    "tensor_cuda/tests/test_bwdf3_fixes.py::test_cpu_p1_row[e3c-argmax-valid]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h1c-mean-rank1]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h1c-mean-rank2]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h1c-mean-rank3-negative]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h1c-mean-rank4]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h2c-rope_apply-both-rank8-reading]",
+    "tensor_cuda/tests/test_bwdf4_hardening.py::test_cpu_g1_row[h2c-rope_apply-sin-T-D-1]"
+   ],
+   "expected_outcome_change": "none (passed on B with the old verdict, passed on E with the rebased verdict)"
+  },
+  {
+   "file": "tensor_cuda/tests/test_bwdf1_zero_extent.py",
+   "ruling": "R-H6",
+   "line": 410,
+   "change": "test_cpu_z3_zero_axis_gradient_reaches_the_sum also accepts 'reduce: out must be a CUDA tensor (got host storage)' (the same device step: reduce's launch writes the non-empty host output)",
+   "ids_affected_on_E": [
+    "tensor_cuda/tests/test_bwdf1_zero_extent.py::test_cpu_z3_zero_axis_gradient_reaches_the_sum"
+   ],
+   "expected_outcome_change": "none"
+  },
+  {
+   "file": "tensor_cuda/tests/test_eng4_matmul.py",
+   "ruling": "R-H6",
+   "line": 170,
+   "change": "test_g1_accepted_controls_reach_the_gemm also accepts 'matmul: a must be a CUDA tensor (got host storage)' (G before the forward's cuBLAS call)",
+   "ids_affected_on_E": [
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[a_b_rank2]",
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[b_equal_batch]",
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[b_equal_batch_rank4_trans]",
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[b_rank2_rank2]",
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[c_ones_b_rank4_a3]",
+    "tensor_cuda/tests/test_eng4_matmul.py::test_g1_accepted_controls_reach_the_gemm[c_ones_b_rank3_a2]"
+   ],
+   "expected_outcome_change": "none"
+  },
+  {
+   "file": "tensor_cuda/tests/test_eng8h_host_guard.py",
+   "ruling": "new test file (order writable set)",
+   "change": "new IDs on E only",
+   "expected_outcome_change": "new IDs (absent on B)"
+  },
+  {
+   "file": "tensor_cuda/tests/support/eng8h_fakert.c",
+   "ruling": "new support file (R-H8)",
+   "change": "not a test module",
+   "expected_outcome_change": "none"
+  }
+ ],
+ "test_bwdf1_copy_ops.py:239-252": "listed by R-H6; not edited: its R1 rows use only empty host operands, which G does not check, so they keep Build B's 'CUDA error at cat' on E (trial: passed on E1)",
+ "excluded_from_GH6": [
+  "tensor_cuda/tests/test_terrain_render.py (L40: writes tracked files)"
+ ],
+ "allowed_GH6_differences": "only IDs of tensor_cuda/tests/test_eng8h_host_guard.py (new on E); any other per-ID outcome difference is unexpected",
+ "amendment_A1": {
+  "order": "orders/ENG8H_A1_RH6_RETAKE.md (8ba9dcdf2), A1-2, A1-3",
+  "written_utc": "2026-12-15T03:44:59.460156+00:00",
+  "written_before": "the edit of test_eng6_operand_contracts.py and the A1 after-runs (series cpuempty_E_r3 and cpu99_E_r3)",
+  "A1_3_fix": "every rebased verdict matches the primitive by prefix as Build B's own check does: test_bwdf2_fixes.py verdict re.escape(op) + r'\\w*: \\S+ must be a CUDA tensor \\(got host storage\\)' (B: startswith('CUDA error at <op>')); test_bwdf1_zero_extent.py z3 r'reduce\\w*: ...' (B: 'CUDA error at reduce' in message); test_eng4_matmul.py r'matmul: ...' (B: startswith('CUDA error at matmul: '), which admits no suffix). The registered first-round IDs are unchanged and still expected to show no outcome difference.",
+  "observed_run": {
+   "series_E": "artifacts/eng8h/suite/cpuempty_E_r2 (Build E bfb67d16..., tree after the A1-3 fix, CUDA_VISIBLE_DEVICES empty)",
+   "series_B": "artifacts/eng8h/suite/cpuempty_B",
+   "compare": "artifacts/eng8h/RH6_OBSERVED_EMPTY_COMPARE.json",
+   "differences": 39,
+   "new_ids_of_test_eng8h_host_guard": 17,
+   "other_differences": 22
+  },
+  "rh6_added": {
+   "file": "tensor_cuda/tests/test_eng6_operand_contracts.py",
+   "test": "test_g1_admitted_unchanged",
+   "ids": [
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[apa_selective_attention-f3_splitk_parts_65535_admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[apa_selective_attention_sink-f3_splitk_parts_65535_admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[avg_pool2d-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[col2im-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[embedding-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[embedding-admitted_rank1_weight]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[fused_sdpa_noncausal-f3_Lq_intmax_heavy]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[gated_delta_step-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[im2col-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_dequant-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_dequant-admitted_gs_eq_K]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_dequant-admitted_symmetric]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear-admitted_gs_eq_K]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear-admitted_symmetric]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear_fused-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear_fused-admitted_gs_eq_K]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[int4_linear_fused-admitted_symmetric]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[kv_int4_pack-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[kv_int4_unpack-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[max_pool2d-admitted]",
+    "tensor_cuda/tests/test_eng6_operand_contracts.py::test_g1_admitted_unchanged[mxfp4_linear-admitted]"
+   ],
+   "reason_per_id": "each passed on B and failed on E only at the 'message' field: B's recorded row (artifacts/eng6/g1/B_cpu_probe_F3.json) is 'CUDA error at <op>: no CUDA-capable device is detected' from its host launch; E raises '<op>: <operand> must be a CUDA tensor (got host storage)' with the same <op> (observed for all 22)",
+   "change": "for these 22 keys only (a listed set in the test): outcome, exc_type and result stay equal to B; the message is G's refusal at B's host-launch step, '<op>\\w*: \\S+ must be a CUDA tensor (got host storage)' with <op> taken from B's 'CUDA error at <op>:'; E's cuda_calls <= B's (the refusal comes no later than B's launch). Every other SAME key keeps the full equality.",
+   "expected_outcome_change": "none (passed on B with ENG6's record; passes on E with the rebase)"
+  },
+  "allowed_GH6_differences_both_lanes": "only IDs of tensor_cuda/tests/test_eng8h_host_guard.py (new on E); 0 unexpected differences in lane 99 and in the empty lane (A1-1)",
+  "not_rebased": "no differing ID outside G's refusal class was observed (the 39 differences are 17 new IDs + these 22)"
+ }
+}

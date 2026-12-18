@@ -1,0 +1,232 @@
+{
+ "written": "2026-12-14T21:57:07.126776+00:00",
+ "order": "orders/NARROW_I1_REFUSE_NARROWED_EXTENTS.md (G7, L41, L47)",
+ "base_tree": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_narrowi1/tensor_cuda/build-narrowi1/E/src_root/tensor_cuda",
+ "base_sources": {
+  "src/kernels.cu": "8c8c281f72a2d70a02650fca36078e03a18e7520f9763b55ad51fbbd6f308cea",
+  "src/bindings.cpp": "de1135dcfef8060428c0519832ce83a164956683b375008c9474640652bb1ec3"
+ },
+ "verdict_rule": "killed: the named killing test fails AND the killing row's captured stderr carries 'NARROWI1 <id>' (CPU); GPU kills are staged lines whose verdict the lead's run gives",
+ "mutants": [
+  {
+   "id": "n1",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"apa_quantize_gather\", \"boundaries.numel()\", boundaries.numel());\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n1\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D1]",
+   "killing_row": "D1",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the call reaches the kernel launch: CUDA calls > 0)"
+  },
+  {
+   "id": "n2",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"apa_blend_softmax\", \"S = bulk.shape[-1]\", S);\n  NDArray out(bulk.shape, bulk.dtype, bulk.device);\n",
+   "replace": "  NDArray out(bulk.shape, bulk.dtype, bulk.device);\n  fprintf(stderr, \"NARROWI1 n2\\n\");\n  check_int_value(\"apa_blend_softmax\", \"S = bulk.shape[-1]\", S);\n",
+   "kill": "gpu",
+   "killing_test": "GPU line n2 (artifacts/narrowi1/GPU_LINES.json)",
+   "killing_row": "D2 device",
+   "expected_failure": "the line's assertion 'device allocation calls (cudaMalloc, cudaMallocAsync) during the refused call == 0' fails: the mutant allocates the output before refusing. On the CPU the output is host memory, so test_g2_refusal[D2] is expected to pass on this mutant"
+  },
+  {
+   "id": "n3",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"apa_blend_softmax\", \"S = bulk.shape[-1]\", S);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n3\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D2]",
+   "killing_row": "D2",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n4",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"apa_blend_softmax_sink\", \"S = bulk.shape[3]\", S);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n4\\n\"); if (S > (int64_t)std::numeric_limits<int>::max() + 1) check_int_value(\"apa_blend_softmax_sink\", \"S = bulk.shape[3]\", S);\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D3]",
+   "killing_row": "D3",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (S = INT_MAX + 1 = 2^31 passes the off-by-one bound)"
+  },
+  {
+   "id": "n5",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"int4_linear_fused\", \"M (rows of x)\", M);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n5\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D6a]",
+   "killing_row": "D6a",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n6",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"int4_linear_fused\", \"N = packed.shape[0]\", N);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n6\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D6b]",
+   "killing_row": "D6b",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n7",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"int4_linear_fused\", \"K = x.shape[-1]\", K);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n7\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D6c]",
+   "killing_row": "D6c",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n8",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"int4_linear_fused\", \"G = K / group_size\", K / group_size);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n8\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D4]",
+   "killing_row": "D4",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the K check refuses instead, naming K)"
+  },
+  {
+   "id": "n9",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"intn_linear_fused\", \"M (rows of x)\", M);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n9\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D8a]",
+   "killing_row": "D8a",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n10",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"intn_linear_fused\", \"N = packed.shape[0]\", N);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n10\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D7]",
+   "killing_row": "D7",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n11",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"intn_linear_fused\", \"K = in_features\", K);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n11\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D8c]",
+   "killing_row": "D8c",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message"
+  },
+  {
+   "id": "n12",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"intn_linear_fused\", \"G = in_features / group_size\", G);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n12\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D8e]",
+   "killing_row": "D8e",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the K check refuses instead, naming K)"
+  },
+  {
+   "id": "n13",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(\"intn_linear_fused\", \"bytes = ceil(in_features * bits / 8)\", bytes);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n13\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D8d]",
+   "killing_row": "D8d",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the K check refuses instead, naming K = 5726623061)"
+  },
+  {
+   "id": "n14",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(where, \"M (rows of x)\", M);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n14\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D10a]",
+   "killing_row": "D10a",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the existing 0-groups refusal fires instead)"
+  },
+  {
+   "id": "n15",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(where, \"N (blocks' output rows)\", N);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n15\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D10b]",
+   "killing_row": "D10b",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the existing 0-groups refusal fires instead)"
+  },
+  {
+   "id": "n16",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(where, \"K = 32 * G\", K);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n16\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D10c]",
+   "killing_row": "D10c",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the call reaches the kernel launch)"
+  },
+  {
+   "id": "n17",
+   "file": "src/kernels.cu",
+   "find": "  check_int_value(where, \"G (blocks' group count)\", G);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n17\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D10d]",
+   "killing_row": "D10d",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the K check refuses instead, naming K = 32 * G)"
+  },
+  {
+   "id": "n18",
+   "file": "src/kernels.cu",
+   "find": "  if (v < 0 || v > std::numeric_limits<int>::max())\n    throw std::runtime_error(std::string(entry) + \": \" + what + \" = \" + std::to_string(v) +\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n18\\n\");\n  if (v < 0 || v >= std::numeric_limits<int>::max())\n    throw std::runtime_error(std::string(entry) + \": \" + what + \" = \" + std::to_string(v) +\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g3_boundary[D6a_pair_max]",
+   "killing_row": "D6a_pair_max",
+   "expected_failure": "assert not (raised and message.startswith(refused_prefix)) fails: M = INT_MAX is refused by the shared check_int_value with >= in place of >"
+  },
+  {
+   "id": "n19",
+   "file": "src/bindings.cpp",
+   "find": "        check_int_arg(\"Tensor.sort\", \"t.shape[-1]\", t.shape().back(), 0);\n",
+   "replace": "    fprintf(stderr, \"NARROWI1 n19\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D11]",
+   "killing_row": "D11",
+   "expected_failure": "assert rec['outcome'] == 'raised' fails: the 2^32 sort returns an empty (..., 0) result (k narrows to 0)"
+  },
+  {
+   "id": "n20",
+   "file": "src/bindings.cpp",
+   "find": "    check_int_arg(\"apa_blend_softmax\", \"Lq\", Lq, kIntMin);\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n20\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[D12_bs_Lq]",
+   "killing_row": "D12_bs_Lq",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (Lq narrows to 5 and the call reaches the launch)"
+  },
+  {
+   "id": "n21",
+   "file": "src/kernels.cu",
+   "find": "  if (rank.shape != bulk.shape)  // NARROW-I1 F4 (R-6 a)\n    throw std::runtime_error(\"apa_blend_softmax: rank shape mismatch\");\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n21\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[R6a_rank]",
+   "killing_row": "R6a_rank",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the call reaches the launch)"
+  },
+  {
+   "id": "n22",
+   "file": "src/kernels.cu",
+   "find": "  if (codebook.numel() <= boundaries.numel())\n    throw std::runtime_error(\"apa_quantize_gather: codebook.numel() = \" + std::to_string(codebook.numel()) +\n                             \" is below boundaries.numel() + 1 = \" + std::to_string(boundaries.numel()) +\n                             \" + 1, the entries the kernel reads; refused\");\n",
+   "replace": "  fprintf(stderr, \"NARROWI1 n22\\n\");\n",
+   "kill": "cpu",
+   "killing_test": "tensor_cuda/tests/test_narrow_i1_refusals.py::test_g2_refusal[R6b_codebook]",
+   "killing_row": "R6b_codebook",
+   "expected_failure": "assert rec['message'] == row['expect'][1] fails (or the RuntimeError / 0-call assertion before it): the row is no longer refused with this operand's message (the call reaches the launch)"
+  }
+ ]
+}

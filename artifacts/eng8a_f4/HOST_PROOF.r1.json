@@ -1,0 +1,3102 @@
+{
+ "method": "ENG8A-F4 copy of scripts/eng8af3_host_proof.py (lines gl0_H, gl1v_G, gl3_I and mut_mL1; the nan_to_num entry wrapper\nextended to the GL3 rows and a fill_ entry wrapper added; a host engine with an aliasing store drives the GL3 rows end to\nend under each backward rule; the verdict rows drive eng8af4_gpu_verdict.py). L79 host proof and L48 post-device drive,\nGPU hidden.\n\n  python3 -B -P scripts/eng8af4_host_proof.py      -> artifacts/eng8a_f4/HOST_PROOF.json\n\nRows:\n- step rows: every GPU row a staged line runs (gl0_H on Build H; gl1v_G on Build G; gl3_I on Build I; mut_mL1 on the mL1\n  package) is called directly from tensor_cuda/tests/test_eng8a_gpu.py in a child under the runtime stand-in, with the\n  entry points wrapped to assert their preconditions before the call: Tensor.nan_to_num, Tensor.fill_ (the write goes\n  through a detached alias sharing the nan_to_num input's storage), F._masked_pv, tc.causal_pv, scaled dot product\n  attention, apa_gemm_selective_attention. Each row stops at its first GPU-only result (the stand-in runs no kernels),\n  which is recorded.\n- host_rows: the GL3 in-place and rank rows and F3's GK3 rows run end to end on this script's numpy reverse-mode engine,\n  whose detach() shares storage with its source and whose fill_ writes it in place, with nan_to_num's backward as Build\n  I's (mask taken at forward time), as Build H's / mL1's (isfinite of the storage read at backward time), as Build G's\n  (identity) and as mL2's (forward mask, select refused above rank 8): every post-device assertion of those rows executes\n  on constructed results.\n- helper rows: the test module's bits(), informative() and dyadic() on constructed arrays.\n- verdict rows: scripts/eng8af4_gpu_verdict.py on a constructed passing set and a constructed failing set.\n\nPrior art: scripts/eng8af3_host_proof.py (ENG8A-F3; ENG5/ENG6/ENG8-A host proofs, this repo); reverse-mode accumulation\n(Linnainmaa, 1970) for the host engine; PyTorch's nan_to_num derivative (derivatives.yaml) for the rules. No other prior\nart known to me.\n",
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "99",
+  "stand_in": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0x/tensor_cuda/tests/support/eng8_fakert.c"
+ },
+ "step_rows": [
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 1020425216,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float32"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 758805504,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float16"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 900392448,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "bfloat16"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 1049327616,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float32"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 457885696,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float16"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 598538752,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "bfloat16"
+   },
+   "line": "gl0_H",
+   "arm": "H",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank9_one]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 0
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": ""
+   },
+   "params": {
+    "case": "rank9_one"
+   },
+   "line": "gl1v_G",
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank9]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       2,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       3
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 2
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [2, 1, 1, 1, 1, 1, 1, 1, 3], operand b [2, 1, 1, 1, 1, 1, 1, 1, 3]); refused before any allocation"
+   },
+   "params": {
+    "case": "rank9"
+   },
+   "line": "gl1v_G",
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank10]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       2,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       3
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 2
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "ew_binary: rank 10 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [2, 1, 1, 1, 1, 1, 1, 1, 1, 3], operand b [2, 1, 1, 1, 1, 1, 1, 1, 1, 3]); refused before any allocation"
+   },
+   "params": {
+    "case": "rank10"
+   },
+   "line": "gl1v_G",
+   "arm": "G",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 390598656,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 154750976,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 146121728,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 698912256,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 926685184,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 110135808,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank9_one]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 0
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": ""
+   },
+   "params": {
+    "case": "rank9_one"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank9]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       2,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       3
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 2
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "ew_binary: rank 9 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [2, 1, 1, 1, 1, 1, 1, 1, 3], operand b [2, 1, 1, 1, 1, 1, 1, 1, 3]); refused before any allocation"
+   },
+   "params": {
+    "case": "rank9"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_high_rank[rank10]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       2,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       3
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 2
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "ew_binary: rank 10 exceeds TC_MAX_DIMS=8, the size of the op's metadata arrays (operand a [2, 1, 1, 1, 1, 1, 1, 1, 1, 3], operand b [2, 1, 1, 1, 1, 1, 1, 1, 1, 3]); refused before any allocation"
+   },
+   "params": {
+    "case": "rank10"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float32"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 6
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "float16"
+   },
+   "params": {
+    "dtype": "float16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gk3_nan_to_num_grad[bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       4,
+       6
+      ],
+      "requires_grad": true,
+      "replacements": [
+       1.5,
+       2.0,
+       -3.0
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "assertion",
+    "message": "bfloat16"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gg4_rg2_masked_pv_weights_grad",
+   "entries": [
+    {
+     "entry": "_masked_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false,
+      "query_rows": 4,
+      "requires_grad": [
+       true,
+       true
+      ],
+      "mask_host_patterns": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 8
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "mask_host_patterns": 3,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775807-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775807",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775807",
+    "window": "0"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775807-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775807",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775807",
+    "window": "3"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775804-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775804",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775804",
+    "window": "0"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[9223372036854775804-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "9223372036854775804",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "9223372036854775804",
+    "window": "3"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[-9223372036854775808-0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "-9223372036854775808",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "-9223372036854775808",
+    "window": "0"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f01_extreme_first_query[-9223372036854775808-3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       1,
+       8,
+       6
+      ],
+      "v": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "-9223372036854775808",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       1,
+       6,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "first": "-9223372036854775808",
+    "window": "3"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       1,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "1",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       1,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "1",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[4-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "4",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[4-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "lq": "4",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_rf5_causal_pv_autograd",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       8
+      ],
+      "v": [
+       1,
+       2,
+       8,
+       4
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       8,
+       4
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      2,
+      6
+     ],
+     "distinct_patterns": 3
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_rf5_masked_sdpa_autograd",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       8,
+       8
+      ],
+      "mask": [
+       4,
+       8
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_cpp_causal_pv_first_bounds[smallest]",
+   "entries": [
+    {
+     "entry": "apa_gemm_selective_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       64
+      ],
+      "k": [
+       1,
+       1,
+       64,
+       64
+      ],
+      "Lq": 64,
+      "row0": 0,
+      "first": 0
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cublasLtCreate: cuBLAS status 1"
+   },
+   "params": {
+    "end": "smallest"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gf4_cpp_causal_pv_first_bounds[largest]",
+   "entries": [
+    {
+     "entry": "apa_gemm_selective_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       64
+      ],
+      "k": [
+       1,
+       1,
+       64,
+       64
+      ],
+      "Lq": 4,
+      "row0": 0,
+      "first": 60
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "cublasLtCreate: cuBLAS status 1"
+   },
+   "params": {
+    "end": "largest"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_band_mask_future_inf[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_band_mask_future_inf[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_causal_and_mask_inside_window[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_causal_and_mask_inside_window[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_negative_mask_stays_visible[float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_negative_mask_stays_visible[bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[band-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "band",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[causal_mask-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "causal_mask",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[negative-float32]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "negative",
+    "dtype": "float32"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[band-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "band",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[causal_mask-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": true
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "causal_mask",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga4_finite_v_record[negative-bfloat16]",
+   "entries": [
+    {
+     "entry": "scaled_dot_product_attention",
+     "preconditions_hold": true,
+     "detail": {
+      "q": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "k": [
+       1,
+       1,
+       4,
+       8
+      ],
+      "mask": [
+       4,
+       4
+      ],
+      "is_causal": false
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "case": "negative",
+    "dtype": "bfloat16"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_rows[0]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      10
+     ],
+     "distinct_patterns": 1
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "window": "0"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_rows[3]",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 48
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      0,
+      5,
+      10
+     ],
+     "distinct_patterns": 2
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {
+    "window": "3"
+   },
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_causal_pv_finite_v_is_matmul",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_bottom_right_equals_private_causal_pv",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "8",
+      "window": 0
+     }
+    },
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "requires_grad": false,
+      "replacements": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 16
+     }
+    }
+   ],
+   "patterns": [
+    {
+     "keys": [
+      10
+     ],
+     "distinct_patterns": 2
+    }
+   ],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_ga5_autograd_matches_composed_reference",
+   "entries": [
+    {
+     "entry": "causal_pv",
+     "preconditions_hold": true,
+     "detail": {
+      "w": [
+       1,
+       2,
+       4,
+       12
+      ],
+      "v": [
+       1,
+       2,
+       12,
+       8
+      ],
+      "chunk_rows": 4,
+      "first_query": "4",
+      "window": 3
+     }
+    }
+   ],
+   "patterns": [],
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "matmul: cuBLAS GEMM returned CUBLAS_STATUS_NOT_INITIALIZED (1)"
+   },
+   "params": {},
+   "line": "gl3_I",
+   "arm": "I",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 337565440,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float32"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 903198464,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "float16"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": Infinity,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 59164928,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_inf",
+    "dtype": "bfloat16"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float32",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float32",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 129787136,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float32"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "float16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": true,
+      "host_nonfinite": 4
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "float16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 1078097152,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "float16"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  },
+  {
+   "row": "test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]",
+   "entries": [
+    {
+     "entry": "Tensor.nan_to_num",
+     "preconditions_hold": true,
+     "detail": {
+      "dtype": "bfloat16",
+      "shape": [
+       8
+      ],
+      "requires_grad": true,
+      "replacements": [
+       0.0,
+       1e+30,
+       -1e+30
+      ],
+      "host_input_checked": false,
+      "host_nonfinite": null
+     }
+    },
+    {
+     "entry": "Tensor.fill_ (detached alias of the nan_to_num input)",
+     "preconditions_hold": true,
+     "detail": {
+      "value": 3.0,
+      "dtype": "bfloat16",
+      "shares_input_storage": true
+     }
+    }
+   ],
+   "patterns": [],
+   "ntn_input_ptr": 761932032,
+   "stop": {
+    "outcome": "raised",
+    "exc_type": "RuntimeError",
+    "message": "fill_: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)"
+   },
+   "params": {
+    "write": "to_finite",
+    "dtype": "bfloat16"
+   },
+   "line": "mut_mL1",
+   "arm": "mL1",
+   "entries_ok": true
+  }
+ ],
+ "host_rows": {
+  "rows": {
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank9_one]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank9]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank10]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "passed"
+   },
+   "forward_mask:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'float32', array([0., 0., 0., 0., 0., 0., 0., 0.], dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'float16', array([0., 0., 0., 0., 0., 0., 0., 0.], dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'bfloat16', array([0., 0., 0., 0., 0., 0., 0., 0.], dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'float32', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'float16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'bfloat16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank9_one]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank9]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank10]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "passed"
+   },
+   "backward_read:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "passed"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'float32', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'float16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": {
+    "outcome": "assertion",
+    "message": "('to_inf', 'bfloat16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'float32', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'float16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": {
+    "outcome": "assertion",
+    "message": "('to_finite', 'bfloat16', array([-0.25 ,  0.5  ,  0.75 , -1.5  ,  1.25 ,  0.5  ,  0.875,  2.   ],\n      dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank9_one]": {
+    "outcome": "passed"
+   },
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank9]": {
+    "outcome": "assertion",
+    "message": "('rank9', array([[[[[[[[[ 0.25 ,  1.   , -0.5  ]]]]]]]],\n\n\n\n\n\n\n\n       [[[[[[[[ 0.75 ,  0.25 ,  1.125]]]]]]]]], dtype=float32))"
+   },
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank10]": {
+    "outcome": "assertion",
+    "message": "('rank10', array([[[[[[[[[[ 0.25 ,  1.   , -0.5  ]]]]]]]]],\n\n\n\n\n\n\n\n\n       [[[[[[[[[ 0.75 ,  0.25 ,  1.125]]]]]]]]]], dtype=float32))"
+   },
+   "identity:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "assertion",
+    "message": "('float32', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "identity:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "assertion",
+    "message": "('float16', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "identity:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "assertion",
+    "message": "('bfloat16', array([-0.875, -0.875,    inf, -0.625,  1.25 , -0.75 ], dtype=float32))"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank9_one]": {
+    "outcome": "raised",
+    "message": "where: rank 9 exceeds TC_MAX_DIMS=8"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank9]": {
+    "outcome": "raised",
+    "message": "where: rank 9 exceeds TC_MAX_DIMS=8"
+   },
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank10]": {
+    "outcome": "raised",
+    "message": "where: rank 10 exceeds TC_MAX_DIMS=8"
+   },
+   "rank_limited:test_gk3_nan_to_num_grad[float32]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gk3_nan_to_num_grad[float16]": {
+    "outcome": "passed"
+   },
+   "rank_limited:test_gk3_nan_to_num_grad[bfloat16]": {
+    "outcome": "passed"
+   }
+  },
+  "records_saved": [
+   "gk3_nan_to_num_fwd_bfloat16",
+   "gk3_nan_to_num_fwd_float16",
+   "gk3_nan_to_num_fwd_float32",
+   "gk3_nan_to_num_grad_bfloat16",
+   "gk3_nan_to_num_grad_float16",
+   "gk3_nan_to_num_grad_float32",
+   "gl3_inplace_to_finite_bfloat16_grad",
+   "gl3_inplace_to_finite_float16_grad",
+   "gl3_inplace_to_finite_float32_grad",
+   "gl3_inplace_to_inf_bfloat16_grad",
+   "gl3_inplace_to_inf_float16_grad",
+   "gl3_inplace_to_inf_float32_grad",
+   "gl3_rank_rank10_grad",
+   "gl3_rank_rank9_grad"
+  ],
+  "expected": {
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": "assertion",
+   "identity:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]": "passed",
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank9_one]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank9_one]": "passed",
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank9_one]": "passed",
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank9_one]": "raised",
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank9]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank9]": "passed",
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank9]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank9]": "raised",
+   "forward_mask:test_gl3_nan_to_num_grad_high_rank[rank10]": "passed",
+   "backward_read:test_gl3_nan_to_num_grad_high_rank[rank10]": "passed",
+   "identity:test_gl3_nan_to_num_grad_high_rank[rank10]": "assertion",
+   "rank_limited:test_gl3_nan_to_num_grad_high_rank[rank10]": "raised",
+   "forward_mask:test_gk3_nan_to_num_grad[float32]": "passed",
+   "backward_read:test_gk3_nan_to_num_grad[float32]": "passed",
+   "identity:test_gk3_nan_to_num_grad[float32]": "assertion",
+   "rank_limited:test_gk3_nan_to_num_grad[float32]": "passed",
+   "forward_mask:test_gk3_nan_to_num_grad[float16]": "passed",
+   "backward_read:test_gk3_nan_to_num_grad[float16]": "passed",
+   "identity:test_gk3_nan_to_num_grad[float16]": "assertion",
+   "rank_limited:test_gk3_nan_to_num_grad[float16]": "passed",
+   "forward_mask:test_gk3_nan_to_num_grad[bfloat16]": "passed",
+   "backward_read:test_gk3_nan_to_num_grad[bfloat16]": "passed",
+   "identity:test_gk3_nan_to_num_grad[bfloat16]": "assertion",
+   "rank_limited:test_gk3_nan_to_num_grad[bfloat16]": "passed"
+  },
+  "not_as_expected": {},
+  "as_expected": true,
+  "rules": {
+   "forward_mask": "Build I",
+   "backward_read": "Build H and mL1",
+   "identity": "Build G",
+   "rank_limited": "mL2"
+  },
+  "note": "host engine stores every dtype as float32; the operands, +inf and 3.0 are exact in float16 and bfloat16"
+ },
+ "helper_rows": {
+  "bits_equal_self": true,
+  "bits_detect_one_ulp": true,
+  "bits_zero_is_positive_zero": true,
+  "informative_ok": true,
+  "informative_zero": true,
+  "informative_constant": true,
+  "dyadic_exact": true,
+  "all_ok": true
+ },
+ "verdict_rows": {
+  "passing": {
+   "exit": 0,
+   "verdicts": {
+    "GL0_H": "REPRODUCED",
+    "GL3_rows_I": "PASS",
+    "GL3_finite_I_vs_F": "PASS",
+    "GL1_values_G_vs_I": "PASS",
+    "GL4_GPU_mutant": {
+     "mL1": "KILLED"
+    },
+    "GL3_suite": "PASS"
+   },
+   "expected": {
+    "GL0_H": "REPRODUCED",
+    "GL3_rows_I": "PASS",
+    "GL3_finite_I_vs_F": "PASS",
+    "GL1_values_G_vs_I": "PASS",
+    "GL4_GPU_mutant": {
+     "mL1": "KILLED"
+    },
+    "GL3_suite": "PASS"
+   },
+   "as_expected": true,
+   "stderr_tail": ""
+  },
+  "failing": {
+   "exit": 0,
+   "verdicts": {
+    "GL0_H": "NOT REPRODUCED",
+    "GL3_rows_I": "FAIL",
+    "GL3_finite_I_vs_F": "FAIL",
+    "GL1_values_G_vs_I": "FAIL",
+    "GL4_GPU_mutant": {
+     "mL1": "SURVIVED"
+    },
+    "GL3_suite": "STOP"
+   },
+   "expected": {
+    "GL0_H": "NOT REPRODUCED",
+    "GL3_rows_I": "FAIL",
+    "GL3_finite_I_vs_F": "FAIL",
+    "GL1_values_G_vs_I": "FAIL",
+    "GL4_GPU_mutant": {
+     "mL1": "SURVIVED"
+    },
+    "GL3_suite": "STOP"
+   },
+   "as_expected": true,
+   "stderr_tail": ""
+  }
+ },
+ "summary": {
+  "step_rows": 59,
+  "entries_ok": 59,
+  "child_errors": [],
+  "host_rows_ok": true,
+  "helpers_ok": true,
+  "verdict_driver_ok": true
+ }
+}

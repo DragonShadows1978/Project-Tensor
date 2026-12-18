@@ -762,7 +762,7 @@ std::vector<NDArray> apa_eb4_run(const NDArray& q,const NDArray& k,const NDArray
   NDArray arena({total},DType::Uint8,q.device),out({B,H,1,VD},q.dtype,q.device);
   if(poison){
     if(cudaMemsetAsync(arena.data_ptr(),0xff,(size_t)total,0)!=cudaSuccess || cudaMemsetAsync(out.data_ptr(),0xff,(size_t)(B*H*VD*2),0)!=cudaSuccess)
-      throw std::runtime_error("apa_eb4: poison memset");
+      throw_after_consuming("apa_eb4: poison memset");
   }
   int64_t cursor=0;
   auto view=[&](Shape shape,DType dtype)->NDArray{
@@ -870,8 +870,8 @@ std::vector<std::tuple<std::string,int,int,int,int,int>> apa_eb4_resources(){
   std::vector<std::tuple<std::string,int,int,int,int,int>> out;
   auto add=[&](const char* name,const void* fn){
     cudaFuncAttributes a{};int blocks=0;
-    if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw std::runtime_error("apa_eb4_resources: attributes");
-    if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw std::runtime_error("apa_eb4_resources: occupancy");
+    if(cudaFuncGetAttributes(&a,fn)!=cudaSuccess)throw_after_consuming("apa_eb4_resources: attributes");
+    if(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,fn,128,0)!=cudaSuccess)throw_after_consuming("apa_eb4_resources: occupancy");
     out.emplace_back(name,a.numRegs,(int)a.sharedSizeBytes,(int)a.localSizeBytes,a.maxThreadsPerBlock,blocks);
   };
   add("eb3 bulk_swap<128,BULK_MINB,V prefetch> (EB3 registered)",(const void*)eb3::bulk_swap<128,eb3::tune::BULK_MINB,true,false>);

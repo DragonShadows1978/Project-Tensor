@@ -1,0 +1,24 @@
+{
+ "order": "orders/ENG8H_F4_REV4_FIXES.md GHI5",
+ "registered_utc": "2026-12-15T19:13:32.096845+00:00",
+ "marker_rule": "the mutated line writes 'ENG8H_MUTANT_LINE <id>' to stderr when it executes; a kill needs the registered assertion to fail on the mutant AND the marker in the killing row's captured stderr",
+ "base": "Build H3's tree /tmp/eng8hf4_src_H3 (engine mutant, copied to /tmp/eng8hf4_mut/src, restored and sha-checked after the build); scripts/eng8h_gh0_lint.py at R-HI3/R-HI4 (lint mutant, a patched copy under /tmp/eng8hf4_mut/mHI2/), its tree rows on H3's tree",
+ "mutants": {
+  "mHI1": {
+   "mutation": "the check skips an empty host onehot again",
+   "file": "tensor_cuda/src/kernels.cu",
+   "old": "      if (op.second && (op.second->numel() > 0 || d->include_empty) && !op.second->device.is_cuda())\n",
+   "new": "      if (op.second && (std::fprintf(stderr, \"ENG8H_MUTANT_LINE mHI1\\n\"), op.second->numel() > 0) && !op.second->device.is_cuda())\n",
+   "killing_row": "GHI1 [2,0] rows: scripts/eng8hf4_rows.py c01_2x0_2x0_fp32 and c02_2x0_2x0_fp16, judged by scripts/eng8hf4_gates.py ghi1 (R-HI1 class)",
+   "expected_failing_assertion": "message == 'ew_binary: a must be a CUDA tensor (got host storage)' and no work call before the refusal (expected observed on the mutant: reduce_kernel, reduce_kernel, unary_kernel launches, then 'reduce: out must be a CUDA tensor (got host storage)')"
+  },
+  "mHI2": {
+   "mutation": "the lint parser uses splitlines() again",
+   "file": "scripts/eng8h_gh0_lint.py",
+   "old": "    for ln in diff_text.split(\"\\n\"):  # ENG8H-F4 R-HI3; prior art: Python's str.splitlines line-boundary set vs split(\"\\n\")\n",
+   "new": "    sys.stderr.write(\"ENG8H_MUTANT_LINE mHI2\\n\")\n    for ln in diff_text.splitlines():\n",
+   "killing_row": "GHI1 form-feed lint rows: scripts/eng8hf4_lint_rows.py p_ff_added and t_ff_comment_backward (H3's tree), judged by scripts/eng8hf4_gates.py ghi1 (R-HI3)",
+   "expected_failing_assertion": "p_ff_added observed == expected (two lines; observed on the mutant: one line); t_ff_comment_backward verdict FAIL naming '  ++v->data.offset;' in Tensor::backward (observed on the mutant: PASS)"
+  }
+ }
+}

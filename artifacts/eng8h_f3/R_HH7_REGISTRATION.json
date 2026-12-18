@@ -1,0 +1,16 @@
+{
+ "order": "orders/ENG8H_F3_REV3_FIXES.md R-HH7 (ENG8H-TODO1)",
+ "registered_utc": "2026-12-15T15:16:09.582980+00:00",
+ "file": "tensor_cuda/tests/test_eng8h_host_guard.py",
+ "test": "test_f1_refused_profile_keeps_the_workspace",
+ "line_at_registration": 386,
+ "old_text": "def test_f1_refused_profile_keeps_the_workspace(stand_in):\n    rec = run_row_f1(stand_in, \"profile_rewind\")\n    refused_no_work(rec[\"call\"], \"apa_int4_profile\", \"q\")\n    assert rec[\"rows_after\"] == rec[\"rows_before\"] == rec[\"fresh_rows_at_entry\"] == 0, rec\n",
+ "new_text": "def test_f1_refused_profile_keeps_the_workspace(stand_in):\n    rec = run_row_f1(stand_in, \"profile_rewind\")\n    assert rec[\"call\"][\"outcome\"] == \"raised\", rec  # ENG8H-F3 R-HH7\n    assert rec[\"rows_after\"] == rec[\"rows_before\"] == rec[\"fresh_rows_at_entry\"] == 0, rec\n",
+ "change": "the assertion that the call is R-HF1's pre-check refusal (refused_no_work(..., 'apa_int4_profile', 'q')) becomes: the profile call raised. The kept assertions are what R-HG1 and R-HH1 require: after the refused or failed call, valid_rows equals its value before the call (rows_after == rows_before == 0), and the next call matches a fresh workspace's call counts.",
+ "ruling": "R-HH7: rebase to assert what R-HG1 and R-HH1 now require; the only existing test that changes",
+ "expected_outcome": {
+  "G (F2 test text)": "failed",
+  "H (rebased)": "passed"
+ },
+ "row_body_unchanged": "CHILD_F1's profile_rewind body is not edited"
+}

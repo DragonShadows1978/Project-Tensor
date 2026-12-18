@@ -1,0 +1,133 @@
+ENG8-H ledger (seat Claude Opus 5.5, high effort, Agent tool; order orders/ENG8H_HOST_OPERAND_GUARD.md at c3b3c3741; branch eng8h; base ed595ee10)
+
+2026-12-14 20:03 EST  Read the order, HOUSE_RULES, AGENTS.md, docs/ENG8_S0_SURVEY.md item 1 and the ENG8-H draft, ENG8-A's REPORT and scripts,
+                      S0's LEDGER/census/probe scripts, ENG5 REV1 51182b7f7 and REV3 0764373c9 findings (git show). Mechanism doc matches.
+20:04  L01 preflight_L01.txt: python 3.12.3, gcc 13.3.0, nvcc 12.6.85 (/usr/local/cuda-12.6; /usr/bin/nvcc 12.0 unused), cmake 3.28.3,
+       strace 6.8, forge-gpu-run --status rc 0 (halted, budget 600) with FORGE_GPU_RUN_LOG in scratch. NVMe 42.2 GB free, / 70.2 GB,
+       MemAvailable 18.3 GB. Stand-in control row: see 20:4x.
+20:04  scripts/eng8h_build.py, scripts/eng8h_tree.py: copies of eng8a_build.py / eng8a_tree.py, literals eng8a->eng8h (copied/*.diff).
+20:04-20:09  Build B: git archive ed595ee10 tensor_cuda -> /tmp/eng8h_src_B; configure+build exit 0 (own scope, nice 19);
+       module 3521b5d0e9dc40a59071ee635321e6d58ad0af464678a25e7ad37d020473e6f7, source map 5b2f0f33...cb3a (build/BUILD_B.json).
+20:09  L99: LAUNCH_CENSUS re-taken at ed595ee10 (scripts/eng8h_launch_census.py, copy of S0's with argv output) -> LAUNCH_CENSUS_B.json:
+       201 statements, same per-file counts, 27 with no data_ptr; 121 statements moved lines, 0 new, 0 operand changes
+       (LAUNCH_CENSUS_MOVES.json). L82 grep (L82_GREP_B.txt): 262 lines, 119 non-launch (cuBLAS, cudaMemcpy/Memset) hits.
+20:15-20:26  Product edits: helper require_cuda_storage (core.h declaration, kernels.cu definition with the prior-art line); guards inserted
+       before launch statements by a scratch tool (/tmp/eng8h_tmp/work/insert.py; operand list = every X.data_ptr()/X->data_ptr() of
+       the statement in argument order, caller operands first, ternary-null operands mirrored), then hand edits: reduce chains,
+       bk4 a_mask (conditional guard), TC_WHERE_LAUNCH macro body, embedding idx, mxfp4 blocks/scales (helper signature + 2 call
+       sites), gemm_apa cuBLAS/cuBLASLt/cub/memset/memcpy, matmul cuBLAS/copies, ops.cpp matmul backward, NDArray core copies,
+       R-H5 hoists (axpy_, accumulate_grad, int4 workspace append).
+20:25-20:27  Trial build E1 (git archive ed595ee10 + overlay of 9 files): exit 0, module c22c852b...2ee1.
+20:3x  Probe scripts: eng8h_catalogue_eng5.py (byte copy of S0's eng5_catalogue.py), eng8h_catalogue.py (S0 catalogue + the
+       ENG8-A binding _nonfinite_value_keys, class NO + ENG5-F1 operand modes), eng8h_probe.py (copy of eng5_probe.py: lanes
+       hidden/standin, ENG5-F1 empty modes, mixed/followup/cuda modes, counted window after the last operand), stand-in
+       tensor_cuda/tests/support/eng8h_fakert.c (copy of eng8_fakert.c + cuBLAS stand-ins), scripts/eng8h_pkg.py.
+       L58 census (L58_CENSUS.txt): 376 lines; none in tensor_cuda/tensor_cuda; the probe children set CUDA_VISIBLE_DEVICES=99.
+20:3x  L55 re-shown at base (probe/B_hidden_host.json): T.relu raised "CUDA error at ew_unary: no CUDA-capable device is detected"
+       after cudaLaunchKernel x1 (ew_unary now kernels.cu:1391-1401, launch :1396). B rows vs S0's BASE_host_probe.json: equal except
+       ENG8-A's added slot consume (cudaGetLastError +1 on _apa_int4_profile_stages and _session_upload_table) and the new row.
+       Trial E1 host rows: 123 compute entries refused by the guard with 0 work calls; every NO/HOST/REF row equal to B; the two
+       survey-known static-only entries (_apa_int4_profile_stages: timer refused first with no device; ..._int4_workspace: binding
+       refuses workspace=None) as at B.
+20:32  Stand-in control (L01): Build B, every compute entry with every operand CUDA-labelled under eng8h_fakert.c: 168 ok,
+       27 raised (Build B's own geometry/shape refusals, workspace=None); the stand-in serves the instrument.
+20:33-20:45  Scripts: eng8h_gh0_lint.py (lint; self-test on B's tree FAILs 145 statements), eng8h_special.py, eng8h_gates.py.
+       GH0 on the worktree: PASS (145 guarded, 92 excluded by order, 7 engine-internal buffers, 2 hand-mapped cuBLAS in
+       BackwardGemm::run). Hand edits during lint: none needed beyond the 20:15-20:26 edits.
+20:41  INTENDED_CHANGES.json written (01:40:56 UTC), before any test edit and the after-run. Taken from a trial run of the
+       R-H6 files on E1 in a scratch tree /tmp/eng8h_trial (26 IDs). Then the R-H6 test edits (test_bwdf2_fixes.py verdict,
+       test_bwdf1_zero_extent.py:410, test_eng4_matmul.py:170) and the new tensor_cuda/tests/test_eng8h_host_guard.py.
+20:43-20:47  Build E (final): git archive ed595ee10 + overlay of 14 files; exit 0; module bfb67d16...24dd6; source map
+       68b0187b...1234 (equal to E1: the product sources did not change after E1).
+20:47-20:57  Probes B and E: hidden lane (host, empty, emptylast, operand) 1573 rows each; stand-in lane (host, cuda, mixed,
+       followup, empty, emptylast, operand) 2756 rows each; special rows 12 each. L56(b) repairs of eng8h_special.py:
+       1/3 accumulation row used a compute op (x*2) that E refuses itself -> host-path cast; 2/3 the cast gives a constant
+       gradient (L19) -> attach_vjp with a fixed non-constant host gradient (two argument slips while finding the VJP
+       calling convention, same repair); 3/3 counted window closed before the result readback. eng8h_gates.py: GH3 named
+       rows compare host result bytes only (a stand-in launch is not executed); GH2 "equal to B" admitted only where B
+       raised its own refusal (decided before any mutant ran, after a B-as-E self-test showed GH2 could not fail).
+20:57  GH_CPU_GATES.json: GH1 PASS (123 refused with 0 work calls; 2 survey-known entries held to B; 70 NO/HOST/REF rows
+       unchanged), GH2 PASS (201 rows refused naming the operand; 31 rows Build B's own refusal, equal; 232 follow-up rows,
+       0 failing), GH3 PASS (2486 rows where B made no work call, all equal; named rows equal), GH4 PASS. Self-test with B
+       in E's place (GATES_SELFTEST_B_AS_E.json): GH1 FAIL 123, GH2 FAIL 199, GH4 FAIL 23 (GH3 is an identity check).
+20:58-21:08  Suite cpu99_B: slip L56(a): /tmp/eng8h_pt did not exist, 2008 basetemp errors; re-run as cpu99_B_r2.
+21:08-21:19  cpu99_B_r2 (lane 99): 3087 passed / 2451 failed / 780 skipped, 1 collection error. Deviation: my Bash call had
+       no explicit tool timeout, so the harness moved the foreground command to the background at 600 s; I did not start
+       other CPU work, read its result at its completion notice, and split every later suite run into budgeted parts.
+21:19  MUTANTS.json written (02:19:32 UTC), before any mutant was patched, built or run.
+21:19-21:31  cpu99_E in 2 parts (budget 420 s): 3104 / 2451 / 780; GH6_CPU99_COMPARE.json PASS: 17 differences, all new IDs
+       of test_eng8h_host_guard.py (17 passed), 0 unexpected, same collection error, no tree writes.
+21:31-21:45  cpuempty_B (CUDA_VISIBLE_DEVICES empty; the lane in which the R-H6 tests run) in 2 parts: 3400 / 2247 / 671.
+21:45-22:18  cpuempty_E in parts (machine load average 24-31): part 2's first attempt hit my outer timeout 580 s (rc 124,
+       L56(a)); its folder kept as part_2.attempt1_outer_timeout; parts re-run with budget 300 s. 3393 / 2271 / 671.
+22:18  GH6_CPUEMPTY_COMPARE.json FAIL: 41 differences, 17 intended (new IDs), 24 unexpected (passed on B, failed on E):
+       - test_bwdf4_hardening.py::test_cpu_g1_row[h1c-mean-rank1], [h1c-mean-rank2]: registered R-H6 rows, expected no
+         outcome change. My rebased verdict matches the primitive exactly; E refuses at "reduce_lastdim", and Build B's own
+         check is a prefix match ("CUDA error at reduce" accepted "CUDA error at reduce_lastdim"). Defect in my test edit;
+         the rebased tests were not re-run against E before the after-run.
+       - test_eng6_operand_contracts.py::test_g1_admitted_unchanged[...] (22 IDs): compares E's rows with ENG6's recorded
+         Build B rows; its "admitted" rows are host launches whose recorded message is "CUDA error at <op>: no CUDA-capable
+         device". This is R-H6's class, but it is not in R-H6's list and my re-take by collection covered only the listed
+         files, so it was not registered.
+22:20  STOP (L56: a gate FAIL is on the exhaustive STOP list). Reading: GH6 names no lane; the R-H6 rebases are exercised
+       only with CUDA_VISIBLE_DEVICES empty, so the empty lane is treated as gated (ENG8-A gated lane 99 and treated the empty
+       lane as supplementary; under that reading GH6 lane 99 PASSES). Not run after the STOP: mutants (none built),
+       GH5/GH7/GH9 staging and dry runs, HOST_PROOF, LEASE_SIDE. Receipts finished: GH0_LINT.json (+ B self-test), source.diff,
+       test_change.diff, COPIED_SCRIPTS.json, R_H5_CENSUS.json, SUCCESSORS_R_H2.json, OPERAND_CENSUS.txt (taken after the
+       after-run; consumers: 6 GRM safe_open torch loads, no host engine tensor into compute).
+Prior art per script: each script's docstring; helper: kernels.cu require_cuda_storage comment. No GPU use, no git writes,
+nothing deleted outside /tmp (one folder renamed inside artifacts/eng8h/suite). Scratch: /tmp/eng8h_{src_B,src_E1,src_E,tmp,
+shim,trial,pt,tree_B,tree_E}.
+
+--- Amendment A1 (orders/ENG8H_A1_RH6_RETAKE.md, 8ba9dcdf2): resume after the GH6 STOP ---
+22:24  Read A1. First report kept by the lead as REPORT_r1_STOP.md. INTENDED_CHANGES.json copied to /tmp/eng8h_tmp before edits.
+22:24  A1-3: every rebased verdict matches the primitive by prefix, as Build B's own check: test_bwdf2_fixes.py verdict
+       (op + \w*), test_bwdf1_zero_extent.py z3 (reduce\w*), test_eng4_matmul.py (matmul: , B's check admits no suffix).
+22:25-22:43  A1-2 observed run: E suite tree rebuilt (old tree /tmp/eng8h_tree_E -> _r1, TREE_E.json -> TREE_E_r1.json),
+       series cpuempty_E_r2 in 4 parts; RH6_OBSERVED_EMPTY_COMPARE.json: 39 differences = 17 new test_eng8h_host_guard IDs +
+       22 test_eng6_operand_contracts.py::test_g1_admitted_unchanged IDs; every one of the 22 differs only at 'message':
+       B's recorded 'CUDA error at <op>: no CUDA-capable device is detected', E's '<op>: <operand> must be a CUDA tensor (got
+       host storage)', same <op>. h1c-mean-rank1/2 now pass. No other differing ID.
+22:44:59 UTC 03:44:59  INTENDED_CHANGES.json amendment_A1 written (the 22 IDs, reason, change), before the edit and the after-runs.
+22:45  test_eng6_operand_contracts.py: HOST_LAUNCH set of the 22 keys; for them message and cuda_calls accept G's refusal at
+       B's step (prefix on B's <op>, E calls <= B calls); every other field and every other key unchanged. eng8h_suite.py
+       OVERLAY gains this file. E tree rebuilt (_r2 kept); a targeted pre-check of the admitted rows on the new tree: 41 passed.
+22:52-23:12  After-run empty lane cpuempty_E_r3 (3 parts): GH6_CPUEMPTY_COMPARE.json PASS, 17 differences (new IDs, passed),
+       0 unexpected; E 3417/2247/671 vs B 3400/2247/671; same collection error; no tree writes.
+23:12-23:27  After-run lane 99 cpu99_E_r3 (3 parts): GH6_CPU99_COMPARE.json PASS, 17 new IDs, 0 unexpected.
+       First-round compares kept as GH6_CPU99_COMPARE_r1.json and GH6_CPUEMPTY_COMPARE_r1_STOP.json. No product line changed:
+       GH0-GH4 receipts stand (Build E bfb67d16... unchanged).
+23:27-23:58  GH8 mutants (scripts/eng8h_mutants.py; patches of Build E's kernels.cu in /tmp/eng8h_mut/src, one configured build
+       dir /tmp/eng8h_mut/build, source restored and sha-checked after each build; probe/special scripts gained an optional
+       child-stderr log ENG8H_STDERR_LOG for the markers). All 6 build exit 0, all KILLED with the marker in the killing row:
+       mH1 (T.relu launched, 'CUDA error at ew_unary'), mH2 (C.add mixed:1 returned with the launch recorded), mH3 (refusal
+       after cudaLaunchKernel 1), mH4 (rev3f02_s0 refused naming bulk; B returns), mH5 (adam_step mixed:0..3 not refused,
+       revisions moved; bytes unchanged, as predicted under the stand-in), mH6 (push - pop = 1 after the refusal; the
+       follow-up call itself succeeds; the GH0 lint also flags FAIL_guard_in_argument_list). MUTANT_RESULTS.json.
+23:59-00:10  GPU staging scripts: eng8h_probe.py gains lane 'gpu' (counters only, CUDA_VISIBLE_DEVICES inherited; used only by
+       gh5_E on Build E); eng8h_gpu_step.py (copy of eng8a_gpu_step.py: --require-held lease check first; gh5_E 19 family rows;
+       cost_BE decode + GEMV cells, every operand CUDA; gpu_E/gpu_B suite parts; R-H8 interlock: a gpu_B line refuses unless
+       series gpu_E is complete and no failure carries G's refusal text), eng8h_gpu_line.py (copy of eng8a_gpu_line.py),
+       eng8h_gpu_verdict.py, eng8h_host_proof.py, eng8h_lease_side.py (copy of eng8a_lease_side.py).
+00:10  HOST_PROOF.json: the 19 GH5 rows on E under the stand-in PASS (registered refusal, 0 work calls, operands unchanged);
+       the gpu lane with the GPU hidden stops at the first CUDA-labelled allocation (or refuses an all-host row);
+       verdict self-test (constructed pass PASS; wrong message / recorded launch / moved revision FAIL; missing NOT RUN);
+       COST_CHILD records on B and E under the stand-in; gh9 on constructed runs; interlock clean/incomplete/refusal rows.
+00:11-00:16  First 38-line staging, all dry runs exit 78, budget >= min, no governor/lease record. LEASE_SIDE: gh5_E exit 0 with
+       RESULT.json; cost_BE exit 0; gpu_B_01 exit 1, refused by the interlock (series gpu_E absent under the tmpfs).
+       L56(b) repair 1/3 of eng8h_lease_side.py (row key for gh5 rows was a dict).
+00:16-00:38  Lease-side gpu_E_01: attempt 1 stopped by the suite floor (MemAvailable 12.10 GB < 12 GiB, ENG8H_FLOOR_ONCE: no wait;
+       its STOPPED.txt line renamed to LEASE_SIDE_gpu_E_01_attempt1_floor_STOPPED.txt); attempt 2 (budget 360): the runner
+       exceeded the step's 470 s timeout (pytest ends at the budget, then the runner's tree manifests take ~100-180 s under load
+       average 25-30); attempt 3 (budget 300): pytest 281 s, runner again past 470 s. Repairs: the step records a runner
+       timeout instead of raising; the suite runner renames an incomplete part folder (part_<n>.incomplete_<ts>) instead of
+       failing on it; the part budget is 200 s and 28 shards per arm are staged. Attempt 4: exit 0, runner_exit 0,
+       RESULT.json, 304 s end to end. Earlier attempts kept in LEASE_SIDE.json under .attempt<k> keys.
+00:39  Restaged GPU_LINES.json (58 lines: gh5_E, cost_BE, gpu_E_01..28, gpu_B_01..28); the earlier dry receipts moved to
+       /tmp/eng8h_tmp/old_dry/gpu_dry_r1. Dry runs of all 58 lines: the loop ran past the tool's 600 s cap (each gpu_ preflight
+       re-hashes its suite tree) and was moved to the background by the harness; awaited at its completion notice.
+00:56  58 dry runs: all exit 78, budget >= min, no governor or lease record (gpu_dry/, 58 files).
+00:58  COPIED_SCRIPTS.json refreshed (12 rows, shas after); OPERAND_CENSUS_A1_ENG6.json (147 IDs of test_eng6_operand_contracts.py
+       that read ENG6's recorded Build B rows, all passed on E in cpuempty_E_r3; 22 rebased). test_change.diff re-taken; the
+       product diff is unchanged (source.diff sha256 44cb8fde...), so the GH0-GH4 receipts stand. End of the seat's part.
+       Not done (lead's GPU lines): GH5 run, GH7 run and compare, GH9 run.

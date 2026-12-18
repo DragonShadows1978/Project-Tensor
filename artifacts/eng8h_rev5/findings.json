@@ -1,0 +1,11 @@
+[
+  {
+    "id": "R5-01",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 406,
+    "summary": "A bare CR shifts the source line map relative to LF-counted diff lines, allowing an edit in another function to use axpy_'s allowlist entry.",
+    "producing_path": "In a small tensor_cuda/src/kernels.cu diff, start with void axpy_() {\n}\nvoid other_op(const NDArray& other) {\n  update();\n}\n. Insert '  require_cuda_storage(\"x\",\r \r {}); // ENG8H-F1 R-HF1' before the first closing brace and '  if (other.numel() > 0)' before update(). Here \\r denotes a bare CR. The conditional changes other_op's behavior on empty input.",
+    "evidence": "CPU parser probe lint.py, exit 0. GNU diff -U0 numbers the additions 2 and 5. F4:399-409 retains both CRs in the diff but open().read() at 406 translates both to newlines. LF line 5 maps to axpy_ instead of other_op. diff_lint emits tagged_guard_statement and allowed_ENG8H-F1_R-HF2_hoist_condition (560-561), with no failure. Spaces or form feeds yield other_op / FAIL_unclassified. H2's text=True would split the first addition after the comma, leaving an unclassifiable incomplete guard. This is a new false pass on the two-hunk input, separate from the fixed hunk count issue."
+  }
+]

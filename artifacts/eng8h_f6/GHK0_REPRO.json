@@ -1,0 +1,399 @@
+{
+  "verdict": "PASS",
+  "reference": "f8968f372",
+  "sha256": "2865a92b51ce235654ce557fb3cfeff457f99abd92e79503885b5ad7428b547b",
+  "checks": {
+    "live_matches_reference": true,
+    "R6-01": true,
+    "R6-02": true,
+    "R6-03": true,
+    "R6-04": true,
+    "REV5": true
+  },
+  "cases": {
+    "R6-01": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/R6-01.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/R6-01/base/tensor_cuda/src/kernels.cu": "3851d60ac26c5743f7f319e2cd15741175d0b4c12c8e096990baeef30fbdb8d2",
+        "/tmp/eng8hf6_scratch/fixtures/R6-01/new/tensor_cuda/src/kernels.cu": "ee0a940290ae9babc740141e3f2987b177a06aba223f3082c1045a3b26260fd5"
+      },
+      "gnu_diff": "--- /tmp/eng8hf6_scratch/fixtures/R6-01/base/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.992209984 -0500\n+++ /tmp/eng8hf6_scratch/fixtures/R6-01/new/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.993191822 -0500\n@@ -1,0 +2,2 @@\n+  require_cuda_storage(\"axpy_\", { // inputs\r {\"param\", &param}}); // ENG8H-F1 R-HF1\n+  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\n@@ -5,0 +8 @@\n+  if (other.numel() > 0)\n",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:4",
+          "kind": "copy",
+          "statement_line": 4,
+          "statement": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 3,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", { // inputs\r {\"param\", &param}}); // ENG8H-F1 R-HF1",
+          "class": "tagged_guard_statement"
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+          "class": "guard_statement"
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  if (other.numel() > 0)",
+          "class": "allowed_ENG8H-F1_R-HF2_hoist_condition"
+        }
+      ],
+      "failures": []
+    },
+    "R6-02": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/R6-02.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/R6-02/base/tensor_cuda/src/kernels.cu": "995bd996df007888a06576da19e01d8650a0a6e077eefe34c335eb30a37f2f45",
+        "/tmp/eng8hf6_scratch/fixtures/R6-02/new/tensor_cuda/src/kernels.cu": "bbdde0956c175e8362675e7995fff5d6d27289db3911e8ef0b9f1059b2fa2c31"
+      },
+      "gnu_diff": "--- /tmp/eng8hf6_scratch/fixtures/R6-02/base/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.995942991 -0500\n+++ /tmp/eng8hf6_scratch/fixtures/R6-02/new/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.996637618 -0500\n@@ -1,0 +2,2 @@\n+  require_cuda_storage(\"axpy_\", {{\"param\", &param}}); // copy\r  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\"); // ENG8H-F1 R-HF1\n+  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\n",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:4",
+          "kind": "copy",
+          "statement_line": 4,
+          "statement": "check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 3,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}}); // copy\r  check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\"); // ENG8H-F1 R-H",
+          "class": "tagged_guard_statement"
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});",
+          "class": "guard_statement"
+        }
+      ],
+      "failures": []
+    },
+    "R6-03": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/R6-03.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/R6-03/base/tensor_cuda/src/kernels.cu": "a6c040da0ea93f83bd0ac7f45964324ae8f2dd1a332564267379d1f3d49b7455",
+        "/tmp/eng8hf6_scratch/fixtures/R6-03/new/tensor_cuda/src/kernels.cu": "a8b63a5cdde19aab9f30281e883cd92a2f241ad647de3e00adc0a02e83b35e3f"
+      },
+      "gnu_diff": "--- /tmp/eng8hf6_scratch/fixtures/R6-03/base/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.997702553 -0500\n+++ /tmp/eng8hf6_scratch/fixtures/R6-03/new/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.998400026 -0500\n@@ -1,0 +2 @@\n+  require_cuda_storage(\"axpy_\", {{\"param\", &param}});\r\n",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:4",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": " // Unlike cudaMemcpy(rec.host, rec.dev, ...), this copies tensors. check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "status": "internal_buffer_no_tensor"
+        }
+      ],
+      "diff_rows": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}});\r",
+          "class": "guard_statement"
+        }
+      ],
+      "failures": []
+    },
+    "R6-04": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/R6-04.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/R6-04/base/tensor_cuda/src/kernels.cu": "feb38358153201663b6d74175e971a9de01ccd10aa594c43b6c28fb3d265448e",
+        "/tmp/eng8hf6_scratch/fixtures/R6-04/new/tensor_cuda/src/kernels.cu": "8d61dce7d51ecf6f4d7f99c87a199a061284b74fe6e36b69d6fe17b4259eacab"
+      },
+      "gnu_diff": "--- /tmp/eng8hf6_scratch/fixtures/R6-04/base/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:07.999385461 -0500\n+++ /tmp/eng8hf6_scratch/fixtures/R6-04/new/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:08.000274925 -0500\n@@ -1,0 +2 @@\n+  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\r\n",
+      "verdict": "FAIL",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:5",
+          "kind": "copy",
+          "statement_line": 4,
+          "statement": " check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "status": "FAIL_no_adjacent_guard"
+        }
+      ],
+      "diff_rows": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"axpy_\", {{\"param\", &param}, {\"upd\", &upd}});\r",
+          "class": "guard_statement"
+        }
+      ],
+      "failures": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:5",
+          "kind": "copy",
+          "statement_line": 4,
+          "statement": " check_cuda_status(cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice), \"axpy_\", \"cudaMemcpy\")",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "status": "FAIL_no_adjacent_guard"
+        }
+      ]
+    },
+    "REV5": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/REV5.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/REV5/base/tensor_cuda/src/kernels.cu": "e60594e10bc72ac64e7dfe0f02c0cf35a13980f2f1f8c8f4185bd60fe4f75b75",
+        "/tmp/eng8hf6_scratch/fixtures/REV5/new/tensor_cuda/src/kernels.cu": "1728ca282d6d3a3591450fc53e9966b3b1d0f90f165d2128ffe6a63ccbd9312c"
+      },
+      "gnu_diff": "--- /tmp/eng8hf6_scratch/fixtures/REV5/base/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:08.003552395 -0500\n+++ /tmp/eng8hf6_scratch/fixtures/REV5/new/tensor_cuda/src/kernels.cu\t2026-12-15 16:14:08.004774686 -0500\n@@ -1,0 +2 @@\n+  require_cuda_storage(\"x\",\r \r {}); // ENG8H-F1 R-HF1\n@@ -3,0 +5 @@\n+  if (other.numel() > 0)\n",
+      "verdict": "FAIL",
+      "statements": [],
+      "diff_rows": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "axpy_",
+          "line": "  require_cuda_storage(\"x\",\r \r {}); // ENG8H-F1 R-HF1",
+          "class": "tagged_guard_statement"
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "other_op",
+          "line": "  if (other.numel() > 0)",
+          "class": "FAIL_unclassified"
+        }
+      ],
+      "failures": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "function": "other_op",
+          "line": "  if (other.numel() > 0)",
+          "class": "FAIL_unclassified"
+        }
+      ]
+    },
+    "ordinary_slashes": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/ordinary_slashes.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/ordinary_slashes/base/tensor_cuda/src/kernels.cu": "faf2b484c4ed6e7464215b6cc1dcb75781e28993b28a42f955b3d9d8410df0e7",
+        "/tmp/eng8hf6_scratch/fixtures/ordinary_slashes/new/tensor_cuda/src/kernels.cu": "faf2b484c4ed6e7464215b6cc1dcb75781e28993b28a42f955b3d9d8410df0e7"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [],
+      "diff_rows": [],
+      "failures": []
+    },
+    "ordinary_slashes_spaces": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/ordinary_slashes_spaces.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/ordinary_slashes_spaces/base/tensor_cuda/src/kernels.cu": "520d3d1e4444de27a2ba109e8e681c33df410e9497a062fa2f7513c2fe58cb75",
+        "/tmp/eng8hf6_scratch/fixtures/ordinary_slashes_spaces/new/tensor_cuda/src/kernels.cu": "520d3d1e4444de27a2ba109e8e681c33df410e9497a062fa2f7513c2fe58cb75"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:2",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [],
+      "failures": []
+    },
+    "raw_quote_slashes": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/raw_quote_slashes.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/raw_quote_slashes/base/tensor_cuda/src/kernels.cu": "006fd6a5944f48b47eef5f54fb538cc2f5ab3e08097dd7b0dd865b17bb2d6ce7",
+        "/tmp/eng8hf6_scratch/fixtures/raw_quote_slashes/new/tensor_cuda/src/kernels.cu": "006fd6a5944f48b47eef5f54fb538cc2f5ab3e08097dd7b0dd865b17bb2d6ce7"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [],
+      "diff_rows": [],
+      "failures": []
+    },
+    "raw_quote_slashes_spaces": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/raw_quote_slashes_spaces.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/raw_quote_slashes_spaces/base/tensor_cuda/src/kernels.cu": "7db1b5a319daf4af6ec3a2bcbfbdbb7210097984a784b355b23257a2d5f462cf",
+        "/tmp/eng8hf6_scratch/fixtures/raw_quote_slashes_spaces/new/tensor_cuda/src/kernels.cu": "7db1b5a319daf4af6ec3a2bcbfbdbb7210097984a784b355b23257a2d5f462cf"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:2",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [],
+      "failures": []
+    },
+    "character_quote": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/character_quote.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/character_quote/base/tensor_cuda/src/kernels.cu": "4b9e01a92ae183d1fb8d1a0cc4e2847056d569e3871ebfa92678784262ce6646",
+        "/tmp/eng8hf6_scratch/fixtures/character_quote/new/tensor_cuda/src/kernels.cu": "4b9e01a92ae183d1fb8d1a0cc4e2847056d569e3871ebfa92678784262ce6646"
+      },
+      "gnu_diff": "",
+      "verdict": "FAIL",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:2",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "status": "FAIL_no_adjacent_guard"
+        }
+      ],
+      "diff_rows": [],
+      "failures": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:2",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "status": "FAIL_no_adjacent_guard"
+        }
+      ]
+    },
+    "character_quote_spaces": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/character_quote_spaces.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/character_quote_spaces/base/tensor_cuda/src/kernels.cu": "42988f55087dd717c486d396038639857bbc5b2967175254ae2d922ec0be2f88",
+        "/tmp/eng8hf6_scratch/fixtures/character_quote_spaces/new/tensor_cuda/src/kernels.cu": "42988f55087dd717c486d396038639857bbc5b2967175254ae2d922ec0be2f88"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:2",
+          "kind": "copy",
+          "statement_line": 2,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 2,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [],
+      "failures": []
+    },
+    "continued_define": {
+      "exit": 0,
+      "receipt": "/tmp/eng8hf6_scratch/runs/GHK0/continued_define.json",
+      "sha256": {
+        "/tmp/eng8hf6_scratch/fixtures/continued_define/base/tensor_cuda/src/kernels.cu": "a65c9c821e3f68a4a5e28a6159ce5e0bf092e99821670774e787ec3c6c74531a",
+        "/tmp/eng8hf6_scratch/fixtures/continued_define/new/tensor_cuda/src/kernels.cu": "a65c9c821e3f68a4a5e28a6159ce5e0bf092e99821670774e787ec3c6c74531a"
+      },
+      "gnu_diff": "",
+      "verdict": "PASS",
+      "statements": [
+        {
+          "site": "tensor_cuda/src/kernels.cu:6",
+          "kind": "copy",
+          "statement_line": 6,
+          "statement": "cudaMemcpy(param.data_ptr(), upd.data_ptr(), bytes, cudaMemcpyDeviceToDevice)",
+          "operands": [
+            "param",
+            "upd"
+          ],
+          "guard_line": 5,
+          "guard_operands": [
+            "param",
+            "upd"
+          ],
+          "status": "guarded"
+        }
+      ],
+      "diff_rows": [],
+      "failures": []
+    }
+  }
+}

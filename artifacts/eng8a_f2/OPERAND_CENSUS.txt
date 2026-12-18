@@ -1,0 +1,80 @@
+ENG8A-F2 operand census (grep only), 2026-12-15T13:31:26Z
+
+== package: causal_pv / _masked_pv / _causal_hi / _int_text callers
+tensor_cuda/tensor_cuda/functional.py:216:def _masked_pv(weights, value, attn_mask, is_causal, query_rows):
+tensor_cuda/tensor_cuda/functional.py:235:def _causal_hi(first_query, rows, chunk_rows, keys):
+tensor_cuda/tensor_cuda/functional.py:245:def _int_text(value):
+tensor_cuda/tensor_cuda/functional.py:253:def causal_pv(weights, value, *, chunk_rows, first_query, window=0):
+tensor_cuda/tensor_cuda/functional.py:263:            raise OverflowError(f"causal_pv: {name} must fit a signed 64-bit integer (got {_int_text(arg)})")
+tensor_cuda/tensor_cuda/functional.py:266:            raise ValueError(f"causal_pv: {name} rank {_int_text(arg.ndim)} exceeds the engine's "
+tensor_cuda/tensor_cuda/functional.py:269:        raise ValueError(f"causal_pv: weights must have rank >= 2 (got rank {_int_text(weights.ndim)})")
+tensor_cuda/tensor_cuda/functional.py:271:        raise ValueError(f"causal_pv: window must be >= 0 (got {_int_text(window)})")
+tensor_cuda/tensor_cuda/functional.py:275:                         f"count {_int_text(rows)} (got {_int_text(chunk_rows)})")
+tensor_cuda/tensor_cuda/functional.py:280:    hi = _causal_hi(first_query, rows, chunk_rows, S)
+tensor_cuda/tensor_cuda/functional.py:338:        return _masked_pv(weights, value, attn_mask, is_causal, L)
+
+== consumer roots: tc.causal_pv / F.causal_pv / _masked_pv / _causal_hi (GRM core, GRAPA-Native-LLM, Project-Voice/engine; *.py)
+-- /mnt/ForgeRealm/GraftRepository/core
+   rc=1
+-- /mnt/ForgeRealm/GRAPA-Native-LLM
+   rc=1
+-- /mnt/ForgeRealm/Project-Voice/engine
+   rc=1
+
+== bp::Scope instantiations and bp_* binding users (engine + consumer roots)
+tensor_cuda/src/ops.cpp:1014:    tc::bp::Scope scope(replay?"bk4_apa_replay":"bk4_apa_initial");
+tensor_cuda/src/autograd.cpp:88:  bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
+tensor_cuda/src/autograd.cpp:245:          bp::Scope scope(std::string("vjp:") + node->op);
+tensor_cuda/src/bindings.cpp:209:          bp::Scope replay_scope("checkpoint_replay");
+-- /mnt/ForgeRealm/GraftRepository/core
+   rc=1
+-- /mnt/ForgeRealm/GRAPA-Native-LLM
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3/watchdog_deadline/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/budget_bypass/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/source_index/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/pin_bypass/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/gap_sign/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/update_bound/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/effect_sign/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/count_truncation/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations/erosion_bypass/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/budget_bypass/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/source_index/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/pin_bypass/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/gap_sign/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/update_bound/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/effect_sign/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/watchdog_deadline/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/count_truncation/scripts/bp_census_1_stage_hook.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/scripts/bp_census_1.py
+/mnt/ForgeRealm/GRAPA-Native-LLM/artifacts/cc5_screen/mutations_v3_retry/erosion_bypass/scripts/bp_census_1_stage_hook.py
+   rc=0
+-- /mnt/ForgeRealm/Project-Voice/engine
+   rc=1
+
+== tests calling a changed function (tensor_cuda/tests, tests)
+tensor_cuda/tests/test_eng8a_gpu.py
+tensor_cuda/tests/test_integration.py
+tensor_cuda/tests/test_eng8a_stand_in.py
+tensor_cuda/tests/test_checkpoint.py
+tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py
+tensor_cuda/tests/test_bwd_r1_hook.py

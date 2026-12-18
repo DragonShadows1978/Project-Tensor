@@ -1,0 +1,733 @@
+{
+ "written_utc": "2026-12-15T00:24:49.955557+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng8a_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng8a_gpu_verdict.py   (GA3, GA4 incl. B-vs-E finite-V bitwise, GA5, W1b, GPU mutants -> artifacts/eng8a/GPU_VERDICT.json)",
+  "python3 -B -P scripts/eng8a_compare.py gpu_B gpu_E artifacts/eng8a/GA9_GPU_COMPARE.json"
+ ],
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng8a/gpu/<line>/ to artifacts/eng8a/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "lines": {
+  "ga3_B": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA3",
+   "expect": "step 'next' RAISES 'CUDA error at from_host: out of memory' (the stale OOM)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-ga3_B -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py ga3_B",
+   "write_once": [
+    "artifacts/eng8a/gpu/ga3_B/",
+    "/tmp/eng8a_pt/gpu_ga3_B_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight ga3_B",
+   "post_device_steps": [
+    "GA3_CHILD records 'oom' and 'next' outcomes and messages (driven on CPU: HOST_PROOF.json ga3 rows)"
+   ]
+  },
+  "ga3_E": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA3",
+   "expect": "'oom' raises an out-of-memory error; 'next' is ok with values [2,2,2,2]",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-ga3_E -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py ga3_E",
+   "write_once": [
+    "artifacts/eng8a/gpu/ga3_E/",
+    "/tmp/eng8a_pt/gpu_ga3_E_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight ga3_E",
+   "post_device_steps": [
+    "GA3_CHILD records 'oom' and 'next' outcomes and messages (driven on CPU: HOST_PROOF.json ga3 rows)"
+   ]
+  },
+  "ga4_B": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA4 (Build B reference)",
+   "expect": "exclusion rows FAIL on B (NaN rows: the defect); the 6 finite-V record rows pass and save outputs",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8a-ga4_B -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py ga4_B",
+   "write_once": [
+    "artifacts/eng8a/gpu/ga4_B/",
+    "/tmp/eng8a_pt/gpu_ga4_B_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight ga4_B",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "ga4_E": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA4",
+   "expect": "all 12 rows pass",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8a-ga4_E -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py ga4_E",
+   "write_once": [
+    "artifacts/eng8a/gpu/ga4_E/",
+    "/tmp/eng8a_pt/gpu_ga4_E_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight ga4_E",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "ga5_E": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA5 (GPU rows)",
+   "expect": "all 5 rows pass",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8a-ga5_E -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py ga5_E",
+   "write_once": [
+    "artifacts/eng8a/gpu/ga5_E/",
+    "/tmp/eng8a_pt/gpu_ga5_E_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight ga5_E",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "w1b_E": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA7 F05 (W1b)",
+   "expect": "the row passes: device scores bitwise equal to the host model",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-w1b_E -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py w1b_E",
+   "write_once": [
+    "artifacts/eng8a/gpu/w1b_E/",
+    "/tmp/eng8a_pt/gpu_w1b_E_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight w1b_E",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "cost_BE": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "R-A8 cost report (not a gate)",
+   "expect": "interleaved B,E,B,E children: masked SDPA median ms on both builds; E's causal_pv and matmul medians",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng8a-cost_BE -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py cost_BE",
+   "write_once": [
+    "artifacts/eng8a/gpu/cost_BE/",
+    "/tmp/eng8a_pt/gpu_cost_BE_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight cost_BE",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "mut_mA6": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA10 mA6",
+   "expect": "both rows fail with marker ENG8_MUTANT_LINE mA6 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-mut_mA6 -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py mut_mA6",
+   "write_once": [
+    "artifacts/eng8a/gpu/mut_mA6/",
+    "/tmp/eng8a_pt/gpu_mut_mA6_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight mut_mA6",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "mut_mA7": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA10 mA7",
+   "expect": "both rows fail with marker ENG8_MUTANT_LINE mA7 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-mut_mA7 -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py mut_mA7",
+   "write_once": [
+    "artifacts/eng8a/gpu/mut_mA7/",
+    "/tmp/eng8a_pt/gpu_mut_mA7_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight mut_mA7",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "mut_mA8": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA10 mA8",
+   "expect": "the row fails with marker ENG8_MUTANT_LINE mA8 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-mut_mA8 -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py mut_mA8",
+   "write_once": [
+    "artifacts/eng8a/gpu/mut_mA8/",
+    "/tmp/eng8a_pt/gpu_mut_mA8_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight mut_mA8",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "mut_mA12": {
+   "min": 120,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA10 mA12",
+   "expect": "the row fails with marker ENG8_MUTANT_LINE mA12 (KILLED)",
+   "command": "forge-gpu-run --min 120 --max 540 --label eng8a-mut_mA12 -- timeout 300s python3 -B -P scripts/eng8a_gpu_step.py mut_mA12",
+   "write_once": [
+    "artifacts/eng8a/gpu/mut_mA12/",
+    "/tmp/eng8a_pt/gpu_mut_mA12_<k>/ (pytest basetemp per row)"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight mut_mA12",
+   "post_device_steps": [
+    "pytest rows: numpy readback via .numpy(), uint32 bit views, informative() nonzero/non-constant checks, np.array_equal (driven on constructed arrays: HOST_PROOF.json verdict rows)"
+   ]
+  },
+  "gpu_B_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_01 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_01",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_01/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_01",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_02 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_02",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_02/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_02",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_03 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_03",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_03/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_03",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_04 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_04",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_04/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_04",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_05 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_05",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_05/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_05",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_06": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_06 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_06",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_06/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_06",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_07": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_07 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_07",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_07/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_07",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_08": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_08 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_08",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_08/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_08",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_09": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_09 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_09",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_09/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_09",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_10": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_10 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_10",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_10/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_10",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_11": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_11 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_11",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_11/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_11",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_12": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_12 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_12",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_12/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_12",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_13": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_13 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_13",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_13/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_13",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_14": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_14 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_14",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_14/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_14",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_15": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_15 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_15",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_15/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_15",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_B_16": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_B_16 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_B_16",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_B_16/",
+    "artifacts/eng8a/suite/gpu_B/part_<n>/",
+    "/tmp/eng8a_pt/gpu_B_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_B_16",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_01 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_01",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_01/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_01",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_02 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_02",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_02/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_02",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_03 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_03",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_03/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_03",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_04 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_04",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_04/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_04",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_05 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_05",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_05/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_05",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_06": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_06 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_06",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_06/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_06",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_07": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_07 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_07",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_07/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_07",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_08": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_08 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_08",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_08/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_08",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_09": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_09 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_09",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_09/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_09",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_10": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_10 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_10",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_10/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_10",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_11": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_11 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_11",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_11/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_11",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_12": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_12 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_12",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_12/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_12",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_13": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_13 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_13",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_13/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_13",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_14": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_14 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_14",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_14/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_14",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_15": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_15 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_15",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_15/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_15",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  },
+  "gpu_E_16": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA9",
+   "expect": "one budgeted part (360 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng8a-gpu_E_16 -- timeout 500s python3 -B -P scripts/eng8a_gpu_step.py gpu_E_16",
+   "write_once": [
+    "artifacts/eng8a/gpu/gpu_E_16/",
+    "artifacts/eng8a/suite/gpu_E/part_<n>/",
+    "/tmp/eng8a_pt/gpu_E_<n>/"
+   ],
+   "preflight": "python3 -B -P scripts/eng8a_gpu_line.py preflight gpu_E_16",
+   "post_device_steps": [
+    "eng8a_suite.py per-ID plugin (driven on CPU by GA8's cpu99 series)"
+   ]
+  }
+ }
+}

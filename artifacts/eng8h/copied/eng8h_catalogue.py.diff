@@ -1,0 +1,23 @@
+1c1
+< """ENG8 S0 catalogue: ENG5's H1 catalogue (eng5_catalogue.py, copied byte for byte) plus the public callables bound
+---
+> """ENG8-H catalogue (copy of artifacts/eng8_s0/scripts/eng8s0_catalogue.py, ENG8 S0): ENG5's H1 catalogue (eng5_catalogue.py, copied byte for byte) plus the public callables bound
+11c11
+< import eng5_catalogue as base  # noqa: E402
+---
+> import eng8h_catalogue_eng5 as base  # noqa: E402
+94a95,108
+> 
+> # ENG8-H additions (listed in COPIED_SCRIPTS.json).
+> add("C._nonfinite_value_keys", NO, ["weights", "value"],
+>     call=lambda f: C("_nonfinite_value_keys")(f("weights", (1, 2, 2), F32), f("value", (1, 2, 3), F32)),
+>     note="matmul.cu nonfinite_value_keys (ENG8-A): returns [] before any CUDA call when value is not CUDA")
+> 
+> 
+> def operand_modes(key):
+>     """ENG5-F1's emptyop:<i> / emptyoplast:<i> for every operand index of an entry with a call and operands."""
+>     r = ROWS[key]
+>     if r["call"] is None or not r["ops"]:
+>         return []
+>     n = len(r["ops"])
+>     return [f"emptyop:{i}" for i in range(n)] + [f"emptyoplast:{i}" for i in range(n)]

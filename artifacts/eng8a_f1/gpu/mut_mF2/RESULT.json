@@ -1,0 +1,36 @@
+{
+ "line": "mut_mF2",
+ "start": "2026-12-15T12:43:16.425725+00:00",
+ "CUDA_VISIBLE_DEVICES": "<unset>",
+ "kind": "mut",
+ "arm": "mF2",
+ "pkg": "/tmp/eng8af1_mut/mF2/pkg",
+ "module_sha256": "e34fea05f1e6c00a7d3bd8f282f90154e954a34d35b7365b3083e155c0e60208",
+ "rows": [
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-float32]",
+   "exit": 1,
+   "passed": false,
+   "skipped": false,
+   "summary": "1 failed in 0.57s",
+   "markers": [
+    "ENG8_MUTANT_LINE mF2"
+   ],
+   "stdout_tail": "m.default_rng(SEED + 13)\n        q = rng.standard_normal((1, 1, lq, 8)).astype(np.float32)\n        k = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)\n        v = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)\n        bad = v.copy()\n        bad[..., 3, :] = np.inf\n        m = dev(np.zeros((1, 1, 4, 4), np.float32), dtype)\n        out = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(bad, dtype), attn_mask=m, is_causal=True)\n        want = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(zeroed(v, [3]), dtype), attn_mask=m,\n                                              is_causal=True)\n        fin = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(v, dtype), attn_mask=m, is_causal=True)\n        o, w = out.numpy(), want.numpy()\n        informative(w)\n        informative(fin.numpy())\n        save(f\"gf4_f02_finite_lq{lq}_{dtype}\", fin)\n        sees = [True] * 4 if lq == 1 else [False, False, False, True]\n>       assert nonfinite_rows(o) == sees, (lq, nonfinite_rows(o))\nE       AssertionError: (1, [False, False, False, True])\nE       assert [False, False, False, True] == [True, True, True, True]\nE         \nE         At index 0 diff: False != True\nE         Use -v to get more diff\n\ntensor_cuda/tests/test_eng8a_gpu.py:300: AssertionError\n=========================== short test summary info ============================\nFAILED tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_f02_causal_rows_from_query[1-float32]\n1 failed in 0.57s\n",
+   "stderr_tail": "ENG8_MUTANT_LINE mF2\n"
+  },
+  {
+   "row": "test_gf4_f02_causal_rows_from_query[1-bfloat16]",
+   "exit": 1,
+   "passed": false,
+   "skipped": false,
+   "summary": "1 failed in 0.62s",
+   "markers": [
+    "ENG8_MUTANT_LINE mF2"
+   ],
+   "stdout_tail": ".default_rng(SEED + 13)\n        q = rng.standard_normal((1, 1, lq, 8)).astype(np.float32)\n        k = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)\n        v = rng.standard_normal((1, 1, 4, 8)).astype(np.float32)\n        bad = v.copy()\n        bad[..., 3, :] = np.inf\n        m = dev(np.zeros((1, 1, 4, 4), np.float32), dtype)\n        out = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(bad, dtype), attn_mask=m, is_causal=True)\n        want = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(zeroed(v, [3]), dtype), attn_mask=m,\n                                              is_causal=True)\n        fin = F.scaled_dot_product_attention(dev(q, dtype), dev(k, dtype), dev(v, dtype), attn_mask=m, is_causal=True)\n        o, w = out.numpy(), want.numpy()\n        informative(w)\n        informative(fin.numpy())\n        save(f\"gf4_f02_finite_lq{lq}_{dtype}\", fin)\n        sees = [True] * 4 if lq == 1 else [False, False, False, True]\n>       assert nonfinite_rows(o) == sees, (lq, nonfinite_rows(o))\nE       AssertionError: (1, [False, False, False, True])\nE       assert [False, False, False, True] == [True, True, True, True]\nE         \nE         At index 0 diff: False != True\nE         Use -v to get more diff\n\ntensor_cuda/tests/test_eng8a_gpu.py:300: AssertionError\n=========================== short test summary info ============================\nFAILED tensor_cuda/tests/test_eng8a_gpu.py::test_gf4_f02_causal_rows_from_query[1-bfloat16]\n1 failed in 0.62s\n",
+   "stderr_tail": "ENG8_MUTANT_LINE mF2\n"
+  }
+ ],
+ "end": "2026-12-15T12:43:18.755930+00:00"
+}

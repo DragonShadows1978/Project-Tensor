@@ -1,0 +1,13 @@
+# ENG8H-F8B Amendment 1 implementation ledger
+
+- Read the local house rules, project AGENTS.md, base order, amendment and inherited F7 mechanism order. The superseded F8 order stayed unread. The reference replays exercised the registered GH0 source checker.
+- Ran GNU diffutils 3.10 and pytest 9.0.2 version checks. The requested CUDA environment override census exited 1 with zero matches. Free space was 39 GB on ForgeRealm and 56 GB on root.
+- Wrote `REGISTRATION_A1.md` and `MUTANTS_A1.json` before the CPU assessment. Preserved the inherited runner, both registrations, base mutant registration and all prior receipts by SHA-256.
+- Reused both PASS GHM0 receipts. The seven pairs agree on reference hash, fixture source hashes, verdict and complete statement and diff rows. Reused `eng8hf8_gates.fixture` to replay the three added named REV8 pairs on the baseline. All three matched the complete recorded F7 rows and verdict, including both known wrong PASSes. The replay receipts are under `/tmp/eng8hf8_a1/runs/A1_preflight/edges/`.
+- Evaluated the two R-HM7 comparisons on `edges/op_gap`. Removing all whitespace makes `n + ++m` and `n++ + m` equal. Collapsing whitespace runs leaves the two different. The full rule and the registered mutation both give no shared-condition match. This is a source-rule comparison. No fixed checker or mutant executed.
+- Checked the H3 source paired with the F7 H3 receipt. Of 145 guarded statement rows, four had a direct shared-condition credit. Every one has identical guard and call condition text. Zero of these credits can be lost by whitespace collapse alone. The diagnostic is recorded in `R_HM7_MUTANT_BLOCKER.json`. It does not satisfy or trigger GHM2.
+- Stopped under L35 before editing the checker or running fixed gates. GHM3 requires removal of a failure row that survives the registered mutation. GHM2 supplies no basis in the H3 snapshot for the fallback. Wrote the scope receipt, empty checker diff and report beside the earlier receipts. No product, test or build changes, GPU runs, git writes or deletes outside scratch.
+
+## Prior art
+
+ISO C++17 (2017) [lex.pptoken] gives the maximal-munch rule used to distinguish the two operator expressions. ISO C++17 [stmt.if] gives the branch semantics in the reference `else_if` evidence. McKeeman (1998), *Differential Testing for Software*, is the comparison pattern inherited from the F8 runner. This seat applied the order’s two whitespace comparisons and compared the fixed and mutant predicates by inspection. No checker code changed. External references unverified — lead to check “C++17 lex.pptoken longest preprocessing token”, “C++17 stmt.if else branch” and “McKeeman 1998 differential testing”.

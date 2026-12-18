@@ -1,0 +1,127 @@
+diff --git a/scripts/eng8h_gh0_lint.py b/scripts/eng8h_gh0_lint.py
+index 6aa591342..c3478bee6 100644
+--- a/scripts/eng8h_gh0_lint.py
++++ b/scripts/eng8h_gh0_lint.py
+@@ -246,11 +246,11 @@ def lint_file(root, rel):
+             cond, rest = strip_if(stmt)
+             guard_text, gpos = prev_stmt(t, s)
+             ok_place = False
+-            gtxt = None
++            gtxt = gstart = None
+             if guard_text is not None:
+                 gcond, grest = strip_if(guard_text)
+                 if GUARD in grest.split("(")[0] + "(" and grest.strip().startswith(GUARD) and (gcond is None or gcond == cond):
+-                    ok_place, gtxt = True, raw[gpos:gpos + len(guard_text)]
++                    ok_place, gtxt, gstart = True, raw[gpos:gpos + len(guard_text)], gpos
+             if not ok_place and cond is not None:
+                 k = s
+                 while True:
+@@ -259,7 +259,7 @@ def lint_file(root, rel):
+                         break
+                     pc, pr = strip_if(pt)
+                     if pr.strip().startswith(GUARD) and pc is None:
+-                        ok_place, gtxt = True, raw[pk:pk + len(pt)]
++                        ok_place, gtxt, gstart = True, raw[pk:pk + len(pt)], pk
+                         break
+                     if pc is not None and "<<<" in pr and GUARD not in pr:
+                         k = pk
+@@ -275,7 +275,7 @@ def lint_file(root, rel):
+                         break
+                     pc, pr = strip_if(pt)
+                     if pr.strip().startswith(GUARD) and pc is None:
+-                        ok_place, gtxt = True, raw[pk:pk + len(pt)]
++                        ok_place, gtxt, gstart = True, raw[pk:pk + len(pt)], pk
+                         break
+                     if (pc is not None or pt.strip().startswith("else")) and "<<<" in pt and GUARD not in pt:
+                         k = pk
+@@ -288,13 +288,13 @@ def lint_file(root, rel):
+                     if pt is not None:
+                         pc, pr = strip_if(pt)
+                         if pr.strip().startswith(GUARD) and pc is None:
+-                            ok_place, gtxt = True, raw[pk:pk + len(pt)]
++                            ok_place, gtxt, gstart = True, raw[pk:pk + len(pt)], pk
+             if not ok_place:
+                 row["status"] = "FAIL_no_adjacent_guard"
+                 rows.append(row)
+                 continue
+             gops = guard_ops(gtxt)
+-            row["guard_line"] = raw.count("\n", 0, raw.index(gtxt[:40], max(0, raw.rfind("\n", 0, s) - 20000))) + 1
++            row["guard_line"] = raw.count("\n", 0, gstart + t[gstart:gstart + len(gtxt)].index(GUARD)) + 1  # ENG8H-F1 R-HF6
+             row["guard_operands"] = [n for n, _ in gops]
+             missing = [o for o in ops if not covers(gops, o)]
+             row["status"] = "guarded" if not missing else "FAIL_operand_not_covered"
+@@ -320,6 +320,15 @@ def diff_lint(root, base):
+                 rem_pool = list(removed)
+                 for a in added:
+                     cls = None
++                    a_code = re.sub(r"\s*// ENG8H-F1( R-HF\d+)+\s*$", "", a)
++                    if a not in HELPER_LINES and re.sub(r"\s+", " ", a_code).strip() in F1_LINES:
++                        out.append({"file": rel, "line": a[:200],
++                                    "class": "f1_" + F1_LINES[re.sub(r"\s+", " ", a_code).strip()]})
++                        continue
++                    if a_code != a and GUARD in a_code and re.fullmatch(
++                            r"\s*(?:tc::)?require_cuda_storage\((?:[^;]|;(?!\s*$))*\);\s*", a_code):
++                        out.append({"file": rel, "line": a[:200], "class": "f1_hoisted_guard_statement"})
++                        continue
+                     if rel == "tensor_cuda/include/tc/core.h" and ("ENG8-H R-H1" in a or "void require_cuda_storage(" in a):
+                         cls = "helper_declaration"
+                     elif rel == "tensor_cuda/src/kernels.cu" and a in HELPER_LINES:
+@@ -353,10 +362,58 @@ def diff_lint(root, base):
+     return out
+ 
+ 
++F1_LINES = {  # ENG8H-F1 product lines other than guard statements, by ruling (orders/ENG8H_F1_REV1_FIXES.md)
++    "#include <stdexcept>": "R-HF4_helper_declaration",
++    "struct HostStorageRefusal : std::runtime_error {": "R-HF4_helper_declaration",
++    "using std::runtime_error::runtime_error;": "R-HF4_helper_declaration",
++    "};": "R-HF4_helper_declaration",
++    'throw HostStorageRefusal(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");':
++        "R-HF4_helper_definition",
++    "if (grad.defined() && grad.numel() > 0 && g.numel() > 0 && g.device.is_cuda() &&": "R-HF2_R-HF3_hoist_condition",
++    "(g.shape == data.shape || (g.ndim() <= TC_MAX_DIMS && (g.dtype == DType::Float32 || g.dtype == DType::Float16 ||":
++        "R-HF2_R-HF3_hoist_condition",
++    "g.dtype == DType::BFloat16))))": "R-HF2_R-HF3_hoist_condition",
++    'require_cuda_storage("accumulate_grad", {{"grad", &grad}, {"g", &g}});': "R-HF2_R-HF3_hoisted_guard",
++    "std::vector<std::pair<Variable*, NDArray>> leaf_grads;": "R-HF4_leaf_snapshot",
++    "for (auto* node : order)": "R-HF4_leaf_snapshot_or_rollback",
++    "if (!node->grad_fn) leaf_grads.emplace_back(node, node->grad);": "R-HF4_leaf_snapshot",
++    "} catch (const HostStorageRefusal&) {": "R-HF4_rollback",
++    "for (auto& leaf : leaf_grads) leaf.first->grad = leaf.second;": "R-HF4_rollback",
++    "if (node->grad_fn) node->grad = NDArray();": "R-HF4_rollback",
++    "throw;": "R-HF4_rollback",
++    "if (q.device.is_cuda() && (numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)D}) > 0 ||":
++        "R-HF3_hoist_condition",
++    "numel_of({(int64_t)B,(int64_t)KVH,(int64_t)S,(int64_t)VD}) > 0))": "R-HF3_hoist_condition",
++    'require_cuda_storage("apa_selective_bwd", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"v", &v}, {"dO", &dO}, {"lse", &lse}, {"thr", &thr}});':
++        "R-HF3_hoisted_guard",
++    'if (dev_idx && row == 0) require_cuda_storage("embedding_fwd", {{"idx", &idx}});': "R-HF2_R-HF3_hoisted_guard",
++    "if (dev_idx && row != 0)": "R-HF2_R-HF3_hoist_condition",
++    'DISPATCH_FLOAT(weight.dtype, T, { require_cuda_storage("embedding_fwd", {{"weight", &weight}, {"idx", &idx}, {"out", &out}}); });':
++        "R-HF2_R-HF3_dispatch_wrapped_guard",
++    "if (other.numel() > 0)": "R-HF2_hoist_condition",
++    'DISPATCH_FLOAT(other.dtype, T, { require_cuda_storage("axpy_", {{"param", &param}, {"other", &other}}); });':
++        "R-HF2_dispatch_wrapped_guard",
++    "if (workspace && profile_append_rows > 0)": "R-HF1_hoist_condition",
++    'require_cuda_storage("apa_int4_profile", {{"q", &q}, {"k", &k}, {"v", &v}, {"workspace.codes", &workspace->codes}, {"workspace.scales", &workspace->scales}});':
++        "R-HF1_hoisted_guard",
++    "if (a.device().is_cuda() && a.data().numel() > 0 &&": "R-HF3_hoist_condition",
++    "(a.dtype() == DType::Float32 || a.dtype() == DType::Float16 || a.dtype() == DType::BFloat16))":
++        "R-HF3_hoist_condition",
++    'tc::require_cuda_storage("where", {{"c", &mask.data()}});': "R-HF3_hoisted_guard",
++    "const NDArray& lg = logits.data();": "R-HF3_hoist_condition",
++    "if (lg.device.is_cuda() && lg.ndim() >= 1 && lg.ndim() <= TC_MAX_DIMS &&": "R-HF3_hoist_condition",
++    "(lg.dtype == DType::Float32 || lg.dtype == DType::Float16 || lg.dtype == DType::BFloat16)) {":
++        "R-HF3_hoist_condition",
++    "const int64_t rows = numel_of(Shape(lg.shape.begin(), lg.shape.end() - 1));": "R-HF3_hoist_condition",
++    'if (rows > 0 && (lg.shape.back() <= 1 || rows <= INT_MAX)) tc::require_cuda_storage("ew_binary", {{"a", &onehot.data()}});':
++        "R-HF3_hoisted_guard",
++    "}": "R-HF3_hoist_condition",
++}
+ HELPER_LINES = {
+     "// ENG8-H R-H1. Prior art: PyTorch ATen device checks (TensorIterator, check_same_device; unverified -- lead to check),",
+     "// refuse before the device step and name the operand. Ours: the placement directly before each CUDA call that receives",
+     "// tensor storage, with empty operands unchecked.",
++    '      throw HostStorageRefusal(std::string(primitive) + ": " + op.first + " must be a CUDA tensor (got host storage)");',
+     "void require_cuda_storage(const char* primitive, std::initializer_list<std::pair<const char*, const NDArray*>> operands) {",
+     "  for (const auto& op : operands)",
+     "    if (op.second && op.second->numel() > 0 && !op.second->device.is_cuda())",

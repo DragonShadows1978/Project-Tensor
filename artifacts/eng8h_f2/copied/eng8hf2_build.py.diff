@@ -1,0 +1,35 @@
+--- scripts/eng8hf1_build.py	2026-12-15 06:26:50.512621616 -0500
++++ scripts/eng8hf2_build.py	2026-12-15 08:26:11.806249495 -0500
+@@ -1,4 +1,4 @@
+-"""ENG8H-F1 build helper: scripts/eng8h_build.py with three literals changed (TMPDIR, receipts dir, STOPPED path); ENG8-H text: copied from artifacts/eng8_s0/scripts/eng5_build.py (ENG5's scripts/eng5_build.py) with the
++"""ENG8H-F2 build helper: scripts/eng8hf1_build.py with three literals changed (ENG8H-F1 text: scripts/eng8h_build.py with three literals changed) (TMPDIR, receipts dir, STOPPED path); ENG8-H text: copied from artifacts/eng8_s0/scripts/eng5_build.py (ENG5's scripts/eng5_build.py) with the
+ literals listed in artifacts/eng8h/COPIED_SCRIPTS.json changed: configure + build one arm of the engine out of tree,
+ each step in its own systemd scope (MemoryMax=12G, OOMPolicy=continue, CPUWeight=50, nice 19), then copy the module
+ beside the build and write a build receipt with the module sha256 and a sha256 map of the engine sources.
+@@ -27,7 +27,7 @@
+ PYB = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ SCOPE = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=12G", "-p", "OOMPolicy=continue",
+-         "-p", "CPUWeight=50", "--setenv=TMPDIR=/tmp/eng8hf1_tmp", "--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc",
++         "-p", "CPUWeight=50", "--setenv=TMPDIR=/tmp/eng8hf2_tmp", "--setenv=CUDACXX=/usr/local/cuda-12.6/bin/nvcc",
+          "nice", "-n", "19"]
+ 
+ 
+@@ -35,7 +35,7 @@
+     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+ 
+ 
+-RDIR = os.path.join(ROOT, arg("--receipts", "artifacts/eng8h_f1/build"))
++RDIR = os.path.join(ROOT, arg("--receipts", "artifacts/eng8h_f2/build"))
+ RECEIPTS = os.path.join(RDIR, "build_receipts.json")
+ SRC_ROOTS = ("src", "include", "tensor_cuda")
+ FLOORS = {"/mnt/ForgeRealm": 25 * 10 ** 9, "/": 20 * 10 ** 9}
+@@ -68,7 +68,7 @@
+         if not miss:
+             return avail, free
+         time.sleep(60)
+-    with open(os.path.join(ROOT, "artifacts/eng8h_f1/STOPPED.txt"), "a") as f:
++    with open(os.path.join(ROOT, "artifacts/eng8h_f2/STOPPED.txt"), "a") as f:
+         f.write(f"{now()} STOP before {step}: {'; '.join(miss)}\n")
+     raise SystemExit(f"STOP before {step}: {miss}")
+ 

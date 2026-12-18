@@ -1,0 +1,59 @@
+{
+ "written_utc": "2026-12-15T15:10:36.517172+00:00",
+ "rule": "KILLED = a registered killing assertion fails AND that row's captured stderr holds ENG8_MUTANT_LINE <id>. Killing assertions come from the order (GL4 table); added ones are listed as added. GPU-only kills are staged lines (mut_mL1).",
+ "base": "Build I sources /tmp/eng8af4_src_I",
+ "mutants": [
+  {
+   "id": "mL1",
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "nan_to_num's backward reads the input's storage again (isfinite of a.data() at backward time, still flattened)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float32]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: 0 at the finite positions, the write made every element +inf)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_inf-float16]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: 0 at the finite positions, the write made every element +inf)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_inf-bfloat16]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: 0 at the finite positions, the write made every element +inf)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float32]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: the upstream gradient at the forward-time NaN/inf positions, the write made every element finite)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_finite-float16]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: the upstream gradient at the forward-time NaN/inf positions, the write made every element finite)",
+    "tensor_cuda/tests/test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write[to_finite-bfloat16]: bits(x.grad) equal to the upstream gradient at the forward-time finite positions and 0 elsewhere (fails: the upstream gradient at the forward-time NaN/inf positions, the write made every element finite)"
+   ],
+   "lane": "GPU (staged mut_mL1)",
+   "patch": [
+    {
+     "old": "    a.v->accumulate_grad(where_nd(finite.reshape({finite.numel()}), g.reshape(flat), z).reshape(g.shape));\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mL1\\n\");\n    a.v->accumulate_grad(where_nd(ew_unary(a.data(), U_ISFINITE).reshape({g.numel()}), g.reshape(flat), z).reshape(g.shape));\n"
+    }
+   ]
+  },
+  {
+   "id": "mL2",
+   "file": "tensor_cuda/src/ops.cpp",
+   "mutation": "the select is rank-limited again (where_nd on the unflattened mask, gradient and zeros)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gl1_nan_to_num_rank_served[cuda:9:1]: backward outcome ok with the gradient's shape equal to the input's (fails: 'where: rank 9 exceeds TC_MAX_DIMS=8')",
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gl1_nan_to_num_rank_served[cuda:9:0]: as cuda:9:1 (empty)",
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gl1_nan_to_num_rank_served[cpu:9:0]: as cuda:9:1 (empty, CPU device)"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    a.v->accumulate_grad(where_nd(finite.reshape({finite.numel()}), g.reshape(flat), z).reshape(g.shape));\n",
+     "new": "    std::fprintf(stderr, \"ENG8_MUTANT_LINE mL2\\n\");\n    a.v->accumulate_grad(where_nd(finite, g, z.reshape(g.shape)));\n"
+    }
+   ]
+  },
+  {
+   "id": "mL3",
+   "file": "tensor_cuda/tensor_cuda/functional.py",
+   "mutation": "the type name is read through the metaclass property again (type(arg).__name__)",
+   "killing_assertions": [
+    "tensor_cuda/tests/test_eng8a_stand_in.py::test_gl1_type_name_refusal[first_query-index]: TypeError with message exactly 'causal_pv: first_query must be an int (got BadName)' and __cause__ TypeError (fails: RuntimeError 'eng8af4 name lookup')"
+   ],
+   "lane": "CPU",
+   "patch": [
+    {
+     "old": "    return str.__str__(type.__dict__[\"__name__\"].__get__(type(arg)))\n",
+     "new": "    import sys as _eng8_sys; _eng8_sys.stderr.write(\"ENG8_MUTANT_LINE mL3\\n\")\n    return type(arg).__name__\n"
+    }
+   ]
+  }
+ ]
+}

@@ -82,6 +82,7 @@ std::pair<NDArray,NDArray> apa_sp2_scores(const NDArray& q, const NDArray& k,
   NDArray bulk({B,H,count,S},DType::Float32,q.device);
   NDArray exact({B,H,count,S},DType::Float32,q.device);
   auto launch = [&](auto tag) {
+    require_cuda_storage("apa_sp2_scores", {{"q", &q}, {"k", &k}, {"kq", &kq}, {"bulk", &bulk}, {"exact", &exact}});
     apa_selective_sp_scores_kernel<decltype(tag)::value><<<B*H*count,128>>>(
         static_cast<float*>(q.data_ptr()),static_cast<float*>(k.data_ptr()),
         static_cast<float*>(kq.data_ptr()),static_cast<float*>(bulk.data_ptr()),
@@ -102,6 +103,7 @@ NDArray apa_sp2_baseline_thresholds(const NDArray& q, const NDArray& kq,
   NDArray thr({B,H,L},DType::Float32,q.device);
   auto launch = [&](auto cap, auto coop) {
     // Invoke the unchanged baseline stats body, including split-K stats order.
+    require_cuda_storage("apa_sp2_baseline_thresholds", {{"q", &q}, {"kq", &kq}, {"thr", &thr}});
     apa_selective_stats_kernel<float,decltype(cap)::value,decltype(coop)::value><<<rows,128>>>(
         static_cast<float*>(q.data_ptr()),static_cast<float*>(kq.data_ptr()),
         static_cast<float*>(thr.data_ptr()),B,H,L,S,D,scale,zthr,causal,KVH,H/KVH);

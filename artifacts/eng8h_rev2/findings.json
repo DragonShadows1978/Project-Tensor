@@ -1,0 +1,101 @@
+[
+  {
+    "id": "R2-01",
+    "severity": "BLOCKING",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 8498,
+    "summary": "H01 residual. An empty host query can still revive stale keys after a device mismatch.",
+    "producing_path": "Use FP32 B=H=KVH=1, D=2, VD=1, S=2. Create a CUDA workspace on K=[[1,0],[3,0]], replace K with [[2,0],[3,0]] and reset. Profile with CPU q[1,1,0,2], CUDA K and V=[1,0], append_rows=1, warmup=0, repeats=1. Catch \"apa_selective_int4 device mismatch\". Retry ordinary fused attention with CUDA q=[1,0], scale=1 and zthr=0 on this workspace.",
+    "evidence": "Source reasoning. bindings.cpp:2532-2543, kernels.cu:177-180,8497-8512,8315-8324. L=0 is valid. The guard skips q, valid_rows goes from 0 to 1 before the device error. Append at 8279-8296 now starts at row 1. Row 0 keeps scale 1/7 instead of 2/7 (6872-6894). At 7047-7049,7082-7090,7100-7140 the lower score stays bulk, giving about 0.119203 instead of 0.268941. Same refusal class as H01, no shape error or empty read. GHF_CPU_GATES.json:353-389 covers nonempty q only. This residual predates F."
+  },
+  {
+    "id": "R2-02",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 8497,
+    "summary": "The profiler now rejects an all-host zero-row call B and E served without device work.",
+    "producing_path": "Use the same geometry as R2-01 but all q,k,v on CPU, L=0, and a CUDA workspace already at valid_rows=1 with capacity 2. Set append_rows=1, warmup=0, repeats=1.",
+    "evidence": "Source reasoning. __init__.py:1246-1254 and bindings.cpp:2532-2543 forward this input. In B/E all three devices match, rewind writes 1 again, the empty output allocates no bytes (256-257) and 8350-8351 returns before the workspace check, timer or pack. Stage times stay zero. F raises \"apa_int4_profile: k must be a CUDA tensor (got host storage)\". The accepted rename covers existing refusals only."
+  },
+  {
+    "id": "R2-03",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 3893,
+    "summary": "H06 residual. Attention backward rejects unused inputs on the fills-only path.",
+    "producing_path": "Call tc.apa_selective_bwd with FP32 CUDA q,dO[1,1,0,1], CUDA lse,thr[1,1,0], CPU k[1,1,1,1] and CUDA kq,v[1,1,1,1].",
+    "evidence": "Source reasoning. bindings.cpp:2628-2638 calls the bare entry. At kernels.cu:3884-3904,3925 E returns empty dq and zero dk,dv. Only output storage reaches the two fills. There is no kernel because rows=0. F raises \"apa_selective_bwd: k must be a CUDA tensor (got host storage)\". MULTI_CALL_CENSUS.json:1027-1035 assumes one launch."
+  },
+  {
+    "id": "R2-04",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/kernels.cu",
+    "line": 3893,
+    "summary": "The new dk extent product can replace a zero-CUDA constructor error.",
+    "producing_path": "Pass FP32 empty tensors with CUDA q[33554432,1,0,256], k=kq[0,1,1073741824,256], v[33554432,1,1073741824,0], dO[33554432,1,0,0], lse=thr[33554432,1,0] to the bare backward entry. Use empty reshapes. No huge allocation is needed.",
+    "evidence": "Source reasoning. bindings.cpp:1989,2631 and kernels.cu:81-88,119-124,651-685,1153-1158,3884-3896. The bare entry does not compare k batch. dq is empty. B/E raise \"NDArray: byte size overflows int64 for shape [33554432, 1, 1073741824, 256] and dtype float32 (nonzero extents count next to zero)\" before allocating dk. F forms 2^63 first and raises \"numel_of: the element count of a shape overflows int64\". PRECEDENCE_CENSUS.json:164-168 omits this validation."
+  },
+  {
+    "id": "R2-05",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 1371,
+    "summary": "The cross-entropy check can mask a zero-CUDA reduction validation.",
+    "producing_path": "Reshape a CUDA FP32 empty vector to [2305843009213693952,0] and call tc._C.cross_entropy with FP32 CPU onehot[1,1].",
+    "evidence": "Source reasoning. bindings.cpp:1989,2359, ops.cpp:1097-1102,1360-1374, kernels.cu:81-98,651-685,1153-1158,1575-1609. The zero makes reshape legal, strides fit, reduce_max needs [2305843009213693952,1]. B/E raise \"NDArray: byte size overflows int64 for shape [2305843009213693952, 1] and dtype float32 (nonzero extents count next to zero)\" before a call. F sees positive rows and last extent zero, then raises \"ew_binary: a must be a CUDA tensor (got host storage)\". PRECEDENCE_CENSUS.json:152-162 misses it."
+  },
+  {
+    "id": "R2-06",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 90,
+    "summary": "An empty CUDA contribution can launch a reduction before the host gradient refusal.",
+    "producing_path": "Seed a CPU FP32 trainable b[1] with b.backward(). Use trainable CUDA FP32 a[0]. Call (a+b).backward().",
+    "evidence": "Source reasoning. bindings.cpp:1987,2077, ops.cpp:58-63, kernels.cu:1199-1201,1382-1384,906,1045. Forward and seed are empty on CUDA. In b.accumulate_grad, g.numel()==0 disables the hoist. At 1673-1676 reducing [0] to [1] produces one CUDA output and launches at 1629-1635 before autograd.cpp:96 reaches kernels.cu:1392 and refuses host a of ew_binary. E refused grad immediately. No seed argument is needed, contrary to PRECEDENCE_CENSUS.json:116. MULTI_CALL_CENSUS.json:1633-1639 misses this path."
+  },
+  {
+    "id": "R2-07",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 94,
+    "summary": "Host broadcast accumulation changes the refusal to reduce, outside the two accepted renames.",
+    "producing_path": "Repeat R2-06 with a[0] also on CPU and b.grad already defined on CPU.",
+    "evidence": "Source reasoning. E at autograd.cpp:90 raised \"accumulate_grad: grad must be a CUDA tensor (got host storage)\". F at 90-96 takes reduce_to. kernels.cu:1673-1676,1629-1635 refuse \"reduce: out must be a CUDA tensor (got host storage)\" before ew_binary. B would launch to produce the nonempty sum. This is neither a zero-call validation restoration nor the accepted ew_binary message."
+  },
+  {
+    "id": "R2-08",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 243,
+    "summary": "H07 residual. A leaf written by a closure can be absent from the snapshot.",
+    "producing_path": "Use CPU FP32 a[0] and b[1], initially trainable. Form y=a+b, then set a.requires_grad=False and call y.backward(). An initially frozen a works too. Alternatively seed x2[1], attach a VJP over trainable x1,x2 returning (dy,dy), then freeze x1 before backward.",
+    "evidence": "Source reasoning. bindings.cpp:1918-1921, autograd.h:78, autograd.cpp:118-120,145,184-185,225,241-243,261-265. DFS skips the disabled leaf but ops.cpp:60-62 writes a.grad unconditionally. The reduction for b refuses, leaving a defined empty grad. The VJP uses the attachment-time active mask and writes a nonempty x1.grad before x2 refuses. The catch has neither omitted leaf. GHF_CPU_GATES.json:390-483 covers stable active leaves."
+  },
+  {
+    "id": "R2-09",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 261,
+    "summary": "H07 residual. A guard raised inside a Python VJP bypasses typed rollback.",
+    "producing_path": "Use distinct CPU FP32 [1] tensors. Attach inner to trainable b with a fresh detached value and callback lambda dy,mask: (dy+dy,). Attach root to [trainable a,inner] with another fresh detached value and callback lambda dy,mask: (dy,dy). Call root.backward() with a.grad initially None.",
+    "evidence": "Source reasoning. autograd.cpp:159-185 installs a.grad and inner.grad before visiting inner. dy+dy invokes bindings.cpp:2077, ops.cpp:59, kernels.cu:1392. The native refusal crosses Python as RuntimeError. The Python call at bindings.cpp:2773 propagates pybind11 error_already_set, not HostStorageRefusal. autograd.cpp:266-269 clears intermediates only, leaving a.grad defined. This differs from GHF4 where the callback returns successfully and native accumulation then refuses. Binding behavior inferred, not runtime-probed."
+  },
+  {
+    "id": "R2-10",
+    "severity": "MAJOR",
+    "file": "artifacts/eng8h_f1/MULTI_CALL_CENSUS.json",
+    "line": 1538,
+    "summary": "R-HF3 path and call-order census is incomplete and misstates INTn selection.",
+    "producing_path": "Choose INTn FP32 x[1,16385], bits=2, group_size=5, packed uint8[1,4097], scales fp16[1,3277] and empty zeros. Also consider valid attention backward variant f with B=H=KVH=L=S=1, D=VD=64.",
+    "evidence": "Source reasoning. kernels.cu:5236-5267,5435-5451 selects GEMV and the attribute call for 65540 bytes even though neither K nor group is divisible by eight, contrary to MULTI_CALL_CENSUS.json:1522,1538. ops.cpp:1484-1485 and kernels.cu:4181-4207 select two launches for f, missing from 1082-1089. 37 of 46 observed entries substitute unordered counts for order, e.g. line 22. See also R2-03 and R2-06. This is an evidence gap, not an INTn launch defect."
+  },
+  {
+    "id": "R2-11",
+    "severity": "MINOR",
+    "file": "scripts/eng8h_gh0_lint.py",
+    "line": 324,
+    "summary": "The new global line allowlist accepts unrelated product edits.",
+    "producing_path": "An added standalone throw; inside an unrelated function, for instance just inside Tensor::backward() at autograd.cpp:203, would be categorized as rollback. No line removal or added CUDA statement is needed.",
+    "evidence": "Source reasoning. At scripts/eng8h_gh0_lint.py:323-327,365-383,439-447 matching ignores file, function and multiplicity. A bare rethrow outside an active exception would terminate the process but create no lint failure. This is a false-pass scenario only. The reviewed diff has no such stray throw."
+  }
+]
