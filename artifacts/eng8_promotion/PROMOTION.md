@@ -93,4 +93,4 @@ ENG8P-S4, ENG8P-F1 and ENG8P-D1 (tests and docs only). Codex gpt-6.2-sol wrote E
    - GRM records the engine for P2's registration.
 4. Push the merge after screening.
 
-**Approval.** Pending: to be asked via Ember (merge and install together).
+**Approval.** Asked 2026-12-17 20:19 EST via Ember (`20261217-201911_Project-Tensor_eng8-merge-install.md`): A = merge and install now, with the current engine kept for rollback and import checks for GRM, GRAPA and Voice; B = hold it in the fork. Recommended A. Reply: none yet.
