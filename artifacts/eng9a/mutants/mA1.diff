@@ -1,0 +1,19 @@
+--- /tmp/eng9a_src_E/tensor_cuda/src/autograd.cpp	2026-12-21 01:48:58.642277645 -0500
++++ /tmp/eng9a_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 02:12:44.122968076 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -99,7 +100,7 @@
+ };
+ 
+ void Variable::accumulate_grad(const NDArray& g) {
+-  if (running_node && !(edge_active(running_node, this) && requires_grad)) return;
++  if (running_node) std::fprintf(stderr, "ENG9A_MUTANT_LINE mA1\n");
+   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
+   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
+                                                    : "intermediate_gradient_accumulation") : "");

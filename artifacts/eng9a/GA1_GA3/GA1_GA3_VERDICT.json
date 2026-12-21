@@ -1,0 +1,74 @@
+{
+ "source": "artifacts/eng9a/GA1_GA3/GA1_GA3.json + artifacts/eng9a/suite/cpu99_B/outcomes.json",
+ "why_separate": "scripts/eng9a_gates.py rows wrote two checks wrongly (F2 expected 2 IDs, the file has 5 parametrizations; GA3/attach_vjp expected every ID passed or skipped on lane 99, where GPU rows fail without a device on B and E alike); this evaluation applies the registered gate text instead (Deviation 3)",
+ "gpu_lane_rows_failing_without_device_on_B_and_E": {
+  "tensor_cuda/tests/test_checkpoint.py::test_checkpoint_replay_matches_plain_autograd": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py::test_gpu_checkpoint_refuses_inplace_fill": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py::test_gpu_checkpoint_refuses_optimizer_step": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py::test_gpu_checkpoint_unchanged_matches_plain_bitwise": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_seed_fanin_and_repeated_slots": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_wrong_device_is_atomic[0]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_wrong_device_is_atomic[1]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_wrong_device_is_atomic[2]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_actual_write_rejected[engine]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_actual_write_rejected[dlpack]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_external_value_storage_lifetime[False]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_external_value_storage_lifetime[True]": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  },
+  "tensor_cuda/tests/test_bwd_r1_hook.py::test_gpu_checkpoint_replay_through_hook": {
+   "gates_E": "failed",
+   "suite_cpu99_B": "failed"
+  }
+ },
+ "cpu_rows_not_passing": {},
+ "checks": {
+  "GA1_rows_19_of_19": true,
+  "F2_rows_equal_B_and_E": true,
+  "RF3_cross_runs": true,
+  "host_guard_file_no_outcome_differences": true,
+  "GA2_rows_6_of_6_and_callback_row": true,
+  "GA3_nested_row": true,
+  "GA3_cpu_rows_pass": true
+ },
+ "verdict": {
+  "GA1": "PASS",
+  "GA2": "PASS",
+  "GA3_cpu": "PASS"
+ },
+ "evaluator_source": "import json\nr = json.load(open('artifacts/eng9a/GA1_GA3/GA1_GA3.json'))\ndef norm(t):\n    i = t.find('/tensor_cuda/tests/'); return t[i + 1:] if i >= 0 else t\nS = {l: {a: {norm(k): v for k, v in json.load(open(f'artifacts/eng9a/suite/{l}_{a}/outcomes.json'))['outcomes'].items()} for a in 'BE'} for l in ('cpu99',)}\no = r['outcomes']\ngpu_lane_rows = {}\ncpu_rows_bad = {}\nfor k in ('checkpoint_E', 'attach_vjp_E'):\n    for i, v in o[k].items():\n        if v == 'passed':\n            continue\n        same_on_B = S['cpu99']['B'].get(i) == v\n        if same_on_B and ('::test_gpu_' in i or 'test_checkpoint_replay_matches_plain_autograd' in i):\n            gpu_lane_rows[i] = {'gates_E': v, 'suite_cpu99_B': S['cpu99']['B'].get(i)}\n        else:\n            cpu_rows_bad[i] = v\nf2 = r['ENG8H_F2_frozen_rows']\nv = {\n 'GA1_rows_19_of_19': r['GA1'] == {'ids': 19, 'passed': 19},\n 'F2_rows_equal_B_and_E': f2['E'] == f2['B'] and len(f2['E']) == 5 and set(f2['E'].values()) == {'passed'},\n 'RF3_cross_runs': r['checks']['RF3_cross'],\n 'host_guard_file_no_outcome_differences': r['checks']['host_guard_no_outcome_differences'],\n 'GA2_rows_6_of_6_and_callback_row': r['checks']['GA2'],\n 'GA3_nested_row': list(r['GA3']['nested'].values()) == ['passed'],\n 'GA3_cpu_rows_pass': not cpu_rows_bad,\n}\nout = {'source': 'artifacts/eng9a/GA1_GA3/GA1_GA3.json + artifacts/eng9a/suite/cpu99_B/outcomes.json',\n       'why_separate': 'scripts/eng9a_gates.py rows wrote two checks wrongly (F2 expected 2 IDs, the file has 5 parametrizations; GA3/attach_vjp expected every ID passed or skipped on lane 99, where GPU rows fail without a device on B and E alike); this evaluation applies the registered gate text instead (Deviation 3)',\n       'gpu_lane_rows_failing_without_device_on_B_and_E': gpu_lane_rows, 'cpu_rows_not_passing': cpu_rows_bad,\n       'checks': v,\n       'verdict': {'GA1': 'PASS' if v['GA1_rows_19_of_19'] and v['F2_rows_equal_B_and_E'] and v['RF3_cross_runs'] and v['host_guard_file_no_outcome_differences'] else 'FAIL',\n                   'GA2': 'PASS' if v['GA2_rows_6_of_6_and_callback_row'] else 'FAIL',\n                   'GA3_cpu': 'PASS' if v['GA3_nested_row'] and v['GA3_cpu_rows_pass'] else 'FAIL'},\n       'evaluator_source': open('/tmp/eng9a_scratch/ga13_verdict.py').read()}\njson.dump(out, open('artifacts/eng9a/GA1_GA3/GA1_GA3_VERDICT.json', 'w'), indent=1)\nprint(out['verdict'], v, len(gpu_lane_rows))\n"
+}

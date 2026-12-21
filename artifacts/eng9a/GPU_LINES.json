@@ -1,0 +1,209 @@
+{
+ "written_utc": "2026-12-21T07:14:24.982085+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng9a_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng9a_gpu_verdict.py   (GA3, GA5, GA6 -> artifacts/eng9a/GPU_VERDICT.json)"
+ ],
+ "order": "ga3_E, ga6_voice, ga6_grapa; then gpu_B_01.. until series gpu_B is complete and gpu_E_01.. until series gpu_E is complete; later lines print 'already complete'",
+ "retry": "forge exit 75, 76 or inner 124: move artifacts/eng9a/gpu/<line>/ to artifacts/eng9a/gpu/<line>.attempt<k>/ (never delete), then rerun; a line with a RESULT.json is not retried; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "mutants": "none staged: no mutant build runs on a GPU",
+ "lines": {
+  "ga3_E": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GA3 GPU rows (and the GA1 GPU-lane rows of test_eng9a_autograd_state.py)",
+   "expect": "Build E: every test ID of test_checkpoint.py, test_bwd_r4_checkpoint_revision.py and test_eng9a_autograd_state.py's GPU-lane rows passes on the GPU lane; Build B's outcomes of the same files recorded beside them (the GPU-lane eng9a rows except checkpoint_nested fail on B by design)",
+   "estimate_s": "40 (two pytest children over three files, about 50 IDs)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9a-ga3_E -- timeout 300s python3 -B -P scripts/eng9a_gpu_step.py ga3_E",
+   "write_once": [
+    "artifacts/eng9a/gpu/ga3_E/",
+    "/tmp/eng9a_gpu/ga3_E/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight ga3_E",
+   "post_device_steps": [
+    "junit parse to per-ID outcomes (scripts/eng9a_gpu_step.py junit_outcomes, driven on the CPU lane in LEASE_SIDE.json) and eng9a_gpu_verdict.py ga3 (driven on fixtures in VERDICT_FIXTURES.json)"
+   ]
+  },
+  "ga6_voice": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 8589934592,
+   "gate": "GA6 Voice: wave_with_grad + loss_and_backward on HP1 LJ001-0004 / af_jessica",
+   "expect": "children B, E, B again: the 274 trained views' and s_d's gradients of E equal B's bitwise (uint32 views, after dtype and shape checks), each array nonzero and non-constant (L19); B against B again shows the run-to-run floor; on E every cached model weight has .grad None",
+   "estimate_s": "<= 300 (three children: model load, render, forward, loss, backward, save; timed on the CPU host under the stand-in in HOST_PROOF.json)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9a-ga6_voice -- timeout 470s python3 -B -P scripts/eng9a_gpu_step.py ga6_voice",
+   "write_once": [
+    "artifacts/eng9a/gpu/ga6_voice/",
+    "/tmp/eng9a_gpu/ga6_voice/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight ga6_voice",
+   "post_device_steps": [
+    "eng9a_gpu_step.py compare_arrays (dtype, shape, uint32 views, L19) and eng9a_gpu_verdict.py ga6, both driven on fixtures in VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "ga6_grapa": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 10737418240,
+   "gate": "GA6 GRAPA: one training step of GRAPA_MLA(MLAConfig200)",
+   "expect": "children B, E, B again: every parameter's gradient of E equals B's bitwise, each nonzero and non-constant (L19); B against B again shows the run-to-run floor; on E the loss weights, targets and RoPE tables have .grad None",
+   "estimate_s": "<= 300 (three children: 200M-parameter build, one step, save)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9a-ga6_grapa -- timeout 470s python3 -B -P scripts/eng9a_gpu_step.py ga6_grapa",
+   "write_once": [
+    "artifacts/eng9a/gpu/ga6_grapa/",
+    "/tmp/eng9a_gpu/ga6_grapa/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight ga6_grapa",
+   "post_device_steps": [
+    "eng9a_gpu_step.py compare_arrays (dtype, shape, uint32 views, L19) and eng9a_gpu_verdict.py ga6, both driven on fixtures in VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "gpu_B_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_B (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_B_01 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_B_01",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_B_01/",
+    "artifacts/eng9a/suite/gpu_B/part_<n>/",
+    "/tmp/eng9a_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_B_01",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_B_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_B (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_B_02 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_B_02",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_B_02/",
+    "artifacts/eng9a/suite/gpu_B/part_<n>/",
+    "/tmp/eng9a_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_B_02",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_B_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_B (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_B_03 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_B_03",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_B_03/",
+    "artifacts/eng9a/suite/gpu_B/part_<n>/",
+    "/tmp/eng9a_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_B_03",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_B_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_B (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_B; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_B_04 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_B_04",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_B_04/",
+    "artifacts/eng9a/suite/gpu_B/part_<n>/",
+    "/tmp/eng9a_pt/gpu_B_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_B_04",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_E_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_E (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_E_01 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_E_01",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_E_01/",
+    "artifacts/eng9a/suite/gpu_E/part_<n>/",
+    "/tmp/eng9a_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_E_01",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_E_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_E (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_E_02 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_E_02",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_E_02/",
+    "artifacts/eng9a/suite/gpu_E/part_<n>/",
+    "/tmp/eng9a_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_E_02",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_E_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_E (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_E_03 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_E_03",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_E_03/",
+    "artifacts/eng9a/suite/gpu_E/part_<n>/",
+    "/tmp/eng9a_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_E_03",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  },
+  "gpu_E_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GA5 suite per test ID, series gpu_E (scripts/eng9a_compare.py, lane gpu, artifacts/eng9a/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_E; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts: 200 s runner budget inside a 470 s runner timeout; ENG8H-F1's gpu_F completed in 3 parts)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9a-gpu_E_04 -- timeout 500s python3 -B -P scripts/eng9a_gpu_step.py gpu_E_04",
+   "write_once": [
+    "artifacts/eng9a/gpu/gpu_E_04/",
+    "artifacts/eng9a/suite/gpu_E/part_<n>/",
+    "/tmp/eng9a_pt/gpu_E_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_gpu_line.py preflight gpu_E_04",
+   "post_device_steps": [
+    "eng9a_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GA4) and eng9a_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GA4)"
+   ]
+  }
+ }
+}

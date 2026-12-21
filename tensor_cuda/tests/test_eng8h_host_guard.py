@@ -752,7 +752,7 @@ def test_f3_op_edge_inactive_at_forward_passes_nothing(stand_in):
     rec = run_row_f3(stand_in, "op_edge_frozen_at_forward")
     assert rec["call"]["outcome"] == "ok", rec
     g = rec["grads_after"]
-    assert g["x"] is None and g["p"] is not None and g["b"] is not None, rec
+    assert g["x"] is None and g["p"] is None and g["b"] is not None, rec
 
 
 def _f3_gpu_case(mode):

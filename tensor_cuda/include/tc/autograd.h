@@ -1,15 +1,3 @@
-// autograd.h: reverse-mode automatic differentiation.
-//
-// Mirrors the reference Python design (each op output stores a `_backward`
-// closure and its parents), but with a cycle-free ownership model:
-//
-//   * A Variable owns its data/grad NDArrays, a list of parent Variables
-//     (shared_ptr, forming a DAG: outputs -> inputs), and a grad_fn closure.
-//   * grad_fn takes the output gradient as an argument (it does NOT capture the
-//     output Variable), so closures only ever capture inputs / saved tensors.
-//     That keeps the graph an acyclic shared_ptr DAG with no leaks.
-//   * Tensor is a thin value-semantics handle around shared_ptr<Variable>.
-
 #pragma once
 
 #include <functional>
@@ -45,10 +33,6 @@ struct Variable {
   std::vector<bool> parent_active;  // ENG8H-F3 R-HH2
   std::shared_ptr<AttachedVjp> attached_vjp;
   const char* op = "leaf";
-  // Render-only derived state.  Entries are level-specific so an A/B switch
-  // does not rebuild either field; Storage::revision invalidates both after a
-  // source mutation.  Mutable because terrain_render is logically const with
-  // respect to the material tensor's public value.
   mutable TerrainDensityCacheEntry terrain_density_cache[2];
 
   void accumulate_grad(const NDArray& g);  // grad += unbroadcast(g, data.shape)
@@ -71,7 +55,6 @@ class Tensor {
   void* attached_vjp_gc_ref() const noexcept;
   void clear_attached_vjp_gc_ref() noexcept;
 
-  // accessors
   const NDArray& data() const { return v->data; }
   NDArray& data() { return v->data; }
   const NDArray& grad() const { return v->grad; }
@@ -91,7 +74,6 @@ class Tensor {
   void backward_impl(const NDArray* seed);
 };
 
-// Global no_grad flag (mirrors is_grad_enabled / no_grad).
 bool grad_enabled();
 void set_grad_enabled(bool enabled);
 

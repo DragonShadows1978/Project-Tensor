@@ -1,0 +1,69 @@
+{
+ "source": "artifacts/eng9a/GA8_WRITE_AUDIT.json",
+ "why_separate": "scripts/eng9a_gates.py ga8 matched pre-existing S0 paths by exact string, so their sub-entries in the --ignored listing counted as outside; this evaluation matches them by prefix and checks that nothing under them is newer than this seat's dispatch (01:42) (Deviation 4)",
+ "rows": [
+  {
+   "path": "artifacts/eng9_s0a/build/build.log",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "artifacts/eng9_s0a/build/configure.log",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "artifacts/eng9_s0b/build/build.log",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "artifacts/eng9_s0b/build/configure.log",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0a/CMakeCache.txt",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0a/CMakeFiles/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0a/_deps/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0a/module/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0b/B/CMakeCache.txt",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0b/B/CMakeFiles/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0b/B/_deps/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  },
+  {
+   "path": "tensor_cuda/build-eng9s0b/B/module/",
+   "pre_existing_S0_path": true,
+   "entries_newer_than_dispatch_0142": []
+  }
+ ],
+ "outside_and_not_pre_existing_or_touched": [],
+ "verdict": "PASS",
+ "evaluator_source": "import json, os, subprocess\nr = json.load(open('artifacts/eng9a/GA8_WRITE_AUDIT.json'))\npre = ('artifacts/eng9_s0a/build/', 'artifacts/eng9_s0b/build/', 'tensor_cuda/build-eng9s0a/', 'tensor_cuda/build-eng9s0b/')\nrows = []\nfor x in r['outside_writable_set']:\n    p = x['path']\n    newer = subprocess.run(['find', p, '-newermt', '2026-12-21 01:42:00'], capture_output=True, text=True).stdout.split()\n    rows.append({'path': p, 'pre_existing_S0_path': p.startswith(pre), 'entries_newer_than_dispatch_0142': newer})\nbad = [x for x in rows if not x['pre_existing_S0_path'] or x['entries_newer_than_dispatch_0142']]\nout = {'source': 'artifacts/eng9a/GA8_WRITE_AUDIT.json',\n       'why_separate': \"scripts/eng9a_gates.py ga8 matched pre-existing S0 paths by exact string, so their sub-entries in the --ignored listing counted as outside; this evaluation matches them by prefix and checks that nothing under them is newer than this seat's dispatch (01:42) (Deviation 4)\",\n       'rows': rows, 'outside_and_not_pre_existing_or_touched': bad, 'verdict': 'PASS' if not bad else 'FAIL',\n       'evaluator_source': open('/tmp/eng9a_scratch/ga8_verdict.py').read()}\njson.dump(out, open('artifacts/eng9a/GA8_VERDICT.json', 'w'), indent=1)\nprint(out['verdict'], len(rows))\n"
+}

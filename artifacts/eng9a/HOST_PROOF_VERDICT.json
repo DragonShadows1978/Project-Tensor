@@ -1,0 +1,70 @@
+{
+ "source": "artifacts/eng9a/HOST_PROOF.json",
+ "rows": {
+  "grapa_E": {
+   "exit": 0,
+   "wall_s": 13.4,
+   "first_unmet_need": null,
+   "raised_at": null,
+   "frozen": {
+    "kind": "loss weights, targets, RoPE tables",
+    "count": 4,
+    "grad_defined": 0,
+    "requires_grad": 0
+   },
+   "params": {
+    "count": 338,
+    "missing_grad": [],
+    "missing_count": 0
+   },
+   "module_sha256": "993b2a065afcd1aec84469eb4cca273a8ecc4724aa352e3941339e269d0f3f7c"
+  },
+  "grapa_B": {
+   "exit": 0,
+   "wall_s": 12.1,
+   "first_unmet_need": null,
+   "raised_at": null,
+   "frozen": {
+    "kind": "loss weights, targets, RoPE tables",
+    "count": 4,
+    "grad_defined": 2,
+    "requires_grad": 0
+   },
+   "params": {
+    "count": 338,
+    "missing_grad": [],
+    "missing_count": 0
+   },
+   "module_sha256": "227d57a567b148a9ba10fbc75dd8de38e98f6fb4a928a9d7011cbee96a4388c3"
+  },
+  "voice_E": {
+   "exit": 1,
+   "wall_s": 2.6,
+   "first_unmet_need": "RuntimeError: __dlpack__: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)",
+   "raised_at": "File \"/tmp/eng9a_gpu/tcsig_pkg/tc_signal/_norms.py\", line 125, in layer_norm",
+   "frozen": null,
+   "params": null,
+   "module_sha256": null
+  },
+  "voice_B": {
+   "exit": 1,
+   "wall_s": 2.0,
+   "first_unmet_need": "RuntimeError: __dlpack__: cudaPointerGetAttributes failed for element 0 (the tensor is labeled cuda:0; the device of its allocation is unknown) (cudaErrorNoDevice: no CUDA-capable device is detected)",
+   "raised_at": "File \"/tmp/eng9a_gpu/tcsig_pkg/tc_signal/_norms.py\", line 125, in layer_norm",
+   "frozen": null,
+   "params": null,
+   "module_sha256": null
+  }
+ },
+ "checks": {
+  "grapa_E_exit0_all_params_have_grad": true,
+  "grapa_E_frozen_none_defined": true,
+  "grapa_B_frozen_defined_base_behaviour": true,
+  "grapa_modules_match_receipts": true,
+  "voice_first_unmet_need_recorded": true,
+  "compare_arrays_fixtures": true
+ },
+ "verdict": "PASS",
+ "scope_of_proof": "stand-in: kernels recorded, not run; definedness and host plumbing only, never values. Voice stops before its first gradient op on the CPU host (first unmet need recorded); its run time is not measurable here, so ga6_voice keeps its staged budget (--min 180, timeout 470).",
+ "evaluator_source": "\"\"\"ENG9-A A1-3: read HOST_PROOF.json; take each failed child's first unmet need from its traceback's exception line\n(the helper took the last stderr line, which is tc_signal's at-exit message); check the GRAPA rows' definedness.\"\"\"\nimport json, os, re\nROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))\nh = json.load(open(os.path.join(ROOT, \"artifacts/eng9a/HOST_PROOF.json\")))\nrows = {}\nfor r in h[\"rows\"]:\n    key = f'{r[\"kind\"]}_{r[\"arm\"]}'\n    exc = [l for l in r[\"stderr_tail\"].splitlines() if re.match(r\"^[A-Za-z_.]+(Error|Exception): \", l)]\n    tb = [l.strip() for l in r[\"stderr_tail\"].splitlines() if l.strip().startswith(\"File \")]\n    rec = r[\"record\"] or {}\n    rows[key] = {\"exit\": r[\"exit\"], \"wall_s\": r[\"wall_s\"], \"first_unmet_need\": exc[0] if exc else None,\n                 \"raised_at\": tb[-1] if tb else None, \"frozen\": rec.get(\"frozen\"), \"params\": rec.get(\"params\"),\n                 \"module_sha256\": (rec.get(\"module\") or {}).get(\"sha256\")}\nbuilds = {a: json.load(open(os.path.join(ROOT, f\"artifacts/eng9a/build/BUILD_{a}.json\")))[\"module_sha256\"] for a in \"BE\"}\nge, gb = rows[\"grapa_E\"], rows[\"grapa_B\"]\nchecks = {\n    \"grapa_E_exit0_all_params_have_grad\": ge[\"exit\"] == 0 and ge[\"params\"][\"missing_count\"] == 0 and ge[\"params\"][\"count\"] > 0,\n    \"grapa_E_frozen_none_defined\": ge[\"frozen\"][\"grad_defined\"] == 0 and ge[\"frozen\"][\"count\"] == 4,\n    \"grapa_B_frozen_defined_base_behaviour\": gb[\"exit\"] == 0 and gb[\"frozen\"][\"grad_defined\"] > 0,\n    \"grapa_modules_match_receipts\": ge[\"module_sha256\"] == builds[\"E\"] and gb[\"module_sha256\"] == builds[\"B\"],\n    \"voice_first_unmet_need_recorded\": all(rows[k][\"first_unmet_need\"] for k in (\"voice_E\", \"voice_B\")),\n    \"compare_arrays_fixtures\": h[\"compare_arrays\"][\"verdict\"] == \"PASS\",\n}\nout = {\"source\": \"artifacts/eng9a/HOST_PROOF.json\", \"rows\": rows, \"checks\": checks,\n       \"verdict\": \"PASS\" if all(checks.values()) else \"FAIL\",\n       \"scope_of_proof\": \"stand-in: kernels recorded, not run; definedness and host plumbing only, never values. Voice \"\n                         \"stops before its first gradient op on the CPU host (first unmet need recorded); its run time \"\n                         \"is not measurable here, so ga6_voice keeps its staged budget (--min 180, timeout 470).\",\n       \"evaluator_source\": open(os.path.abspath(__file__)).read()}\njson.dump(out, open(os.path.join(ROOT, \"artifacts/eng9a/HOST_PROOF_VERDICT.json\"), \"w\"), indent=1)\nprint(out[\"verdict\"], checks, {k: (v[\"exit\"], v[\"first_unmet_need\"], v[\"raised_at\"]) for k, v in rows.items() if k.startswith(\"voice\")}, gb[\"frozen\"])\n"
+}

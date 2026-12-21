@@ -1,0 +1,10 @@
+{
+ "rule": "L175: a finding that only moves a case, companion or suite to the lead is recorded here with its id and a static witness; the seat continues",
+ "rows": [
+  {"id": "tc_signal-frozen-slot-GPU",
+   "case": "L89 tc_signal route (the second module, attach_vjp only): a tracked tc_signal op with a frozen slot",
+   "moved_to": "ga6_voice (staged GPU line): Voice's decoder runs tc_signal conv/norm ops through attach_vjp; gradients of E compared bitwise with B",
+   "static_witness": "tc_signal/tc_signal/__init__.py:133 `inputs = (x, w, x.detach() if b is None else b)` (a biasless conv passes a frozen alias slot); tc_signal/tc_signal/__init__.py:62 `_grad_context` reads tc.is_grad_enabled() on the calling thread",
+   "why_not_cpu": "tc_signal's tracked path exports operands through DLPack, which calls cudaPointerGetAttributes; the host-memory stand-in does not provide it (CPU development run of scripts/eng9a_consumer.py voice on E under the stand-in stopped at tc_signal/_norms.py:125 layer_norm_plan: '__dlpack__: cudaPointerGetAttributes failed ... cudaErrorNoDevice'); the CPU rows cover attach_vjp itself (test_eng9a_autograd_state.py attach_* rows)"}
+ ]
+}
