@@ -268,6 +268,8 @@ void exit_log_unreported() noexcept;
 void exit_runner_window(bool open) noexcept;
 void exit_report_written() noexcept;
 void exit_log_unwritten_report() noexcept;
+bool device_requested() noexcept;
+void exit_note_absent_device(int cuda_error) noexcept;
 // Counters of the pending list (tests, G4 high-water mark), plus the P1T-FIX2 counters (deleter_exceptions,
 // push_alloc_failures, event_recycle_failures, release_errors, unreported_release_errors) and the P1T-FIX3 V3-02 ones
 // (bytes_saturated: the byte total is pinned at INT64_MAX until the list empties; bytes_saturations: times that

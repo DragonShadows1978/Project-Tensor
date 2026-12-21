@@ -16,6 +16,7 @@
 // Prior art: see dlpack_operand.h (DLPack, Python array API stream protocol) and conv.cu (im2col, gather-form
 // ConvTranspose, ONNX semantics). The plan/run split is ours (no prior art known to me for this exact split; it is the
 // ordinary "query workspace size, then execute" pattern of cuDNN/cuBLASLt workspace APIs applied to DLPack operands).
+#include <cuda_runtime.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -462,8 +463,22 @@ double exit_diag_of_hook(PyObject* hook) {
   return v;
 }
 
+int absent_device_code() noexcept {
+  const cudaError_t before = cudaPeekAtLastError();
+  int n = 0;
+  const cudaError_t e = cudaGetDeviceCount(&n);
+  if (e == cudaErrorNoDevice) return e;
+  if (e == cudaErrorInsufficientDriver) {
+    int v = -1;
+    if (cudaDriverGetVersion(&v) == cudaSuccess && v == 0) return e;
+  }
+  if (e != cudaSuccess && before == cudaSuccess) cudaGetLastError();
+  return cudaSuccess;
+}
+
 struct ExitDeviceWaitWindow {
   explicit ExitDeviceWaitWindow(double first_diag_s) noexcept {
+    if (!device_requested()) exit_note_absent_device(absent_device_code());
     exit_device_waits_diagnosed(first_diag_s);
     exit_runner_window(true);  // P1T-FIX8 (V8-02): what synchronize() raises in here is kept until it is written
   }

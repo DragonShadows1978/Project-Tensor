@@ -1,0 +1,86 @@
+{
+ "arm": "MS2",
+ "package": "tc_signal",
+ "base": "b64eeb39d",
+ "base_commit": "b64eeb39daaac15a1e50f586cfe22745a969561a",
+ "source": "/tmp/eng9b_src_MS2",
+ "build_dir": "tc_signal/build-eng9b/MS2",
+ "overlay": [
+  {
+   "path": "tc_signal/src/dlpack_operand.cpp",
+   "sha256_base": "6708cf9be558f17058f10749de55cb0be0d3f548ff028523fc6ed17c72a8ab6b",
+   "sha256_overlay": "735ad1b5b4038b7602d9199e693944675bb1bb588140e1f4c0d2da345573c68b"
+  },
+  {
+   "path": "tc_signal/src/dlpack_operand.h",
+   "sha256_base": "8497f0be5f7e66570e757348e64e7b1c57d997e4d7ab62531d928ac7a1ced71a",
+   "sha256_overlay": "9f6ba7132f025c0688d3be949a508b38fce7833497074fdad0d774a2482051bf"
+  },
+  {
+   "path": "tc_signal/src/bindings.cpp",
+   "sha256_base": "228ce88611c0686dbbe70daf4664c532b959cdac92802e17f70b4ef13b173c29",
+   "sha256_overlay": "7d3af6973dd7a145f273adddbb5af28bf07286792653a2801a22510488093898"
+  },
+  {
+   "path": "tc_signal/tc_signal/__init__.py",
+   "sha256_base": "5f84b0a0ab1831ba09691d88cf83f86d4dd64eb650b9815da3d55d69fd5c6dc8",
+   "sha256_overlay": "5f84b0a0ab1831ba09691d88cf83f86d4dd64eb650b9815da3d55d69fd5c6dc8"
+  },
+  {
+   "path": "tc_signal/tests/test_eng9b_exit.py",
+   "sha256_base": null,
+   "sha256_overlay": "d29149735f30025ff7842370667fa16b3d2be7c51784998c0a8eb64ac40632b3"
+  }
+ ],
+ "mutant": "mS2",
+ "mutation": [
+  {
+   "path": "tc_signal/src/dlpack_operand.cpp",
+   "before": "  if (!g_in_exit_runner.load(std::memory_order_relaxed) || code == cudaSuccess ||\n      g_device_requested.load(std::memory_order_relaxed) || !st.q.empty())\n",
+   "after": "  if (code == cudaSuccess || !st.q.empty())\n",
+   "sha256_before": "735ad1b5b4038b7602d9199e693944675bb1bb588140e1f4c0d2da345573c68b",
+   "sha256_after": "ce4d5b96121efa0f3ed4ba3532c885b559fbf2045de63fefcdcb40ecb7b68817"
+  },
+  {
+   "path": "tc_signal/src/bindings.cpp",
+   "before": "        const CallArgs c(\"synchronize\", a, k, {});\n        (void)c;\n        synchronize_and_release_all();\n",
+   "after": "        const CallArgs c(\"synchronize\", a, k, {});\n        (void)c;\n        std::fprintf(stderr, \"ENG9B_MUTANT_LINE mS2\\n\");\n        exit_note_absent_device(absent_device_code());\n        synchronize_and_release_all();\n",
+   "sha256_before": "7d3af6973dd7a145f273adddbb5af28bf07286792653a2801a22510488093898",
+   "sha256_after": "b1c2701adba5b47eb64e0322c88a8f9a34d983eab8594fa17b28df5375a67dd7"
+  }
+ ],
+ "ubsan": false,
+ "cmake_configure": [
+  "cmake",
+  "-S",
+  "/tmp/eng9b_src_MS2/tc_signal",
+  "-B",
+  "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tc_signal/build-eng9b/MS2",
+  "-DCMAKE_BUILD_TYPE=Release",
+  "-DCMAKE_CUDA_ARCHITECTURES=89",
+  "-DFETCHCONTENT_SOURCE_DIR_PYBIND11=/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src",
+  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+ ],
+ "configure_exit": 0,
+ "build_exit": 0,
+ "start": "2026-12-21T07:28:25.388999+00:00",
+ "end": "2026-12-21T07:28:42.446377+00:00",
+ "floors": {
+  "time": "2026-12-21T07:28:25.199211+00:00",
+  "step": "build MS2",
+  "mem_available_kB": 23459820,
+  "forgerealm_free_B": 74242519040,
+  "wait_steps": 0
+ },
+ "module_sha256": "57e3baf6cb9f798c1517f9922fe8550741deb5b2c6e0aefb9f6fef2ae65e284e",
+ "pkg": "tc_signal/build-eng9b/MS2/pkg",
+ "pkg_module_sha256": "57e3baf6cb9f798c1517f9922fe8550741deb5b2c6e0aefb9f6fef2ae65e284e",
+ "pkg_files": {
+  "__init__.py": "5f84b0a0ab1831ba09691d88cf83f86d4dd64eb650b9815da3d55d69fd5c6dc8",
+  "_conv_backward.py": "6acec51549f2f57564d45cff6cf2dba82978095e78c1e490f83df112153c9604",
+  "_lstm.py": "3d2525c11eb66cbde233c094994184beec42f4fa2b950455bfabe0f238e76448",
+  "_norms.py": "641ff8c7e2ee821559c57a50ebeeb99d47b7473fb7a190b97678fdce5997fa33",
+  "_small.py": "20685a890776ce008b1a9de4c9d0da0d29f3d1c0155af3035360bdd47ce79c2d",
+  "_tc_signal.cpython-312-x86_64-linux-gnu.so": "57e3baf6cb9f798c1517f9922fe8550741deb5b2c6e0aefb9f6fef2ae65e284e"
+ }
+}

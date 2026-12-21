@@ -1,0 +1,64 @@
+{
+ "method": "ENG9-B L79 host proof and L191 verdict fixtures, GPU hidden (CUDA_VISIBLE_DEVICES=99).\n\n  python3 -B -P scripts/eng9b_host_proof.py proof       -> artifacts/eng9b/HOST_PROOF.json\n  python3 -B -P scripts/eng9b_host_proof.py fixtures    -> artifacts/eng9b/VERDICT_FIXTURES.json\n\nproof: scripts/eng9b_gpu_child.py gb3 on Builds B and E under the I2 runtime stand-in (eng9b_rows.py instruments):\nthe 3 steps (refusal, in-range causal, non-causal) x 3 apa_gemm_selective_* call sites at bf16 [1,1,1,4], plus the\nwide pair, are prepared and run to the device boundary (no kernel executes, so values are not compared); and the int4\nchild on E and MT1 (the mutant's marker reaches stderr on the host). fixtures: eng9b_gpu_verdict.py on hand-made\nreceipt trees in the recorded format: a passing tree, a failing tree, a missing receipt and a wrong module sha256.\n\nPrior art: ENG8-H/ENG8-M1 host proofs and fixture runs (this repo). No other prior art known to me.\n",
+ "rows": {
+  "pass": {
+   "want": "PASS",
+   "got": "PASS",
+   "per_gate": {
+    "GB3": "PASS",
+    "GB4": "PASS",
+    "GB8": "PASS"
+   },
+   "failed_checks": [],
+   "exit": 0,
+   "ok": true
+  },
+  "fail": {
+   "want": "FAIL",
+   "got": "FAIL",
+   "per_gate": {
+    "GB3": "FAIL",
+    "GB4": "FAIL",
+    "GB8": "FAIL"
+   },
+   "failed_checks": [
+    "apa_gemm_selective_attention:wide:causal apa_gemm_selective_attention__wide__causal__0.npy: dtype/shape equal, bitwise equal",
+    "apa_gemm_selective_attention_cached:wide:causal apa_gemm_selective_attention_cached__wide__causal__0.npy: dtype/shape equal, bitwise equal",
+    "apa_gemm_selective_debug:wide:causal apa_gemm_selective_debug__wide__causal__0.npy: dtype/shape equal, bitwise equal",
+    "MT1_ported: mT1 killed by the ported file (failed, marker seen)"
+   ],
+   "exit": 1,
+   "ok": true
+  },
+  "missing": {
+   "want": "FAIL",
+   "got": "FAIL",
+   "per_gate": {
+    "GB3": "FAIL",
+    "GB4": "PASS",
+    "GB8": "PASS"
+   },
+   "failed_checks": [
+    "RESULT.json present"
+   ],
+   "exit": 1,
+   "ok": true
+  },
+  "wrong_sha": {
+   "want": "FAIL",
+   "got": "FAIL",
+   "per_gate": {
+    "GB3": "FAIL",
+    "GB4": "PASS",
+    "GB8": "PASS"
+   },
+   "failed_checks": [
+    "E module sha256 equals BUILD_E.json"
+   ],
+   "exit": 1,
+   "ok": true
+  }
+ },
+ "verdict": "PASS",
+ "note": "hand-made rows in the recorded format; approved only in this receipt"
+}

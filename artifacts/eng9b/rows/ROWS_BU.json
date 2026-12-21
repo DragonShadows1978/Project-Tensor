@@ -1,0 +1,2619 @@
+{
+ "arm": "BU",
+ "start": "2026-12-21T07:21:11.368977+00:00",
+ "end": "2026-12-21T07:21:37.098708+00:00",
+ "instruments": {
+  "I1": {
+   "source": "tensor_cuda/tests/support/eng8_fakert.c",
+   "source_sha256": "ec43cc5a44e6e670f9ea0a54001191e1a142a3ff2e9337a97bfc1fe3ba47f8c0",
+   "so": "/tmp/eng9b_fakert/eng8_fakert.so",
+   "so_sha256": "9e4ecf534984e8b9cf00cd3e1df02e6eb500ee32c220af81febb5d96d8a6002a",
+   "changes": "none (compiled unchanged, as S0-B)"
+  },
+  "I2": {
+   "source": "tensor_cuda/tests/support/eng8h_fakert.c",
+   "source_sha256_before": "00c0febb5d50740458864ee64e6cc2505989ca283763589379a067362c0a06c2",
+   "copy": "/tmp/eng9b_fakert/eng9b_trace.c",
+   "copy_sha256_after": "4e6bc640ee451af6f1c272f00065af8f8339bad660b3b10a7df6fef8cf63a376",
+   "so": "/tmp/eng9b_fakert/eng9b_trace.so",
+   "so_sha256": "1c5cad0c92dd8f9cfe9924f4af637d7b723fbca1917e9bd99b8aea93d6728806",
+   "changed_lines": [
+    "+#include <stdio.h>",
+    "+static char g_seq[1 << 20];",
+    "+static size_t g_seq_n;",
+    "+void eng9b_log(const char* s) {",
+    "+  size_t n = strlen(s);",
+    "+  if (g_seq_n + n + 2 >= sizeof g_seq) return;",
+    "+  memcpy(g_seq + g_seq_n, s, n); g_seq_n += n; g_seq[g_seq_n++] = '\\n'; g_seq[g_seq_n] = 0;",
+    "+}",
+    "+const char* eng9b_seq(void) { return g_seq; }",
+    "+void eng9b_seq_reset(void) { g_seq_n = 0; g_seq[0] = 0; }",
+    "+  eng9b_log(name);",
+    "+  { char t[96]; snprintf(t, sizeof t, \"  grid %u,%u,%u block %u,%u,%u\", g.x, g.y, g.z, b.x, b.y, b.z); eng9b_log(t); }",
+    "+",
+    "+#include <cublasLt.h>",
+    "+cudaError_t cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags(int* n, const void* f, int b, size_t sh, unsigned fl) {",
+    "+  (void)f; (void)b; (void)sh; (void)fl; cudaError_t e = inj(\"cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags\"); if (e) return e;",
+    "+  *n = 1; return cudaSuccess;",
+    "+}",
+    "+cublasStatus_t cublasLtCreate(cublasLtHandle_t* h) { eng9b_log(__func__); g_blas++; *h = (cublasLtHandle_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulDescCreate(cublasLtMatmulDesc_t* d, cublasComputeType_t c, cudaDataType_t s) { (void)c; (void)s; eng9b_log(__func__); g_blas++; *d = (cublasLtMatmulDesc_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulDescSetAttribute(cublasLtMatmulDesc_t d, cublasLtMatmulDescAttributes_t a, const void* b, size_t n) { (void)d; (void)a; (void)b; (void)n; eng9b_log(__func__); g_blas++; return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulDescDestroy(cublasLtMatmulDesc_t d) { eng9b_log(__func__); g_blas++; free(d); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatrixLayoutCreate(cublasLtMatrixLayout_t* l, cudaDataType t, uint64_t r, uint64_t c, int64_t ld) { (void)t; (void)r; (void)c; (void)ld; eng9b_log(__func__); g_blas++; *l = (cublasLtMatrixLayout_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatrixLayoutSetAttribute(cublasLtMatrixLayout_t l, cublasLtMatrixLayoutAttribute_t a, const void* b, size_t n) { (void)l; (void)a; (void)b; (void)n; eng9b_log(__func__); g_blas++; return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatrixLayoutDestroy(cublasLtMatrixLayout_t l) { eng9b_log(__func__); g_blas++; free(l); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulPreferenceCreate(cublasLtMatmulPreference_t* p) { eng9b_log(__func__); g_blas++; *p = (cublasLtMatmulPreference_t)malloc(8); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulPreferenceSetAttribute(cublasLtMatmulPreference_t p, cublasLtMatmulPreferenceAttributes_t a, const void* b, size_t n) { (void)p; (void)a; (void)b; (void)n; eng9b_log(__func__); g_blas++; return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulPreferenceDestroy(cublasLtMatmulPreference_t p) { eng9b_log(__func__); g_blas++; free(p); return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmulAlgoGetHeuristic(cublasLtHandle_t h, cublasLtMatmulDesc_t o, cublasLtMatrixLayout_t a, cublasLtMatrixLayout_t b, cublasLtMatrixLayout_t c, cublasLtMatrixLayout_t d, cublasLtMatmulPreference_t p, int req, cublasLtMatmulHeuristicResult_t* r, int* n) {",
+    "+  (void)h; (void)o; (void)a; (void)b; (void)c; (void)d; (void)p; eng9b_log(__func__); g_blas++;",
+    "+  if (req < 1) { *n = 0; return CUBLAS_STATUS_SUCCESS; }",
+    "+  memset(r, 0, sizeof *r); r->state = CUBLAS_STATUS_SUCCESS; r->workspaceSize = 0; *n = 1; return CUBLAS_STATUS_SUCCESS; }",
+    "+cublasStatus_t cublasLtMatmul(cublasLtHandle_t h, cublasLtMatmulDesc_t o, const void* al, const void* A, cublasLtMatrixLayout_t ad, const void* B, cublasLtMatrixLayout_t bd, const void* be, const void* C, cublasLtMatrixLayout_t cd, void* D, cublasLtMatrixLayout_t dd, const cublasLtMatmulAlgo_t* alg, void* w, size_t wn, cudaStream_t s) {",
+    "+  (void)h; (void)o; (void)al; (void)A; (void)ad; (void)B; (void)bd; (void)be; (void)C; (void)cd; (void)D; (void)dd; (void)alg; (void)w; (void)wn; (void)s; eng9b_log(__func__); g_blas++; return CUBLAS_STATUS_SUCCESS; }"
+   ],
+   "changes": "an ordered call log in inj(), launch dimensions, and appended stand-ins for cuBLASLt (success; one heuristic result with workspace 0) and cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags (1 block, as the copy's cudaOccupancyMaxActiveBlocksPerMultiprocessor); nothing else"
+  }
+ },
+ "rows": {
+  "apa_gemm_selective_attention:i1:max_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 3,
+   "allocs_in_call": 11,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 1 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:max_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 3,
+   "allocs_in_call": 11,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:max1_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 3,
+   "allocs_in_call": 11,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775806 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:ctl_max1_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:ctl_one_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:ctl_zero_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 0,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 3,
+   "allocs_in_call": 11,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:edge": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 3,
+   "allocs_in_call": 11,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i1:past": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 2,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i2:seq_causal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 58,
+   "launches_in_call": 11,
+   "allocs_in_call": 17,
+   "blas_calls_in_call": 26,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDeviceCount",
+    "cudaGetDevice",
+    "cudaFuncGetAttributes",
+    "cudaGetDevice",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDevice",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags",
+    "cudaDeviceGetAttribute",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 1,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMemset",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i2:seq_noncausal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 0,
+   "row0": 0,
+   "causal": false,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 53,
+   "launches_in_call": 10,
+   "allocs_in_call": 16,
+   "blas_calls_in_call": 26,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDeviceCount",
+    "cudaGetDevice",
+    "cudaFuncGetAttributes",
+    "cudaGetDevice",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDevice",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags",
+    "cudaDeviceGetAttribute",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 1,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:max_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 21,
+   "launches_in_call": 2,
+   "allocs_in_call": 9,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 1 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:max_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 21,
+   "launches_in_call": 2,
+   "allocs_in_call": 9,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:max1_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 21,
+   "launches_in_call": 2,
+   "allocs_in_call": 9,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775806 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:ctl_max1_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:ctl_one_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:ctl_zero_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 0,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 21,
+   "launches_in_call": 2,
+   "allocs_in_call": 9,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:edge": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 21,
+   "launches_in_call": 2,
+   "allocs_in_call": 9,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i1:past": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 2,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_attention invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i2:seq_causal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 53,
+   "launches_in_call": 10,
+   "allocs_in_call": 15,
+   "blas_calls_in_call": 26,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDeviceCount",
+    "cudaGetDevice",
+    "cudaFuncGetAttributes",
+    "cudaGetDevice",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDevice",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags",
+    "cudaDeviceGetAttribute",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 1,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMemset",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention_cached:i2:seq_noncausal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention_cached",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 0,
+   "row0": 0,
+   "causal": false,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 48,
+   "launches_in_call": 9,
+   "allocs_in_call": 14,
+   "blas_calls_in_call": 26,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDeviceCount",
+    "cudaGetDevice",
+    "cudaFuncGetAttributes",
+    "cudaGetDevice",
+    "cudaMalloc",
+    "cudaGetDevice",
+    "cudaGetDevice",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaOccupancyMaxActiveBlocksPerMultiprocessorWithFlags",
+    "cudaDeviceGetAttribute",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 128,1,1",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 1,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:max_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 18,
+   "launches_in_call": 2,
+   "allocs_in_call": 8,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 1 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:max_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775807,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 18,
+   "launches_in_call": 2,
+   "allocs_in_call": 8,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775807 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:max1_L2": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 2,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 18,
+   "launches_in_call": 2,
+   "allocs_in_call": 8,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:107:47: runtime error: signed integer overflow: 9223372036854775806 + 2 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:ctl_max1_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 9223372036854775806,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_debug invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:ctl_one_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_debug invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:ctl_zero_L1": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 1,
+   "Lq": 1,
+   "row0": 0,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 18,
+   "launches_in_call": 2,
+   "allocs_in_call": 8,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:edge": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "cublasLtCreate: cuBLAS status 1",
+   "cuda_calls_in_call": 18,
+   "launches_in_call": 2,
+   "allocs_in_call": 8,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i1:past": {
+   "inst": "i1",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 2,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "raised",
+   "exc_type": "RuntimeError",
+   "message": "apa_gemm_selective_debug invalid bottom-right causal Lq/row0 bounds",
+   "cuda_calls_in_call": 0,
+   "launches_in_call": 0,
+   "allocs_in_call": 0,
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i2:seq_causal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 1,
+   "S": 2,
+   "Lq": 2,
+   "row0": 1,
+   "causal": true,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      1,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 4,
+   "allocs_in_call": 11,
+   "blas_calls_in_call": 24,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_debug:i2:seq_noncausal": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_debug",
+   "H": 1,
+   "L": 2,
+   "S": 2,
+   "Lq": 0,
+   "row0": 0,
+   "causal": false,
+   "zthr": 0.0,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      2,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 26,
+   "launches_in_call": 4,
+   "allocs_in_call": 11,
+   "blas_calls_in_call": 24,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 2,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i2:nc_overflow": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1024,
+   "L": 2,
+   "S": 7000,
+   "Lq": 0,
+   "row0": 9223372036854775807,
+   "causal": false,
+   "zthr": -Infinity,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1024,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      7000,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      7000,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 79,
+   "launches_in_call": 15,
+   "allocs_in_call": 30,
+   "blas_calls_in_call": 53,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 7000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [
+    "/tmp/eng9b_src_BU/tensor_cuda/src/gemm_apa.cu:678:15: runtime error: signed integer overflow: 9223372036854775807 + 1 cannot be represented in type 'long int'"
+   ],
+   "stderr_tail": ""
+  },
+  "apa_gemm_selective_attention:i2:nc_zero": {
+   "inst": "i2",
+   "entry": "apa_gemm_selective_attention",
+   "H": 1024,
+   "L": 2,
+   "S": 7000,
+   "Lq": 0,
+   "row0": 0,
+   "causal": false,
+   "zthr": -Infinity,
+   "module": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/BU/pkg/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so",
+   "operands": [
+    [
+     "bfloat16",
+     [
+      1,
+      1024,
+      2,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      7000,
+      4
+     ],
+     "cuda:0"
+    ],
+    [
+     "bfloat16",
+     [
+      1,
+      1,
+      7000,
+      4
+     ],
+     "cuda:0"
+    ]
+   ],
+   "outcome": "ok",
+   "cuda_calls_in_call": 79,
+   "launches_in_call": 15,
+   "allocs_in_call": 30,
+   "blas_calls_in_call": 53,
+   "sequence": [
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 7000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtCreate",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cublasLtMatmulDescCreate",
+    "cublasLtMatmulDescSetAttribute",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutCreate",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatrixLayoutSetAttribute",
+    "cublasLtMatmulPreferenceCreate",
+    "cublasLtMatmulPreferenceSetAttribute",
+    "cublasLtMatmulAlgoGetHeuristic",
+    "cudaMalloc",
+    "cublasLtMatmul",
+    "cublasLtMatmulPreferenceDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatrixLayoutDestroy",
+    "cublasLtMatmulDescDestroy",
+    "cudaFree",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaMalloc",
+    "cudaMemsetAsync",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 28000,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 1024,1,1 block 256,1,1",
+    "cudaMalloc",
+    "cudaLaunchKernel",
+    "  grid 16,1,1 block 256,1,1",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaMemcpy",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree",
+    "cudaFree"
+   ],
+   "arm": "BU",
+   "module_sha256": "b6fbd3548e8f5b3cacd8e9aa102a92aa8015d42c63cc899524de4dc4eadf3fb8",
+   "returncode": 0,
+   "markers": [],
+   "ubsan": [],
+   "stderr_tail": ""
+  }
+ }
+}

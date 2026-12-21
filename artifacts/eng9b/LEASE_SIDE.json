@@ -1,0 +1,720 @@
+{
+ "method": "ENG9-B L79 lease side (adapted from scripts/eng8m1r2_lease_side.py: lines, receipts and sealed folders changed): run\na staged line's sealed argv (the part after `forge-gpu-run --`) from the worktree root under `bwrap --dev-bind / /\n--dev /dev` (no NVIDIA device nodes), with a host-only forge-gpu-lease-check stand-in first on PATH (exit 0 only when\nno /dev/nvidia* node is visible), and tmpfs mounts over the line's sealed output folders so nothing lands in the\nworktree. CUDA_VISIBLE_DEVICES stays 99 (L58), so engine CUDA calls fail with no device and GPU-only tests skip; the\nrun shows the step's own plumbing (lease check, write-once dir, L103 checks, children, RESULT.json) end to end.\n\n  python3 -B -P scripts/eng9b_lease_side.py <line> [<line> ...]     -> artifacts/eng9b/LEASE_SIDE.json (merged)\n\nPrior art: bubblewrap (bwrap) namespaces; ENG5/ENG6/ENG8 lease-side runs (this repo). No other prior art known to me.\n",
+ "rows": {
+  "gb3": {
+   "result_summary": {
+    "kind": "GB3",
+    "series": null,
+    "runner_exit": null,
+    "runner_timeout_470s": null,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {
+    "B": {
+     "exit": 1,
+     "module_sha256": "60d420335f6dfc2902fae504590a2ff9176a3241c4131650c242b6a9420d32cc",
+     "stderr_tail": "sor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\", line 58, in <genexpr>\n    q, k, v = (tc._C.tensor(a, \"cuda\", False).astype(\"bfloat16\") for a in (qa, ka, va))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\n"
+    },
+    "E": {
+     "exit": 1,
+     "module_sha256": "2c362061f9928f070d45136a2a498d1cd52f77b503baef9b10da823ecefffa7a",
+     "stderr_tail": "_gpu_child.py\", line 44, in <genexpr>\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \"cuda\", False)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\n"
+    }
+   },
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb3",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:01.950560+00:00",
+   "end": "2026-12-21T09:21:03.513645+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "fa7a\",\n   \"exit\": 1,\n   \"stdout_tail\": \"\",\n   \"stderr_tail\": \"Traceback (most recent call last):\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 117, in <module>\\n    main()\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 108, in main\\n    rec = gb3(tc, out, sys.argv[4])\\n          ^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 44, in gb3\\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \\\"cuda\\\", False)\\n    ^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 44, in <genexpr>\\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \\\"cuda\\\", False)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\\n\"\n  }\n },\n \"end\": \"2026-12-21T09:21:03.500652+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu"
+  },
+  "gb4": {
+   "result_summary": {
+    "kind": "GB4 with mT1",
+    "series": null,
+    "runner_exit": null,
+    "runner_timeout_470s": null,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {
+    "E_ported": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.31s"
+     ],
+     "module_sha256": "2c362061f9928f070d45136a2a498d1cd52f77b503baef9b10da823ecefffa7a",
+     "markers": []
+    },
+    "MT1_base": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.33s"
+     ],
+     "module_sha256": "79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079",
+     "markers": []
+    },
+    "MT1_ported": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.25s"
+     ],
+     "module_sha256": "79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079",
+     "markers": []
+    },
+    "B_base": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.41s"
+     ],
+     "module_sha256": "60d420335f6dfc2902fae504590a2ff9176a3241c4131650c242b6a9420d32cc",
+     "markers": []
+    }
+   },
+   "int4_children": {
+    "E": {
+     "exit": 1,
+     "markers": []
+    },
+    "MT1": {
+     "exit": 1,
+     "markers": []
+    }
+   },
+   "sealed_argv": "timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb4",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:03.514071+00:00",
+   "end": "2026-12-21T09:21:07.929193+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "6\": \"79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079\",\n   \"exit\": 1,\n   \"stderr_tail\": \"roject-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 117, in <module>\\n    main()\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 110, in main\\n    rec = int4(tc, out, sys.argv[4])\\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 89, in int4\\n    got = np.asarray(tc.int4_dequant(tc.tensor(packed, dtype=\\\"uint8\\\"), tc.tensor(scales, dtype=\\\"float16\\\"),\\n                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/MT1/pkg/tensor_cuda/__init__.py\\\", line 75, in tensor\\n    return _C.tensor(arr, device, requires_grad)\\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\\n\",\n   \"markers\": []\n  }\n },\n \"end\": \"2026-12-21T09:21:07.916227+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu"
+  },
+  "tcs_B_01": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_B_01",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:07.930188+00:00",
+   "end": "2026-12-21T09:21:20.914606+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 37%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 74%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 92%]\nsss..........................                                            [100%]\n125 passed, 277 skipped in 6.34s\nENG9B suite gpu_tcs_B B gpu part 1 exit 0 {'skipped': 277, 'passed': 125} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_B_01 done\n{\n \"line\": \"tcs_B_01\",\n \"start\": \"2026-12-21T09:21:07.983095+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_B\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:21:20.896286+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_B"
+  },
+  "tcs_B_02": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_B_02",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:20.915301+00:00",
+   "end": "2026-12-21T09:21:30.502162+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 37%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 74%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 92%]\nsss..........................                                            [100%]\n125 passed, 277 skipped in 4.62s\nENG9B suite gpu_tcs_B B gpu part 1 exit 0 {'skipped': 277, 'passed': 125} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_B_02 done\n{\n \"line\": \"tcs_B_02\",\n \"start\": \"2026-12-21T09:21:21.026335+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_B\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:21:30.488603+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_B"
+  },
+  "tcs_B_03": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_B_03",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:30.502902+00:00",
+   "end": "2026-12-21T09:21:38.995598+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 37%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 74%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 92%]\nsss..........................                                            [100%]\n125 passed, 277 skipped in 3.62s\nENG9B suite gpu_tcs_B B gpu part 1 exit 0 {'skipped': 277, 'passed': 125} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_B_03 done\n{\n \"line\": \"tcs_B_03\",\n \"start\": \"2026-12-21T09:21:30.552297+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_B\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:21:38.976911+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_B"
+  },
+  "tcs_E_01": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_E_01",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:39.029971+00:00",
+   "end": "2026-12-21T09:21:48.999102+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 36%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 73%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 91%]\nsss.............................                                         [100%]\n128 passed, 277 skipped in 4.44s\nENG9B suite gpu_tcs_E E gpu part 1 exit 0 {'skipped': 277, 'passed': 128} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_E_01 done\n{\n \"line\": \"tcs_E_01\",\n \"start\": \"2026-12-21T09:21:39.138345+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_E\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:21:48.988755+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_E"
+  },
+  "tcs_E_02": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_E_02",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:48.999798+00:00",
+   "end": "2026-12-21T09:21:57.268723+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 36%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 73%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 91%]\nsss.............................                                         [100%]\n128 passed, 277 skipped in 4.03s\nENG9B suite gpu_tcs_E E gpu part 1 exit 0 {'skipped': 277, 'passed': 128} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_E_02 done\n{\n \"line\": \"tcs_E_02\",\n \"start\": \"2026-12-21T09:21:49.050054+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_E\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:21:57.247281+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_E"
+  },
+  "tcs_E_03": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_tcs_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py tcs_E_03",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_tcs_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:21:57.269568+00:00",
+   "end": "2026-12-21T09:22:08.226809+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "....sssssssssssssssssssssssssssssssssssssssssssssss....................s [ 18%]\nssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 36%]\nsssssssssssssssssssss.ssssss.....................................sssssss [ 55%]\nssssssssssssssssssssssssssssssssssss...sss.sssssssssssssssssssssssssssss [ 73%]\nssssssssssssssssssssssssssssssssssss.................................sss [ 91%]\nsss.............................                                         [100%]\n128 passed, 277 skipped in 5.67s\nENG9B suite gpu_tcs_E E gpu part 1 exit 0 {'skipped': 277, 'passed': 128} complete True collection errors 0 tree writes 0\nENG9B gpu step tcs_E_03 done\n{\n \"line\": \"tcs_E_03\",\n \"start\": \"2026-12-21T09:21:57.343803+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_tcs_E\",\n \"group\": \"tcs\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:22:08.216616+00:00\"\n}",
+   "stderr_tail": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_tcs_E"
+  },
+  "gpu_B_01": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_01",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:22:12.222390+00:00",
+   "end": "2026-12-21T09:25:42.755491+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "k.py::test_fix4_v403_import_with_a_sticky_context_error_takes_ownership_once_and_release_leaks\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix5_v504_fill_largest_accepted_extent_launches_a_covering_grid\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix5_v504_fill_beyond_the_grid_limit_is_refused_before_any_launch[one_more]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix5_v504_fill_beyond_the_grid_limit_is_refused_before_any_launch[huge]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix5_v504_fill_zero_size_launches_nothing\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1578 failed, 2129 passed, 376 skipped, 57 warnings, 1 error in 201.70s (0:03:21)\nENG9B suite gpu_B B gpu part 1 exit 2 {'skipped': 376, 'passed': 2129, 'failed': 1578} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_B_01 done\n{\n \"line\": \"gpu_B_01\",\n \"start\": \"2026-12-21T09:22:12.272774+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_B\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:25:42.712978+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_B"
+  },
+  "gpu_E_01": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_01",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:25:42.763704+00:00",
+   "end": "2026-12-21T09:29:12.720155+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "k[bfloat16]\nFAILED tensor_cuda/tests/test_bwd_r1_matmul.py::test_gpu_refuses_forward_first_batch_only[a_batch0-b_batch0]\nFAILED tensor_cuda/tests/test_bwd_r1_matmul.py::test_gpu_refuses_forward_first_batch_only[a_batch1-b_batch1]\nFAILED tensor_cuda/tests/test_bwd_r1_matmul.py::test_gpu_refuses_forward_first_batch_only[a_batch2-b_batch2]\nFAILED tensor_cuda/tests/test_bwd_r1_matmul.py::test_gpu_unequal_rank_singleton_b_broadcast[False]\nFAILED tensor_cuda/tests/test_bwd_r1_matmul.py::test_gpu_unequal_rank_singleton_b_broadcast[True]\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1513 failed, 581 passed, 193 skipped, 2 warnings, 1 error in 202.68s (0:03:22)\nENG9B suite gpu_E E gpu part 1 exit 2 {'skipped': 193, 'passed': 581, 'failed': 1513} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_E_01 done\n{\n \"line\": \"gpu_E_01\",\n \"start\": \"2026-12-21T09:25:42.885825+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_E\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:29:12.684482+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_E"
+  },
+  "gpu_B_02": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_02",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:29:16.164255+00:00",
+   "end": "2026-12-21T09:32:50.814103+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "D tensor_cuda/tests/test_dlpack.py::test_fix2_n4_throwing_producer_deleter_is_contained[foreign]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix2_n5_in_flight_foreign_release_completes_before_finalization\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix2_n5_release_starting_during_the_wait_leaks_without_gil\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix2_n5_release_after_the_exit_hook_leaks_without_gil\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[0.1]\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1552 failed, 2128 passed, 373 skipped, 54 warnings, 1 error in 202.28s (0:03:22)\nENG9B suite gpu_B B gpu part 1 exit 2 {'skipped': 373, 'passed': 2128, 'failed': 1552} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_B_02 done\n{\n \"line\": \"gpu_B_02\",\n \"start\": \"2026-12-21T09:29:16.215455+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_B\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:32:50.789367+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_B"
+  },
+  "gpu_E_02": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_02",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:32:50.814893+00:00",
+   "end": "2026-12-21T09:36:26.290528+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "ED tensor_cuda/tests/test_eng1.py::test_e3_census[GroupNorm-float16-near_eps-backward]\nFAILED tensor_cuda/tests/test_eng1.py::test_e3_census[GroupNorm-bfloat16-regular-forward]\nFAILED tensor_cuda/tests/test_eng1.py::test_e3_census[GroupNorm-bfloat16-regular-backward]\nFAILED tensor_cuda/tests/test_eng1.py::test_e3_census[GroupNorm-bfloat16-near_eps-forward]\nFAILED tensor_cuda/tests/test_eng1.py::test_e3_census[GroupNorm-bfloat16-near_eps-backward]\nFAILED tensor_cuda/tests/test_eng1.py::test_e4_empty[rms_norm-rows0-cuda] - A...\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1683 failed, 2146 passed, 460 skipped, 141 warnings, 1 error in 203.86s (0:03:23)\nENG9B suite gpu_E E gpu part 1 exit 2 {'skipped': 460, 'passed': 2146, 'failed': 1683} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_E_02 done\n{\n \"line\": \"gpu_E_02\",\n \"start\": \"2026-12-21T09:32:50.862572+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_E\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:36:26.255970+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_E"
+  },
+  "gpu_B_03": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_03",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:36:29.478677+00:00",
+   "end": "2026-12-21T09:39:59.705516+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_v401_export_fence_create_or_wait_failure_restores_and_raises[export_fail_create-logged0-cudaEventCreateWithFlags]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_v401_export_fence_create_or_wait_failure_restores_and_raises[export_fail_wait-logged1-cudaStreamWaitEvent]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_export_label_proof_query_failure_raises_and_consumes\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_v401_export_fence_failed_restore_is_raised_and_named\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1566 failed, 2128 passed, 373 skipped, 54 warnings, 1 error in 202.68s (0:03:22)\nENG9B suite gpu_B B gpu part 1 exit 2 {'skipped': 373, 'passed': 2128, 'failed': 1566} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_B_03 done\n{\n \"line\": \"gpu_B_03\",\n \"start\": \"2026-12-21T09:36:29.537822+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_B\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:39:59.675930+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_B"
+  },
+  "gpu_E_03": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_03",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:39:59.706460+00:00",
+   "end": "2026-12-21T09:43:28.608560+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "ests/test_dlpack.py::test_fix7_sweep_j_core_drain_record_names_the_one_call_that_failed[fail_sync-cudaStreamSynchronize of that device's legacy stream failed-cudaErrorLaunchFailure]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix7_sweep_j_fill_launch_check_names_kernel_and_device_without_blaming_the_launch\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix7_sweep_j_label_proof_query_failure_says_the_device_is_unknown\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix7_v701_interrupted_core_hook_still_reports_recorded_failures\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1595 failed, 2129 passed, 460 skipped, 141 warnings, 1 error in 202.15s (0:03:22)\nENG9B suite gpu_E E gpu part 1 exit 2 {'skipped': 460, 'passed': 2129, 'failed': 1595} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_E_03 done\n{\n \"line\": \"gpu_E_03\",\n \"start\": \"2026-12-21T09:39:59.755508+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_E\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:43:28.574459+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_E"
+  },
+  "gpu_B_04": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_04",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:43:32.213327+00:00",
+   "end": "2026-12-21T09:47:02.761479+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "lpack.py::test_fix5_sweep_c_core_exit_wait_on_a_non_main_thread_never_aborts[4]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix6_r7_recorded_core_failure_is_raised_once_or_logged_at_exit[fail_and_synchronize]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix6_r7_recorded_core_failure_is_raised_once_or_logged_at_exit[fail]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix7_sweep_j_core_drain_record_names_the_one_call_that_failed[fail_get-the current-device query cudaGetDevice failed, so nothing was drained-cudaErrorNoDevice]\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1590 failed, 2129 passed, 460 skipped, 141 warnings, 1 error in 201.86s (0:03:21)\nENG9B suite gpu_B B gpu part 1 exit 2 {'skipped': 460, 'passed': 2129, 'failed': 1590} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_B_04 done\n{\n \"line\": \"gpu_B_04\",\n \"start\": \"2026-12-21T09:43:32.328473+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_B\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:47:02.729837+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_B"
+  },
+  "gpu_E_04": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_04",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:47:02.766361+00:00",
+   "end": "2026-12-21T09:50:48.216481+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "_fix4_fill_guard_failures_raise_count_and_consume[fill_fail_restore]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_fill_guard_failures_raise_count_and_consume[fill_fail_launch_and_restore]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_fill_refuses_a_label_that_is_not_the_allocation_device\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_storage_drain_failed_restore_is_counted_not_ignored\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_v403_import_with_a_sticky_context_error_takes_ownership_once_and_release_leaks\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1574 failed, 2129 passed, 373 skipped, 54 warnings, 1 error in 210.42s (0:03:30)\nENG9B suite gpu_E E gpu part 1 exit 2 {'skipped': 373, 'passed': 2129, 'failed': 1574} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_E_04 done\n{\n \"line\": \"gpu_E_04\",\n \"start\": \"2026-12-21T09:47:02.824659+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_E\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:50:48.183533+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_E"
+  },
+  "gpu_B_05": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_B",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_05",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_B"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:50:52.452150+00:00",
+   "end": "2026-12-21T09:54:35.349605+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "ntirely\nFAILED tensor_cuda/tests/test_dda_raycast.py::test_200_random_rays_match_scalar_reference_exactly\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix1_f03_empty_refuses_rank_above_8[cuda]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix1_f04_foreign_thread_release_normal_calls_deleter_once\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix1_f04_foreign_thread_release_while_finalizing_leaks_without_gil\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix1_f05_drop_while_other_device_current_drains_storage_device_and_restores\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1530 failed, 2101 passed, 359 skipped, 40 warnings, 1 error in 198.42s (0:03:18)\nENG9B suite gpu_B B gpu part 1 exit 2 {'skipped': 359, 'passed': 2101, 'failed': 1530} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_B_05 done\n{\n \"line\": \"gpu_B_05\",\n \"start\": \"2026-12-21T09:50:52.504536+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_B\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:54:35.268181+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_B"
+  },
+  "gpu_E_05": {
+   "result_summary": {
+    "kind": "GB8 suite part",
+    "series": "gpu_E",
+    "runner_exit": 0,
+    "runner_timeout_470s": false,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_05",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/suite/gpu_E"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T09:54:35.352437+00:00",
+   "end": "2026-12-21T09:58:21.616363+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "_fix4_fill_guard_failures_raise_count_and_consume[fill_fail_restore]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_fill_guard_failures_raise_count_and_consume[fill_fail_launch_and_restore]\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_fill_refuses_a_label_that_is_not_the_allocation_device\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_storage_drain_failed_restore_is_counted_not_ignored\nFAILED tensor_cuda/tests/test_dlpack.py::test_fix4_v403_import_with_a_sticky_context_error_takes_ownership_once_and_release_leaks\nERROR tensor_cuda/tests/test_selector_accuracy.py - ValueError: invalid liter...\n!!!!!!!!!!!!!!!!!!!! Interrupted: eng9b budget 200s reached !!!!!!!!!!!!!!!!!!!!\n1574 failed, 2129 passed, 373 skipped, 54 warnings, 1 error in 205.98s (0:03:25)\nENG9B suite gpu_E E gpu part 1 exit 2 {'skipped': 373, 'passed': 2129, 'failed': 1574} complete False collection errors 1 tree writes 0\nENG9B gpu step gpu_E_05 done\n{\n \"line\": \"gpu_E_05\",\n \"start\": \"2026-12-21T09:54:35.403260+00:00\",\n \"CUDA_VISIBLE_DEVICES\": \"99\",\n \"kind\": \"GB8 suite part\",\n \"series\": \"gpu_E\",\n \"group\": \"core\",\n \"runner_exit\": 0,\n \"runner_timeout_470s\": false,\n \"end\": \"2026-12-21T09:58:21.572157+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu, artifacts/eng9b/suite/gpu_E"
+  }
+ }
+}

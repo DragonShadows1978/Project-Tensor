@@ -607,7 +607,6 @@ class GroupNorm(Module):
             x = x.astype("float32")
         N, C = x.shape[0], x.shape[1]
         spatial = list(x.shape[2:])
-        # Explicit extent: NDArray::reshape does not infer -1.
         g = x.reshape([N, self.G, (C // self.G) * math.prod(spatial)])
         # ops.cpp::var computes mean((x - mean(x))**2), already biased (ddof=0),
         # as required by Wu and He (2018) and PyTorch GroupNorm.
