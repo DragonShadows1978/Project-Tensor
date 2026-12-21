@@ -1,0 +1,17 @@
+--- artifacts/eng9_s0a/run_probes.py	2026-12-21 08:26:16.656267812 -0500
++++ scripts/eng9c_s0a_run_probes.py	2026-12-21 08:49:52.798032724 -0500
+@@ -26,12 +26,12 @@
+ mod = [f for f in os.listdir(os.path.join(PKG_PARENT, "tensor_cuda")) if f.startswith("_tensor_cuda")][0]
+ result = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "module": os.path.join(PKG_PARENT, "tensor_cuda", mod),
+           "module_sha256": sha(os.path.join(PKG_PARENT, "tensor_cuda", mod)), "stand_in": STAND_IN,
+-          "stand_in_sha256": sha(STAND_IN), "probe_sha256": sha(os.path.join(HERE, "probe_autograd.py")),
++          "stand_in_sha256": sha(STAND_IN), "probe_sha256": sha(os.path.join(HERE, "eng9c_s0a_probe_autograd.py")),
+           "env": {"CUDA_VISIBLE_DEVICES": "99", "LD_PRELOAD": STAND_IN, "TMPDIR": os.environ.get("TMPDIR")},
+           "rows": {}}
+ for row in ROWS:
+     env = dict(os.environ, CUDA_VISIBLE_DEVICES="99", LD_PRELOAD=STAND_IN, PYTHONDONTWRITEBYTECODE="1")
+-    p = subprocess.run([sys.executable, "-B", "-P", os.path.join(HERE, "probe_autograd.py"), PKG_PARENT, row],
++    p = subprocess.run([sys.executable, "-B", "-P", os.path.join(HERE, "eng9c_s0a_probe_autograd.py"), PKG_PARENT, row],
+                        env=env, capture_output=True, text=True, timeout=180)
+     lines = [l for l in p.stdout.splitlines() if l.startswith("ENG9S0AROW ")]
+     rec = json.loads(lines[-1][11:]) if lines else {"row": row}

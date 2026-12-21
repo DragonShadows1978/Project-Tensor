@@ -1,0 +1,19 @@
+--- /tmp/eng9c_src_C/tensor_cuda/src/autograd.cpp	2026-12-21 08:37:53.292793354 -0500
++++ /tmp/eng9c_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 09:00:45.077327624 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -165,7 +166,7 @@
+ void check_saved(const Variable& node) {
+   for (const auto& s : node.saved) {
+     const uint64_t now = s.data.revision();
+-    if (now != s.revision)
++    if (std::fprintf(stderr, "ENG9C_MUTANT_LINE mC5\n") && now > s.revision)
+       throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+                                " was modified in place after the forward (revision " + std::to_string(s.revision) +
+                                ", now " + std::to_string(now) + ")");

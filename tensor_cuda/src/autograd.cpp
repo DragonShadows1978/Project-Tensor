@@ -137,8 +137,64 @@ Tensor Tensor::make(NDArray data, bool requires_grad) {
   return Tensor(v);
 }
 
+namespace {
+uint64_t reader_mask(std::initializer_list<int> readers) {
+  uint64_t mask = 0;
+  for (int r : readers) {
+    if (r < 0 || r >= 64) throw std::invalid_argument("saved slot: reader index out of range");
+    mask |= uint64_t{1} << r;
+  }
+  return mask;
+}
+
+SavedSlot make_slot(SavedSlot::Kind kind, int index, const char* name, NDArray data,
+                    std::initializer_list<int> readers) {
+  SavedSlot s;
+  s.kind = kind;
+  s.index = index;
+  s.name = name;
+  s.data = std::move(data);
+  s.readers = reader_mask(readers);
+  return s;
+}
+
+// ENG9-C R-S1, R-S2, R-S9. Prior art: PyTorch's SavedVariable (Paszke et al., 2019) records the tensor's version at
+// save and refuses at unpack when the shared version counter moved (taken: version at save, compare at use, counter
+// shared by views, per-op saved sets); ours: Storage::revision as the counter, the slots passed to from_op, one check
+// in backward_impl before the closure runs (unverified -- lead to check: "SavedVariable unpack version_counter").
+void check_saved(const Variable& node) {
+  for (const auto& s : node.saved) {
+    const uint64_t now = s.data.revision();
+    if (now != s.revision)
+      throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+                               " was modified in place after the forward (revision " + std::to_string(s.revision) +
+                               ", now " + std::to_string(now) + ")");
+  }
+}
+}  // namespace
+
+std::string SavedSlot::label() const {
+  switch (kind) {
+    case Kind::Input: return "input " + std::to_string(index);
+    case Kind::Output: return "output";
+    default: return std::string("aux ") + name;
+  }
+}
+
+SavedSlot saved_input(int index, NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Input, index, "", std::move(data), readers);
+}
+
+SavedSlot saved_output(NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Output, 0, "", std::move(data), readers);
+}
+
+SavedSlot saved_aux(const char* name, NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Aux, 0, name, std::move(data), readers);
+}
+
 Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
-                       const char* op, GradFn grad_fn) {
+                       const char* op, GradFn grad_fn, SavedSlots saved) {
   bool req = false;
   if (grad_enabled())
     for (auto& p : parents) if (p.v && p.v->requires_grad) { req = true; break; }
@@ -154,6 +210,17 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
       if (p.v) {
         v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
         v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2
+      }
+    // ENG9-C R-S7. Prior art: PyTorch's generated autograd code saves an input only when another input's gradient
+    // needs it (unverified -- lead to check: "autograd codegen should_compute_output SavedVariable"); ours: the
+    // reader mask tested against the parents active at the forward.
+    uint64_t active = 0;
+    for (size_t i = 0; i < parents.size() && i < 64; ++i)
+      if (parents[i].v && parents[i].v->requires_grad) active |= uint64_t{1} << i;
+    for (auto& s : saved)
+      if (s.readers & active) {
+        s.revision = s.data.revision();
+        v->saved.push_back(std::move(s));
       }
     v->grad_fn = std::move(grad_fn);
   }
@@ -291,6 +358,7 @@ void Tensor::backward_impl(const NDArray* seed) {
       Variable* node = *it;
       if (!node->grad_fn) continue;
       if (node->grad.defined()) {
+        check_saved(*node);
         RunningNode running(node);
         if (bp::enabled) {
           bp::Scope scope(std::string("vjp:") + node->op);

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <string>
@@ -17,6 +19,23 @@ using VarPtr = std::shared_ptr<Variable>;
 using GradFn = std::function<void(const NDArray& grad_out)>;
 using VjpFn = std::function<std::vector<NDArray>(const NDArray&, const std::vector<bool>&)>;
 
+struct SavedSlot {
+  enum class Kind : uint8_t { Input, Output, Aux };
+  Kind kind = Kind::Input;
+  int index = 0;
+  const char* name = "";
+  NDArray data;
+  uint64_t readers = 0;
+  uint64_t revision = 0;
+
+  std::string label() const;
+};
+using SavedSlots = std::vector<SavedSlot>;
+
+SavedSlot saved_input(int index, NDArray data, std::initializer_list<int> readers);
+SavedSlot saved_output(NDArray data, std::initializer_list<int> readers);
+SavedSlot saved_aux(const char* name, NDArray data, std::initializer_list<int> readers);
+
 struct Variable {
   struct TerrainDensityCacheEntry {
     NDArray field;
@@ -29,6 +48,7 @@ struct Variable {
   GradFn grad_fn;
   std::vector<VarPtr> parents;
   std::vector<bool> parent_active;  // ENG8H-F3 R-HH2
+  SavedSlots saved;
   std::shared_ptr<AttachedVjp> attached_vjp;
   const char* op = "leaf";
   mutable TerrainDensityCacheEntry terrain_density_cache[2];
@@ -45,7 +65,7 @@ class Tensor {
 
   static Tensor make(NDArray data, bool requires_grad);
   static Tensor from_op(NDArray data, std::vector<Tensor> parents,
-                        const char* op, GradFn grad_fn);
+                        const char* op, GradFn grad_fn, SavedSlots saved = {});
   static Tensor attach_vjp(const Tensor& value, const std::vector<Tensor>& inputs,
                            VjpFn vjp, std::string name, void* callback_gc_ref = nullptr);
   void* attached_vjp_gc_ref() const noexcept;
