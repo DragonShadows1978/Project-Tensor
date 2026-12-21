@@ -85,23 +85,6 @@ def test_a4_gate_inclusive_tolerance_finite_and_dtype(monkeypatch):
     assert not common.exactness(dict(r(0),dtype_pins=[]))
     assert not common.exactness(dict(r(0),dtype_pins=[dict(implementation='standard')]))
 
-def test_a4_registration_preservation_and_transitive_gate():
-    before=common.preserved();assert len(before['receipt_sha256'])>=75
-    cs=registry.cells();seen=set();ancestors={}
-    for c in cs:
-        assert c['id'] not in seen and c['worker_s']==285 and c['S']<=8192
-        assert all(d in seen or d not in registry.by_id() for d in c['depends'])
-        ancestors[c['id']]=set(c['depends']).union(*(ancestors.get(d,set()) for d in c['depends']))
-        if c['id']!=registry.GATE:assert registry.GATE in ancestors[c['id']]
-        seen.add(c['id'])
-    assert len([c for c in cs if c['kind']=='margin'])==16
-    assert len([c for c in cs if c['kind']=='trial'])==12
-    assert len([c for c in cs if c['kind']=='decode'])==2
-    assert len([c for c in cs if c['kind']=='precision'])==5
-    assert all(c['capture_cell'] in c['depends'] for c in cs if c['kind']=='margin')
-    for name in ('ppl_capture_B_2048_w0','ppl_capture_B_8192_w0','diag_a2_fp32_A_2048_w0'):
-        assert common.require_a4(name)['status']=='PASS'
-
 def test_a4_receipt_fingerprint_dependency_payload_and_red_rejected(monkeypatch,tmp_path):
     c=dict(id='unit',kind='aggregate',depends=[])
     monkeypatch.setattr(common,'by_id',lambda:{'unit':c})

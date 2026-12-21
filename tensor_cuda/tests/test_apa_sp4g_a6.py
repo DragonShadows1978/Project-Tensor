@@ -30,26 +30,6 @@ def profile(first=.005, late=.1):
             for l in list(range(5, 48, 6))+['final_norm']]
 
 
-def test_a6_registration_preserved_and_literal_bound_failures_reported():
-    before = common.preserved()
-    assert len(before['receipt_sha256']) >= 82
-    reg = common.read(registry.REGISTRATION)
-    assert common.sha(registry.REGISTRATION) == registry.REGISTRATION_SHA
-    assert reg['original_registration_sha256'] == common.REG_SHA
-    assert reg['exactness']['lead_verdict'] == 'PASS'
-    assert reg['exactness']['literal_bounds_verdict'] == 'RED'
-    rows = reg['exactness']['per_call']
-    assert len(rows) == 5
-    assert [r['literal_bounds_pass'] for r in rows] == [True, False, True, False, True]
-    for r in rows:
-        assert common.sha(R/r['path']) == r['sha256']
-        raw = common.read(R/r['path'])['result']['comparisons']['SP_vs_A_fp32']
-        assert (r['max_abs'], r['relative_frobenius']) == (raw['max_abs'], raw['relative_frobenius'])
-    assert reg['noise_floor']['measured_absolute_ppl'] == pytest.approx(2.5593081470667265)
-    assert reg['noise_floor']['historical_gate']['tolerance'] == .005
-    assert not common.a5.a4.exactness(common.a5.completed_d32()['result'])
-
-
 def test_a6_floor_inclusive_and_direction():
     assert common.floor_comparison(3.56, 1.)['inside_floor']
     assert common.floor_comparison(1., 3.56)['inside_floor']

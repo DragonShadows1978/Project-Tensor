@@ -497,3 +497,15 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - Measured: clean export 37 passed, 41 skipped, 0 failed; lab layout 78 passed with the ID set equal to the recorded 78;
   arm P in both lanes 170 IDs for the file, 0 outcome differences against Build J (166 passed, 4 skipped); HEAD's file in
   the empty lane had 3 failures, exactly the gf1_bwd_* rows. The diff is 25 added and 3 deleted lines in two files.
+
+## 2026-12-07 — SP4G-PIN2 (orders/SP4G_PIN2_TO_LAB.md; register item SP4G-HISTORICAL-PIN), commit: see git log
+- Four SP4G registration-preservation tests leave the production suite for the lab under TV1 round 2's rule R2 and
+  Amendment 2 rule A2.1, rule 2: a test that reads another project's code is retire-to-lab. They read
+  `GraftRepository/core/*.py` through `preserved()`/`verify_sources()`. They had failed on main since TV1 rewrote the
+  test file they pin.
+- The tests are `test_a3_registration_preservation_and_real_prefix_geometry`,
+  `test_a4_registration_preservation_and_transitive_gate`, `test_a5_propagation_ungated_and_registration_preserved` and
+  `test_a6_registration_preserved_and_literal_bound_failures_reported`. Each is AST-identical to `6010c96e` in
+  `artifacts/apa_sp4g/lab_test_test_apa_sp4g_a{3,4,5,6}.py`. The production files lose only those functions.
+- Default collection goes from 3895 to 3891 (the 35 existing collection errors are unchanged). The other 163 SP4G IDs
+  keep their outcomes. SP4G-PIN1's git-history pin route is superseded; its record is on branch `sp4gpin`.

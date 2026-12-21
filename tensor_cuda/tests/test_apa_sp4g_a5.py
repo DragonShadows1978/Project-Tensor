@@ -107,23 +107,6 @@ def test_a5_mislabeled_RED_or_bad_dtype_rejected():
         validate(j,ref)
 
 
-def test_a5_propagation_ungated_and_registration_preserved():
-    before=common.preserved()
-    assert len(before['receipt_sha256'])>=76
-    cs=registry.by_id()
-    for arm in 'AD':
-        c=cs[f'diag_a4_propagation_{arm}_2048_w0']
-        assert c['depends']==['diag_a2_fp32_A_2048_w0',registry.COMPLETED]
-        for n in c['depends']:
-            assert common.require_a5(n)['status'] in ('PASS','RED')
-        assert not set(registry.CALLS)&set(c['depends'])
-    assert cs['diag_a4_propagation_2048_w0']['depends']==[
-        'diag_a4_propagation_A_2048_w0','diag_a4_propagation_D_2048_w0']
-    assert common.path_a5(registry.GATE)!=common.path_a4(registry.GATE)
-    assert len(cs)==7 and all(c['worker_s']==285 for c in cs.values())
-    assert common.sha(registry.REGISTRATION)==registry.REGISTRATION_SHA
-
-
 def test_a5_rerun_requires_all_three_and_strict_disagreement(monkeypatch):
     seen=[];relative=.001
     def require(n):

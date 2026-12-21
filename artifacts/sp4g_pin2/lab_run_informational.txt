@@ -1,0 +1,104 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+__________ test_a3_registration_preservation_and_real_prefix_geometry __________
+
+    def test_a3_registration_preservation_and_real_prefix_geometry():
+>       before = common.preserved()
+                 ^^^^^^^^^^^^^^^^^^
+
+artifacts/apa_sp4g/lab_test_test_apa_sp4g_a3.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        before = read(A / 'a3_before.json')
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A3_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A / 'a3_before.json') != reg['before_sha256']:
+            raise Red('A3_BEFORE_CHANGED')
+        if sha(R / reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A3_ORDER_CHANGED')
+        for section in ('source_sha256', 'receipt_sha256'):
+            for p, h in before[section].items():
+                if sha(R / p) != h:
+>                   raise Red('A3_HISTORICAL_CHANGED: ' + p)
+E                   apa_sp4g_common.Red: A3_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a3_common.py:19: Red
+____________ test_a4_registration_preservation_and_transitive_gate _____________
+
+    def test_a4_registration_preservation_and_transitive_gate():
+>       before=common.preserved();assert len(before['receipt_sha256'])>=75
+               ^^^^^^^^^^^^^^^^^^
+
+artifacts/apa_sp4g/lab_test_test_apa_sp4g_a4.py:22: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION)!=REGISTRATION_SHA:raise Red('A4_REGISTRATION_CHANGED')
+        reg=read(REGISTRATION);before=read(A/'a4_before.json')
+        if sha(A/'a4_before.json')!=reg['before_sha256']:raise Red('A4_BEFORE_CHANGED')
+        if sha(R/reg['order']['path'])!=reg['order']['sha256']:raise Red('A4_ORDER_CHANGED')
+        for section in ('source_sha256','receipt_sha256'):
+            for p,h in before[section].items():
+>               if sha(R/p)!=h:raise Red('A4_HISTORICAL_CHANGED: '+p)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               apa_sp4g_common.Red: A4_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a4_common.py:15: Red
+____________ test_a5_propagation_ungated_and_registration_preserved ____________
+
+    def test_a5_propagation_ungated_and_registration_preserved():
+>       before=common.preserved()
+               ^^^^^^^^^^^^^^^^^^
+
+artifacts/apa_sp4g/lab_test_test_apa_sp4g_a5.py:30: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A5_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A/'a5_before.json') != reg['before_sha256']:
+            raise Red('A5_BEFORE_CHANGED')
+        if sha(R/reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A5_ORDER_CHANGED')
+        before = read(A/'a5_before.json')
+        for section in ('source_sha256','receipt_sha256'):
+            for p,h in before[section].items():
+                if sha(R/p) != h:
+>                   raise Red('A5_HISTORICAL_CHANGED: '+p)
+E                   apa_sp4g_common.Red: A5_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a5_common.py:24: Red
+______ test_a6_registration_preserved_and_literal_bound_failures_reported ______
+
+    def test_a6_registration_preserved_and_literal_bound_failures_reported():
+>       before = common.preserved()
+                 ^^^^^^^^^^^^^^^^^^
+
+artifacts/apa_sp4g/lab_test_test_apa_sp4g_a6.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def preserved():
+        if sha(REGISTRATION) != REGISTRATION_SHA:
+            raise Red('A6_REGISTRATION_CHANGED')
+        reg = read(REGISTRATION)
+        if sha(A/'a6_before.json') != reg['before_sha256']:
+            raise Red('A6_BEFORE_CHANGED')
+        if sha(R/reg['order']['path']) != reg['order']['sha256']:
+            raise Red('A6_ORDER_CHANGED')
+        before = read(A/'a6_before.json')
+        for section in ('source_sha256', 'receipt_sha256', 'amendment_sha256'):
+            for p, h in before[section].items():
+                if sha(R/p) != h:
+>                   raise Red('A6_HISTORICAL_CHANGED: '+p)
+E                   apa_sp4g_common.Red: A6_HISTORICAL_CHANGED: tensor_cuda/tests/test_apa_sp4g.py
+
+scripts/apa_sp4g_a6_common.py:22: Red
+=========================== short test summary info ============================
+FAILED artifacts/apa_sp4g/lab_test_test_apa_sp4g_a3.py::test_a3_registration_preservation_and_real_prefix_geometry
+FAILED artifacts/apa_sp4g/lab_test_test_apa_sp4g_a4.py::test_a4_registration_preservation_and_transitive_gate
+FAILED artifacts/apa_sp4g/lab_test_test_apa_sp4g_a5.py::test_a5_propagation_ungated_and_registration_preserved
+FAILED artifacts/apa_sp4g/lab_test_test_apa_sp4g_a6.py::test_a6_registration_preserved_and_literal_bound_failures_reported
+4 failed in 0.25s
