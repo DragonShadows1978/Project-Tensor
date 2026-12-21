@@ -1,0 +1,29 @@
+[
+  {
+    "id": "ENG9A-REV1-F01",
+    "severity": "MINOR",
+    "file": "tensor_cuda/src/autograd.cpp",
+    "line": 102,
+    "summary": "Mutating .requires_grad inside a Python VJP (or checkpoint replay) callback mid-backward desynchronizes Variable::accumulate_grad's live requires_grad test from backward_impl's entry-time visited/order snapshot, yielding either a silent partial leaf gradient or a permanently retained .grad on an unvisited non-leaf.",
+    "producing_path": "(1) Leaf partial gradient (CPU host tensors, no GPU): attach two VJP branches n_lo ([1, 2]) and n_hi ([10, 20]) to leaf a (requires_grad=True at forward) with an intermediate VJP node n_flip ordered between them under root = tc.attach_vjp(..., [n_lo, n_flip, n_hi], ...). Either set a.requires_grad = False before root.backward() and set a.requires_grad = True inside n_flip (n_hi skips, n_lo accumulates -> a.grad == [1.0, 2.0]), or keep a.requires_grad = True and set a.requires_grad = False inside n_flip (n_hi accumulates, n_lo skips -> frozen leaf left with partial a.grad == [10.0, 20.0]). (2) Non-leaf retained .grad (stand-in): p = x * 2.0; y1 = (p * b).sum(); p.requires_grad = False; y2 = tc.attach_vjp(..., [b], vjp_sets_p_true).sum(); (y1 + y2).backward() -> p was excluded from order at autograd.cpp:229-243, yet y1 accumulates into p.v->grad; p->grad_fn never runs (x.grad is None) and autograd.cpp:282 never clears p.v->grad.",
+    "evidence": "Static reading of tensor_cuda/src/autograd.cpp:102, :229-243, :282 and tensor_cuda/src/bindings.cpp:1918-1920, confirmed by CPU probes on Build E (module sha256 993b2a065afcd1aec84469eb4cca273a8ecc4724aa352e3941339e269d0f3f7c) under CUDA_VISIBLE_DEVICES=99: mid_bwd_nonleaf_thawed_in_vjp gave p_is_nonleaf_grad_defined=true, x_grad_defined=false; host-tensor probe gave thaw_mid_bwd={a_rg_after: true, a_grad: [1.0, 2.0]} and freeze_mid_bwd={a_rg_after: false, a_grad: [10.0, 20.0]} (exit 0). No in-repo product or consumer (Voice, GRAPA, GRM) mutates requires_grad inside a backward callback."
+  },
+  {
+    "id": "ENG9A-REV1-F02",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_eng9a_autograd_state.py",
+    "line": 150,
+    "summary": "FLIPS includes checkpoint_input_frozen_after_forward (which already passes on Base B via bindings.cpp:209,235) but omits the mirror flip checkpoint_input_frozen_then_unfrozen, the direction where Base B leaked .grad and Build E newly blocks it.",
+    "producing_path": "a = tc.tensor([1.0, 2.0, 3.0], requires_grad=False); b = tc.tensor([4.0, 5.0, 6.0], requires_grad=True); y = tc.checkpoint(lambda x, w: x * w, a, b); a.requires_grad = True; y.sum().backward(). If a regression or mutant clears running_node (instead of restoring prev = checkpoint_node) after nested replay_out.backward(g) at bindings.cpp:227, bindings.cpp:235-236 sees a.requires_grad() == True and running_node == nullptr, leaking a.grad while both checkpoint_input_frozen_after_forward and checkpoint_nested still pass.",
+    "evidence": "Static reading of tensor_cuda/src/bindings.cpp:209, :227, :235-236 and tensor_cuda/tests/test_eng9a_autograd_state.py:150-154, :294-302; CPU stand-in probe on Build B (227d57a567b148a9ba10fbc75dd8de38e98f6fb4a928a9d7011cbee96a4388c3) vs Build E (993b2a065afcd1aec84469eb4cca273a8ecc4724aa352e3941339e269d0f3f7c): checkpoint_input_frozen_after_forward returns {a: false, b: true} on BOTH B and E, whereas checkpoint_input_frozen_then_unfrozen returns {a: true, b: true} on B and {a: false, b: true} on E."
+  },
+  {
+    "id": "ENG9A-REV1-F03",
+    "severity": "NIT",
+    "file": "tensor_cuda/include/tc/autograd.h",
+    "line": 38,
+    "summary": "Stale inline what-comment on Variable::accumulate_grad ('// grad += unbroadcast(g, data.shape)') and remaining multi-line docstring / inline what-comments after the lean-code pass.",
+    "producing_path": "Reading tensor_cuda/include/tc/autograd.h:38 (alongside :29, :31, :32, :67) and tensor_cuda/tests/test_eng9a_autograd_state.py:1-12 against the order's Lean code rule ('no comment says what code does or why it is correct; docstrings one line at most ... The Prior Art code-site citation is the one allowed comment'). After R-F1/R-F2, accumulate_grad no longer unconditionally adds unbroadcast(g, data.shape) when running_node is active.",
+    "evidence": "Static reading of git diff f934e7061 87dbcca16 -- tensor_cuda/include/tc/autograd.h tensor_cuda/tests/test_eng9a_autograd_state.py."
+  }
+]
