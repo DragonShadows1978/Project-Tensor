@@ -1,0 +1,26 @@
+--- /tmp/eng9af1_src_F/tensor_cuda/src/autograd.cpp	2026-12-21 04:15:08.915692577 -0500
++++ /tmp/eng9af1_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 04:49:17.222328751 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -284,6 +285,15 @@
+   }
+   try {
+     RunningBackward snapshot(&visited);
++    struct NullAfterNested {
++      bool nested;
++      ~NullAfterNested() {
++        if (nested) {
++          std::fprintf(stderr, "ENG9AF1_MUTANT_LINE mF3\n");
++          running_node = nullptr;
++        }
++      }
++    } null_after_nested{running_node != nullptr};
+     RunningNode root(nullptr);
+     if (seed) v->accumulate_grad(*seed);
+     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));

@@ -58,6 +58,21 @@ struct RunningNode {
   RunningNode& operator=(const RunningNode&) = delete;
 };
 
+// ENG9A-F1 R-F5. Prior art: PyTorch's engine fixes per backward call which nodes run (GraphTask exec_info) and keeps
+// the current GraphTask thread-local, saved and restored around reentrant backward (taken; unverified -- lead to
+// check); ours: the traversal's entry set as the accumulate_grad filter.
+thread_local const std::unordered_set<Variable*>* running_backward = nullptr;
+
+struct RunningBackward {
+  const std::unordered_set<Variable*>* prev;
+  explicit RunningBackward(const std::unordered_set<Variable*>* set) : prev(running_backward) {
+    running_backward = set;
+  }
+  ~RunningBackward() { running_backward = prev; }
+  RunningBackward(const RunningBackward&) = delete;
+  RunningBackward& operator=(const RunningBackward&) = delete;
+};
+
 bool edge_active(const Variable* node, const Variable* target) {
   for (size_t i = 0; i < node->parents.size(); ++i)
     if (node->parents[i].get() == target && node->parent_active[i]) return true;
@@ -83,6 +98,10 @@ bool storage_overlaps(const Storage& a, const Storage& b) {
 }
 }  // namespace
 
+bool in_running_backward(const Variable* v) {
+  return running_backward && running_backward->count(const_cast<Variable*>(v));
+}
+
 struct AttachedVjp {
   std::string name;
   VjpFn callback;
@@ -99,7 +118,7 @@ struct AttachedVjp {
 };
 
 void Variable::accumulate_grad(const NDArray& g) {
-  if (running_node && !(edge_active(running_node, this) && requires_grad)) return;
+  if (running_node && !(edge_active(running_node, this) && in_running_backward(this))) return;
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
@@ -264,6 +283,7 @@ void Tensor::backward_impl(const NDArray* seed) {
     }
   }
   try {
+    RunningBackward snapshot(&visited);
     RunningNode root(nullptr);
     if (seed) v->accumulate_grad(*seed);
     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));

@@ -1,0 +1,29 @@
+--- /tmp/eng9af1_src_F/tensor_cuda/src/bindings.cpp	2026-12-21 04:15:08.917371169 -0500
++++ /tmp/eng9af1_mut/src/tensor_cuda/src/bindings.cpp	2026-12-21 04:49:26.626393796 -0500
+@@ -7,6 +7,7 @@
+ #include <cuda_runtime.h>
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <chrono>
+ #include <cmath>
+ #include <condition_variable>
+@@ -207,7 +208,8 @@
+         std::vector<Tensor> replay_inputs;
+         replay_inputs.reserve(inputs.size());
+         for (auto& t : inputs) {
+-          replay_inputs.push_back(Tensor::make(t.data(), in_running_backward(t.v.get())));
++          std::fprintf(stderr, "ENG9AF1_MUTANT_LINE mF4\n");
++          replay_inputs.push_back(Tensor::make(t.data(), t.requires_grad()));
+         }
+ 
+         bool prev = grad_enabled();
+@@ -232,7 +234,7 @@
+         set_grad_enabled(prev);
+ 
+         for (size_t i = 0; i < inputs.size(); ++i) {
+-          if (in_running_backward(inputs[i].v.get()) && replay_inputs[i].grad().defined()) {
++          if (inputs[i].requires_grad() && replay_inputs[i].grad().defined()) {
+             inputs[i].v->accumulate_grad(replay_inputs[i].grad());
+           }
+         }

@@ -14,9 +14,7 @@ struct Variable;
 struct AttachedVjp;
 using VarPtr = std::shared_ptr<Variable>;
 
-// grad_fn receives the gradient flowing into this node's output.
 using GradFn = std::function<void(const NDArray& grad_out)>;
-// Undefined NDArrays represent frozen slots and structural zeros.
 using VjpFn = std::function<std::vector<NDArray>(const NDArray&, const std::vector<bool>&)>;
 
 struct Variable {
@@ -26,16 +24,16 @@ struct Variable {
   };
 
   NDArray data;
-  NDArray grad;                 // accumulated; undefined until first contribution
+  NDArray grad;
   bool requires_grad = false;
-  GradFn grad_fn;               // null for leaves
-  std::vector<VarPtr> parents;  // inputs that this node depends on
+  GradFn grad_fn;
+  std::vector<VarPtr> parents;
   std::vector<bool> parent_active;  // ENG8H-F3 R-HH2
   std::shared_ptr<AttachedVjp> attached_vjp;
   const char* op = "leaf";
   mutable TerrainDensityCacheEntry terrain_density_cache[2];
 
-  void accumulate_grad(const NDArray& g);  // grad += unbroadcast(g, data.shape)
+  void accumulate_grad(const NDArray& g);
 };
 
 class Tensor {
@@ -46,12 +44,10 @@ class Tensor {
   explicit Tensor(VarPtr v) : v(std::move(v)) {}
 
   static Tensor make(NDArray data, bool requires_grad);
-  // Build an op output with its backward closure and parents.
   static Tensor from_op(NDArray data, std::vector<Tensor> parents,
                         const char* op, GradFn grad_fn);
   static Tensor attach_vjp(const Tensor& value, const std::vector<Tensor>& inputs,
                            VjpFn vjp, std::string name, void* callback_gc_ref = nullptr);
-  // Borrowed GC edge, available only when this wrapper owns the native node.
   void* attached_vjp_gc_ref() const noexcept;
   void clear_attached_vjp_gc_ref() noexcept;
 
@@ -66,7 +62,7 @@ class Tensor {
   Device device() const { return v->data.device; }
   bool defined() const { return v != nullptr; }
 
-  void backward();                 // seed grad = ones, run engine
+  void backward();
   void backward(const NDArray& seed);
   void zero_grad();
 
@@ -76,6 +72,7 @@ class Tensor {
 
 bool grad_enabled();
 void set_grad_enabled(bool enabled);
+bool in_running_backward(const Variable* v);
 
 struct NoGradGuard {
   bool prev;

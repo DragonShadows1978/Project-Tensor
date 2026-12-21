@@ -207,7 +207,7 @@ Tensor checkpoint_py(py::function fn, std::vector<Tensor> inputs) {
         std::vector<Tensor> replay_inputs;
         replay_inputs.reserve(inputs.size());
         for (auto& t : inputs) {
-          replay_inputs.push_back(Tensor::make(t.data(), t.requires_grad()));
+          replay_inputs.push_back(Tensor::make(t.data(), in_running_backward(t.v.get())));
         }
 
         bool prev = grad_enabled();
@@ -232,7 +232,7 @@ Tensor checkpoint_py(py::function fn, std::vector<Tensor> inputs) {
         set_grad_enabled(prev);
 
         for (size_t i = 0; i < inputs.size(); ++i) {
-          if (inputs[i].requires_grad() && replay_inputs[i].grad().defined()) {
+          if (in_running_backward(inputs[i].v.get()) && replay_inputs[i].grad().defined()) {
             inputs[i].v->accumulate_grad(replay_inputs[i].grad());
           }
         }

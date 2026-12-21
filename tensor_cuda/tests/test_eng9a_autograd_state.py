@@ -1,13 +1,6 @@
-"""ENG9-A rows: an operand receives a gradient only if its edge was active at the forward and it requires grad at backward;
-grad mode is per thread and starts enabled on every thread.
-
-Stand-in rows run each case in a child interpreter on this package with the GPU hidden and tests/support/eng8h_fakert.c
-preloaded; ENG9A_ROW_RECORD_DIR, when set, receives each row as <row>.json with the child's ENG9A_MUTANT_LINE markers.
-GPU-lane rows run the frozen cases in this process with a visible GPU and check the trained siblings' values.
-
-Prior art: LD_PRELOAD interposition (this repo's ENG8 stand-in); barrier-forced thread interleavings (ordinary practice;
-CHESS, Musuvathi et al., 2008, is related and not used; unverified -- lead to check).
-"""
+"""ENG9-A rows: gradients of frozen and flipped operands, and per-thread grad mode."""
+# Prior art: LD_PRELOAD interposition (this repo's ENG8 stand-in); barrier-forced thread interleavings (ordinary practice;
+# CHESS, Musuvathi et al., 2008, is related and not used; unverified -- lead to check).
 import json
 import os
 import shutil
@@ -153,6 +146,12 @@ elif row == "checkpoint_input_frozen_after_forward":
     y = tc.checkpoint(lambda x, w: x * w, a, b)
     a.requires_grad = False
     run(lambda: y.sum().backward(), a=a, b=b)
+elif row == "checkpoint_input_frozen_then_unfrozen":
+    a, b = T(A3), T(B3, True)
+    y = tc.checkpoint(lambda x, w: x * w, a, b)
+    a.requires_grad = True
+    z = tc.attach_vjp(T(C3), [a], lambda dy, need: (None,), name="eng9a")
+    run(lambda: (y + z).sum().backward(), a=a, b=b)
 elif row == "thread_no_grad_cross":
     bar = threading.Barrier(2, timeout=30)
     seen = {}
@@ -315,6 +314,7 @@ FLIPS = [
     ("attach_active_then_frozen", {"a": False, "b": True}),
     ("attach_frozen_then_unfrozen", {"a": False, "b": True}),
     ("checkpoint_input_frozen_after_forward", {"a": False, "b": True}),
+    ("checkpoint_input_frozen_then_unfrozen", {"a": False, "b": True}),
 ]
 
 
