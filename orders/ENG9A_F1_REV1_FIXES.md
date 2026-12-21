@@ -17,6 +17,12 @@ findings are fixed, never waived; all three are fixed in this one round.
 - **F02 (MINOR).** `test_eng9a_autograd_state.py:150` lists the checkpoint flip "input frozen after the forward" (which
   Build B already handled) but not its mirror, "input frozen at the forward, unfrozen before backward", the direction
   where Build B leaked `.grad` and ENG9-A newly blocks it.
+- **Round 1's GA6-Voice (FAIL as registered, lead fault).** In T27 (2026-12-21) all 11 round-1 GPU lines exited 0.
+  GA3, GA5 (34 registered differences, 0 unexpected) and GA6-GRAPA (338 arrays bitwise equal, B against B clean)
+  passed. GA6-Voice: 275 arrays, 0 mismatches E against B and B against B, no cached weight with `.grad`, but FAIL on
+  L19 for `kmodel.decoder.F0_conv.bias` and `N_conv.bias`: each is a one-element array, which can never be
+  "non-constant". The receipt does not record whether those values are nonzero. The order's L19 rule was not defined
+  for one-element arrays; R-F8 below defines it, and GF7's Voice line re-answers it.
 - **F03 (NIT).** `autograd.h:38` keeps a now-false what-comment (`// grad += unbroadcast(g, data.shape)`), with more
   what-comments at `:29`, `:31`, `:32` and `:67`; the test file's docstring (`:1-12`) is longer than one line.
 
@@ -36,6 +42,9 @@ findings are fixed, never waived; all three are fixed in this one round.
   was inactive at the forward, so it gets no `.grad` after it is unfrozen; Build B gives it one.
 - **R-F7 (F03).** Remove the false and the what-comments in `autograd.h` (keep every Prior Art code-site citation) and
   cut the test file's docstring to one line, with the parse-identity check as in round 1.
+- **R-F8 (L19 for one-element arrays).** In GF7's consumer lines, an array of one element passes L19 when it is nonzero;
+  an array of two or more elements passes when it is nonzero and non-constant. The receipt records, per array, its
+  element count and its L19 class (zero, constant, varying), so the verdict can be re-read.
 - **Stop and report** if R-F5 needs a Python product change or a change to any closure.
 
 ## Gates (registered here, before any after-run)
@@ -141,7 +150,8 @@ YOUR WRITABLE TARGET is `/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/Wor
   catch only if they expect a gradient; GF1's "trainable at backward, frozen in a callback" row expects the full
   gradient, and mF1 excludes the live test. For F02, the cheapest pass adds the row with a `.grad is not None`
   expectation; GF2 requires `.grad` defined on B and `None` on F.
-- **L19:** GF7 gradient arrays are checked nonzero and non-constant before comparison.
+- **L19:** GF7 gradient arrays are checked before comparison under R-F8 (one element: nonzero; two or more: nonzero and
+  non-constant), with each array's element count and class in the receipt.
 - **L20:** n/a. No parameter is calibrated.
 - **L21:** write as if public: no personal names, home paths as `$HOME/...`.
 - **L25:** any thread row orders its threads with barriers; no row depends on timing.
