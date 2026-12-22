@@ -1,0 +1,162 @@
+--- scripts/eng9c_census.py
++++ scripts/eng9c_f1_census.py
+@@ -1,4 +1,4 @@
+-"""ENG9-C GC3 census: every from_op closure, the storages its body reads, its declared saved slots, and the misses."""
++"""ENG9C-F1 GCF3 census: scripts/eng9c_census.py on Build D against Build C, with the APA readers taken from APA_READERS.json."""
+ # Prior art: a token-level reaching-definitions pass (Aho, Sethi and Ullman, 1986, dataflow analysis) over C++ text
+ # with regular expressions; S0-A's census_closures.py (this repo). No other prior art known to me.
+ import hashlib
+@@ -198,7 +198,28 @@
+     return slots
+ 
+ 
+-def census_file(path, rel):
++def apa_declared(arg, parents, readers, variant_call):
++    m = re.match(r"\s*(.*?)\?\s*SavedSlots\{", arg, re.S)
++    if not m:
++        slots = {d["label"]: d["readers"] for d in parse_slots(arg, parents)}
++        return {v: slots for v in readers if (v != "a") == variant_call}
++    named = set(re.findall(r'variant == "(\w+)"', m.group(1)))
++    first = match(arg, m.end() - 1, "{", "}")
++    lists = [arg[m.end():first], arg[first + 1:]]
++    return {v: {d["label"]: d["readers"] for d in parse_slots(lists[0] if v in named else lists[1], parents)}
++            for v in readers if v != "a"}
++
++
++def apa_diffs(declared, readers):
++    out = []
++    for v, got in declared.items():
++        want = readers[v]["declares"]
++        out += [{"variant": v, "slot": s, "want": want.get(s), "declared": got.get(s)}
++                for s in sorted(set(want) | set(got)) if want.get(s) != got.get(s)]
++    return out
++
++
++def census_file(path, rel, readers):
+     raw = open(path).read()
+     s = strip_comments(raw)
+     rows = []
+@@ -313,7 +334,12 @@
+         for lab in dmap:
+             if lab not in found:
+                 extras.append(lab)
++        apa = None
++        if op == "apa_selective_train" and readers:
++            apa = apa_declared(args[4], parents, readers, "variant" in captures)
++            misses, extras, reader_misses, reader_extras = apa_diffs(apa, readers), [], [], []
+         rows.append({"file": rel, "line": line_of(raw, m.start()), "op": op, "parents": parents,
++                     "apa_declared_per_variant": apa,
+                      "factory": factory, "captures": captures, "captured_tensors": sorted(tensor_names),
+                      "captured_arrays": sorted(array_names), "throws_only": throws_only,
+                      "accumulates_into": accumulates, "storages_read": found, "declared_slots": declared,
+@@ -364,11 +390,11 @@
+     return out
+ 
+ 
+-def run(tree, label):
++def run(tree, label, readers=None):
+     files = ["src/ops.cpp", "src/autograd.cpp", "src/bindings.cpp"]
+     rows = []
+     for f in files:
+-        rows += census_file(os.path.join(tree, f), "tensor_cuda/" + f)
++        rows += census_file(os.path.join(tree, f), "tensor_cuda/" + f, readers)
+     reading = [r for r in rows if r["storages_read"] and not r["guarded_by"]]
+     non_reading = [r for r in rows if r["accumulates_into"] and not r["storages_read"] and not r["guarded_by"]]
+     throwing = [r for r in rows if r["throws_only"]]
+@@ -400,6 +426,10 @@
+ def arithmetic_unchanged(base_ops, c_ops):
+     def strip_slots(text):
+         t = strip_comments(text)
++        m = re.search(r",\s*variant == [^?;]*\?\s*SavedSlots\{", t)
++        if m:
++            i = t.index("{", match(t, m.end() - 1, "{", "}"))
++            t = t[:m.start()] + t[match(t, i, "{", "}") + 1:]
+         out, i = [], 0
+         for m in re.finditer(r",\s*\{\s*saved_(?:input|output|aux)\(", t):
+             if m.start() < i:
+@@ -414,40 +444,57 @@
+             "c_sha256_without_slots": hashlib.sha256(b.encode()).hexdigest(), "equal": a == b}
+ 
+ 
++def declared_elsewhere(rec):
++    rows = [r for r in rec["rows"] if r["op"] != "apa_selective_train"]
++    return [(r["file"], r["op"], r["factory"], [(d["label"], d["expr"], d["readers"]) for d in r["declared_slots"]])
++            for r in rows]
++
++
+ def main():
+-    c_tree, b_tree, out = sys.argv[1], sys.argv[2], sys.argv[3]
+-    c = run(c_tree, "C")
+-    b = run(b_tree, "B")
+-    ident = arithmetic_unchanged(os.path.join(b_tree, "src/ops.cpp"), os.path.join(c_tree, "src/ops.cpp"))
+-    data_ok = [a for a in c["variable_data_assignments"]]
+-    rev_ok = all(re.search(r"\+\+\s*storage->revision", w["text"]) or "s.revision = s.data.revision()" in w["text"]
+-                 or "uint64_t revision = 0" in w["text"] or "value_revision" in w["text"]
+-                 or "source_revision" in w["text"] or "revisions" in w["text"]
+-                 for w in c["storage_revision_writes"])
++    d_tree, c_tree, readers_path, out = sys.argv[1:5]
++    with open(readers_path) as f:
++        readers = json.load(f)["variants"]
++    d = run(d_tree, "D", readers)
++    c = run(c_tree, "C", readers)
++    ident = arithmetic_unchanged(os.path.join(c_tree, "src/ops.cpp"), os.path.join(d_tree, "src/ops.cpp"))
++    apa_d = {v: s for r in d["rows"] if r["op"] == "apa_selective_train" for v, s in r["apa_declared_per_variant"].items()}
++    apa_c = [x for r in c["rows"] if r["op"] == "apa_selective_train" for x in apa_diffs(r["apa_declared_per_variant"], readers)]
++    ed, ec = declared_elsewhere(d), declared_elsewhere(c)
++    with open(os.path.join(ROOT, "artifacts/eng9c/GC3_CENSUS.json")) as f:
++        rec_c = json.load(f)["C"]
+     verdict = {
+-        "C_misses": c["misses_total"], "B_misses": b["misses_total"],
+-        "C_reading_unguarded_closures": c["n_reading_unguarded_closures"],
+-        "B_calls_with_misses": len(b["closures_with_misses"]),
+-        "B_closures_with_misses": len({r["factory"] or (r["file"], r["line"]) for r in b["rows"]
+-                                       if r["misses"] or r["reader_misses"]}),
+-        "B_slot_misses": b["misses_total"],
+-        "C_counts": {k: c[k] for k in ("n_from_op_calls", "n_reading_unguarded_calls", "n_reading_unguarded_closures",
+-                                       "n_non_reading_accumulating", "n_throw_only", "extras_total")},
++        "D_misses": d["misses_total"], "D_extras": d["extras_total"],
++        "D_counts": {k: d[k] for k in ("n_from_op_calls", "n_reading_unguarded_calls", "n_reading_unguarded_closures",
++                                       "n_non_reading_accumulating", "n_throw_only")},
++        "apa_variants_checked": sorted(apa_d), "apa_declared_equals_APA_READERS": sorted(apa_d) == sorted(readers) and all(
++            apa_d[v] == readers[v]["declares"] for v in readers),
++        "C_apa_differences_from_APA_READERS": len(apa_c),
++        "other_from_op_calls": len(ed), "other_declared_slots_equal_C": ed == ec,
++        "C_source_census_equals_ENG9C_record": rec_c["files_sha256"] == c["files_sha256"],
+         "closure_text_unchanged_apart_from_slot_lists": ident["equal"],
+-        "variable_data_assignments_C": [f"{a['file']}:{a['line']}" for a in data_ok if a["variable_data"]],
+-        "other_data_member_assignments_C": [f"{a['file']}:{a['line']} {a['text']}" for a in data_ok
+-                                            if not a["variable_data"]],
+-        "storage_revision_writes_only_increment": rev_ok,
+-    }
+-    verdict["verdict"] = "PASS" if c["misses_total"] == 0 and ident["equal"] else "FAIL"
+-    res = {"verdict": verdict, "arithmetic_identity": ident, "C": c, "B": b}
++        "variable_data_assignments_D": [f"{a['file']}:{a['line']}" for a in d["variable_data_assignments"]
++                                        if a["variable_data"]]}
++    ok = d["misses_total"] == 0 and d["extras_total"] == 0 and verdict["apa_declared_equals_APA_READERS"] and ed == ec \
++        and ident["equal"]
++    import eng9c_f1_mutants as mut
++    planted = {}
++    for mid in ("mC3", "mC4", "mCF1", "mCF2"):
++        with open(os.path.join(d_tree, "src/ops.cpp")) as f:
++            text = mut.mutate(f.read(), mut.MUTANTS[mid]["edits"][mut.OPS])
++        tmp = os.path.join(mut.FR + "tmp", f"census_{mid}.cpp")
++        with open(tmp, "w") as f:
++            f.write(text)
++        bad = [r for r in census_file(tmp, "tensor_cuda/src/ops.cpp", readers) if r["misses"] or r["reader_misses"]]
++        planted[mid] = {"calls_with_misses": [f"{r['op']}:{r['line']}" for r in bad],
++                        "misses": [r["misses"] for r in bad], "ok": bool(bad)}
++    verdict["planted_defects_reported"] = {k: v["ok"] for k, v in planted.items()}
++    verdict["verdict"] = "PASS" if ok and all(v["ok"] for v in planted.values()) else "FAIL"
+     with open(out, "w") as f:
+-        json.dump(res, f, indent=1, default=sorted)
++        json.dump({"verdict": verdict, "arithmetic_identity": ident, "planted": planted, "C_apa_differences": apa_c,
++                   "D": d}, f, indent=1, default=sorted)
+     print(json.dumps(verdict, indent=1))
+-    for r in c["summary"]:
+-        print(r["op"], r["line"], "reads", r["reads"], "declared", r["declared"], "M", r["misses"], r["reader_misses"],
+-              "X", r["extras"])
+ 
+ 
+ if __name__ == "__main__":
++    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+     main()

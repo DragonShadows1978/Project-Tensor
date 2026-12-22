@@ -96,14 +96,15 @@ def b_intn(fused):
         y = (tc.intn_linear_fused if fused else tc.intn_linear)(x, pk, s, z, bits, K, G)
         return y, {"x": x}, {"aux packed": pk, "aux scales": s, "aux zeros": z, "input 0": x}
     return build
-def b_apa(variant):
+def b_apa(variant, active="qkv"):
     def build():
         tc._C.bp_kernel_2_set_variant(variant)
         rng = np.random.default_rng(7)
         B, H, L, D = 1, 2, 5, 6
+        dt = "bfloat16" if variant in ("g1", "g2") else "float32"
         mk = lambda: arr((rng.standard_normal((B, H, L, D)) * 0.1).astype(np.float32))
-        q, k, v = (tc.tensor(mk(), requires_grad=True) for _ in range(3))
-        kq = tc.tensor(mk())
+        q, k, v = (tc.tensor(mk(), dtype=dt, requires_grad=n in active) for n in "qkv")
+        kq = tc.tensor(mk(), dtype=dt)
         y = tc.apa_selective_train(q, k, kq, v, 0.4, 0.0, True)
         return y, {"q": q, "k": k, "v": v}, {"input 0": q, "input 1": k, "aux kq": kq, "input 2": v, "output": y}
     return build
@@ -144,7 +145,7 @@ BUILD = {
     "matmul": b_matmul, "where": b_where, "masked_fill": b_masked_fill, "gather": b_gather, "topk": b_topk,
     "embedding": b_embedding, "int4_linear": b_int4(False), "int4_linear_fused": b_int4(True),
     "intn_linear": b_intn(False), "intn_linear_fused": b_intn(True),
-    "apa_selective_train/variant": b_apa("b"), "apa_selective_train": b_apa("a"),
+    "apa_selective_train/variant": b_apa("f"), "apa_selective_train": b_apa("a"),
     "clamp": unary("clamp", 0.3, 0.7), "pow": unary("pow", 2.0),
     "max": unary("max", [0]), "min": unary("min", [0]), "prod": unary("prod", [0]),
 }
@@ -213,6 +214,36 @@ def main():
         rec["expected_message"] = (f"mul backward: saved tensor {ROW['slot']} was modified in place after the "
                                    f"forward (revision {r0}, now {r1})")
         return
+    if kind == "rs7_change":
+        a, b = F(U, ROW["a_at_forward"]), F(W, True)
+        y = a * b
+        a.requires_grad = not ROW["a_at_forward"]
+        rec["a_requires_grad_at_backward"] = bool(a.requires_grad)
+        r0 = int(b.revision)
+        write(b, "scale")
+        r1 = int(b.revision)
+        attempt(y.sum().backward)
+        rec.update(r0=r0, r1=r1, grad={"a": a.grad is not None, "b": b.grad is not None})
+        rec["expected_message"] = (f"mul backward: saved tensor input 1 was modified in place after the "
+                                   f"forward (revision {r0}, now {r1})")
+        return
+    if kind == "apa":
+        c = F([0.75, -1.25, 2.0], True)
+        (c * 2.0).sum().backward()
+        y, leaves, slots = b_apa(ROW["variant"], ROW["active"])()
+        rec["variant"] = tc._C.bp_kernel_2_get_variant()
+        leaves = dict(leaves, c=c)
+        target = slots[ROW["slot"]]
+        r0 = int(target.revision)
+        write(target, "scale")
+        r1 = int(target.revision)
+        rec.update(r0=r0, r1=r1, before=handles(leaves))
+        loss = scalar(y) + c.sum()
+        attempt(loss.backward)
+        rec["after"] = handles(leaves)
+        rec["expected_message"] = (f"apa_selective_train backward: saved tensor {ROW['slot']} was modified in place "
+                                   f"after the forward (revision {r0}, now {r1})")
+        return
     if kind == "before_forward":
         a, b = F(U, True), F(W, True)
         write(b, "scale")
@@ -233,16 +264,6 @@ def main():
         z = tc.attach_vjp(F([0.5, 1.0, -2.0]), [y], lambda dy, need: (None,), name="none_for_y")
         write(b, "scale")
         attempt(z.sum().backward)
-        rec["grad"] = {"a": a.grad is not None, "b": b.grad is not None}
-        return
-    if kind == "dlpack_alias":
-        a, b = F(U, True), F(W, True)
-        y = a * b
-        alias = tc.from_dlpack(b)
-        rec["alias_shares_memory"] = int(alias.data_ptr()) == int(b.data_ptr())
-        alias.mark_modified()
-        rec["b_revision_after_alias_mark"] = int(b.revision)
-        attempt(y.sum().backward)
         rec["grad"] = {"a": a.grad is not None, "b": b.grad is not None}
         return
     raise SystemExit("unknown row kind " + kind)
@@ -293,12 +314,31 @@ CONTROLS += [{"kind": "unsaved", "op": op, "slot": "input 0", "how": "scale"}
              for op in ("masked_fill", "gather", "topk", "embedding")]
 RS7 = [{"kind": "rs7", "a_active": False, "slot": "input 1"}, {"kind": "rs7", "a_active": False, "slot": "input 0"},
        {"kind": "rs7", "a_active": True, "slot": "input 1"}]
+RS7_CHANGE = [{"kind": "rs7_change", "a_at_forward": True}, {"kind": "rs7_change", "a_at_forward": False}]
+APA_VARIANTS = ["a", "b", "d", "f", "f_pass_a", "g1", "g2"]
+APA_READS_OUT = ["d", "f", "g1", "g2"]
+APA_LISTS = ["a", "b", "f"]
+
+
+def _apa(variants, active, slots):
+    return [{"kind": "apa", "variant": v, "active": active, "slot": s} for v in variants for s in slots]
+
+
+APA_COMPLETE = (_apa(APA_VARIANTS, "v", ["input 2"]) + _apa(APA_READS_OUT, "v", ["output"])
+                + _apa([v for v in APA_VARIANTS if v not in APA_READS_OUT], "qkv", ["output"]))
+APA_REFUSE = (_apa(APA_VARIANTS, "q", ["input 2"]) + _apa(APA_READS_OUT, "q", ["output"])
+              + _apa(APA_LISTS, "k", ["input 2"]) + _apa(["f"], "k", ["output"])
+              + _apa(APA_LISTS, "v", ["input 0", "input 1", "aux kq"]))
 OTHER = [{"kind": "before_forward"}, {"kind": "after_backward"}, {"kind": "undefined_grad_node"}]
 
 
 def _id(row):
     if row["kind"] == "rs7":
         return f"rs7-a_{'active' if row['a_active'] else 'frozen'}-{row['slot'].replace(' ', '_')}"
+    if row["kind"] == "rs7_change":
+        return "rs7_change-a_" + ("active_then_frozen" if row["a_at_forward"] else "frozen_then_active")
+    if row["kind"] == "apa":
+        return f"apa-{row['variant']}-{row['active']}_active-{row['slot'].replace(' ', '_')}"
     return _rid(row)
 
 
@@ -362,6 +402,38 @@ def test_reader_rule_decided_at_the_forward(stand_in, row):
     else:
         assert rec["outcome"] == "raised" and rec["message"] == rec["expected_message"], rec
         assert rec["grad"] == {"a": False, "b": False}, rec
+
+
+@pytest.mark.parametrize("row", RS7_CHANGE, ids=[_id(r) for r in RS7_CHANGE])
+def test_requires_grad_change_after_the_forward_leaves_the_checked_slots(stand_in, row):
+    rec = run_row(row, stand_in)
+    assert rec["r1"] != rec["r0"], rec
+    assert rec["a_requires_grad_at_backward"] is not row["a_at_forward"], rec
+    if row["a_at_forward"]:
+        assert rec["outcome"] == "raised" and rec["error_type"] == "RuntimeError", rec
+        assert rec["message"] == rec["expected_message"], rec
+        assert rec["grad"] == {"a": False, "b": False}, rec
+    else:
+        assert rec["outcome"] == "completed", rec
+        assert rec["grad"] == {"a": False, "b": True}, rec
+
+
+@pytest.mark.parametrize("row", APA_COMPLETE, ids=[_id(r) for r in APA_COMPLETE])
+def test_apa_write_no_active_gradient_reads_completes(stand_in, row):
+    rec = run_row(row, stand_in)
+    assert rec["variant"] == row["variant"] and rec["r1"] != rec["r0"], rec
+    assert rec["outcome"] == "completed", rec
+    assert {k for k, v in rec["after"].items() if v is not None} == set(row["active"]) | {"c"}, rec
+    assert rec["after"]["c"] != rec["before"]["c"], rec
+
+
+@pytest.mark.parametrize("row", APA_REFUSE, ids=[_id(r) for r in APA_REFUSE])
+def test_apa_write_an_active_gradient_reads_refuses(stand_in, row):
+    rec = run_row(row, stand_in)
+    assert rec["variant"] == row["variant"] and rec["r1"] != rec["r0"], rec
+    assert rec["outcome"] == "raised" and rec["error_type"] == "RuntimeError", rec
+    assert rec["message"] == rec["expected_message"], rec
+    assert rec["after"] == rec["before"] and rec["before"]["c"] is not None, rec
 
 
 @pytest.mark.parametrize("row", OTHER, ids=[_id(r) for r in OTHER])

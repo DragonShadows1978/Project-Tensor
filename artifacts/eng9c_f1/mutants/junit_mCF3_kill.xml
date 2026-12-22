@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.830" timestamp="2026-12-22T08:12:01.976336-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng9c_saved_revision" name="test_requires_grad_change_after_the_forward_leaves_the_checked_slots[rs7_change-a_active_then_frozen]" time="1.068"><failure message="AssertionError: {'a_requires_grad_at_backward': False, 'expected_message': 'mul backward: saved tensor input 1 was modified in place after the forward (revision 0, now 1)', 'grad': {'a': False, 'b': True}, 'markers': [], ...}&#10;assert ('completed' == 'raised'&#10;  &#10;  - raised&#10;  + completed)">stand_in = '/mnt/ForgeRealm/tmp/eng9cf1_pt/mut_mCF3_kill/eng9c_fakert0/eng8h_fakert.so'
+row = {'a_at_forward': True, 'kind': 'rs7_change'}
+
+    @pytest.mark.parametrize("row", RS7_CHANGE, ids=[_id(r) for r in RS7_CHANGE])
+    def test_requires_grad_change_after_the_forward_leaves_the_checked_slots(stand_in, row):
+        rec = run_row(row, stand_in)
+        assert rec["r1"] != rec["r0"], rec
+        assert rec["a_requires_grad_at_backward"] is not row["a_at_forward"], rec
+        if row["a_at_forward"]:
+&gt;           assert rec["outcome"] == "raised" and rec["error_type"] == "RuntimeError", rec
+E           AssertionError: {'a_requires_grad_at_backward': False, 'expected_message': 'mul backward: saved tensor input 1 was modified in place after the forward (revision 0, now 1)', 'grad': {'a': False, 'b': True}, 'markers': [], ...}
+E           assert ('completed' == 'raised'
+E             
+E             - raised
+E             + completed)
+
+tensor_cuda/tests/test_eng9c_saved_revision.py:413: AssertionError</failure></testcase></testsuite></testsuites>

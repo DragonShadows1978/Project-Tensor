@@ -1,0 +1,32 @@
+--- /mnt/ForgeRealm/tmp/eng9cf1_src_D/tensor_cuda/src/autograd.cpp	2026-12-22 06:01:44.757346676 -0500
++++ /mnt/ForgeRealm/tmp/eng9cf1_mut/src/tensor_cuda/src/autograd.cpp	2026-12-22 06:23:24.936894456 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -163,7 +164,12 @@
+ // shared by views, per-op saved sets); ours: Storage::revision as the counter, the slots passed to from_op, one check
+ // in backward_impl before the closure runs (unverified -- lead to check: "SavedVariable unpack version_counter").
+ void check_saved(const Variable& node) {
++  uint64_t live = 0;
++  for (size_t i = 0; i < node.parents.size() && i < 64; ++i)
++    if (node.parents[i]->requires_grad) live |= uint64_t{1} << i;
++  if (!node.saved.empty()) std::fprintf(stderr, "ENG9CF1_MUTANT_LINE mCF3\n");
+   for (const auto& s : node.saved) {
++    if (!(s.readers & live)) continue;
+     const uint64_t now = s.data.revision();
+     if (now != s.revision)
+       throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+@@ -219,7 +225,7 @@
+       if (parents[i].v && parents[i].v->requires_grad) active |= uint64_t{1} << i;
+     v->saved.reserve(saved.size());
+     for (auto& s : saved)
+-      if (s.readers & active) {
++      if (true) {
+         s.revision = s.data.revision();
+         v->saved.push_back(std::move(s));
+       }

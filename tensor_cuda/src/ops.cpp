@@ -1051,8 +1051,12 @@ Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
           k.v->accumulate_grad(std::get<1>(d));
           v.v->accumulate_grad(std::get<2>(d));
         },
-        {saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}), saved_aux("kq", kqd, {0, 1, 2}),
-         saved_input(2, vd, {0, 1, 2}), saved_output(out, {0, 1, 2})});
+        // ENG9C-F1 R-C1. Prior art: dV = P^T dO, the attention backward (Dao et al., FlashAttention, 2022), taken.
+        variant == "b" || variant == "f_pass_a"
+            ? SavedSlots{saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}),
+                         saved_aux("kq", kqd, {0, 1, 2}), saved_input(2, vd, {0, 1})}
+            : SavedSlots{saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}),
+                         saved_aux("kq", kqd, {0, 1, 2}), saved_input(2, vd, {0, 1}), saved_output(out, {0, 1})});
   }
   return Tensor::from_op(out, {q, k, v}, "apa_selective_train",
       [q, k, v, qd, kd, kqd, vd, lse, thr, scale, is_causal](const NDArray& g) {
@@ -1063,7 +1067,7 @@ Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
         v.v->accumulate_grad(std::get<2>(d));
       },
       {saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}), saved_aux("kq", kqd, {0, 1, 2}),
-       saved_input(2, vd, {0, 1, 2})});
+       saved_input(2, vd, {0, 1})});
 }
 
 // ------------------------------------------------------------- reductions

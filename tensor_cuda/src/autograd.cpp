@@ -217,6 +217,7 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
     uint64_t active = 0;
     for (size_t i = 0; i < parents.size() && i < 64; ++i)
       if (parents[i].v && parents[i].v->requires_grad) active |= uint64_t{1} << i;
+    v->saved.reserve(saved.size());
     for (auto& s : saved)
       if (s.readers & active) {
         s.revision = s.data.revision();
