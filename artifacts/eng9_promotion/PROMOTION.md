@@ -118,4 +118,5 @@ and asks that its R4b candidate build stay in place until its gradient-path move
 
 **Approval.** Asked 2026-12-22 12:37 EST via Ember (`20261222-123759_Project-Tensor_eng9-merge-install.md`): A = approve;
 merge and install on GRM's go after P2's GPU part, with today's engine kept for rollback and import checks for GRM,
-GRAPA and Voice; B = hold it in the fork. Recommended A. Reply: none yet.
+GRAPA and Voice; B = hold it in the fork. Recommended A. Reply 2026-12-22 12:38:48 EST (Discord 1584988592424616107, via
+Ember, author verified), verbatim: "A— is good". The merge and install run on GRM's mail that P2's line 11 has ended.
