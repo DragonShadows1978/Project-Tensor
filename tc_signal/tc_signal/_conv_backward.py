@@ -126,6 +126,7 @@ def _current_cuda_device():
     """The calling thread's current CUDA device (cudaGetDevice through the CUDA 12 runtime), without allocating."""
     import ctypes
 
+    _C._mark_device_requested()
     runtime = ctypes.CDLL('libcudart.so.12')
     device = ctypes.c_int(-1)
     rc = runtime.cudaGetDevice(ctypes.byref(device))

@@ -1,0 +1,58 @@
+{
+ "gate": "GBF2",
+ "verdict": "PASS",
+ "modules": {
+  "SB": "fdfb32da61d400ddac65f60b386754ef51a8ab3c415e15027c0bb778ff3e8395",
+  "SE": "7282da048ce56812f33c4a07d41ad9d9fba96ed914d53f6b2bcb7b8cf774c566",
+  "SF": "b8f395878d7474ddeedc5bf79a64f7450ec31b4e5d0a55096453bd788fe14c09"
+ },
+ "checks": [
+  {
+   "check": "SF pre-existing cudaErrorInvalidValue: the exit prints its line naming it",
+   "ok": true,
+   "stderr": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorInvalidValue: invalid argument), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n"
+  },
+  {
+   "check": "(witness) SE is quiet on the same row",
+   "ok": true,
+   "result": {
+    "before": 1
+   }
+  },
+  {
+   "check": "SF pre-existing cudaErrorInsufficientDriver replaced by the probe: not quiet",
+   "ok": true,
+   "stderr": "tc_signal: synchronize() at exit failed (RuntimeError: tc_signal.synchronize: CUDA error, so the release is not reported as a success: a CUDA error was already pending in this thread when synchronize() was called (cudaErrorNoDevice: no CUDA-capable device is detected), from earlier work (for example a refused kernel launch), not from the release; taken from the error slot and reported here (the call that set it and its device are unknown: the slot records neither); the current-device query cudaGetDevice failed (cudaErrorNoDevice: no CUDA-capable device is detected)); operands without a completion proof were deliberately leaked, not released\n"
+  },
+  {
+   "check": "SF slot:exit:0: quiet",
+   "ok": true,
+   "stderr": ""
+  },
+  {
+   "check": "SF slot:exit:100: quiet",
+   "ok": true,
+   "stderr": ""
+  },
+  {
+   "check": "SF slot:noop_hook:100: a clean slot stays clean",
+   "ok": true,
+   "result": {
+    "before": 0,
+    "after": 0
+   }
+  },
+  {
+   "check": "SF slot:noop_hook:35: a clean slot stays clean",
+   "ok": true,
+   "result": {
+    "before": 0,
+    "after": 0
+   }
+  },
+  {
+   "check": "(witness) SE leaves 100 in the clean slot",
+   "ok": true
+  }
+ ]
+}

@@ -1,0 +1,110 @@
+=== tc_signal exit path in package ===
+tc_signal/tests/test_fix7_findings.py:15:  * The native raw entry `_exit_close_admission` closes and waits for ANY value of its diagnostic argument (an
+tc_signal/tests/test_fix7_findings.py:17:    TypeError and closes nothing. The runner `_exit_hook_runner` acts only when the hook raised.
+tc_signal/tests/test_fix7_findings.py:210:        def _exit_close_admission(self, knob):
+tc_signal/tests/test_fix7_findings.py:212:            return _C._exit_close_admission(knob)
+tc_signal/tests/test_fix7_findings.py:217:        def _exit_close_admission(self, knob):
+tc_signal/tests/test_fix7_findings.py:218:            _C._exit_close_admission(knob)
+tc_signal/tests/test_fix7_findings.py:292:    assert 'tc_signal: synchronize() at exit failed (RuntimeError' in r.stderr, r.stderr
+tc_signal/tests/test_fix7_findings.py:303:        assert f'tc_signal: synchronize() at exit failed ({kind}: injected)' in r.stderr, r.stderr
+tc_signal/tests/test_fix7_findings.py:348:    # hook's `_C` is a proxy whose _exit_close_admission calls the real one, then raises: the hook logs it, and the
+tc_signal/tests/test_fix7_findings.py:356:    assert ('tc_signal: synchronize() at exit failed (RuntimeError' in r.stderr) == (gpu == 'nogpu'), r.stderr
+tc_signal/tests/test_fix7_findings.py:522:    assert 'tc_signal: synchronize() at exit (run by the exit runner) failed' in r.stderr, r.stderr
+tc_signal/tests/test_fix7_findings.py:545:    assert 'tc_signal: synchronize() at exit failed (MemoryError' in r.stderr, r.stderr
+tc_signal/tests/test_fix7_findings.py:567:for call in (lambda: _C._exit_close_admission(), lambda: _C._exit_close_admission(1.0, 2.0),
+tc_signal/tests/test_fix7_findings.py:568:             lambda: _C._exit_close_admission(bogus=Rec()), lambda: _C._exit_close_admission(1.0, first_diag_s=1.0),
+tc_signal/tests/test_fix7_findings.py:569:             lambda: _C._exit_close_admission(**{'first_diag_s': 1.0, 'x': Rec()})):
+tc_signal/tests/test_fix7_findings.py:582:        d = _C._exit_close_admission(v) if style == 'pos' else _C._exit_close_admission(first_diag_s=v)
+tc_signal/tests/test_fix7_findings.py:616:res['returned'] = _C._exit_hook_runner(lambda: 'value')
+tc_signal/tests/test_fix7_findings.py:619:    _C._exit_hook_runner()
+tc_signal/tests/test_fix7_findings.py:628:    _C._exit_hook_runner(raiser)
+tc_signal/tests/test_fix7_findings.py:637:res['registered_hook'] = ts._release_pending_at_exit.__name__
+tc_signal/tests/test_fix7_findings.py:722:  m.def("synchronize", &tcs::synchronize_and_release_all);
+tc_signal/src/py_args.h:197:// (tc_signal's exit wait, _exit_close_admission). Through pybind11 such a body always has a Python object owned only by
+tc_signal/src/py_args.h:204:// P1T-FIX7, round-7 review finding V7-01 (MAJOR): the argument of the EXIT entry (_exit_close_admission), whose
+tc_signal/tc_signal/__init__.py:230:    _release_pending_at_exit). (V6-03) If the RuntimeError's message cannot be allocated, MemoryError is raised and the
+tc_signal/tc_signal/__init__.py:248:def _release_pending_at_exit():
+tc_signal/tc_signal/__init__.py:250:    `_C._exit_hook_runner` (see below).
+tc_signal/tc_signal/__init__.py:284:    (_C._exit_hook_runner): when this hook raises before closing, the runner runs step 1 (synchronize(), a failure
+tc_signal/tc_signal/__init__.py:299:    purpose, device, error name). This hook acknowledges, with _C._exit_report_written(), that it wrote its lines.
+tc_signal/tc_signal/__init__.py:322:            result = C._exit_close_admission(knob)
+tc_signal/tc_signal/__init__.py:330:            lines.append(f'tc_signal: synchronize() at exit, called again after the close to report what the '
+tc_signal/tc_signal/__init__.py:333:        lines.insert(0, f'tc_signal: synchronize() at exit failed ({type(sync_error).__name__}: {sync_error}); operands '
+tc_signal/tc_signal/__init__.py:359:            C._exit_report_written()
+tc_signal/tc_signal/__init__.py:364:# P1T-FIX7 (V7-01): registered through the native runner, not directly: atexit calls _C._exit_hook_runner(hook), which
+tc_signal/tc_signal/__init__.py:366:# closes and waits itself. To remove it: atexit.unregister(tc_signal._C._exit_hook_runner).
+tc_signal/tc_signal/__init__.py:367:atexit.register(_C._exit_hook_runner, _release_pending_at_exit)
+tc_signal/tests/fix3_native_harness.cpp:265:  tcs::synchronize_and_release_all();
+tc_signal/tests/fix3_native_harness.cpp:292:    tcs::synchronize_and_release_all();
+tc_signal/tests/fix3_native_harness.cpp:305:  tcs::synchronize_and_release_all();
+tc_signal/src/dlpack_operand.h:161://     atexit hook (both: synchronize_and_release_all);
+tc_signal/src/dlpack_operand.h:235:void synchronize_and_release_all();
+tc_signal/src/dlpack_operand.h:296:  kAllocErrorMessage = 1u << 4,      // synchronize_and_release_all: building the error message
+tc_signal/tests/test_fix6_findings.py:309:  m.def("synchronize", &tcs::synchronize_and_release_all);
+tc_signal/tests/test_fix6_findings.py:551:    ('_exit_close_admission', [5.0], [0]),
+tc_signal/tests/test_fix6_findings.py:578:    r = _C._exit_close_admission(v)
+tc_signal/tests/test_fix6_findings.py:588:    if name == '_exit_close_admission':
+tc_signal/tests/test_fix6_findings.py:609:        if name in ('_test_inject', '_exit_close_admission'):
+tc_signal/tests/test_fix6_findings.py:685:            r = _C._exit_close_admission(first_diag_s=Slow())
+tc_signal/tests/test_fix2_findings.py:155:    assert 'tc_signal: synchronize() at exit failed (RuntimeError' in r.stderr, r.stderr
+tc_signal/src/dlpack_operand.cpp:1060:  // synchronize_and_release_all). `drain_unreported_calls` counts the synchronize() calls whose drain failed and has
+tc_signal/src/dlpack_operand.cpp:1070:  // (_exit_report_written); if the hook could not (MemoryError building the line, stderr None or raising, the hook
+tc_signal/src/dlpack_operand.cpp:1101:// wait SILENTLY. While the exit runner runs (raw_exit_hook_runner opens this window around the hook and its own steps;
+tc_signal/src/dlpack_operand.cpp:1149:               "(synchronize() at exit, before the pending operands are released): still running after %.1f s; "
+tc_signal/src/dlpack_operand.cpp:1651:// diagnostic knob holds. Native side of the fix (the Python side is tc_signal/__init__.py _release_pending_at_exit):
+tc_signal/src/dlpack_operand.cpp:1652://  * the close and the wait take a delay that is diagnostics only; the raw entry (bindings.cpp raw_exit_close_admission)
+tc_signal/src/dlpack_operand.cpp:1655://  * the atexit runner (bindings.cpp raw_exit_hook_runner) calls the Python hook and, if the hook raised (for example
+tc_signal/src/dlpack_operand.cpp:1885:      // synchronize_and_release_all, which re-queries it and reports and leaks it if the device cannot synchronize.
+tc_signal/src/dlpack_operand.cpp:2177:void synchronize_and_release_all() {
+tc_signal/tests/test_fix5_findings.py:320:res['close'] = dict(_C._exit_close_admission(5.0))              # the exit hook's close (its synchronize is skipped)
+tc_signal/tests/test_fix5_findings.py:394:    ts._release_pending_at_exit()                               # the real exit hook, from inside our own callback
+tc_signal/tests/fix2_native_harness.cpp:8://               the pending-list push and the bound drain; drain_completed; synchronize_and_release_all) and each
+tc_signal/tests/fix2_native_harness.cpp:156:    tcs::synchronize_and_release_all();
+tc_signal/tests/fix2_native_harness.cpp:187:      tcs::synchronize_and_release_all();
+tc_signal/tests/fix2_native_harness.cpp:205:    tcs::synchronize_and_release_all();  // unarmed cleanup
+tc_signal/tests/fix2_native_harness.cpp:270:  // and drain_completed / synchronize_and_release_all made no allocation at all on the success path.
+tc_signal/src/bindings.cpp:412:PyObject* raw_exit_close_admission(PyObject*, PyObject* args, PyObject* kwargs) {
+tc_signal/src/bindings.cpp:415:  if (!raw_exit_diag_arg("_exit_close_admission", "first_diag_s", args, kwargs, tuning::kExitDiagDefaultS,
+tc_signal/src/bindings.cpp:430:// P1T-FIX7, round-7 review finding V7-01 and sweep (i): what atexit calls. `hook` is tc_signal._release_pending_at_exit.
+tc_signal/src/bindings.cpp:528:PyObject* raw_exit_hook_runner(PyObject*, PyObject* hook) {
+tc_signal/src/bindings.cpp:540:      synchronize_and_release_all();  // may run producer deleters (admission is still open): the hook's step 1
+tc_signal/src/bindings.cpp:546:        std::fprintf(stderr, "tc_signal: synchronize() at exit (run by the exit runner) failed (RuntimeError: %s); "
+tc_signal/src/bindings.cpp:552:      std::fprintf(stderr, "tc_signal: synchronize() at exit (run by the exit runner) failed (%s)\n", e.what());
+tc_signal/src/bindings.cpp:578:PyObject* raw_exit_report_written(PyObject*, PyObject*) {
+tc_signal/src/bindings.cpp:586:    "_exit_close_admission(first_diag_s)\n\n"
+tc_signal/src/bindings.cpp:598:PyMethodDef kExitCloseDef = {"_exit_close_admission",
+tc_signal/src/bindings.cpp:599:                             reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)(void)>(&raw_exit_close_admission)),
+tc_signal/src/bindings.cpp:602:    "_exit_hook_runner(hook)\n\n"
+tc_signal/src/bindings.cpp:603:    "P1T-FIX7 (V7-01): what tc_signal registers with atexit, as atexit.register(_exit_hook_runner, "
+tc_signal/src/bindings.cpp:604:    "_release_pending_at_exit). Calls hook(); if the hook raises (for example a KeyboardInterrupt delivered at its "
+tc_signal/src/bindings.cpp:610:    "writing (_exit_report_written), falling back to an allocation-free summary (count and first record) when the "
+tc_signal/src/bindings.cpp:615:    "atexit.unregister(_exit_hook_runner).";
+tc_signal/src/bindings.cpp:617:    "_exit_report_written()\n\n"
+tc_signal/src/bindings.cpp:621:PyMethodDef kExitReportWrittenDef = {"_exit_report_written", &raw_exit_report_written, METH_NOARGS,
+tc_signal/src/bindings.cpp:623:PyMethodDef kExitRunnerDef = {"_exit_hook_runner", reinterpret_cast<PyCFunction>(&raw_exit_hook_runner), METH_O,
+tc_signal/src/bindings.cpp:753:        synchronize_and_release_all();
+tc_signal/src/bindings.cpp:771:  // (tc_signal/__init__.py _release_pending_at_exit) after its final synchronize(). Not an API for other callers.
+tc_signal/src/bindings.cpp:772:  // P1T-FIX6: a raw CPython function (raw_exit_close_admission, above the module): nothing on this stack owns a Python object
+tc_signal/src/bindings.cpp:774:  m.add_object("_exit_close_admission",
+tc_signal/src/bindings.cpp:776:  // P1T-FIX7 (V7-01): the atexit runner (raw_exit_hook_runner) and the default diagnostic delay, exported so the Python
+tc_signal/src/bindings.cpp:778:  m.add_object("_exit_hook_runner",
+tc_signal/src/bindings.cpp:780:  m.add_object("_exit_report_written",  // P1T-FIX8 (V8-02)
+tc_signal/tests/test_eng9b_exit.py:17:LINE = 'tc_signal: synchronize() at exit failed (RuntimeError'
+tc_signal/tests/test_fix8_findings.py:154:  m.def("synchronize", &tcs::synchronize_and_release_all);
+tc_signal/tests/test_fix8_findings.py:344:C._exit_hook_runner(hook)
+tc_signal/tests/test_fix8_findings.py:458:    assert 'tc_signal: synchronize() at exit failed (RuntimeError: ' in r.stderr, r.stderr
+tc_signal/tests/test_fix8_findings.py:631:C._exit_hook_runner(hook)
+scripts/eng8h_catalogue_eng5.py:108:        "_dlpack_release_stats", "_dlpack_raise_unraisable", "_dlpack_begin_shutdown", "_dlpack_exit_hook_runner",
+scripts/eng8h_catalogue_eng5.py:109:        "_dlpack_exit_report_written", "_dlpack_test_fail_exit_report", "bp_source_pin", "bp_wall_begin",
+scripts/eng5s_catalogue.py:111:        "_dlpack_release_stats", "_dlpack_raise_unraisable", "_dlpack_begin_shutdown", "_dlpack_exit_hook_runner",
+scripts/eng5s_catalogue.py:112:        "_dlpack_exit_report_written", "_dlpack_test_fail_exit_report", "bp_source_pin", "bp_wall_begin",
+scripts/eng9b_tcsig.py:20:LINE = "tc_signal: synchronize() at exit failed (RuntimeError"
+scripts/eng9b_build.py:55:             "        const CallArgs c(\"synchronize\", a, k, {});\n        (void)c;\n        synchronize_and_release_all();\n",
+scripts/eng9b_build.py:58:             "        exit_note_absent_device(absent_device_code());\n        synchronize_and_release_all();\n")],
+scripts/eng9b_gb0.py:22:    ("tc_signal/tc_signal/__init__.py", 332, 334, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:26:    ("tc_signal/tests/test_fix2_findings.py", 155, 155, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:27:    ("tc_signal/tests/test_fix7_findings.py", 292, 292, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:28:    ("tc_signal/tests/test_fix7_findings.py", 303, 303, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:29:    ("tc_signal/tests/test_fix7_findings.py", 356, 356, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:30:    ("tc_signal/tests/test_fix7_findings.py", 545, 545, "synchronize() at exit failed"),
+scripts/eng9b_gb0.py:31:    ("tc_signal/tests/test_fix8_findings.py", 458, 458, "synchronize() at exit failed"),
