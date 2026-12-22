@@ -277,7 +277,9 @@ void register_lstm(py::module_& m) {
       "lstm_cublas_config",
       [](py::args a, py::kwargs k) {
         const CallArgs c("lstm_cublas_config", a, k, {{"device", false}});
-        LstmCublasConfig cfg = lstm_cublas_config(c.given(0) ? arg_int32(c, 0) : 0);
+        const int device = c.given(0) ? arg_int32(c, 0) : 0;
+        mark_device_requested();
+        LstmCublasConfig cfg = lstm_cublas_config(device);
         py::dict d;
         d["math_mode"] = cfg.math_mode;
         d["atomics_mode"] = cfg.atomics_mode;

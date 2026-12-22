@@ -233,6 +233,7 @@ void drain_completed() noexcept;
 // Python RuntimeError exists, so a MemoryError while reporting loses nothing (the next call raises it once). Raises
 // RuntimeError as a captured py::error_already_set (a std::exception). GIL held.
 void synchronize_and_release_all();
+void exit_synchronize_and_release_all();
 // P1T-FIX5 (V5-01): the exit side of the release lifecycle, called by tc_signal's atexit hook with the GIL held. Closes
 // admission for good (from here on every producer deleter call and capsule drop is deliberately leaked without entering
 // Python, and every producer __dlpack__ callback is refused), then waits, GIL released and with NO time bound, until no
@@ -268,6 +269,9 @@ void exit_log_unreported() noexcept;
 void exit_runner_window(bool open) noexcept;
 void exit_report_written() noexcept;
 void exit_log_unwritten_report() noexcept;
+bool device_requested() noexcept;
+void mark_device_requested() noexcept;
+void exit_note_absent_device(int cuda_error) noexcept;
 // Counters of the pending list (tests, G4 high-water mark), plus the P1T-FIX2 counters (deleter_exceptions,
 // push_alloc_failures, event_recycle_failures, release_errors, unreported_release_errors) and the P1T-FIX3 V3-02 ones
 // (bytes_saturated: the byte total is pinned at INT64_MAX until the list empties; bytes_saturations: times that

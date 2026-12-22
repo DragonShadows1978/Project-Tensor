@@ -1,0 +1,252 @@
+{
+ "written_utc": "2026-12-21T07:43:54.833797+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng9b_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng9b_gpu_verdict.py   (GB3, GB4 with mT1, GB8 -> artifacts/eng9b/GPU_VERDICT.json)"
+ ],
+ "order": "gb3 and gb4 first; then gpu_B_01.. and gpu_E_01.. alternately until both series are complete; later parts print 'already complete'; if 5 parts do not complete a series, the lead adds gpu_<arm>_06.. with the same command shape (recorded in LEAD_RUN_ADDED.json)",
+ "retry": "forge exit 75 (lease not taken) and only for a line with no RESULT.json: move artifacts/eng9b/gpu/<line>/ to artifacts/eng9b/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "mutants": "mT1 (Build MT1) runs inside gb4; no other mutant runs on a GPU",
+ "lines": {
+  "gb3": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GB3",
+   "builds": [
+    "B",
+    "E"
+   ],
+   "expect": "E: each apa_gemm_selective_* entry refuses row0 = 2^63-1 (causal, bf16 [1,1,1,4]) with the exact existing message; on B and E, the in-range causal and the non-causal call at bf16 [1,1,1,4] and at q [1,2,4,8] k/v [1,1,8,8] (Lq 8, row0 4) return outputs of equal dtype and shape, bitwise equal on same-width unsigned views; inputs and each row's largest output nonzero and non-constant (L19)",
+   "estimate_s": "under 60 (two children, 15 small calls each)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9b-gb3 -- timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb3",
+   "write_once": [
+    "artifacts/eng9b/gpu/gb3/",
+    "/tmp/eng9b_tmp/gpu/ (child scratch)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gb3"
+  },
+  "gb4": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GB4 with mutant mT1",
+   "builds": [
+    "E",
+    "MT1",
+    "B"
+   ],
+   "expect": "ported test_int4_linear.py 3 passed on E; the base file 3 passed on MT1 (mT1 survives) and on B; the ported file fails on MT1 (mT1 killed); the mT1 marker on stderr in both MT1 rows; E's int4_dequant equals D1 bitwise, nonzero and non-constant (L19)",
+   "estimate_s": "under 90 (four pytest children of 3 tests each, two int4 children)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9b-gb4 -- timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb4",
+   "write_once": [
+    "artifacts/eng9b/gpu/gb4/",
+    "/tmp/eng9b_tmp/gpu/ (child scratch)",
+    "/tmp/eng9b_pt/gb4_<row>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gb4"
+  },
+  "gpu_B_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "B",
+    "SB"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_B (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_B_01 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_01",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_B_01/",
+    "artifacts/eng9b/suite/gpu_B/part_<n>/",
+    "/tmp/eng9b_pt/gpu_B_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_B (suite tree, rebuilt from git and checked against TREE_B.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_B_01"
+  },
+  "gpu_B_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "B",
+    "SB"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_B (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_B_02 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_02",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_B_02/",
+    "artifacts/eng9b/suite/gpu_B/part_<n>/",
+    "/tmp/eng9b_pt/gpu_B_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_B (suite tree, rebuilt from git and checked against TREE_B.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_B_02"
+  },
+  "gpu_B_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "B",
+    "SB"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_B (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_B_03 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_03",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_B_03/",
+    "artifacts/eng9b/suite/gpu_B/part_<n>/",
+    "/tmp/eng9b_pt/gpu_B_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_B (suite tree, rebuilt from git and checked against TREE_B.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_B_03"
+  },
+  "gpu_B_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "B",
+    "SB"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_B (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_B_04 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_04",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_B_04/",
+    "artifacts/eng9b/suite/gpu_B/part_<n>/",
+    "/tmp/eng9b_pt/gpu_B_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_B (suite tree, rebuilt from git and checked against TREE_B.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_B_04"
+  },
+  "gpu_B_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "B",
+    "SB"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_B (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_B_05 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_B_05",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_B_05/",
+    "artifacts/eng9b/suite/gpu_B/part_<n>/",
+    "/tmp/eng9b_pt/gpu_B_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_B (suite tree, rebuilt from git and checked against TREE_B.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_B_05"
+  },
+  "gpu_E_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "E",
+    "SE"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_E (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_E_01 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_01",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_E_01/",
+    "artifacts/eng9b/suite/gpu_E/part_<n>/",
+    "/tmp/eng9b_pt/gpu_E_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_E (suite tree, rebuilt from git and checked against TREE_E.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_E_01"
+  },
+  "gpu_E_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "E",
+    "SE"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_E (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_E_02 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_02",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_E_02/",
+    "artifacts/eng9b/suite/gpu_E/part_<n>/",
+    "/tmp/eng9b_pt/gpu_E_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_E (suite tree, rebuilt from git and checked against TREE_E.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_E_02"
+  },
+  "gpu_E_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "E",
+    "SE"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_E (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_E_03 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_03",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_E_03/",
+    "artifacts/eng9b/suite/gpu_E/part_<n>/",
+    "/tmp/eng9b_pt/gpu_E_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_E (suite tree, rebuilt from git and checked against TREE_E.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_E_03"
+  },
+  "gpu_E_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "E",
+    "SE"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_E (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_E_04 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_04",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_E_04/",
+    "artifacts/eng9b/suite/gpu_E/part_<n>/",
+    "/tmp/eng9b_pt/gpu_E_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_E (suite tree, rebuilt from git and checked against TREE_E.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_E_04"
+  },
+  "gpu_E_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GB8",
+   "builds": [
+    "E",
+    "SE"
+   ],
+   "expect": "one budgeted part (200 s) of series gpu_E (tensor_cuda/tests, tests, tc_signal/tests; lane gpu); a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (ENG8-M1 r2's gpu_P2 parts at the same budget; tc_signal/tests added)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9b-gpu_E_05 -- timeout 500s python3 -B -P scripts/eng9b_gpu_step.py gpu_E_05",
+   "write_once": [
+    "artifacts/eng9b/gpu/gpu_E_05/",
+    "artifacts/eng9b/suite/gpu_E/part_<n>/",
+    "/tmp/eng9b_pt/gpu_E_<n>/ (pytest basetemp)",
+    "/tmp/eng9b_tree_E (suite tree, rebuilt from git and checked against TREE_E.json)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9b_gpu_line.py preflight gpu_E_05"
+  }
+ }
+}

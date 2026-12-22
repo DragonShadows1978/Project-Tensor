@@ -104,7 +104,8 @@ SbShape validate(const NDArray& q, const NDArray& k, const NDArray* v,
     throw std::runtime_error(std::string(name) + " requires D divisible by 4 for INT8 cuBLASLt");
   int64_t full_lq = Lq > 0 ? Lq : L;
   if (is_causal) {
-    if (S < full_lq || row0 < 0 || row0 + L > full_lq)
+    // ENG9B R-N1. Prior art: CERT C INT32-C. Taken: the bound rearranged so no intermediate leaves int64.
+    if (S < full_lq || row0 < 0 || row0 > full_lq - L)
       throw std::runtime_error(std::string(name) +
                                " invalid bottom-right causal Lq/row0 bounds");
   } else if (window > 0) {
@@ -675,7 +676,7 @@ NDArray apa_gemm_selective_attention(
     cs.L = lc;
     cs.rows = s.B * s.H * lc;
     cs.M = s.group * lc;
-    const int64_t chunk_row0 = row0 + q0;
+    const int64_t chunk_row0 = is_causal ? row0 + q0 : 0;
     BulkState x = make_bulk(qchunk, k, scale, zthr, is_causal, chunk_row0,
                             window, cs, use_kcodes, use_kscales);
     const unsigned long long chunk_valid =

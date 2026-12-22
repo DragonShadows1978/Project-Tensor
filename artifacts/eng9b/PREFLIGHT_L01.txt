@@ -1,0 +1,16 @@
+ENG9-B preflight (L01), 2026-12-21T02:43:00.830360-05:00
+HEAD 885ad380c
+$ /usr/local/cuda-12.6/bin/nvcc --version -> rc 0: nvcc: NVIDIA (R) Cuda compiler driver | Build cuda_12.6.r12.6/compiler.35059454_0
+$ gcc --version -> rc 0: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 | warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+$ cmake --version -> rc 0: cmake version 3.28.3 | CMake suite maintained and supported by Kitware (kitware.com/cmake).
+$ strace --version -> rc 0: strace -- version 6.8 | Optional features enabled: stack-trace=libunwind stack-demangle m32-mpers mx32-mpers
+$ bwrap --version -> rc 0: bubblewrap 0.9.0
+$ python3 --version -> rc 0: Python 3.12.3
+$ git --version -> rc 0: git version 2.43.0
+no-op $ gcc -fsanitize=signed-integer-overflow -o /tmp/eng9b_scratch/noop_ub /tmp/eng9b_scratch/noop.c -> rc 0
+no-op $ /tmp/eng9b_scratch/noop_ub -> rc 0
+no-op $ strace -f -o /tmp/eng9b_scratch/noop.strace true -> rc 0
+no-op $ cmake -E true -> rc 0
+UBSan runtime: libubsan.so.1 => /lib/x86_64-linux-gnu/libubsan.so.1 (0x00007c6390600000)
+no-op $ nvcc -x cu -E (preprocess only) -> rc 0
+stand-in no-op row: artifacts/eng9b/rows/ROWS_E.json apa_gemm_selective_attention:i1:ctl_one_L1 (refused, 0 CUDA calls)

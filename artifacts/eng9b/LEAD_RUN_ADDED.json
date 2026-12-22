@@ -1,0 +1,23 @@
+{
+ "rule": "L175: a finding that only moves a case to the lead is recorded here with a static witness; the seat continued",
+ "items": [
+  {
+   "id": "LRA-1",
+   "what": "forge-gpu-run dry runs return 78 for all 18 lines, but the governor reports state 'halted', window_end null, budget 0 and would_start false, so the L79 check 'dry-run budget 540 >= min' cannot be shown now",
+   "witness": "artifacts/eng9b/gpu_dry/*.json dry_run_json",
+   "lead_action": "re-run python3 -B -P scripts/eng9b_gpu_line.py dry <line> inside the GPU window (moving gpu_dry/<line>.json aside) or check the budget at run time"
+  },
+  {
+   "id": "LRA-2",
+   "what": "no recorded GPU run time exists for tc_signal/tests at a 200 s budget; 3 parts per arm are staged (tcs_<arm>_01..03); 5 core parts per arm (gpu_<arm>_01..05) against ENG8-M1 r2's 3 parts for 7,094 IDs",
+   "witness": "artifacts/eng9b/GPU_LINES.json lines tcs_*, gpu_*; artifacts/eng8m1/r2/suite/gpu_P2/progress.json parts 3",
+   "lead_action": "if a series is incomplete after its staged parts, add the next part number with the same command shape"
+  },
+  {
+   "id": "LRA-3",
+   "what": "GB3, GB4 (with mT1) and GB8 are GPU-only by the order; the seat ran their plumbing on the CPU (HOST_PROOF.json, LEASE_SIDE.json, VERDICT_FIXTURES.json)",
+   "witness": "order 'CPU and GPU lines'",
+   "lead_action": "run the 18 staged lines, then python3 -B -P scripts/eng9b_gpu_verdict.py"
+  }
+ ]
+}

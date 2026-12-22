@@ -243,6 +243,15 @@ def synchronize():
 # knob uses the default below and the close and the wait still happen (stderr says the default was used). Initial value:
 # the native default (src/tuning.h kExitDiagDefaultS), so the two cannot drift apart.
 _RELEASE_EXIT_DIAG_S = _C._RELEASE_EXIT_DIAG_DEFAULT_S
+_SYNCHRONIZE = _C.synchronize
+
+
+def _exit_release(C):
+    """The exit hook's release: _C._exit_synchronize, or the replacement when `C.synchronize` is not tc_signal's own."""
+    release = C.synchronize
+    if release is _SYNCHRONIZE:
+        release = C._exit_synchronize
+    release()
 
 
 def _release_pending_at_exit():
@@ -309,7 +318,7 @@ def _release_pending_at_exit():
     missing = False
     sync_error = close_error = result = None
     try:
-        C.synchronize()
+        _exit_release(C)
     except Exception as e:  # noqa: BLE001  (logged after the close, below)
         sync_error = e
     finally:
@@ -325,7 +334,7 @@ def _release_pending_at_exit():
     lines = []
     if isinstance(sync_error, MemoryError):
         try:
-            C.synchronize()  # the failures V6-03 kept when the first message could not be allocated
+            _exit_release(C)  # the failures V6-03 kept when the first message could not be allocated
         except Exception as e:  # noqa: BLE001
             lines.append(f'tc_signal: synchronize() at exit, called again after the close to report what the '
                          f'MemoryError hid, raised {type(e).__name__}: {e}')
