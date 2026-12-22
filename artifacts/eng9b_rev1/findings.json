@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ENG9B-REV1-F01",
+    "severity": "MAJOR",
+    "file": "tc_signal/src/dlpack_operand.cpp",
+    "line": 2180,
+    "summary": "Public tc_signal.synchronize() returns None (success) instead of raising RuntimeError with no CUDA device when called concurrently (e.g., from a daemon thread) or re-entrantly while ExitDeviceWaitWindow is open (g_in_exit_runner == true) and g_device_requested is still false, violating Ruling R-S1 (a) and P1T-FIX2 N1.",
+    "producing_path": "Process with CUDA_VISIBLE_DEVICES=99 and import tc_signal (no prior tc_signal op called): (a) a running threading.Thread(..., daemon=True) calls public tc_signal.synchronize() during interpreter exit while atexit runs _C._exit_hook_runner(_release_pending_at_exit) across Python bytecodes / GIL switches; or (b) a re-entrant Python callback during _release_pending_at_exit (such as a sys.stderr stream wrapper) calls public tc_signal.synchronize(). Because g_in_exit_runner is a process-wide atomic set to true for the entire ExitDeviceWaitWindow scope (tc_signal/src/bindings.cpp:483), synchronize_and_release_all() skips g_device_requested.store(true) (:2180), satisfies exit_quiet_absent_device(st) (:2107, :2194), clears the cudaErrorNoDevice record, and returns None.",
+    "evidence": "CPU probe /tmp/eng9brev1_scratch/probe_tcs_exit.py against tc_signal/build-eng9b/SE/pkg (CUDA_VISIBLE_DEVICES=99): p2a_daemon exited 0 with stdout 'DAEMON_SYNC_RETURNED_NONE\\n' and stderr ''; p2b_reentrant exited 0 with stdout 'PUBLIC_SYNC_DURING_EXIT_RETURNED=None\\n'. Source: tc_signal/src/dlpack_operand.cpp:2107-2120, 2180, 2194-2197; tc_signal/src/bindings.cpp:480-488."
+  },
+  {
+    "id": "ENG9B-REV1-F02",
+    "severity": "MINOR",
+    "file": "tc_signal/src/bindings.cpp",
+    "line": 466,
+    "summary": "absent_device_code() runs before synchronize_and_release_all() peeks the thread's CUDA last-error slot: when a pre-existing non-NoDevice error sits in the slot (before != cudaSuccess && before != e) and cudaGetDeviceCount(&n) fails with cudaErrorNoDevice (or cudaErrorInsufficientDriver with driver version 0), cudaGetDeviceCount overwrites the slot with e, defeating dlpack_operand.cpp:2115 (st.prior_error != code) and silently erasing the pre-existing error at exit; when before == cudaSuccess, early returns at :470 and :473 also leave e unconsumed in the slot if the hook does not call synchronize().",
+    "producing_path": "(a) Thread has a pre-existing non-NoDevice error (e.g., cudaErrorInvalidValue = 1) in the CUDA runtime's per-thread last-error slot (under LD_PRELOAD runtime interposition such as eng8_fakert.so / fault-injection shims, or if device visibility fails after an earlier runtime error), g_device_requested == false, and interpreter exit enters ExitDeviceWaitWindow -> absent_device_code() -> synchronize_and_release_all(). (b) _C._exit_hook_runner(hook) called with slot_before == 0 where hook returns or closes without calling C.synchronize(). (Limited reach on un-interposed libcudart.so.12 with CUDA_VISIBLE_DEVICES=99 from startup, where cudaPeekAtLastError() already permanently returns 100.)",
+    "evidence": "CPU probe /tmp/eng9brev1_scratch/probe_p4_all.py (LD_PRELOAD=eng8_fakert.so, CUDA_VISIBLE_DEVICES=99): slot_clobber_witness had slot_before_exit=1 (cudaErrorInvalidValue) and exited with stderr='' (error silently erased), whereas slot_clobber_control (explicit ts.synchronize() on the identical state) raised and reported 'cudaErrorInvalidValue: invalid argument'. CPU probe /tmp/eng9brev1_scratch/probe_tcs_exit.py p3b_slot_dirty: _C._exit_hook_runner(lambda: 'noop') left slot_before=0 -> slot_after=100. Source: tc_signal/src/bindings.cpp:466-484; tc_signal/src/dlpack_operand.cpp:2115, 2182-2186."
+  },
+  {
+    "id": "ENG9B-REV1-F03",
+    "severity": "MINOR",
+    "file": "tc_signal/src/bindings.cpp",
+    "line": 693,
+    "summary": "Device-touching entry points _conv_backward_config (omitted from the author's non-marking list despite running DeviceGuard, cublasCreate, 8 MiB cudaMalloc, and unchecked cudaFree in ~StrictGemm()), cublas_config, lstm_cublas_config, build_info, and Python conv1d_backward / conv_transpose1d_backward (_current_cuda_device() via ctypes, which does not consume cudaGetDevice's slot error) do not set g_device_requested = true; if throw_after_consuming hits std::bad_alloc (raising MemoryError while leaving the CUDA error in the slot per P1T-FIX8 sweep (k)), exit_quiet_absent_device silently clears the unconsumed error at exit.",
+    "producing_path": "Process with CUDA_VISIBLE_DEVICES=99 importing tc_signal and calling _tc_signal._conv_backward_config(0) (:693), cublas_config(0) (:716), build_info() (:730), lstm_cublas_config(0) (lstm_bindings.cpp:280), or tc_signal.conv1d_backward(x, w, dy) (_conv_backward.py:150-160, 235): g_device_requested stays false so exit remains quiet after a failed device request, and if throw_after_consuming (cuda_guard.h:59-64) throws std::bad_alloc (so the caller only sees MemoryError, never the CUDA error), the slot error left for exit synchronize() is cleared by exit_quiet_absent_device without being written.",
+    "evidence": "CPU probe /tmp/eng9brev1_scratch/probe_tcs_exit.py p3a_entries and p3c_conv_bwd (all five entry points raised RuntimeError on cudaGetDevice and exited with stderr='', confirming g_device_requested remained false; conversely fp32_divide_probe at bindings.cpp:364-365 does call drain_completed() and sets g_device_requested = true). Source: tc_signal/src/bindings.cpp:364-365, 693-743; tc_signal/src/conv_backward.cu:40-58, 291-296; tc_signal/src/cuda_guard.h:51-64; tc_signal/tc_signal/_conv_backward.py:150-160, 235."
+  },
+  {
+    "id": "ENG9B-REV1-F04",
+    "severity": "NIT",
+    "file": "tensor_cuda/tests/test_int4_linear.py",
+    "line": 9,
+    "summary": "Dangling docstring citations to artifacts/tx3_f1/INT4_CONTRACT.md (and test_int4_reference_cpu.py in int4_reference.py:78), carried over by the byte-for-byte port from 7a562b646 (R-T1 (a)); neither file exists in this tree.",
+    "producing_path": "Inspecting tensor_cuda/tests/test_int4_linear.py:9 or tensor_cuda/tests/int4_reference.py:4, 11, 16, 25, 78, 297, 417 at c89d32bf4 and resolving the cited paths.",
+    "evidence": "git -C ... ls-tree -r --name-only c89d32bf4 -- artifacts/tx3_f1 tensor_cuda/tests/test_int4_reference_cpu.py returned empty; both exist only on branch tx3-f1 (7a562b646)."
+  },
+  {
+    "id": "ENG9B-REV1-F05",
+    "severity": "NIT",
+    "file": "tc_signal/src/bindings.cpp",
+    "line": 466,
+    "summary": "Missing code-site Prior Art annotation on absent_device_code() (tc_signal/src/bindings.cpp:466) and exit_quiet_absent_device() (tc_signal/src/dlpack_operand.cpp:2107) for the no-device / driver-version-0 quiet rule (AGENTS.md Prior Art Directive requires code-site annotation; only tc_signal/tests/test_eng9b_exit.py:3-4 was annotated).",
+    "producing_path": "Static inspection of git diff b64eeb39d c89d32bf4 -- tc_signal/src against AGENTS.md's three-place Prior Art Directive.",
+    "evidence": "tc_signal/src/bindings.cpp:466-484 and tc_signal/src/dlpack_operand.cpp:1864-1877, 2107-2120 contain no Prior Art comment (compare tensor_cuda/src/gemm_apa.cu:107 and tensor_cuda/src/bwd_selftest.cpp:152-168)."
+  }
+]
