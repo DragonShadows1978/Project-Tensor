@@ -16,6 +16,7 @@
 // Prior art: see dlpack_operand.h (DLPack, Python array API stream protocol) and conv.cu (im2col, gather-form
 // ConvTranspose, ONNX semantics). The plan/run split is ours (no prior art known to me for this exact split; it is the
 // ordinary "query workspace size, then execute" pattern of cuDNN/cuBLASLt workspace APIs applied to DLPack operands).
+#include <cuda_runtime.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -462,8 +463,22 @@ double exit_diag_of_hook(PyObject* hook) {
   return v;
 }
 
+// Prior art: CUDA Runtime error model (cudaGetDeviceCount -> cudaErrorNoDevice); CPython atexit; P1T-FIX2 N1 (this
+// repo). No other prior art known to me.
+int absent_device_code() noexcept {
+  const cudaError_t before = cudaPeekAtLastError();
+  if (before != cudaSuccess && before != cudaErrorNoDevice && before != cudaErrorInsufficientDriver) return cudaSuccess;
+  int n = 0, v = -1;
+  const cudaError_t e = cudaGetDeviceCount(&n);
+  const bool absent = e == cudaErrorNoDevice ||
+                      (e == cudaErrorInsufficientDriver && cudaDriverGetVersion(&v) == cudaSuccess && v == 0);
+  if (before == cudaSuccess && e != cudaSuccess) cudaGetLastError();
+  return absent && (before == cudaSuccess || before == e) ? e : cudaSuccess;
+}
+
 struct ExitDeviceWaitWindow {
   explicit ExitDeviceWaitWindow(double first_diag_s) noexcept {
+    if (!device_requested()) exit_note_absent_device(absent_device_code());
     exit_device_waits_diagnosed(first_diag_s);
     exit_runner_window(true);  // P1T-FIX8 (V8-02): what synchronize() raises in here is kept until it is written
   }
@@ -522,7 +537,7 @@ PyObject* raw_exit_hook_runner(PyObject*, PyObject* hook) {
   PyErr_Fetch(&type, &value, &tb);  // keep the hook's exception
   if (exit_hook_closes() == closes_before) {
     try {
-      synchronize_and_release_all();  // may run producer deleters (admission is still open): the hook's step 1
+      exit_synchronize_and_release_all();  // may run producer deleters (admission is still open): the hook's step 1
     } catch (py::error_already_set& e) {
       // P1T-FIX8 (sweep (l)): no e.what() (it allocates inside a noexcept function). The RuntimeError's own text if it
       // can be read without allocating; otherwise its summary is written by exit_runner_last_reader below.
@@ -672,6 +687,7 @@ PYBIND11_MODULE(_tc_signal, m) {
         });
   m.def("_conv_backward_run", &conv_backward_run);
   m.def("_conv_backward_config", [](int device) {
+    mark_device_requested();
     const auto cfg = conv_backward_config(device);
     py::dict d;
     d["legacy_stream"] = cfg.legacy;
@@ -699,7 +715,9 @@ PYBIND11_MODULE(_tc_signal, m) {
       "cublas_config",
       [](py::args a, py::kwargs k) {
         const CallArgs c("cublas_config", a, k, {{"device", false}});
-        CublasConfig cfg = cublas_config(c.given(0) ? arg_int32(c, 0) : 0);
+        const int device = c.given(0) ? arg_int32(c, 0) : 0;
+        mark_device_requested();
+        CublasConfig cfg = cublas_config(device);
         py::dict d;
         d["math_mode"] = cfg.math_mode;
         d["atomics_mode"] = cfg.atomics_mode;
@@ -715,6 +733,7 @@ PYBIND11_MODULE(_tc_signal, m) {
       [](py::args a, py::kwargs k) {
         const CallArgs c("build_info", a, k, {});
         (void)c;
+        mark_device_requested();
         BuildInfo b = build_info();
         py::dict d;
         d["cudart_version"] = b.cudart_version;
@@ -742,6 +761,22 @@ PYBIND11_MODULE(_tc_signal, m) {
       "every consumed DLPack operand tc_signal still holds. RuntimeError if a device cannot synchronize (its "
       "operands are then deliberately leaked, never released early). P1T-FIX6 (V6-01): it never waits for another "
       "thread (a release already running on another thread finishes there).");
+  m.def(
+      "_exit_synchronize",
+      [](py::args a, py::kwargs k) {
+        const CallArgs c("_exit_synchronize", a, k, {});
+        (void)c;
+        exit_synchronize_and_release_all();
+      },
+      "_exit_synchronize()\n\nsynchronize() as tc_signal's exit hook calls it. Not an API for other callers.");
+  m.def(
+      "_mark_device_requested",
+      [](py::args a, py::kwargs k) {
+        const CallArgs c("_mark_device_requested", a, k, {});
+        (void)c;
+        mark_device_requested();
+      },
+      "_mark_device_requested()\n\nRecords that this process asked tc_signal for device work. Not an API for other callers.");
   m.def(
       "pending_stats",
       [](py::args a, py::kwargs k) {

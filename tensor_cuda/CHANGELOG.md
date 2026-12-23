@@ -497,3 +497,98 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - Measured: clean export 37 passed, 41 skipped, 0 failed; lab layout 78 passed with the ID set equal to the recorded 78;
   arm P in both lanes 170 IDs for the file, 0 outcome differences against Build J (166 passed, 4 skipped); HEAD's file in
   the empty lane had 3 failures, exactly the gf1_bwd_* rows. The diff is 25 added and 3 deleted lines in two files.
+
+## 2026-12-07 — SP4G-PIN2 (orders/SP4G_PIN2_TO_LAB.md; register item SP4G-HISTORICAL-PIN), commit: see git log
+- Four SP4G registration-preservation tests leave the production suite for the lab under TV1 round 2's rule R2 and
+  Amendment 2 rule A2.1, rule 2: a test that reads another project's code is retire-to-lab. They read
+  `GraftRepository/core/*.py` through `preserved()`/`verify_sources()`. They had failed on main since TV1 rewrote the
+  test file they pin.
+- The tests are `test_a3_registration_preservation_and_real_prefix_geometry`,
+  `test_a4_registration_preservation_and_transitive_gate`, `test_a5_propagation_ungated_and_registration_preserved` and
+  `test_a6_registration_preserved_and_literal_bound_failures_reported`. Each is AST-identical to `6010c96e` in
+  `artifacts/apa_sp4g/lab_test_test_apa_sp4g_a{3,4,5,6}.py`. The production files lose only those functions.
+- Default collection goes from 3895 to 3891 (the 35 existing collection errors are unchanged). The other 163 SP4G IDs
+  keep their outcomes. SP4G-PIN1's git-history pin route is superseded; its record is on branch `sp4gpin`.
+
+## 2026-12-21 — ENG9-A (orders/ENG9A_AUTOGRAD_FROZEN_AND_GRADMODE.md; Amendment A1 orders/ENG9A_A1_MA5_KILL_ROW.md), commit: 87dbcca16
+- Frozen operands no longer receive gradients (ENG-FROZEN-ACCUM). `accumulate_grad` adds a gradient only when the edge
+  from the running backward node was active at the forward and the operand still requires grad. A thread-local running
+  node, set by `backward_impl` around each closure and restored after a nested checkpoint backward, makes the check once,
+  centrally. Root seeding is unchanged (R-F1 = B, R-F2, R-F4).
+- Grad mode is per calling thread (ENG-GRADMODE-GLOBAL): a thread-local replaces the process-wide atomic, every new
+  thread starts with grad on, and the VJP-callback override stays on top. No Python API change (R-G1 to R-G4).
+- `tests/test_eng8h_host_guard.py:755` flips its assertion (R-F3). Lean pass on `autograd.cpp` and `autograd.h`: comments
+  removed, tokens identical with comments stripped.
+- New tests: `test_eng9a_autograd_state.py` (26 stand-in rows, 7 GPU-lane rows) and `test_eng9a_verdict_import.py`.
+- Measured (CPU, stand-in): GA1 19 of 19 and GA2 6 of 6 rows pass; GA7 6 of 6 mutants killed under A1-1 (mA5's registered
+  row never reached the mutated line, so A1 moved its kill to a new row); both CPU lanes show 34 differences against base
+  (7,089 to 7,123 IDs), all registered, 0 unexpected; clean export 96 passed, 10 skipped, 0 differences; GRAPA host
+  proof: 338 of 338 parameters have `.grad` and 0 of 4 frozen operands do (base: 2 of 4). GPU lines were staged, not run.
+
+## 2026-12-21 — ENG9-B (orders/ENG9B_ENGINE_BACKLOG_FIXES.md), commit: c89d32bf4
+- `src/gemm_apa.cu`: the causal row0 bound is `row0 > full_lq - L` (same message), so a row0 near INT64_MAX is refused
+  before any CUDA call; the query-chunk row0 is formed only on the causal path (`is_causal ? row0 + q0 : 0`). No
+  in-range result changes (R-N1, R-N2 (a)). Requirement: zero known engine defects.
+- `tests/test_int4_linear.py` replaced by tx3-f1's contract test (dequant bitwise against `RN16(RN32(s*q+z))`, a
+  composition identity, a derived bound), with its pure-NumPy `tests/int4_reference.py`, both byte for byte (R-T1 (a)).
+  `tensor_cuda/nn.py`: the stale GroupNorm reshape comment is removed, AST unchanged (R-G1).
+- New tests: `test_eng9b_row0.py` (12 rows) and `test_eng9b_verdict_import.py`. The tc_signal part of the round is in
+  `tc_signal/CHANGELOG.md`.
+- Measured (CPU, stand-in): GB1 43 checks pass, the new build refuses row0 2^63-1 and 2^63-2 with 0 CUDA calls where
+  base makes 26 calls; GB2 UBSan: base reports signed overflow at `gemm_apa.cu:678`, the new build runs clean; GB7 lane
+  99: 3,445 IDs on base, 3,461 on the new build, 16 differences, all registered, 0 unexpected; GB5: merging SP4G-PIN2
+  removes exactly the four a3 to a6 IDs and every other ID keeps its outcome; mutants mN1 to mN3 killed. GB3, GB4 (with
+  mutant mT1) and GB8 are GPU-only and were staged, not run.
+
+## 2026-12-21 — ENG9A-F1 (orders/ENG9A_F1_REV1_FIXES.md; Amendment A1 orders/ENG9A_F1_A1_CHECKPOINT_SNAPSHOT.md), commit: 06bb2a16f
+- R-F5 (ENG9A-REV1-F01): "still requires grad at backward" means at the start of that backward call. `backward_impl`
+  exposes the set of operands it found at entry through a thread-local, saved and restored around nested backward calls,
+  and `accumulate_grad` tests membership in that set instead of the live flag. A `requires_grad` change during a running
+  backward takes effect from the next backward call; no new refusal.
+- A1: `checkpoint_py`'s replay inputs and accumulate condition (`bindings.cpp`) use the same query, `in_running_backward`
+  (declared in `autograd.h`). Round 1 stopped at the R-F5 rail because checkpoint's closure read the live flag.
+- R-F6 (F02): mirror row `checkpoint_input_frozen_then_unfrozen` added to `test_eng9a_autograd_state.py`, no existing
+  assertion changed. R-F7 (F03): what-comments removed from `autograd.h` and the test docstring, parse identity checked.
+- New tests: `test_eng9a_f1_snapshot.py` (6 host value, 6 stand-in, 6 GPU-lane rows), `test_eng9a_f1_verdict_import.py`.
+- Measured (CPU, stand-in): GF1 12 of 12 CPU rows pass (9 fail on ENG9-A's build and on base); GF3 0 outcome changes over
+  170 IDs; both CPU lanes 7,123 to 7,144 IDs, 21 differences, all registered, 0 unexpected; GF6 4 of 4 mutants killed;
+  clean export 42 passed, 13 skipped, 0 differences. The mirror row was strengthened after the first runs (Deviation 2 of
+  the report). 8 GPU lines staged, not run.
+
+## 2026-12-21 — ENG9-C (orders/ENG9C_SAVED_REVISION_CHECK.md), commit: 5644b5df9
+- ENG-SAVED-VERSION: each op closure that reads storage a caller can write declares it as a saved slot at `from_op`
+  (`saved_input`, `saved_output`, `saved_aux`, each with a mask of the parents whose gradient reads it); `from_op` gains
+  a defaulted `SavedSlots` argument. A slot records its `Storage::revision` at the forward, only when a reading parent is
+  active at the forward (R-S1, R-S7, R-S10).
+- `backward_impl` checks every slot of a node just before that node's closure runs, inside the R-HG5 transactional
+  `try` (R-S9). A mismatch raises `RuntimeError`: `<op> backward: saved tensor <slot> was modified in place after the
+  forward (revision <r0>, now <r1>)` (R-S2). Files: `autograd.h`, `autograd.cpp`, `ops.cpp` (42 `from_op` sites, 40 closures).
+- Not covered: non-bumping writers (R-S3), leaf writes (R-S4), `nan_to_num` (R-S5), `attach_vjp` and `checkpoint`, which
+  keep their own checks (R-S6). No closure arithmetic changed. New tests: `test_eng9c_saved_revision.py`,
+  `test_eng9c_verdict_import.py` (121 new IDs).
+- Measured (CPU, stand-in): GC1 71 of 71 refusal rows raise the ruled text with leaf `.grad` handles unchanged; GC3
+  census 0 misses (base: 62 slot misses over 40 closures); both lanes 7,144 to 7,265 IDs, 121 differences, all
+  registered, 0 unexpected; clean export 118 passed, 3 skipped, 0 differences; mutants mC1 to mC8: 7 killed, mC5
+  equivalent (a revision only increases); GC9 host time median C/B 1.029 against a B/B null of 1.015, taken with the quiet
+  gate not met. The report flags the APA reader sets (all three parents) as a judgment call. 10 GPU lines staged.
+
+## 2026-12-21 — ENG9B-F1 (orders/ENG9B_F1_REV1_FIXES.md; Amendment A1 orders/ENG9B_F1_A1_AMENDMENT.md), commit: d95500a93
+- R-B4, A1-1 (F04): the int4 CPU tests are ported byte for byte from tx3-f1: `tests/test_int4_reference_cpu.py`,
+  `tests/int4_cases.py` and `artifacts/tx3_f1/INT4_CONTRACT.md`. Round 1 stopped at R-B4's rail because the test imports
+  `int4_cases.py`, absent here (without it `ModuleNotFoundError`, with it 79 passed); A1 added it to the port set.
+- New test: `tests/test_eng9b_f1_verdict_import.py`. No other `tensor_cuda` file changed; the product changes of the
+  round (F01 to F03, F05) are in `tc_signal/CHANGELOG.md`.
+- Measured (CPU): the new int4 CPU test passes standalone, 79 passed (GBF4).
+
+## 2026-12-22 — ENG9C-F1 (orders/ENG9C_F1_REV1_FIXES.md), commit: 3d22ee1fe
+- `apa_selective_train`'s saved slots name only the parents whose gradient term reads each storage, per backward variant
+  (R-C1, ENG9C-REV1 F01): `input 2` (v) has readers {0, 1}; `output` has readers {0, 1} and is declared on variants `d`,
+  `f`, `g1`, `g2` only. Writes that refused under ENG9-C and now complete: `v`, or the output, with only `v` active; the
+  output under `b` or `f_pass_a`. A writer to `v` with `q` or `k` active still refuses.
+- `from_op` reserves its slot vector before recording (R-C4, F03). Files: `ops.cpp` (two slot lists), `autograd.cpp` (one
+  line), `tests/test_eng9c_saved_revision.py`; no closure body, capture list, signature or Python file changed.
+- Tests: rows per APA variant and active set (14 must complete, 24 must refuse); 2 rows that change `requires_grad` after
+  the forward (R-C3, F02); the variant refusal row builds with `f` (R-C2); an unreferenced row handler removed (R-C5, F04).
+- Measured (CPU, stand-in): a kernel-source census gives the readers of all 7 variants (no variant's dV reads `vd` or
+  `out`); GCF3 0 misses, 0 extra slots; both lanes 7,265 to 7,305 IDs, 40 differences, all registered, 0 unexpected;
+  clean export 158 passed, 3 skipped, 0 differences; GCF6 10 of 10 mutants killed. 9 GPU lines staged, not run.

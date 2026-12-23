@@ -1,0 +1,22 @@
+--- /mnt/ForgeRealm/tmp/eng9cf1_src_D/tensor_cuda/src/autograd.cpp	2026-12-22 06:01:44.757346676 -0500
++++ /mnt/ForgeRealm/tmp/eng9cf1_mut/src/tensor_cuda/src/autograd.cpp	2026-12-22 06:24:09.646446652 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -164,8 +165,10 @@
+ // in backward_impl before the closure runs (unverified -- lead to check: "SavedVariable unpack version_counter").
+ void check_saved(const Variable& node) {
+   for (const auto& s : node.saved) {
++    const uint64_t recorded = s.data.revision();
++    std::fprintf(stderr, "ENG9CF1_MUTANT_LINE mC2\n");
+     const uint64_t now = s.data.revision();
+-    if (now != s.revision)
++    if (now != recorded)
+       throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+                                " was modified in place after the forward (revision " + std::to_string(s.revision) +
+                                ", now " + std::to_string(now) + ")");

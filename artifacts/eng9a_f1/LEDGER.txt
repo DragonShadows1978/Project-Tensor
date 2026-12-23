@@ -1,0 +1,44 @@
+ENG9A-F1 seat ledger (Claude Opus 5.5 Agent seat). Times UTC.
+- 09:00 L01 preflight: nvcc 12.6.85, gcc 13.3.0, cmake 3.28.3, a no-op each rc 0 -> preflight_L01.txt. B and E module
+  sha256 match the order (227d57a5..., 993b2a06...).
+- GF0 probes on B and E: scripts/eng9a_f1_probe.py -> GF0_PROBE_B_E.json (rerun with F in RAIL_PROBE_B_E_F.json).
+- R-F5 central change in tensor_cuda/src/autograd.cpp: thread-local running_backward (pointer to backward_impl's
+  traversal set "visited"), RAII RunningBackward saved and restored around each backward_impl; accumulate_grad tests
+  edge_active and membership in that set instead of the live requires_grad. Prior art: PyTorch engine GraphTask
+  exec_info and thread-local current GraphTask around reentrant backward (unverified -- lead to check; search terms
+  "PyTorch autograd engine GraphTask exec_info", "current_graph_task thread_local reentrant backward").
+- Export F: scripts/eng9a_f1_export.py (git archive 5e9732129 + overlay) -> build/EXPORT_F.json; build F:
+  scripts/eng9a_f1_build.py -> build/BUILD_F.json, module 9c6ab41364a9e652b8bdf8de21f95db30809bbfeb2ed49734eef46483465ed4c.
+- Probes on B, E, F -> RAIL_PROBE_B_E_F.json; verdict scripts/eng9a_f1_stop_verdict.py -> GF0_AND_RAIL_VERDICT.json:
+  GF0 PASS; R-F5 holds on F for the reviewer's three scenarios, the mirror row and the attach_vjp route; the checkpoint
+  route (trainable at entry, frozen in a callback before the checkpoint node) gives no gradient: rail hit.
+- 2026-12-21T09:07:32Z STOP (STOPPED.txt). Not done: GF1 to GF8, mutants, F02 row, F03 lean edits, GPU staging.
+
+Amendment A1 (orders/ENG9A_F1_A1_CHECKPOINT_SNAPSHOT.md, d2c43534d), resumed from the R-F5 rail stop.
+- bindings.cpp:210 and :235 (checkpoint_py) read in_running_backward() instead of the live flag; the query is declared
+  once in autograd.h:75 and defined in autograd.cpp:101; accumulate_grad (:121) uses it. Prior art for the snapshot:
+  PyTorch engine GraphTask exec_info / thread-local current GraphTask (unverified -- lead to check). PyTorch's reentrant
+  torch.utils.checkpoint reads requires_grad live when it detaches inputs at backward (unverified); ours reads the
+  running backward's entry set.
+- R-F7 lean: scripts/eng9a_f1_lean.py apply + check -> GF5_LEAN_CHECK.json PASS (base d2c43534d).
+- Tests: test_eng9a_autograd_state.py mirror row (R-F6) and one-line docstring; new test_eng9a_f1_snapshot.py (6 host,
+  6 stand-in, 6 GPU-lane rows) and test_eng9a_f1_verdict_import.py.
+- Build F (export of d2c43534d + overlay): 6220d493c508026509a9f45ba9b26cc8dc75bebd1e8a6459e5eb17ce5e86556b. The
+  stop round's diagnostic module (9c6ab413..., called F there) is kept as F0: build/BUILD_F0_diagnostic.json,
+  build/EXPORT_F0_diagnostic.json, F/module/*.so.F0_diagnostic.
+- 09:25:58 EXPECTED_CHANGES.json registered (21 new IDs; round 1's registrations carried for the gpu lane only)
+  before the first F test run.
+- Deviation: the first dev run's --basetemp parent /tmp/eng9af1_pt did not exist (setup error); created, re-run.
+- First F runs (GF1-GF3, GF4 both lanes, GF6) passed, but mF3's named row (the plain mirror row) passed on mF3:
+  after A1-3, a frozen-at-forward checkpoint input is outside the entry set, so :235 skips it before accumulate_grad
+  consults the running node. The mirror row body was strengthened (a second consumer of a, attach_vjp with a None
+  gradient, created after the unfreeze, puts a in the entry set); same ID, same expectations (B defined, F None).
+  First-run receipts moved to r1_superseded/; tree F rebuilt; GF1-GF3, GF4, GF6 re-run: all PASS.
+- GF6 builds ran stepwise (artifacts/eng9a_f1/mutants/stepwise_build.py) to keep each call under 600 s.
+- GF7: 8 lines staged, each dry run exits 78 (budget 540 >= min); lease side 8/8 exit 0 with RESULT.json;
+  host proof PASS (HOST_PROOF_VERDICT.json); name check PASS; verdict fixtures PASS; clean export PASS.
+- GF4_CLEAN_EXPORT.json's skip_when_absent string cites state :390 and snapshot :212; the right lines are
+  test_eng9a_autograd_state.py:271-272 and :392, test_eng9a_f1_snapshot.py:138-139 and :223 (receipt not edited).
+- GF8: the audit script's pre-existing list missed logs/eng9a_rev1_r1.log (review seat, mtime 08:45Z);
+  GF8_VERDICT.json re-reads by mtime: PASS.
+- 10:39 UTC: done; report is the final message.

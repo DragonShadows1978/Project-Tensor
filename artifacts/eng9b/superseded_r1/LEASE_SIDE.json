@@ -1,0 +1,128 @@
+{
+ "method": "ENG9-B L79 lease side (adapted from scripts/eng8m1r2_lease_side.py: lines, receipts and sealed folders changed): run\na staged line's sealed argv (the part after `forge-gpu-run --`) from the worktree root under `bwrap --dev-bind / /\n--dev /dev` (no NVIDIA device nodes), with a host-only forge-gpu-lease-check stand-in first on PATH (exit 0 only when\nno /dev/nvidia* node is visible), and tmpfs mounts over the line's sealed output folders so nothing lands in the\nworktree. CUDA_VISIBLE_DEVICES stays 99 (L58), so engine CUDA calls fail with no device and GPU-only tests skip; the\nrun shows the step's own plumbing (lease check, write-once dir, L103 checks, children, RESULT.json) end to end.\n\n  python3 -B -P scripts/eng9b_lease_side.py <line> [<line> ...]     -> artifacts/eng9b/LEASE_SIDE.json (merged)\n\nPrior art: bubblewrap (bwrap) namespaces; ENG5/ENG6/ENG8 lease-side runs (this repo). No other prior art known to me.\n",
+ "rows": {
+  "gb3": {
+   "result_summary": {
+    "kind": "GB3",
+    "series": null,
+    "runner_exit": null,
+    "runner_timeout_470s": null,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {
+    "B": {
+     "exit": 1,
+     "module_sha256": "60d420335f6dfc2902fae504590a2ff9176a3241c4131650c242b6a9420d32cc",
+     "stderr_tail": "sor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\", line 58, in <genexpr>\n    q, k, v = (tc._C.tensor(a, \"cuda\", False).astype(\"bfloat16\") for a in (qa, ka, va))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\n"
+    },
+    "E": {
+     "exit": 1,
+     "module_sha256": "2c362061f9928f070d45136a2a498d1cd52f77b503baef9b10da823ecefffa7a",
+     "stderr_tail": "_gpu_child.py\", line 44, in <genexpr>\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \"cuda\", False)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\n"
+    }
+   },
+   "gb4_rows": {},
+   "int4_children": {},
+   "sealed_argv": "timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb3",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T07:51:50.265215+00:00",
+   "end": "2026-12-21T07:51:53.321302+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "fa7a\",\n   \"exit\": 1,\n   \"stdout_tail\": \"\",\n   \"stderr_tail\": \"Traceback (most recent call last):\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 117, in <module>\\n    main()\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 108, in main\\n    rec = gb3(tc, out, sys.argv[4])\\n          ^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 44, in gb3\\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \\\"cuda\\\", False)\\n    ^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 44, in <genexpr>\\n    q, k, v = (tc._C.tensor(rng.standard_normal((1, 1, 1, 4)).astype(np.float32), \\\"cuda\\\", False)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\\n\"\n  }\n },\n \"end\": \"2026-12-21T07:51:53.274516+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu"
+  },
+  "gb4": {
+   "result_summary": {
+    "kind": "GB4 with mT1",
+    "series": null,
+    "runner_exit": null,
+    "runner_timeout_470s": null,
+    "CUDA_VISIBLE_DEVICES": "99"
+   },
+   "children": {},
+   "gb4_rows": {
+    "E_ported": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.74s"
+     ],
+     "module_sha256": "2c362061f9928f070d45136a2a498d1cd52f77b503baef9b10da823ecefffa7a",
+     "markers": []
+    },
+    "MT1_base": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 0.98s"
+     ],
+     "module_sha256": "79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079",
+     "markers": []
+    },
+    "MT1_ported": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 2.54s"
+     ],
+     "module_sha256": "79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079",
+     "markers": []
+    },
+    "B_base": {
+     "exit": 1,
+     "summary": [
+      "2 failed, 1 passed in 1.93s"
+     ],
+     "module_sha256": "60d420335f6dfc2902fae504590a2ff9176a3241c4131650c242b6a9420d32cc",
+     "markers": []
+    }
+   },
+   "int4_children": {
+    "E": {
+     "exit": 1,
+     "markers": []
+    },
+    "MT1": {
+     "exit": 1,
+     "markers": []
+    }
+   },
+   "sealed_argv": "timeout 300s python3 -B -P scripts/eng9b_gpu_step.py gb4",
+   "bwrap": [
+    "bwrap",
+    "--dev-bind",
+    "/",
+    "/",
+    "--dev",
+    "/dev",
+    "--chdir",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b",
+    "--tmpfs",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/artifacts/eng9b/gpu"
+   ],
+   "PATH_first": "/tmp/eng9b_tmp/leasebin",
+   "exit": 0,
+   "timeout_exit_124": false,
+   "start": "2026-12-21T07:51:53.321727+00:00",
+   "end": "2026-12-21T07:52:19.442129+00:00",
+   "result_json_present": true,
+   "nvidia_nodes_inside": "absent (--dev /dev)",
+   "stdout_tail": "6\": \"79bac0d7081076ba48ac1a6b85c8027b65eda0bf61afb79373e497960b1ff079\",\n   \"exit\": 1,\n   \"stderr_tail\": \"roject-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 117, in <module>\\n    main()\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 110, in main\\n    rec = int4(tc, out, sys.argv[4])\\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/scripts/eng9b_gpu_child.py\\\", line 89, in int4\\n    got = np.asarray(tc.int4_dequant(tc.tensor(packed, dtype=\\\"uint8\\\"), tc.tensor(scales, dtype=\\\"float16\\\"),\\n                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \\\"/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9b/tensor_cuda/build-eng9b/MT1/pkg/tensor_cuda/__init__.py\\\", line 75, in tensor\\n    return _C.tensor(arr, device, requires_grad)\\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nRuntimeError: cudaMalloc failed: no CUDA-capable device is detected\\n\",\n   \"markers\": []\n  }\n },\n \"end\": \"2026-12-21T07:52:18.908744+00:00\"\n}",
+   "stderr_tail": "",
+   "worktree_writes": "none: tmpfs over artifacts/eng9b/gpu"
+  }
+ }
+}

@@ -1,0 +1,19 @@
+--- /tmp/eng9c_src_C/tensor_cuda/src/autograd.cpp	2026-12-21 08:37:53.292793354 -0500
++++ /tmp/eng9c_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 09:00:59.171379693 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -218,7 +219,7 @@
+     for (size_t i = 0; i < parents.size() && i < 64; ++i)
+       if (parents[i].v && parents[i].v->requires_grad) active |= uint64_t{1} << i;
+     for (auto& s : saved)
+-      if (s.readers & active) {
++      if ((s.readers & active) || (std::fprintf(stderr, "ENG9C_MUTANT_LINE mC7\n"), true)) {
+         s.revision = s.data.revision();
+         v->saved.push_back(std::move(s));
+       }

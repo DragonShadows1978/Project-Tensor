@@ -1,0 +1,172 @@
+{
+ "written_utc": "2026-12-22T13:13:22.069305+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng9c_f1_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng9c_f1_gpu_verdict.py   (gf1_values, gf4_D, gf8_*, gpu_D -> artifacts/eng9c_f1/GPU_VERDICT.json)"
+ ],
+ "order": "gf1_values, gf4_D, gf8_voice, gf8_grapa; then gpu_D_01.. until series gpu_D is complete; later lines print 'already complete'. The reference is ENG9-C's complete series artifacts/eng9c/suite/gpu_C (module a060bd4a..., Build C); no new gpu_C series is staged",
+ "retry": "forge exit 75 (lease not taken): only a line with no RESULT.json under artifacts/eng9c_f1/gpu/<line>/; move that folder to artifacts/eng9c_f1/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "mutants": "none staged: no mutant build runs on a GPU",
+ "lines": {
+  "gf1_values": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 2147483648,
+   "gate": "gf1_values: APA gradients on the device against APA_READERS.json",
+   "expect": "child D: (a) q, k, kq frozen, v active: v.grad after a write to v between the forward and the backward equals the no-write v.grad bitwise, for all seven variants; (b) variants a, b, f_pass_a with q, k, v active: dQ, dK, dV after a write to out equal the no-write run's bitwise. Gated cells: one query row per head (each key gets one contribution, so the atomicAdd variants have no order to vary) for every variant, and six query rows for the owner-computed variants f, f_pass_a, g1, g2; six query rows on a, b, d are recorded only (atomicAdd order). Every gated cell's two no-write runs are equal. Child B (no saved-slot check): a write to each of q, k, kq, v, out changes only gradients APA_READERS.json lists as readers; a write to v changes dQ on every variant and a write to out changes dQ on d, f, g1, g2 (the compare sees a stale read). Operands and gradients nonzero and non-constant (R-F8), checked",
+   "estimate_s": "30 (two children, about 110 small forward and backward calls in all)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9cf1-gf1_values -- timeout 300s python3 -B -P scripts/eng9c_f1_gpu_step.py gf1_values",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gf1_values/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_gpu/gf1_values/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gf1_values",
+   "post_device_steps": [
+    "eng9c_f1_gpu_child.py compare() and L19 classes, driven under the stand-in in HOST_PROOF.json; eng9c_f1_gpu_verdict.py gf1, driven on fixtures in VERDICT_FIXTURES.json"
+   ]
+  },
+  "gf4_D": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GC4's GPU rows and test_eng9c_saved_revision.py's GPU rows on Build D",
+   "expect": "every test ID of test_checkpoint.py, test_bwd_r4_checkpoint_revision.py, test_bwd_r1_hook.py::test_gpu_actual_write_rejected, test_eng8a_gpu.py::test_gl3_nan_to_num_grad_after_inplace_write, every tensor_cuda/tests/test_eng9a_*.py file and test_eng9c_saved_revision.py's GPU rows passes on the GPU lane; every ID Build C's recorded gc4_C line holds has the same outcome on D",
+   "estimate_s": "20 (ENG9-C's gc4_C ran 17 s with two arms in T30)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9cf1-gf4_D -- timeout 300s python3 -B -P scripts/eng9c_f1_gpu_step.py gf4_D",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gf4_D/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_gpu/gf4_D/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gf4_D",
+   "post_device_steps": [
+    "eng9c_f1_gpu_verdict.py gf4 (driven on fixtures in VERDICT_FIXTURES.json); the step's child runs on the CPU lane in LEASE_SIDE.json"
+   ]
+  },
+  "gf8_voice": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 8589934592,
+   "gate": "Voice: wave_with_grad + loss_and_backward on HP1 LJ001-0004 / af_jessica",
+   "expect": "children B, D, B again: every gradient array of D equals B's bitwise (unsigned views after dtype and shape checks); L19 under R-F8 (one element: nonzero; two or more: nonzero and non-constant); B against B again shows the run-to-run floor; frozen cached weights have .grad None on D as on B; no refusal raised (every child exits 0)",
+   "estimate_s": "40 (ENG9-C's gc8_voice ran 31 s in T30)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9cf1-gf8_voice -- timeout 470s python3 -B -P scripts/eng9c_f1_gpu_step.py gf8_voice",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gf8_voice/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_gpu/gf8_voice/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gf8_voice",
+   "post_device_steps": [
+    "eng9c_f1_gpu_step.py compare_arrays (dtype, shape, unsigned views, L19 under R-F8) and eng9c_f1_gpu_verdict.py gf8, driven on fixtures in VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "gf8_grapa": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 10737418240,
+   "gate": "GRAPA: one training step of GRAPA_MLA(MLAConfig200)",
+   "expect": "children B, D, B again: every parameter's gradient of D equals B's bitwise; L19 under R-F8; B against B again shows the run-to-run floor; frozen operands have .grad None on D as on B; no refusal raised (every child exits 0)",
+   "estimate_s": "100 (ENG9-C's gc8_grapa ran 90 s in T30)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9cf1-gf8_grapa -- timeout 470s python3 -B -P scripts/eng9c_f1_gpu_step.py gf8_grapa",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gf8_grapa/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_gpu/gf8_grapa/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gf8_grapa",
+   "post_device_steps": [
+    "eng9c_f1_gpu_step.py compare_arrays (dtype, shape, unsigned views, L19 under R-F8) and eng9c_f1_gpu_verdict.py gf8, driven on fixtures in VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "gpu_D_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GPU suite per test ID, series gpu_D against ENG9-C's complete gpu_C series (module a060bd4a..., Build C) (scripts/eng9c_f1_compare.py, lane gpu, artifacts/eng9c_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_D; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 230 (ENG9-C's gpu_C series completed in 4 parts of at most 212 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9cf1-gpu_D_01 -- timeout 500s python3 -B -P scripts/eng9c_f1_gpu_step.py gpu_D_01",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gpu_D_01/",
+    "artifacts/eng9c_f1/suite/gpu_D/part_<n>/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_pt/gpu_D_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gpu_D_01",
+   "post_device_steps": [
+    "eng9c_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GCF5) and eng9c_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GCF5)"
+   ]
+  },
+  "gpu_D_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GPU suite per test ID, series gpu_D against ENG9-C's complete gpu_C series (module a060bd4a..., Build C) (scripts/eng9c_f1_compare.py, lane gpu, artifacts/eng9c_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_D; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 230 (ENG9-C's gpu_C series completed in 4 parts of at most 212 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9cf1-gpu_D_02 -- timeout 500s python3 -B -P scripts/eng9c_f1_gpu_step.py gpu_D_02",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gpu_D_02/",
+    "artifacts/eng9c_f1/suite/gpu_D/part_<n>/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_pt/gpu_D_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gpu_D_02",
+   "post_device_steps": [
+    "eng9c_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GCF5) and eng9c_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GCF5)"
+   ]
+  },
+  "gpu_D_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GPU suite per test ID, series gpu_D against ENG9-C's complete gpu_C series (module a060bd4a..., Build C) (scripts/eng9c_f1_compare.py, lane gpu, artifacts/eng9c_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_D; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 230 (ENG9-C's gpu_C series completed in 4 parts of at most 212 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9cf1-gpu_D_03 -- timeout 500s python3 -B -P scripts/eng9c_f1_gpu_step.py gpu_D_03",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gpu_D_03/",
+    "artifacts/eng9c_f1/suite/gpu_D/part_<n>/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_pt/gpu_D_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gpu_D_03",
+   "post_device_steps": [
+    "eng9c_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GCF5) and eng9c_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GCF5)"
+   ]
+  },
+  "gpu_D_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GPU suite per test ID, series gpu_D against ENG9-C's complete gpu_C series (module a060bd4a..., Build C) (scripts/eng9c_f1_compare.py, lane gpu, artifacts/eng9c_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_D; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 230 (ENG9-C's gpu_C series completed in 4 parts of at most 212 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9cf1-gpu_D_04 -- timeout 500s python3 -B -P scripts/eng9c_f1_gpu_step.py gpu_D_04",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gpu_D_04/",
+    "artifacts/eng9c_f1/suite/gpu_D/part_<n>/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_pt/gpu_D_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gpu_D_04",
+   "post_device_steps": [
+    "eng9c_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GCF5) and eng9c_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GCF5)"
+   ]
+  },
+  "gpu_D_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GPU suite per test ID, series gpu_D against ENG9-C's complete gpu_C series (module a060bd4a..., Build C) (scripts/eng9c_f1_compare.py, lane gpu, artifacts/eng9c_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_D; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 230 (ENG9-C's gpu_C series completed in 4 parts of at most 212 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9cf1-gpu_D_05 -- timeout 500s python3 -B -P scripts/eng9c_f1_gpu_step.py gpu_D_05",
+   "write_once": [
+    "artifacts/eng9c_f1/gpu/gpu_D_05/",
+    "artifacts/eng9c_f1/suite/gpu_D/part_<n>/",
+    "/mnt/ForgeRealm/tmp/eng9cf1_pt/gpu_D_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9c_f1_gpu_line.py preflight gpu_D_05",
+   "post_device_steps": [
+    "eng9c_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99/cpuempty series of GCF5) and eng9c_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GCF5)"
+   ]
+  }
+ }
+}

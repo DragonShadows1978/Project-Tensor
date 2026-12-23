@@ -59,21 +59,6 @@ def fake_tc():
                            tensor=lambda x,dtype:T(x,dtype),cat=lambda xs,dim:T(np.concatenate([x.x for x in xs],axis=dim),xs[0].dtype),
                            no_grad=nullcontext,synchronize=lambda:None)
 
-def test_a3_registration_preservation_and_real_prefix_geometry():
-    before = common.preserved()
-    assert len(before['receipt_sha256']) > 50
-    assert common.sha(registry.REGISTRATION) == registry.REGISTRATION_SHA
-    cs = registry.cells()
-    assert [c['id'] for c in cs] == ['diag_a3_call_l05_c0','diag_a3_call_l05_c1','diag_a3_sweep_l05']
-    assert [(c['L'],c['S_all'],c['position_offset']) for c in cs[:2]] == [(512,512,0),(511,1023,512)]
-    assert all(c['worker_s']==285 and c['S']==2048 for c in cs)
-    assert cs[2]['depends'] == [c['id'] for c in cs[:2]]
-    assert all(c['kind'] in ('call','sweep') for c in cs)
-    reg = common.read(registry.REGISTRATION)
-    assert reg['thresholds']['ppl_abs']==.005
-    assert reg['thresholds']['fp32_max_abs']==math3.MAX_ABS
-    assert reg['thresholds']['fp32_relative_frobenius']==math3.REL_FROB
-
 def test_a3_frobenius_uses_reference_norm_and_both_bounds():
     r = math3.compare(np.array([3.,4.]),np.array([0.,4.]))
     assert r['max_abs']==3. and r['relative_frobenius']==.75

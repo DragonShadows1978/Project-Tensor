@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="4.410" timestamp="2026-12-21T04:54:00.416478-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_eng9a_autograd_state" name="test_gradient_needs_active_edge_and_requires_grad_at_backward[checkpoint_input_frozen_then_unfrozen]" time="3.044"><failure message="AssertionError: {'grad': {'a': True, 'b': True}, 'grad_enabled_at_start': True, 'markers': [], 'outcome': 'ok', ...}&#10;assert {'a': True, 'b': True} == {'a': False, 'b': True}&#10;  &#10;  Omitting 1 identical items, use -vv to show&#10;  Differing items:&#10;  {'a': True} != {'a': False}&#10;  Use -v to get more diff">stand_in = '/tmp/eng9af1_pt/gates_mirror_on_B/eng9a_fakert0/eng8h_fakert.so'
+row = 'checkpoint_input_frozen_then_unfrozen', want = {'a': False, 'b': True}
+
+    @pytest.mark.parametrize("row,want", FLIPS, ids=[r for r, _ in FLIPS])
+    def test_gradient_needs_active_edge_and_requires_grad_at_backward(stand_in, row, want):
+        rec = run_row(stand_in, row)
+        assert rec["outcome"] == "ok", rec
+&gt;       assert rec["grad"] == want, rec
+E       AssertionError: {'grad': {'a': True, 'b': True}, 'grad_enabled_at_start': True, 'markers': [], 'outcome': 'ok', ...}
+E       assert {'a': True, 'b': True} == {'a': False, 'b': True}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'a': True} != {'a': False}
+E         Use -v to get more diff
+
+tensor_cuda/tests/test_eng9a_autograd_state.py:332: AssertionError</failure></testcase><testcase classname="tensor_cuda.tests.test_eng9a_f1_snapshot" name="test_stand_in_flag_change_in_a_running_backward_waits_for_the_next_call[s_mirror_also_used]" time="1.074"><failure message="AssertionError: {'grad': {'a': True, 'b': True}, 'markers': [], 'outcome': 'ok', 'requires_grad_after': {'a': True, 'b': True}, ...}&#10;assert {'a': True, 'b': True} == {'a': False, 'b': True}&#10;  &#10;  Omitting 1 identical items, use -vv to show&#10;  Differing items:&#10;  {'a': True} != {'a': False}&#10;  Use -v to get more diff">stand_in = '/tmp/eng9af1_pt/gates_mirror_on_B/eng9af1_fakert0/eng8h_fakert.so'
+row = 's_mirror_also_used', want = {'a': False, 'b': True}
+
+    @pytest.mark.parametrize("row,want", STAND_IN, ids=[r for r, _ in STAND_IN])
+    def test_stand_in_flag_change_in_a_running_backward_waits_for_the_next_call(stand_in, row, want):
+        rec = run_row(row, stand_in)
+        assert rec["outcome"] == "ok", rec
+&gt;       assert rec["grad"] == want, rec
+E       AssertionError: {'grad': {'a': True, 'b': True}, 'markers': [], 'outcome': 'ok', 'requires_grad_after': {'a': True, 'b': True}, ...}
+E       assert {'a': True, 'b': True} == {'a': False, 'b': True}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'a': True} != {'a': False}
+E         Use -v to get more diff
+
+tensor_cuda/tests/test_eng9a_f1_snapshot.py:197: AssertionError</failure></testcase></testsuite></testsuites>

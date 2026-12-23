@@ -1,0 +1,8 @@
+2026-12-21T09:07:32Z STOP at the order's R-F5 rail ("Stop and report if R-F5 needs a Python product change or a change to any closure").
+Receipt: artifacts/eng9a_f1/GF0_AND_RAIL_VERDICT.json (rows in artifacts/eng9a_f1/RAIL_PROBE_B_E_F.json).
+Row ckpt_freeze_then_single_branch_host: leaf a trainable at backward entry, frozen inside a VJP callback that runs
+before the checkpoint node, whose replay is a's only branch. R-F5 wants a.grad == [10.0, 20.0]; Build F (central
+entry snapshot, module 9c6ab413...) gives None, as B and E do. The same graph with an attach_vjp branch in place of the
+checkpoint (vjp_freeze_then_single_branch_host) gives [10.0, 20.0] on F. The checkpoint closure reads requires_grad live
+at backward time (tensor_cuda/src/bindings.cpp:210 replay inputs, :235 accumulation test); bindings.cpp is outside the
+writable set and the order forbids closure changes. Gates GF1 to GF8 not run.

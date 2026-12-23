@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="11" time="0.899" timestamp="2026-12-22T06:41:35.354184-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_refuses_changed_input[0]" time="0.006" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_refuses_changed_input[1]" time="0.001" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_refuses_mark_modified_without_value_change" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_unchanged_inputs_give_exact_gradients" time="0.011" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_gpu_checkpoint_refuses_inplace_fill" time="0.079"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">@gpu
+    def test_gpu_checkpoint_refuses_inplace_fill():
+&gt;       x = tc.tensor([2.0, -3.0, 5.0], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [2.0, -3.0, 5.0]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_gpu_checkpoint_refuses_optimizer_step" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">@gpu
+    def test_gpu_checkpoint_refuses_optimizer_step():
+&gt;       w = tc.tensor([0.5, -1.5, 2.0], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [0.5, -1.5, 2.0]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_gpu_checkpoint_unchanged_matches_plain_bitwise" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">@gpu
+    def test_gpu_checkpoint_unchanged_matches_plain_bitwise():
+        values = np.array([[0.75, -1.25, 2.5], [3.0, -0.5, 1.75]], dtype=np.float32)
+&gt;       seed = tc.tensor(np.array([[3.0, 2.0, -7.0], [1.0, -4.0, 0.5]], dtype=np.float32))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[ 3. ,  2. , -7. ],
+       [ 1. , -4. ,  0.5]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_refuses_fn_writing_its_own_input" time="0.009" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_accepts_fn_writing_a_fresh_tensor" time="0.002" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_closure_captured_tensor_is_outside_guard_documented_limit" time="0.001" /><testcase classname="tensor_cuda.tests.test_bwd_r4_checkpoint_revision" name="test_host_checkpoint_restores_grad_mode_after_invalid_replay_return" time="0.002" /></testsuite></testsuites>

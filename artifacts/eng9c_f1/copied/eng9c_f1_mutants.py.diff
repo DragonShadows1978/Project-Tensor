@@ -1,0 +1,263 @@
+--- scripts/eng9c_mutants.py
++++ scripts/eng9c_f1_mutants.py
+@@ -1,4 +1,4 @@
+-"""ENG9-C GC10 mutants: scripts/eng9a_f1_mutants.py with Build C's sources, mutants mC1 to mC8 and this round's rows."""
++"""ENG9C-F1 GCF6 mutants: scripts/eng9c_mutants.py on Build D's sources, with mCF1 to mCF3 and ENG9-C's mutants but mC5."""
+ # Prior art: mutation testing (DeMillo, Lipton and Sayward, 1978) as the house rules use it; ENG8, ENG9-A and ENG9A-F1
+ # mutant runners (this repo). No other prior art known to me.
+ import hashlib
+@@ -10,11 +10,12 @@
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+-SRC = "/tmp/eng9c_mut/src/tensor_cuda"
+-C_SRC = "/tmp/eng9c_src_C/tensor_cuda"
+-BUILD = os.path.join(ROOT, "tensor_cuda/build-eng9c/mut")
+-MODS = os.path.join(ROOT, "tensor_cuda/build-eng9c/mut_modules")
+-OUT = os.path.join(ROOT, "artifacts/eng9c/mutants")
++FR = "/mnt/ForgeRealm/tmp/eng9cf1_"
++SRC = FR + "mut/src/tensor_cuda"
++D_SRC = FR + "src_D/tensor_cuda"
++BUILD = os.path.join(ROOT, "tensor_cuda/build-eng9c-f1/mut")
++MODS = os.path.join(ROOT, "tensor_cuda/build-eng9c-f1/mut_modules")
++OUT = os.path.join(ROOT, "artifacts/eng9c_f1/mutants")
+ CPP = "src/autograd.cpp"
+ OPS = "src/ops.cpp"
+ HDR = "include/tc/autograd.h"
+@@ -24,6 +25,14 @@
+ REF = TEST + "::test_write_to_a_saved_slot_refuses_with_the_ruled_text"
+ CTL = TEST + "::test_reader_rule_decided_at_the_forward"
+ OTH = TEST + "::test_writes_outside_a_forward_backward_window_complete"
++CHG = TEST + "::test_requires_grad_change_after_the_forward_leaves_the_checked_slots"
++APA = TEST + "::test_apa_write_no_active_gradient_reads_completes"
++MARK = "ENG9CF1_MUTANT_LINE"
++VD = "saved_input(2, vd, {0, 1})"
++VD_DEFAULT = "       " + VD + "});\n"
++VD_B, VD_F = VD + "}\n", VD + ", saved_output(out, {0, 1})});\n"
++APA_COND = '        variant == "b" || variant == "f_pass_a"\n'
++CHECK_LOOP = "  for (const auto& s : node.saved) {\n"
+ CHECK_CALL = "        check_saved(*node);\n"
+ CMP = "    const uint64_t now = s.data.revision();\n    if (now != s.revision)\n"
+ READER = "      if (s.readers & active) {\n"
+@@ -33,10 +42,30 @@
+ 
+ 
+ def m(id_):
+-    return f'std::fprintf(stderr, "ENG9C_MUTANT_LINE {id_}\\n");'
++    return f'std::fprintf(stderr, "{MARK} {id_}\\n");'
++
++
++def vd2(mid, text):
++    return text.replace(VD, "saved_input(2, (" + m(mid)[:-1] + ", vd), {0, 1, 2})")
+ 
+ 
+ MUTANTS = {
++    "mCF1": {"what": "input 2 declared with reader 2 again (all three APA slot lists)",
++             "edits": {OPS: [(t, vd2("mCF1", t)) for t in (VD_DEFAULT, VD_B, VD_F)]},
++             "kill": APA + "[apa-a-v_active-input_2]", "row": "apa-a-v_active-input_2",
++             "also_run": APA + "[apa-f-v_active-input_2]"},
++    "mCF2": {"what": "output declared for every variant other than the default again",
++             "edits": {OPS: [(APA_COND, "        (" + m("mCF2")[:-1] + ", false)\n")]},
++             "kill": APA + "[apa-b-qkv_active-output]", "row": "apa-b-qkv_active-output",
++             "also_run": APA + "[apa-f_pass_a-qkv_active-output]"},
++    "mCF3": {"what": "the reader decision taken from live requires_grad at the backward",
++             "edits": {CPP: [(READER, "      if (true) {\n"),
++                             (CHECK_LOOP, "  uint64_t live = 0;\n  for (size_t i = 0; i < node.parents.size() && i < 64; ++i)\n"
++                                          "    if (node.parents[i]->requires_grad) live |= uint64_t{1} << i;\n"
++                                          "  if (!node.saved.empty()) " + m("mCF3") + "\n" + CHECK_LOOP +
++                                          "    if (!(s.readers & live)) continue;\n")]},
++             "kill": CHG + "[rs7_change-a_active_then_frozen]", "row": "rs7_change-a_active_then_frozen",
++             "also_run": CHG + "[rs7_change-a_frozen_then_active]"},
+     "mC1": {"what": "the check skipped in backward_impl",
+             "edits": {CPP: [(CHECK_CALL, "        " + m("mC1") + "\n")]},
+             "kill": REF + "[refuse-mul-input_1-scale]", "row": "refuse-mul-input_1-scale"},
+@@ -52,10 +81,6 @@
+             "edits": {OPS: [(EXP_SLOTS, "a.v->accumulate_grad(nmul(g, out)); },\n                         (" +
+                                         m("mC4")[:-1] + ", SavedSlots{}));\n")]},
+             "kill": REF + "[refuse-exp-output-scale]", "row": "refuse-exp-output-scale"},
+-    "mC5": {"what": "the compare is > instead of != (now > recorded)",
+-            "edits": {CPP: [(CMP, "    const uint64_t now = s.data.revision();\n    if (" + m("mC5")[:-1] +
+-                                  " && now > s.revision)\n")]},
+-            "kill": None, "row": "refuse-mul-input_1-scale", "equivalent_expected": True},
+     "mC6": {"what": "the check runs for a node whose grad is undefined",
+             "edits": {CPP: [(GRAD_BRANCH, "      if (!node->grad.defined() && !node->saved.empty()) " + m("mC6") + "\n"
+                                           "      check_saved(*node);\n      if (node->grad.defined()) {\n")]},
+@@ -93,8 +118,8 @@
+ 
+ 
+ def build(label):
+-    p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng9c_build.py"), label, SRC,
+-                        "--build-dir", BUILD, "--receipts", "artifacts/eng9c/mutants/build"], cwd=ROOT,
++    p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng9c_f1_build.py"), label, SRC,
++                        "--build-dir", BUILD, "--receipts", "artifacts/eng9c_f1/mutants/build"], cwd=ROOT,
+                        capture_output=True, text=True)
+     print(p.stdout[-400:], p.stderr[-400:], flush=True)
+     if p.returncode:
+@@ -106,7 +131,7 @@
+ 
+ 
+ def mutate(text, edits):
+-    text = text.replace(*INC) if INC[0] in text and "ENG9C_MUTANT_LINE" in "".join(n for _, n in edits) else text
++    text = text.replace(*INC) if INC[0] in text and MARK in "".join(n for _, n in edits) else text
+     for old, new in edits:
+         if text.count(old) != 1:
+             raise SystemExit(f"edit target not found once: {old!r}")
+@@ -116,13 +141,13 @@
+ 
+ def cmd_build():
+     if not os.path.exists(SRC):
+-        shutil.copytree(C_SRC, SRC, ignore=shutil.ignore_patterns("*.so", "__pycache__"))
+-    c_text = {f: open(os.path.join(C_SRC, f)).read() for f in FILES}
++        shutil.copytree(D_SRC, SRC, ignore=shutil.ignore_patterns("*.so", "__pycache__"))
++    c_text = {f: open(os.path.join(D_SRC, f)).read() for f in FILES}
+     os.makedirs(OUT, exist_ok=True)
+     only = sys.argv[2:] or list(MUTANTS)
+     path = os.path.join(OUT, "MUTANT_BUILDS.json")
+     rec = json.load(open(path)) if os.path.exists(path) else {
+-        "source": SRC, "build_dir": BUILD, "C_sha256": {f: hashlib.sha256(t.encode()).hexdigest() for f, t in c_text.items()},
++        "source": SRC, "build_dir": BUILD, "D_sha256": {f: hashlib.sha256(t.encode()).hexdigest() for f, t in c_text.items()},
+         "builds": {}}
+ 
+     def restore():
+@@ -142,13 +167,13 @@
+         for f, edits in spec["edits"].items():
+             target = os.path.join(SRC, f)
+             open(target, "w").write(mutate(c_text[f], edits))
+-            diffs.append(subprocess.run(["diff", "-u", os.path.join(C_SRC, f), target],
++            diffs.append(subprocess.run(["diff", "-u", os.path.join(D_SRC, f), target],
+                                         capture_output=True, text=True).stdout)
+         with open(os.path.join(OUT, f"{mid}.diff"), "w") as fh:
+             fh.write("".join(diffs))
+         rec["builds"][mid] = {"what": spec["what"], "files": list(spec["edits"]),
+                               "source_sha256": {f: sha(os.path.join(SRC, f)) for f in spec["edits"]},
+-                              "module_sha256": build(mid), "diff": f"artifacts/eng9c/mutants/{mid}.diff"}
++                              "module_sha256": build(mid), "diff": f"artifacts/eng9c_f1/mutants/{mid}.diff"}
+         json.dump(rec, open(path, "w"), indent=1)
+     restore()
+     if "restored" in only or set(MUTANTS) <= set(rec["builds"]):
+@@ -156,17 +181,17 @@
+         rec["builds"]["restored"] = {"module_sha256": restored,
+                                      "source_sha256": {f: sha(os.path.join(SRC, f)) for f in c_text}}
+         rec["restored_equals_control"] = restored == rec["builds"]["control"]["module_sha256"]
+-        rec["restored_sources_equal_C"] = rec["builds"]["restored"]["source_sha256"] == rec["C_sha256"]
++        rec["restored_sources_equal_D"] = rec["builds"]["restored"]["source_sha256"] == rec["D_sha256"]
+     json.dump(rec, open(path, "w"), indent=1)
+     print(json.dumps({k: v["module_sha256"][:12] for k, v in rec["builds"].items()}),
+           rec.get("restored_equals_control"))
+ 
+ 
+ def pkg_for(mid):
+-    pkg = f"/tmp/eng9c_mut/pkg_{mid}"
++    pkg = f"{FR}mut/pkg_{mid}"
+     dst = os.path.join(pkg, "tensor_cuda")
+     if not os.path.exists(dst):
+-        shutil.copytree(os.path.join(C_SRC, "tensor_cuda"), dst,
++        shutil.copytree(os.path.join(D_SRC, "tensor_cuda"), dst,
+                         ignore=shutil.ignore_patterns("*.so", "__pycache__"))
+     shutil.copy2(os.path.join(MODS, mid, SO), os.path.join(dst, SO))
+     return pkg
+@@ -174,26 +199,28 @@
+ 
+ def run_ids(mid, ids, label):
+     pkg = pkg_for(mid)
+-    tree = "/tmp/eng9c_tree_C"
+-    rec_dir = f"/tmp/eng9c_mut/rows_{mid}_{label}"
++    tree = FR + "src_D"
++    rec_dir = f"{FR}mut/rows_{mid}_{label}"
+     env = dict(os.environ, CUDA_VISIBLE_DEVICES="99", PYTHONPATH=pkg, PYTHONDONTWRITEBYTECODE="1",
+-               TMPDIR="/tmp/eng9c_tmp/mut", ENG9C_ROW_RECORD_DIR=rec_dir)
+-    os.makedirs("/tmp/eng9c_tmp/mut", exist_ok=True)
++               TMPDIR=FR + "tmp/mut", ENG9C_ROW_RECORD_DIR=rec_dir)
++    os.makedirs(FR + "tmp/mut", exist_ok=True)
++    os.makedirs(FR + "pt", exist_ok=True)
+     junit = os.path.join(OUT, f"junit_{mid}_{label}.xml")
+     p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "-rfE",
+-                        "--rootdir=" + tree, f"--basetemp=/tmp/eng9c_pt/mut_{mid}_{label}", "--junitxml=" + junit,
++                        "--rootdir=" + tree, f"--basetemp={FR}pt/mut_{mid}_{label}", "--junitxml=" + junit,
+                         *[os.path.join(tree, i) for i in ids]], cwd=tree, env=env, capture_output=True, text=True,
+                        timeout=900)
+     sys.path.insert(0, os.path.join(ROOT, "scripts"))
+-    from eng9c_gpu_step import junit_outcomes
++    from eng9c_f1_gpu_step import junit_outcomes
+     outs = junit_outcomes(junit) if os.path.exists(junit) else {}
+-    markers_proc = sorted({l.strip() for l in (p.stdout + p.stderr).splitlines() if l.startswith("ENG9C_MUTANT_LINE")})
++    markers_proc = sorted({l.strip() for l in (p.stdout + p.stderr).splitlines() if l.startswith(MARK)})
+     rows = {}
+     if os.path.isdir(rec_dir):
+         for n in sorted(os.listdir(rec_dir)):
+             r = json.load(open(os.path.join(rec_dir, n)))
+-            tail = {l.strip() for l in (r.get("stderr_tail") or "").splitlines() if l.startswith("ENG9C_MUTANT_LINE")}
+-            rows[n[:-5]] = {"markers": sorted(set(r["markers"]) | tail), "exit": r["exit"]}
++            tail = {l.strip() for l in (r.get("stderr_tail") or "").splitlines() if l.startswith(MARK)}
++            rows[n[:-5]] = {"markers": sorted(set(r["markers"]) | tail), "exit": r["exit"],
++                            "outcome": (r["record"] or {}).get("outcome"), "message": (r["record"] or {}).get("message")}
+     return {"ids": ids, "exit": p.returncode, "outcomes": outs, "markers_in_pytest_process": markers_proc,
+             "row_markers": rows, "module": os.path.join(pkg, "tensor_cuda", SO),
+             "module_sha256": sha(os.path.join(pkg, "tensor_cuda", SO)), "tail": p.stdout[-1500:]}
+@@ -201,44 +228,33 @@
+ 
+ def cmd_kill():
+     builds = json.load(open(os.path.join(OUT, "MUTANT_BUILDS.json")))["builds"]
+-    res = {"mutants": {}}
++    named = sorted({x for spec in MUTANTS.values() for x in (spec["kill"], spec.get("also_run")) if x})
++    ctl = run_ids("control", named, "named")
++    res = {"control": {"module_sha256": ctl["module_sha256"], "outcomes": ctl["outcomes"], "exit": ctl["exit"],
++                       "markers": sorted({x for r in ctl["row_markers"].values() for x in r["markers"]}),
++                       "ok": ctl["exit"] == 0 and all(ctl["outcomes"].get(n) == "passed" for n in named)},
++           "not_reapplied": {"mC5": "equivalent on C (GC10_MUTANTS.json, REV1 question 6); the order's table omits it"},
++           "mutants": {}}
+     for mid, spec in MUTANTS.items():
+-        full = run_ids(mid, [TEST], "full")
++        kill = run_ids(mid, [spec["kill"]], "kill")
++        outcome = kill["outcomes"].get(spec["kill"])
++        marker = f"{MARK} {mid}" in kill["row_markers"].get(spec["row"], {}).get("markers", [])
+         row = {"what": spec["what"], "module_sha256": builds[mid]["module_sha256"],
+-               "full_file_outcomes": full["outcomes"], "full_file_row_markers": full["row_markers"],
+-               "full_file_failed": sorted(k for k, v in full["outcomes"].items() if v != "passed" and v != "skipped")}
+-        if spec["kill"]:
+-            kill = run_ids(mid, [spec["kill"]], "kill")
+-            outcome = kill["outcomes"].get(spec["kill"])
+-            marker = f"ENG9C_MUTANT_LINE {mid}" in kill["row_markers"].get(spec["row"], {}).get("markers", [])
+-            row.update(module_matches_build=kill["module_sha256"] == builds[mid]["module_sha256"],
+-                       killing_row=spec["kill"], killing_row_outcome=outcome, marker_in_killing_row=marker,
+-                       killed_by_named_row=outcome == "failed" and marker, kill_run=kill)
+-        else:
+-            marker = f"ENG9C_MUTANT_LINE {mid}" in full["row_markers"].get(spec["row"], {}).get("markers", [])
+-            row.update(module_matches_build=full["module_sha256"] == builds[mid]["module_sha256"], killing_row=None,
+-                       marker_in_row=marker, marker_row=spec["row"],
+-                       survived_full_file=not row["full_file_failed"], killed_by_named_row=False,
+-                       equivalent=True)
++               "module_matches_build": kill["module_sha256"] == builds[mid]["module_sha256"],
++               "killing_row": spec["kill"], "killing_row_outcome": outcome, "marker_in_killing_row": marker,
++               "killed_by_named_row": outcome == "failed" and marker, "kill_run": kill}
+         if spec.get("also_run"):
+             also = run_ids(mid, [spec["also_run"]], "also")
+-            row["also_run_row"] = spec["also_run"]
+-            row["also_run_outcome"] = also["outcomes"].get(spec["also_run"])
+-            row["also_run_markers"] = also["row_markers"]
++            row.update(also_run_row=spec["also_run"], also_run_outcome=also["outcomes"].get(spec["also_run"]),
++                       also_run_markers=also["row_markers"])
+         res["mutants"][mid] = row
+-        print(mid, "named row", row.get("killing_row_outcome"), "marker", row.get("marker_in_killing_row",
+-              row.get("marker_in_row")), "killed", row["killed_by_named_row"], "full failed",
+-              len(row["full_file_failed"]), "also", row.get("also_run_outcome"), flush=True)
+-    killable = [m for m, s in MUTANTS.items() if s["kill"]]
+-    res["killed_by_named_row"] = sum(res["mutants"][m]["killed_by_named_row"] for m in killable)
+-    res["killable"] = killable
+-    res["equivalent"] = [m for m, s in MUTANTS.items() if not s["kill"]]
+-    res["verdict"] = "PASS" if res["killed_by_named_row"] == len(killable) and all(
+-        res["mutants"][m].get("survived_full_file") and res["mutants"][m].get("marker_in_row")
+-        for m in res["equivalent"]) else "FAIL"
+-    json.dump(res, open(os.path.join(ROOT, "artifacts/eng9c/GC10_MUTANTS.json"), "w"), indent=1)
+-    print("GC10", res["verdict"], res["killed_by_named_row"], "of", len(killable), "killable; equivalent",
+-          res["equivalent"])
++        print(mid, "named row", outcome, "marker", marker, "killed", row["killed_by_named_row"], "also",
++              row.get("also_run_outcome"), flush=True)
++    res["killed_by_named_row"] = sum(r["killed_by_named_row"] for r in res["mutants"].values())
++    res["verdict"] = "PASS" if res["control"]["ok"] and res["killed_by_named_row"] == len(MUTANTS) and all(
++        r["module_matches_build"] for r in res["mutants"].values()) else "FAIL"
++    json.dump(res, open(os.path.join(ROOT, "artifacts/eng9c_f1/GCF6_MUTANTS.json"), "w"), indent=1)
++    print("GCF6", res["verdict"], res["killed_by_named_row"], "of", len(MUTANTS), "control ok", res["control"]["ok"])
+ 
+ 
+ if __name__ == "__main__":

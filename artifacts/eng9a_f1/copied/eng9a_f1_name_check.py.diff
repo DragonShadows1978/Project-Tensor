@@ -1,0 +1,64 @@
+--- /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0y/scripts/eng9a_name_check.py	2026-12-21 02:07:50.700966718 -0500
++++ /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0y/scripts/eng9a_f1_name_check.py	2026-12-21 04:24:47.428840307 -0500
+@@ -1,31 +1,28 @@
+-"""ENG9-A L191 name check: every script and repository path a staged line names (GPU_LINES.json commands, the step's
+-GA3 files, the consumer's read-only consumer paths) exists in Build E's suite tree (git archive + this round's files),
+-and every receipt the lines read exists in the worktree.
+-
+-  python3 -B -P scripts/eng9a_name_check.py     -> artifacts/eng9a/NAME_CHECK.txt
+-
+-Prior art: none known to me (a file-existence listing).
+-"""
++"""ENG9A-F1 L191 name check: every script and path GPU_LINES.json's lines name exists in Build F's suite tree or worktree."""
++# Prior art: none known to me (a file-existence listing).
+ import json
+ import os
+ import re
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-TREE = "/tmp/eng9a_tree_E"
++TREE = "/tmp/eng9af1_tree_F"
+ 
+ 
+ def main():
+-    lines = json.load(open(os.path.join(ROOT, "artifacts/eng9a/GPU_LINES.json")))["lines"]
++    lines = json.load(open(os.path.join(ROOT, "artifacts/eng9a_f1/GPU_LINES.json")))["lines"]
+     in_tree = set()
+     for l in lines.values():
+         in_tree |= set(re.findall(r"scripts/[\w./]+\.py", l["command"] + " " + l["preflight"]))
+-    in_tree |= {"scripts/eng9a_suite.py", "scripts/eng9a_consumer.py", "scripts/eng9a_compare.py",
+-                "scripts/eng9a_gpu_verdict.py", "scripts/eng8h_compare.py",
++    in_tree |= {"scripts/eng9a_f1_suite.py", "scripts/eng9a_suite.py", "scripts/eng9a_consumer.py",
++                "scripts/eng9a_f1_compare.py", "scripts/eng9a_f1_gpu_verdict.py", "scripts/eng8h_compare.py",
+                 "tensor_cuda/tests/test_checkpoint.py", "tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py",
+-                "tensor_cuda/tests/test_eng9a_autograd_state.py", "tc_signal/tc_signal/__init__.py"}
+-    worktree = ["artifacts/eng9a/build/BUILD_B.json", "artifacts/eng9a/build/BUILD_E.json",
++                "tensor_cuda/tests/test_eng9a_autograd_state.py", "tensor_cuda/tests/test_eng9a_f1_snapshot.py",
++                "tc_signal/tc_signal/__init__.py"}
++    worktree = ["artifacts/eng9a/build/BUILD_B.json", "artifacts/eng9a_f1/build/BUILD_F.json",
+                 "artifacts/eng9a/build/BUILD_TCSIG.json", "artifacts/eng9a/suite/TREE_B.json",
+-                "artifacts/eng9a/suite/TREE_E.json", "artifacts/eng9a/EXPECTED_CHANGES.json"]
++                "artifacts/eng9a_f1/suite/TREE_F.json", "artifacts/eng9a_f1/EXPECTED_CHANGES.json",
++                "artifacts/eng9a/suite/gpu_B/outcomes.json", "tensor_cuda/build-eng9a/B/module",
++                "tensor_cuda/build-eng9a-f1/F/module", "tensor_cuda/build-eng9a/tcsig/module"]
+     consumer = ["/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/grad.py",
+                 "/mnt/ForgeRealm/Project-Voice/engine/kokoro_tc/model.py",
+                 "/mnt/ForgeRealm/Project-Voice/OnscreenReader/voices/kokoro/kokoro-v1.0.onnx",
+@@ -40,7 +37,7 @@
+     for p in sorted(in_tree):
+         ok = os.path.exists(os.path.join(TREE, p))
+         bad += not ok
+-        out.append(f"{'OK  ' if ok else 'MISS'} tree_E    {p}")
++        out.append(f"{'OK  ' if ok else 'MISS'} tree_F    {p}")
+     for p in worktree:
+         ok = os.path.exists(os.path.join(ROOT, p))
+         bad += not ok
+@@ -50,7 +47,7 @@
+         bad += not ok
+         out.append(f"{'OK  ' if ok else 'MISS'} consumer  {p}")
+     out.append(f"VERDICT {'PASS' if not bad else 'FAIL'} ({len(out)} names, {bad} missing)")
+-    open(os.path.join(ROOT, "artifacts/eng9a/NAME_CHECK.txt"), "w").write("\n".join(out) + "\n")
++    open(os.path.join(ROOT, "artifacts/eng9a_f1/NAME_CHECK.txt"), "w").write("\n".join(out) + "\n")
+     print(out[-1])
+ 
+ 

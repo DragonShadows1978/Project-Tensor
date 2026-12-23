@@ -1,0 +1,76 @@
+ENG9-A ledger (seat: Claude Opus 5.5, Agent tool). Order orders/ENG9A_AUTOGRAD_FROZEN_AND_GRADMODE.md (4ec150d66, branch eng9a).
+Base f934e7061 (= production main 6f23891f7 + ENG9 S0 receipts). All times EST, 2026-12-21.
+
+01:42  Read /mnt/Shared/HOUSE_RULES.md, AGENTS.md, the order, the survey sections 0-1, 3, 4, 5.1 (mechanism doc). No scope
+       mismatch: the order measures accumulation and grad-mode state, which the survey's sections 3.5 and 4.4 define.
+01:47  L01 (preflight_L01.txt): nvcc 12.6.85, gcc/g++ 13.3.0, cmake 3.28.3, Python 3.12.3, each --version and a no-op
+       (exit 0); forge-gpu-run, forge-gpu-lease-check, bwrap present. MemAvailable 24.5 GB; /mnt/ForgeRealm 82.8 GB free.
+01:47  Product edit: autograd.cpp (thread-local grad mode, R-G1/R-G2; running node + edge test in accumulate_grad,
+       R-F1 B/R-F2; RunningNode around the seed (nullptr) and each closure). Lean pass on autograd.cpp/autograd.h
+       (scripts/eng9a_lean.py): comment removals only, comment-free token streams of the base equal (LEAN_PARSE_CHECK.json
+       PASS); the false header comment "Global no_grad flag" removed. R-F3: test_eng8h_host_guard.py:755 `is not None` ->
+       `is None` for p (the one ruled line).
+01:48  Exports (scripts/eng9a_export.py): B = git archive f934e7061; E = git archive HEAD 4ec150d66 + overlay
+       (autograd.cpp, autograd.h, test_eng8h_host_guard.py) -> build/EXPORT_B.json, EXPORT_E.json.
+01:49-01:53  Builds B and E in parallel, each step in its own scope (MemoryMax=12G, OOMPolicy=continue, CPUWeight=50, nice 19),
+       floors checked before each step (40 GB disk, 12 GB memory). Both exit 0. B 227d57a5..., E 993b2a06... (build/BUILD_*.json).
+01:54  Deviation 1 (L56a slip): first dev run of the new test file used a --basetemp whose parent did not exist (26 errors);
+       re-run with the parent created: E 26 passed, 7 skipped; B 19 failed (base behaviour), 7 passed.
+01:57-02:07  Suite trees and B suites: TREE_B (git archive f934e7061, 12,434 files); cpu99_B and cpuempty_B in parallel
+       scopes, 7,089 IDs each; counts identical to ENG8-M1 r2's cpu99_P2/cpuempty_P2.
+01:58  L08: S0-A's probe_autograd.py copied byte for byte (sha256 84dc7286... both); run_probes.py copied with the probe file
+       name changed on lines 29 and 34 (1211b69b... -> 9ad1b310...). COPIED_SCRIPTS.json lists them and the ENG8 helpers.
+01:59  GA0 probes (S0-A copies, eng8_fakert.c stand-in): every i2_/i3_ row on B equals PROBES_r3; E shows the fixed values.
+02:07  tc_signal module built from the E export (unchanged since f934e7061): d0cbd199... (build/BUILD_TCSIG.json).
+02:08-02:13  Mutant builds (scripts/eng9a_mutants.py build): control, mA1-mA6, restored; restored module == control
+       (aec986af...); restored source == E's autograd.cpp (mutants/MUTANT_BUILDS.json, mutants/mA*.diff).
+02:14  CPU development runs of scripts/eng9a_consumer.py under the stand-in (not a gate receipt): grapa on E exit 0, 11.8 s,
+       338 parameters with .grad, 4 frozen operands with none; voice on E stops at tc_signal's DLPack export
+       (cudaPointerGetAttributes not provided by the stand-in) -> LEAD_RUN_ADDED.json.
+02:15  GPU_LINES.json staged (11 lines). EXPECTED_CHANGES.json written (34 new IDs + the R-F3 row, expected outcomes per
+       lane) from a collect-only listing, before any Build E suite run.
+02:16  TREE_E (archive + overlay of this round's product, test and scripts/eng9a_* files; diff against TREE_B = exactly
+       those files). E suites cpu99_E and cpuempty_E (7,123 IDs each).
+02:17  Name check PASS (NAME_CHECK.txt). Dry runs: all 11 lines exit 78 (gpu_dry/*.json); forge reported the window state
+       "halted", budget 0 at that moment, min/max as sealed.
+02:25  GA4 compare (both lanes): 34 differences, all registered, 0 unexpected; 35 registered outcomes checked, 0 mismatches;
+       collection errors equal (test_selector_accuracy.py on both). Deviation 2 (L56a slip): the first compare command was
+       piped into `head`, which broke the print loop after the receipt was written; re-read from the receipt.
+02:25  L58 census (L58_CENSUS.txt).
+02:26  GA0 PASS (GA0/GA0.json).
+02:28  GA1-GA3 rows (GA1_GA3/GA1_GA3.json). Deviation 3: two checks in scripts/eng9a_gates.py were written wrongly (F2 row
+       count 2, the file has 5 parametrizations; checkpoint/attach_vjp files required pass-or-skip on lane 99, where the GPU
+       rows fail without a device on B and E alike, as the cpu99_B suite shows). The script was not edited (TREE_E's
+       manifest includes it); GA1_GA3/GA1_GA3_VERDICT.json applies the registered gate text and embeds its evaluator:
+       GA1 PASS, GA2 PASS, GA3 (CPU) PASS.
+02:31  GA7 (GA7_MUTANTS.json): mA1, mA2, mA3, mA4, mA6 killed by their named rows with the marker; mA5 NOT killed by its
+       named row (test_bwd_r1_review.py::test_host_callback_grad_mode_is_local_and_backward_has_one_lane passes on mA5 and
+       prints no marker: the row never calls set_grad_enabled inside a VJP callback). The supplementary row
+       test_no_grad_inside_a_vjp_leaves_the_thread_mode_unchanged kills mA5 with the marker. GA7 = FAIL (5 of 6).
+02:31  STOP (L175: a CPU gate FAIL). Not done after the stop: HOST_PROOF.json, LEASE_SIDE.json, GA4_CLEAN_EXPORT.json.
+       Done after the stop as reporting only: LEAD_RUN_ADDED.json (records a finding made before it), this ledger, GA8.
+Prior art: see the code-site citations in autograd.cpp (PyTorch GradMode thread-local mode; PyTorch AccumulateGrad and next
+       edges; the engine's thread-local current node; all unverified -- lead to check) and the report.
+02:35  GA8 (GA8_WRITE_AUDIT.json): the script reported FAIL because it matched the pre-existing S0 paths
+       (artifacts/eng9_s0a/build/*.log, artifacts/eng9_s0b/build/*.log, tensor_cuda/build-eng9s0a/, build-eng9s0b/) by exact
+       string. Deviation 4: GA8_VERDICT.json matches them by prefix and finds nothing under them newer than 01:42: PASS.
+       Every other entry is in the writable set.
+--- Amendment A1 (orders/ENG9A_A1_MA5_KILL_ROW.md, 25f15716f), resumed 02:35.
+02:35  A1-2: GA7 re-scored from GA7_MUTANTS.json (unchanged, sha256 recorded in a1/GA7_MUTANTS.sha256 and checked);
+       no mutant re-run. mA5's killing row is now test_no_grad_inside_a_vjp_leaves_the_thread_mode_unchanged (failed on mA5,
+       marker present). GA7_A1_VERDICT.json: PASS, 6 of 6 (evaluator a1/ga7_a1_verdict.py embedded).
+02:36  A1-3 host proof (scripts/eng9a_host_proof.py, own scope): GRAPA E and B exit 0 (13.4 s, 12.1 s); E: 338 of 338
+       parameters with .grad, 0 of 4 frozen operands with .grad; B: 2 of 4. Voice E and B stop at tc_signal's DLPack export
+       (cudaPointerGetAttributes, not in the stand-in) at tc_signal/_norms.py:125. compare_arrays fixtures PASS.
+       Deviation 5: the helper took the last stderr line (tc_signal's at-exit message) as the first unmet need;
+       HOST_PROOF_VERDICT.json (evaluator a1/host_proof_verdict.py) takes the traceback's exception line instead: PASS.
+02:37-03:09  A1-3 lease side (scripts/eng9a_lease_side.py, own scope per invocation): all 11 lines exit 0, RESULT.json
+       produced, sealed argv equal to the staged command, modules match receipts, no file landed in the sealed folders.
+       Deviation 6: batch 2 outlived the tool's 600 s foreground cap and was moved to the background by the harness; I
+       waited on its PID synchronously before continuing; the last two lines ran one per call.
+       Finding: ga3_E's B reference arm exits 4 (tree B lacks test_eng9a_autograd_state.py, which GA3_FILES names); GA3's
+       verdict reads arm E only. LEASE_SIDE_VERDICT.json PASS.
+03:10  A1-3 clean export (a1/clean_export.py): git archive HEAD 25f15716f + the round's 22 tracked-modified and new files,
+       Build E's module; the three new and changed test files in the export and in the worktree, lanes 99 and empty:
+       96 passed, 10 skipped in all four runs, 0 differences. GA4_CLEAN_EXPORT.json PASS.
+03:11  Write audit (a1/GIT_STATUS_IGNORED_A1.txt): 104 entries, none outside the writable set or the pre-existing S0 paths.

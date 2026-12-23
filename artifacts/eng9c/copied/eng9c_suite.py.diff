@@ -1,0 +1,111 @@
+--- scripts/eng9a_f1_suite.py	2026-12-21 08:26:17.984585017 -0500
++++ scripts/eng9c_suite.py	2026-12-21 08:50:20.568962590 -0500
+@@ -1,4 +1,4 @@
+-"""ENG9A-F1 suite runner (arm F): scripts/eng9a_suite.py with its tree, arm, overlay, receipt and scratch literals changed."""
++"""ENG9-C suite runner (arms B and C): scripts/eng9a_f1_suite.py with its tree, arm, overlay, receipt and scratch literals changed."""
+ # Prior art: pytest's hook API; ENG3/ENG5 suite runners (this repo), whose report plugin this copies. No other prior art
+ # known to me.
+ import datetime
+@@ -14,14 +14,15 @@
+ import time
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-BASE = "f934e7061"
++BASE = "903961130"
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ PATHS = ["tensor_cuda", "tests", "scripts", "tc_signal", "pyproject.toml"]
+-OVERLAY = ["tensor_cuda/src", "tensor_cuda/include", "tensor_cuda/tensor_cuda", "tensor_cuda/tests/test_eng8h_host_guard.py",
+-           "tensor_cuda/tests/test_eng9a_autograd_state.py", "tensor_cuda/tests/test_eng9a_verdict_import.py",
+-           "tensor_cuda/tests/test_eng9a_f1_snapshot.py", "tensor_cuda/tests/test_eng9a_f1_verdict_import.py"] + sorted(
++OVERLAY = ["tensor_cuda/src", "tensor_cuda/include", "tensor_cuda/tensor_cuda"] + sorted(
++    "tensor_cuda/tests/" + n for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
++                                                              "tensor_cuda/tests"))
++    if n.startswith("test_eng9c_") and n.endswith(".py")) + sorted(
+     "scripts/" + n for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+-    if n.startswith("eng9a_") and n.endswith(".py"))
++    if n.startswith("eng9c_") and n.endswith(".py"))
+ FLOORS = {"/mnt/ForgeRealm": 40 * 10 ** 9, "/": 20 * 10 ** 9}
+ TREE_RULE = "artifacts/<d> is included when a tracked test file (tensor_cuda/tests, tests) names it after 'artifacts'; artifacts/narrowf2 is also always included (scripts/narrowi1_models.py:329 reads artifacts/narrowf2/gpu/<line>/VERDICT.json; ENG8-M1 round 1 M4: six test_g5_model_gpu_fit rows failed without it)"
+ EXCLUDE = ["tensor_cuda/tests/test_terrain_render.py"]
+@@ -40,7 +41,7 @@
+ 
+ 
+ def tree_dir(arm):
+-    return f"/tmp/eng9af1_tree_{arm}"
++    return f"/tmp/eng9c_tree_{arm}"
+ 
+ 
+ def artifact_dirs():
+@@ -76,7 +77,7 @@
+     os.makedirs(tree)
+     tarfile.open(fileobj=io.BytesIO(git("archive", BASE, *PATHS, *arts))).extractall(tree, filter="data")
+     over = []
+-    if arm == "F":
++    if arm != "B":
+         for rel in OVERLAY:
+             src = os.path.join(ROOT, rel)
+             files = [src] if os.path.isfile(src) else [os.path.join(d, n) for d, _, ns in os.walk(src) for n in ns
+@@ -90,7 +91,7 @@
+     rec = {"arm": arm, "base": BASE, "paths": PATHS, "artifact_dirs": arts, "rule": TREE_RULE, "overlay": over,
+            "files": len(man), "manifest_sha256": hashlib.sha256(json.dumps(man, sort_keys=True).encode()).hexdigest(),
+            "manifest": man}
+-    out = os.path.join(ROOT, f"artifacts/eng9a_f1/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng9c/suite/TREE_{arm}.json")
+     os.makedirs(os.path.dirname(out), exist_ok=True)
+     if os.path.exists(out):
+         old = json.load(open(out))
+@@ -103,7 +104,7 @@
+ 
+ def ensure_tree(arm):
+     tree = tree_dir(arm)
+-    out = os.path.join(ROOT, f"artifacts/eng9a_f1/suite/TREE_{arm}.json")
++    out = os.path.join(ROOT, f"artifacts/eng9c/suite/TREE_{arm}.json")
+     if not os.path.isdir(tree):
+         build_tree(arm)
+     receipt = json.load(open(out))
+@@ -112,8 +113,8 @@
+     if moved:
+         raise SystemExit(f"REFUSED: {tree} differs from TREE_{arm}.json at {moved[:5]} ({len(moved)} files)")
+     want = receipt["manifest_sha256"]
+-    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng9a_f1/build/BUILD_{arm}.json")))
+-    mod = os.path.join(ROOT, "tensor_cuda/build-eng9a-f1", arm, "module", SO)
++    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng9c/build/BUILD_{arm}.json")))
++    mod = os.path.join(ROOT, "tensor_cuda/build-eng9c", arm, "module", SO)
+     if sha(mod) != rec["module_sha256"]:
+         raise SystemExit(f"REFUSED (L103): {mod} sha256 differs from BUILD_{arm}.json")
+     dst = os.path.join(tree, "tensor_cuda/tensor_cuda", SO)
+@@ -188,14 +189,14 @@
+         if os.environ.get("ENG8H_FLOOR_ONCE"):
+             break
+         time.sleep(60)
+-    with open(os.path.join(ROOT, "artifacts/eng9a_f1/STOPPED.txt"), "a") as f:
++    with open(os.path.join(ROOT, "artifacts/eng9c/STOPPED.txt"), "a") as f:
+         f.write(f"{datetime.datetime.now(datetime.timezone.utc).isoformat()} STOP before {step}: {'; '.join(miss)}\n")
+     raise SystemExit(f"STOP before {step}: {miss}")
+ 
+ 
+ def run(series, arm, budget):
+     floors_guard(f"suite {series}")
+-    d = os.path.join(ROOT, "artifacts/eng9a_f1/suite", series)
++    d = os.path.join(ROOT, "artifacts/eng9c/suite", series)
+     os.makedirs(d, exist_ok=True)
+     prog_path = os.path.join(d, "progress.json")
+     prog = json.load(open(prog_path)) if os.path.exists(prog_path) else {"arm": arm, "parts": 0, "done": []}
+@@ -212,14 +213,14 @@
+     t0 = datetime.datetime.now(datetime.timezone.utc).isoformat()
+     pkg_parent = os.path.join(tree, "tensor_cuda")
+     os.environ["PYTHONPATH"] = pkg_parent
+-    os.environ["TMPDIR"] = "/tmp/eng9af1_tmp/suite"
+-    os.makedirs("/tmp/eng9af1_tmp/suite", exist_ok=True)
++    os.environ["TMPDIR"] = "/tmp/eng9c_tmp/suite"
++    os.makedirs("/tmp/eng9c_tmp/suite", exist_ok=True)
+     sys.path.insert(0, pkg_parent)
+     import tensor_cuda as tc
+     assert os.path.realpath(tc._C.__file__) == os.path.realpath(os.path.join(pkg_parent, "tensor_cuda", SO))
+     import pytest
+     args = ["-q", "-p", "no:cacheprovider", "-rfE", "--rootdir=" + tree,
+-            "--basetemp=/tmp/eng9af1_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
++            "--basetemp=/tmp/eng9c_pt/" + series + f"_{n}", "--junitxml=" + os.path.join(part, "junit.xml"),
+             "-o", "junit_logging=all", "--continue-on-collection-errors"]
+     for e in EXCLUDE:
+         args += ["--ignore=" + os.path.join(tree, e)]

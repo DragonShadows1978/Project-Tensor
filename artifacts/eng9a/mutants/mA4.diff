@@ -1,0 +1,27 @@
+--- /tmp/eng9a_src_E/tensor_cuda/src/autograd.cpp	2026-12-21 01:48:58.642277645 -0500
++++ /tmp/eng9a_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 02:13:00.445485736 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -12,14 +13,14 @@
+ 
+ // ENG9-A R-G1. Prior art: PyTorch GradMode (Paszke et al., 2019), a thread-local mode that starts enabled on every
+ // thread (taken); ours: the VJP callback override kept on top of it.
+-static thread_local bool t_grad_enabled = true;
++static bool t_grad_enabled = true;
+ static thread_local std::optional<bool> callback_grad_mode;
+ bool grad_enabled() {
+   return callback_grad_mode.value_or(t_grad_enabled);
+ }
+ void set_grad_enabled(bool e) {
+   if (callback_grad_mode) callback_grad_mode = e;
+-  else t_grad_enabled = e;
++  else { std::fprintf(stderr, "ENG9A_MUTANT_LINE mA4\n"); t_grad_enabled = e; }
+ }
+ 
+ namespace {

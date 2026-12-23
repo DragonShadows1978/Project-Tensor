@@ -1,0 +1,35 @@
+ENG9 S0-B seat ledger (order orders/ENG9_S0_BACKLOG_SURVEY.md, d3b24b58d; seat Claude Opus 5.5; 2026-12-21 EST)
+
+01:06  read HOUSE_RULES, AGENTS.md, the order, CHANGELOG (mechanism doc), docs/ENG8_S0_SURVEY.md, PROMOTION.md.
+01:07  floors: MemAvailable 25.48 GB, /mnt/ForgeRealm 56 GB free. L01 versions in preflight_L01.txt.
+01:08-01:12  build B of 6f23891f7 (scripts/eng9s0b_build.sh): git archive -> /tmp/eng9s0b_src; build dir
+       tensor_cuda/build-eng9s0b/B; systemd-run --user --scope MemoryMax=12G; exit 0; module sha256 e63148357a3e...
+01:12  L58 census: census/L58_cuda_visible_devices.txt (76 hits, 0 in tensor_cuda/tensor_cuda); probes import only the
+       package; test files with hits were not run (their evidence = ENG8-M1 r2 recorded outcomes).
+       Engine/test identity: git diff 1c4594080 6f23891f7 over tensor_cuda tc_signal scripts tests = CHANGELOG + M1 scripts.
+01:13-01:20  per-row reading (cites in the survey). Commits checked as ancestors of 6f23891f7 with merge-base.
+       slot re-census: scripts/eng8a_slot_census.py run unchanged -> census/SLOT_CENSUS_BASE.json (42 slot-kept by the
+       window rule, all through consuming helpers; ignored 0).
+       int4 emulation: scripts/eng9s0b_int4_emul.py -> probe/INT4_DEQUANT_EMULATION.json (6963/16384 bit differences;
+       emulation, not device). Repair 1 of 3: output metric replaced (sign vs same-sign code difference).
+       SP4G a3-a7 pytest, CPU, GPU hidden, worktree layout -> probe/SP4G_A3_A7_cpu99.txt (4 failed, 103 passed).
+       Attempted `git merge-tree --write-tree 6f23891f7 77203eeec`: denied by hook SG1 as a git write; nothing ran.
+01:20  probes (scripts/eng9s0b_probes.py, stand-in tensor_cuda/tests/support/eng8_fakert.c compiled unchanged to
+       /tmp/eng9s0b_fakert) -> probe/PROBES.json; item 10 probes (scripts/eng9s0b_probe_tx3.py) -> probe/TX3_PROBES.json.
+01:22  caller census (scripts/eng9s0b_census.py) -> census/CALLER_CENSUS.json. Repair 1 of 3: the WorkTree/Fork
+       exclusion globs also excluded the worktree itself (0 in-repo hits); applied to consumer roots only; item-12
+       pattern narrowed. GRM HEAD moved 6ccb5b3 -> bad8404 (its own ledger commit) during the census.
+01:26-  survey written: docs/ENG9_S0_BACKLOG_SURVEY.md; cites spot-checked and 7 corrected before hand-off.
+
+Prior art (per fix design; detail in the survey's Prior art table):
+- 13: overflow-free rearranged comparison (CERT INT32-C; NARROW-F1 R-F2), UBSan instrument -- unverified, lead to check
+  "CERT INT32-C". Stand-in: ENG8 S0/ENG8-A (this repo).
+- 10(2): TX3-F1's SASS-read D1 contract (this repo); IEEE 754-2008; Higham 2002; mutation testing (DeMillo, Lipton,
+  Sayward 1978) -- years unverified, lead to check. Emulation script: no prior art known to me.
+- 15: TV1 R2 rule A2.1; SP4G-PIN2 (this repo). Nothing new.
+- 16a: CUDA runtime error model; CPython atexit; P1T-FIX2 N1; bwd_selftest has_cuda_device (this repo). Nothing new.
+- 16b: LD_PRELOAD pthread-wait interposition (this repo's L2 shim); fake-clock / requested-timeout testing --
+  unverified, lead to check "deterministic timeout testing fake clock". No prior art known to me for the exact assertion.
+- 14: BLASST arXiv 2512.12087; Flash-Decoding 2023; Thinking Machines 2025 (as PX1-R1 cited; unverified).
+- 11: FlashAttention KV cache; PagedAttention (Kwon et al. 2023).
+- Censuses: ENG8-A slot census reused unchanged; eng9s0b_census.py: no prior art known to me.

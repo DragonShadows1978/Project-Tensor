@@ -1,0 +1,21 @@
+--- /tmp/eng9c_src_C/tensor_cuda/src/autograd.cpp	2026-12-21 08:37:53.292793354 -0500
++++ /tmp/eng9c_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 09:00:54.708534490 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -357,8 +358,9 @@
+     for (auto it = order.rbegin(); it != order.rend(); ++it) {
+       Variable* node = *it;
+       if (!node->grad_fn) continue;
++      if (!node->grad.defined() && !node->saved.empty()) std::fprintf(stderr, "ENG9C_MUTANT_LINE mC6\n");
++      check_saved(*node);
+       if (node->grad.defined()) {
+-        check_saved(*node);
+         RunningNode running(node);
+         if (bp::enabled) {
+           bp::Scope scope(std::string("vjp:") + node->op);

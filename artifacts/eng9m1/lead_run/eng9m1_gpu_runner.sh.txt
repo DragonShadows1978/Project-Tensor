@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Lead runner for ENG9-M1's staged GPU lines (GPU_LINES.json order). Stops between lines if STOP exists, a GRM mail is
+# waiting in Project-Tensor/new (P2 gap rule), NVMe free is under 25 GB or host memory available is under 12 GB.
+# Any line that exits non-zero or leaves no RESULT.json stops the run; retries are the lead's call (move every
+# write-once path first).
+set -u
+unset CUDA_VISIBLE_DEVICES
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng9c
+OUT=$SCRATCH/eng9m1_gpu_run
+STOP=$OUT/STOP
+NEW=/mnt/ForgeRealm/SessionMail/Project-Tensor/new
+mkdir -p "$OUT"
+cd "$W" || exit 2
+log() { echo "$(date '+%F %T') $*" >> "$OUT/RUNNER.log"; }
+fin() { log "stopped: $*"; echo "$*" > "$OUT/STOPPED"; exit 3; }
+gate() {
+  [ -e "$STOP" ] && fin "STOP file present before $1"
+  for f in "$NEW"/*GraftRepositoryMemory*; do [ -e "$f" ] && fin "GRM mail waiting before $1: $f"; done
+  free=$(df --output=avail -B1G /mnt/ForgeRealm | tail -1 | tr -d ' ')
+  [ "$free" -lt 25 ] && fin "NVMe free ${free}G below 25G before $1"
+  avail=$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)
+  [ "$avail" -lt 12 ] && fin "host memory available ${avail}G below 12G before $1"
+  return 0
+}
+run_line() {
+  local line=$1 rc
+  gate "$line"
+  log "start $line"
+  systemd-run --user --scope -q -p MemoryMax=12G -p OOMPolicy=continue -p CPUWeight=50 \
+    python3 -B -P scripts/eng9m1_gpu_line.py run "$line" > "$OUT/$line.out" 2> "$OUT/$line.err" < /dev/null
+  rc=$?
+  log "end $line rc=$rc"
+  echo "$line $rc" >> "$OUT/LINES_RC.txt"
+  [ "$rc" -eq 0 ] && [ -f "artifacts/eng9m1/gpu/$line/RESULT.json" ] || fin "$line rc=$rc RESULT.json=$([ -f artifacts/eng9m1/gpu/$line/RESULT.json ] && echo yes || echo no)"
+}
+for line in gpu_BF_01 gpu_BF_02 gpu_BF_03 gpu_BF_04 gpu_BF_05; do run_line "$line"; done
+log "expect_gpu"
+CUDA_VISIBLE_DEVICES=99 python3 -B -P scripts/eng9m1_classify.py expect gpu > "$OUT/expect_gpu.out" 2> "$OUT/expect_gpu.err" < /dev/null
+rc=$?; echo "expect_gpu $rc" >> "$OUT/LINES_RC.txt"; [ "$rc" -eq 0 ] || fin "expect_gpu rc=$rc"
+for line in gpu_P_01 gpu_P_02 gpu_P_03 gpu_P_04 gpu_P_05 tcs_P_01 tcs_P_02 tcs_P_03 gf1_values_P gf8_voice_P gf8_grapa_P; do
+  run_line "$line"
+done
+log "verdict"
+CUDA_VISIBLE_DEVICES=99 python3 -B -P scripts/eng9m1_gpu_verdict.py > "$OUT/verdict.out" 2> "$OUT/verdict.err" < /dev/null
+echo "verdict $?" >> "$OUT/LINES_RC.txt"
+log "done"
+touch "$OUT/DONE"

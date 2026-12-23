@@ -1,0 +1,57 @@
+ENG9 S0-A ledger (seat: Claude Opus 5.5, Agent tool). Base 6f23891f7 (worktree HEAD d3b24b58d = base + two order files).
+All times EST, 2026-12-21.
+
+01:06  Read /mnt/Shared/HOUSE_RULES.md, AGENTS.md, the order (8e12723eb). Mechanism doc read: tensor_cuda/CHANGELOG.md
+       (ENG8-A, ENG8A-F1..F5, ENG8H-F1..F4 entries). No scope mismatch: the order measures nothing; it reads the
+       autograd engine the changelog describes.
+01:10  L01 instruments recorded (preflight_L01.txt): Python 3.12.3, GNU grep 3.11 (called as `command grep`; `grep` is a
+       shell function here), cmake 3.28.3, nvcc 12.6.85, gcc/g++ 13.3.0. Product diff HEAD vs base: orders only.
+01:10  L58 census (L58_CENSUS.txt): CUDA_VISIBLE_DEVICES hits only in tensor_cuda/tests (none in the package). No probe
+       imports a test file.
+01:10  Floors before the build: MemAvailable 24.9 GB (>= 12), /mnt/ForgeRealm 53.9 GB free (>= 40). Sources exported with
+       `git archive 6f23891f7 ... | tar -x -C /tmp/eng9s0a_src` (diff -r against the worktree: identical).
+01:10-01:14  Build (configure exit 0, build exit 0, 3 min 26 s) in systemd-run --user --scope MemoryMax=12G
+       OOMPolicy=continue CPUWeight=50, nice 19, CUDA_VISIBLE_DEVICES=99, arch 89, pybind11 from the production tree's
+       _deps (read only), FETCHCONTENT_FULLY_DISCONNECTED. Build dir tensor_cuda/build-eng9s0a/; module sha256
+       9885ed30aadc47e3...852d047 (copy under build-eng9s0a/module/). Receipts: build/.
+01:15  Stand-in: tensor_cuda/tests/support/eng8_fakert.c compiled to /tmp/eng9s0a_standin/eng8_fakert.so (not copied).
+01:15  Probe r0 (probes/PROBES_r0.json): 4 item-1 rows exited 1: Tensor.fill_ needs cudaPointerGetAttributes, which the
+       stand-in does not provide ("fill_: cudaPointerGetAttributes failed ... cudaErrorNoDevice"). Items 2 and 3 rows
+       exit 0. L56(b) repair 1 of 3 (probe script): the in-place write is tc._C.scale_ (bumps the revision, kernels.cu:2187)
+       and a new row writes through data_ptr() + mark_modified().
+01:16  Probe r1 (probes/PROBES_r1.json, probe sha256 6ffff108...): all 15 rows exit 0. Item 1: backward after an
+       in-place write to a saved operand (mul) or saved output (exp) completes without error on the base; attach_vjp and
+       checkpoint controls raise. Item 2: frozen leaf (add, mul), frozen non-leaf, and both flip directions get .grad;
+       attach_vjp control does not. Item 3: no_grad on one thread turns grad mode off for another thread (and its op
+       records no graph); a lost update of another thread's setting; checkpoint forward and backward replay change the
+       mode seen by another thread.
+01:20-01:24  Closure census (census_closures.py -> ITEM12_CLOSURE_CENSUS.json). Two repairs of the census logic (not
+       exceptions): attach_vjp's unqualified from_op call and the multi-declarator aliases (kd, kqd, vd); then the
+       multi-line GradFn factory lambda (intn_grad) the first regex missed. Final: 74 rows = 68 from_op lambdas + 2 GradFn
+       factory lambdas + 4 factory registration sites; 62 accumulating closure bodies with 76 accumulate_grad call sites;
+       8 throw-only; 2 guarded (attach_vjp active mask, checkpoint live requires_grad); 42 read caller-reachable storage
+       at backward, 40 of them unguarded. L82 grep of accumulate_grad: 82 lines.
+01:22-01:27  Caller census (census_callers.py -> CALLER_CENSUS.json), grep only, roots: this worktree, Project-Voice,
+       GRAPA-Native-LLM, GraftRepository. Repairs: skip-dir test made relative to each root (the worktree path itself
+       contains /Fork/ and /WorkTree/), product and test files of this repo counted without an import line (tc_signal
+       modules reach tensor_cuda through sys.modules), home path in the record replaced by $HOME. rg exit 0 for all roots.
+01:24-01:27  Engine tables (census_tables.py -> ITEM13_ENGINE_TABLES.json): 83 file:line cites checked against the
+       sources by token; 5 wrong line numbers found by the check and corrected; final 0 failed.
+01:28-01:33  Survey written (docs/ENG9_S0_AUTOGRAD_SURVEY.md). Prose cites checked by token (doc_cite_check.py ->
+       DOC_CITE_CHECK.json): first pass 88 checked, 5 wrong (bindings.cpp 225->227, ops.cpp 1035->1034, Voice grad.py
+       345-346->327-328, GRAPA train.py 1276/1283->1270/1277), corrected in doc and checker; final 91 checked, 0 failed.
+01:34  Probe r2 (probes/PROBES_r2.json, probe sha256 84eb41e2...): two rows added replicating ENG8H-F2's frozen host rows
+       (frozen_after_construction, initially_frozen): both raise "reduce: out must be a CUDA tensor (got host storage)"
+       with a.grad and b.grad None on the base; the other 15 rows identical to r1.
+01:35-01:37  Prior Art lines added at the code site of each helper (probe: barrier interleavings and the stand-in;
+       censuses and checkers: no prior art known to me). Probe r3 (sha256 84dc7286...): rows identical to r2. Censuses
+       re-run with the final scripts: ITEM12 identical; CALLER_CENSUS differs only in this seat's own probe file (a
+       harness file: +1 backward, +2 .grad, +1 requires_grad=False line from the r2 rows); ITEM13 and DOC_CITE_CHECK 0
+       failed. Harness counts therefore include this seat's probe file.
+Deviations: (1) the order's consumer root /mnt/ForgeRealm/GraftRepositoryMemory does not exist; GRM's repository is
+       /mnt/ForgeRealm/GraftRepository and was searched instead. (2) Probe r0 slip (fill_ under the stand-in), re-run as r1.
+Prior art for the designs: see the survey's section 8 (PyTorch saved-tensor version counters and thread-local GradMode;
+       JAX immutable arrays; barrier-forced interleavings). Census and probes: no prior art claimed (grep, regex, the
+       repository's own LD_PRELOAD stand-in).
+Scratch left (not deletable by rule outside /tmp): none outside /tmp. /tmp/eng9s0a_src, /tmp/eng9s0a_tmp,
+       /tmp/eng9s0a_standin are scratch. tensor_cuda/build-eng9s0a/ (47 MB build tree, authorized) stays.

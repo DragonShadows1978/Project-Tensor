@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ENG9CREV1-F01",
+    "severity": "MINOR",
+    "file": "tensor_cuda/src/ops.cpp",
+    "line": 1054,
+    "summary": "apa_selective_train over-declares R-S7 reader sets as {0, 1, 2} on saved_input(2, vd, ...) (lines 1055, 1066) and saved_output(out, ...) (line 1055), and declares saved_output(out, ...) for OUTPUT_DOT=false backward variants ('b', 'f_pass_a').",
+    "producing_path": "(1) Call y = tc.apa_selective_train(q, k, kq, v, 0.4, 0.0, True) with q.requires_grad=False, k.requires_grad=False, kq.requires_grad=False, v.requires_grad=True; mutate v in place via tc._C.scale_(v, 2.0); call y.sum().backward() -> raises false RuntimeError naming saved tensor input 2. (2) Set tc._C.bp_kernel_2_set_variant('b') (or 'f_pass_a'), run y = tc.apa_selective_train(q, k, kq, v, 0.4, 0.0, True) with active parents, mutate y in place via tc._C.scale_(y, 2.0), call y.sum().backward() -> raises false RuntimeError naming saved tensor output even though OUTPUT_DOT=false reads 0 bytes of y.",
+    "evidence": "Static source reading (tensor_cuda/src/ops.cpp:1044-1066; tensor_cuda/src/kernels.cu:3822-3831, 4013-4053, 4110, 4177-4179, 4242, 4362, 4376) + CPU stand-in probes P1_apa_q_k_frozen_v_active_write_v, P2_apa_variant_b_write_out, and P2_apa_variant_f_pass_a_write_out on Build C (a060bd4a4284fc264fecfc1c6b7c11d6600d3c7ff59156d2b641621b94f70593). In O = P(Q, K, Kq) V, dV = P^T dO depends only on q, k, kq (and internal lse, thr) and dO, never on v or out; in every fused backward kernel vd and out feed only dov/rowdot -> dscore -> dq, dk (discarded by accumulate_grad when q and k are frozen), never dv. Thus under R-S7 input 2 and output have reader set {0, 1}, not {0, 1, 2}, and under R-S1 variants 'b' and 'f_pass_a' (OUTPUT_DOT=false) read no bytes of out for any parent. Consumer grep confirms Voice, GRAPA, and GRM do not hit either configuration."
+  },
+  {
+    "id": "ENG9CREV1-F02",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_eng9c_saved_revision.py",
+    "line": 229,
+    "summary": "test_reader_rule_decided_at_the_forward never mutates requires_grad between forward and backward, leaving R-S7's forward-time freeze/thaw invariant untested.",
+    "producing_path": "In tensor_cuda/tests/test_eng9c_saved_revision.py:229-240, 323-324, 355-364, all three RS7 rows keep a.requires_grad unchanged between y = a * b and y.sum().backward(). A mutant that deferred the s.readers check to backward time using live node->parents[r]->requires_grad inside check_saved (violating R-S7's 'a requires_grad change after the forward does not change which slots are checked') would survive every test in test_eng9c_saved_revision.py.",
+    "evidence": "Static test reading (tensor_cuda/tests/test_eng9c_saved_revision.py:229-240, 323-324, 355-364 vs orders/ENG9C_SAVED_REVISION_CHECK.md:45-46) + CPU stand-in probes P3a_active_at_fwd_frozen_before_bwd and P3b_frozen_at_fwd_thawed_before_bwd confirming that product C++ (tensor_cuda/src/autograd.cpp:217-224) does decide at forward time."
+  },
+  {
+    "id": "ENG9CREV1-F03",
+    "severity": "NIT",
+    "file": "tensor_cuda/include/tc/autograd.h",
+    "line": 68,
+    "summary": "SavedSlots (std::vector<SavedSlot>) and NDArray::shape vectors are heap-allocated eagerly at all 42 from_op call sites before req is checked (including under tc.no_grad() or when no parent requires grad), and v->saved.push_back in from_op lacks reserve().",
+    "producing_path": "Calling any of the 42 reading ops in tensor_cuda/src/ops.cpp with grad_enabled() == false (with tc.no_grad():) or all-frozen inputs constructs SavedSlots from std::initializer_list<SavedSlot> before entering Tensor::from_op (autograd.cpp:196-200), performing 1 heap allocation for std::vector<SavedSlot> plus 2k NDArray copies (2k Shape std::vector<int64_t> heap allocations for rank >= 1 and 2k atomic shared_ptr<Storage> refcount increments/decrements for k = 1..5 slots) that are immediately discarded when req == false; when req == true, v->saved.push_back(std::move(s)) (autograd.cpp:223) reallocates from capacity 0.",
+    "evidence": "Static C++ reading (tensor_cuda/include/tc/autograd.h:32-36, 67-68; tensor_cuda/include/tc/core.h:113-124; tensor_cuda/src/autograd.cpp:150-159, 196-224). Correctness and storage lifetimes beyond the call are unaffected; GC9 GPU launch-bound cost line had no bar and measured median_C_over_B = 0.9769 vs A/A 1.0263 (artifacts/eng9c/GPU_VERDICT.json:6398-6401)."
+  },
+  {
+    "id": "ENG9CREV1-F04",
+    "severity": "NIT",
+    "file": "tensor_cuda/tests/test_eng9c_saved_revision.py",
+    "line": 259,
+    "summary": "Dead 'dlpack_alias' row handler in CHILD (lines 259-268) is never referenced in OTHER (line 325) or any test parametrization.",
+    "producing_path": "Collecting tensor_cuda/tests/test_eng9c_saved_revision.py runs REFUSE (71), CONTROLS (39), RS7 (3), OTHER (3: before_forward, after_backward, undefined_grad_node), and 3 GPU rows (119 total; artifacts/eng9c/GC1_GC2.json:10-13); kind == 'dlpack_alias' never executes.",
+    "evidence": "Static reading of tensor_cuda/tests/test_eng9c_saved_revision.py:259-268, 325 and artifacts/eng9c/GC1_GC2.json:10-140."
+  }
+]

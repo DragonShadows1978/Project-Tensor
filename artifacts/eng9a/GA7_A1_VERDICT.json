@@ -1,0 +1,101 @@
+{
+ "amendment": "A1 (orders/ENG9A_A1_MA5_KILL_ROW.md, 25f15716f)",
+ "source": "artifacts/eng9a/GA7_MUTANTS.json",
+ "source_sha256": "64d2e2861ef6ef413616f6559414baa2385f4f5f8eb260ffc6fc17473604e429",
+ "reruns": "none (every receipt present)",
+ "rows": {
+  "mA1": {
+   "what": "accumulate_grad ignores the running node",
+   "module_sha256": "05e25f2370b760f8c989b25f419092f70e5611bcdc45f4fbdbc51abd8306f1c4",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_frozen_operand_gets_no_gradient[add]",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA1"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": null
+  },
+  "mA2": {
+   "what": "running node not restored after a nested backward",
+   "module_sha256": "b054720d4fbf709de9e2c662dbfe51c5576c7244af71b7076a086761bafe9205",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_checkpoint_inside_graph_gives_inputs_their_gradients",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA2"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": null
+  },
+  "mA3": {
+   "what": "forward-time test only (the backward-time requires_grad test dropped)",
+   "module_sha256": "30f1c40b5199142d7d3b9c03db328be96cdd76b2c6367627479a8025a87da5c3",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_gradient_needs_active_edge_and_requires_grad_at_backward[flip_active_then_frozen]",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA3"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": null
+  },
+  "mA4": {
+   "what": "t_grad_enabled declared static instead of thread_local",
+   "module_sha256": "aba35a61e655a3b8d5162ae58368e7ecb5886e3e48e20a234dff4108104704fa",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_no_grad_on_one_thread_leaves_another_thread_recording",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA4"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": null
+  },
+  "mA5": {
+   "what": "set_grad_enabled writes the thread-local even inside a callback",
+   "module_sha256": "61f0a0f90ebaee2e819be6c8d7482b6dd4f880607c227c978ca0942a106ad10a",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_no_grad_inside_a_vjp_leaves_the_thread_mode_unchanged",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA5"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": {
+    "row": "tensor_cuda/tests/test_bwd_r1_review.py::test_host_callback_grad_mode_is_local_and_backward_has_one_lane",
+    "outcome": "passed",
+    "marker": false,
+    "status_under_A1": "GA2 must-pass-unchanged row (passes on E: GA1_GA3/GA1_GA3.json callback_E)"
+   }
+  },
+  "mA6": {
+   "what": "new threads default to off (the first thread to read the mode starts on)",
+   "module_sha256": "920fd33c6836718f5332b7db5453188582ce4abb43555ed6e44f71adb55e1720",
+   "module_matches_build": true,
+   "killing_row": "tensor_cuda/tests/test_eng9a_autograd_state.py::test_every_new_thread_starts_with_grad_enabled",
+   "outcome": "failed",
+   "marker_seen": true,
+   "row_record_markers": [
+    "ENG9A_MUTANT_LINE mA6"
+   ],
+   "row_child_exit": 0,
+   "killed": true,
+   "round1_registered_row": null
+  }
+ },
+ "killed": 6,
+ "of": 6,
+ "evaluator_source": "\"\"\"ENG9-A A1-2: re-score GA7 from GA7_MUTANTS.json with A1-1's killing row for mA5 (read-only on the round-1 receipt).\"\"\"\nimport hashlib, json, os\nROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))\nSRC = os.path.join(ROOT, \"artifacts/eng9a/GA7_MUTANTS.json\")\nA1_ROW = \"tensor_cuda/tests/test_eng9a_autograd_state.py::test_no_grad_inside_a_vjp_leaves_the_thread_mode_unchanged\"\nr = json.load(open(SRC))\nrows = {}\nfor mid, m in r[\"mutants\"].items():\n    if mid == \"mA5\":\n        assert m[\"supplementary_row\"] == A1_ROW\n        row, outcome, marker = A1_ROW, m[\"supplementary_outcome\"], m[\"supplementary_marker\"]\n        sup = m[\"supplementary_run\"]\n        rec_markers = sup[\"row_markers\"].get(\"callback_no_grad_inside_vjp\", {}).get(\"markers\")\n        child_exit = sup[\"row_markers\"].get(\"callback_no_grad_inside_vjp\", {}).get(\"exit\")\n        mod_ok = sup[\"module_sha256\"] == m[\"module_sha256\"]\n        old = {\"row\": m[\"killing_row\"], \"outcome\": m[\"killing_row_outcome\"], \"marker\": m[\"marker_in_killing_row\"],\n               \"status_under_A1\": \"GA2 must-pass-unchanged row (passes on E: GA1_GA3/GA1_GA3.json callback_E)\"}\n    else:\n        row, outcome, marker = m[\"killing_row\"], m[\"killing_row_outcome\"], m[\"marker_in_killing_row\"]\n        key = next(iter(m[\"kill_run\"][\"row_markers\"]), None)\n        rec_markers = m[\"kill_run\"][\"row_markers\"].get(key, {}).get(\"markers\")\n        child_exit = m[\"kill_run\"][\"row_markers\"].get(key, {}).get(\"exit\")\n        mod_ok = m[\"module_matches_build\"]\n        old = None\n    rows[mid] = {\"what\": m[\"what\"], \"module_sha256\": m[\"module_sha256\"], \"module_matches_build\": mod_ok,\n                 \"killing_row\": row, \"outcome\": outcome, \"marker_seen\": marker, \"row_record_markers\": rec_markers,\n                 \"row_child_exit\": child_exit, \"killed\": outcome == \"failed\" and marker and mod_ok,\n                 \"round1_registered_row\": old}\nout = {\"amendment\": \"A1 (orders/ENG9A_A1_MA5_KILL_ROW.md, 25f15716f)\", \"source\": \"artifacts/eng9a/GA7_MUTANTS.json\",\n       \"source_sha256\": hashlib.sha256(open(SRC, \"rb\").read()).hexdigest(), \"reruns\": \"none (every receipt present)\",\n       \"rows\": rows, \"killed\": sum(v[\"killed\"] for v in rows.values()), \"of\": len(rows),\n       \"evaluator_source\": open(os.path.abspath(__file__)).read()}\nout[\"verdict\"] = \"PASS\" if out[\"killed\"] == out[\"of\"] == 6 else \"FAIL\"\njson.dump(out, open(os.path.join(ROOT, \"artifacts/eng9a/GA7_A1_VERDICT.json\"), \"w\"), indent=1)\nprint(out[\"verdict\"], out[\"killed\"], \"of\", out[\"of\"], {k: (v[\"outcome\"], v[\"marker_seen\"], v[\"row_record_markers\"]) for k, v in rows.items()})\n",
+ "verdict": "PASS"
+}

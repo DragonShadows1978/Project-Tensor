@@ -1861,7 +1861,21 @@ RetainUntilComplete::~RetainUntilComplete() {
   }
 }
 
+namespace {
+std::atomic<bool> g_device_requested{false};
+std::atomic<int> g_exit_absent_device{0};
+}  // namespace
+
+bool device_requested() noexcept { return g_device_requested.load(std::memory_order_relaxed); }
+
+void mark_device_requested() noexcept { g_device_requested.store(true, std::memory_order_relaxed); }
+
+void exit_note_absent_device(int cuda_error) noexcept {
+  g_exit_absent_device.store(cuda_error, std::memory_order_relaxed);
+}
+
 void drain_completed() noexcept {
+  mark_device_requested();
   PendingState& st = pending();
   while (!st.q.empty()) {
     const cudaError_t r = test_hooks::take(test_hooks::kCudaEventQuery) ? kTestInjectedCudaError
@@ -2091,6 +2105,21 @@ void note_raised_at_exit(PendingState& st) noexcept {
   sat_add(st.exit_report_count, r.count);
   st.exit_report_unwritten = true;
 }
+
+// Prior art: CUDA Runtime error model (cudaGetDeviceCount -> cudaErrorNoDevice); CPython atexit; P1T-FIX2 N1 (this
+// repo). No other prior art known to me.
+bool exit_quiet_absent_device(const PendingState& st) noexcept {
+  const cudaError_t code = static_cast<cudaError_t>(g_exit_absent_device.load(std::memory_order_relaxed));
+  if (code == cudaSuccess || device_requested() || !st.q.empty()) return false;
+  const SyncReport& d = st.drain_unreported;
+  if (st.unreported_count != 0 || st.unraisable_unreported != 0 || d.unnamed != 0 || d.leaked_managers != 0)
+    return false;
+  if (st.prior_unreported != 0 && st.prior_error != code) return false;
+  if (d.query_failed && d.query_error != code) return false;
+  for (int i = 0; i < d.n; ++i)
+    if (d.rec[i].err != code) return false;
+  return true;
+}
 }  // namespace
 
 // P1T-FIX7 (V7-01, the guarantees a hook gives on the way out): the exit runner's log of the records nobody raised
@@ -2147,9 +2176,11 @@ void exit_log_unwritten_report() noexcept {
   exit_report_written();
 }
 
-void synchronize_and_release_all() {
+namespace {
+void release_all(bool exit_release) {
   // P1T-FIX6 (V6-01): no wait for other threads here (FIX5's wait deadlocked against caller-held locks; see the release
   // lifecycle block). This call releases what is on the pending list, on this thread.
+  if (!exit_release) mark_device_requested();
   PendingState& st = pending();
   const cudaError_t prior = cudaPeekAtLastError();  // P1T-FIX8 (sweep (k)): recorded below, THEN consumed
   if (prior != cudaSuccess) {
@@ -2163,6 +2194,10 @@ void synchronize_and_release_all() {
     sat_inc(st.drain_unreported_calls);
   }
   if (!has_unreported_records(st)) return;
+  if (exit_release && exit_quiet_absent_device(st)) {
+    clear_reported_records(st);
+    return;
+  }
   // N1: any CUDA failure is an error of synchronize(), never a success. N3: building the message may allocate; a
   // bad_alloc here propagates as MemoryError (an error, not a success, and not a terminate), and every record stays.
   if (test_hooks::take(test_hooks::kAllocErrorMessage)) throw std::bad_alloc();
@@ -2185,6 +2220,11 @@ void synchronize_and_release_all() {
     throw;
   }
 }
+}  // namespace
+
+void synchronize_and_release_all() { release_all(false); }
+
+void exit_synchronize_and_release_all() { release_all(true); }
 
 py::dict pending_stats(bool reset_high_water) {
   PendingState& st = pending();

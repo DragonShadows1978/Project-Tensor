@@ -1,0 +1,37 @@
+--- scripts/eng9c_export.py
++++ scripts/eng9c_f1_export.py
+@@ -1,4 +1,4 @@
+-"""ENG9-C source export: git archive (B: 761f71418; other arms: HEAD plus OVERLAY) -> /tmp/eng9c_src_<arm>."""
++"""ENG9C-F1 source export: scripts/eng9c_export.py with this round's commits, scratch and receipts (C: 143c34475; D: 5581ef35a plus OVERLAY)."""
+ # Prior art: git archive exports (this repo's ENG8 build receipts). No other prior art known to me.
+ import hashlib
+ import io
+@@ -26,23 +26,23 @@
+ 
+ def main():
+     arm = sys.argv[1]
+-    dst = f"/tmp/eng9c_src_{arm}"
++    dst = f"/mnt/ForgeRealm/tmp/eng9cf1_src_{arm}"
+     if os.path.exists(dst):
+         raise SystemExit(f"REFUSED: {dst} exists")
+-    commit = "761f71418" if arm == "B" else "HEAD"
++    commit = {"B": "761f71418", "C": "143c34475", "D": "5581ef35a"}[arm]
+     full = subprocess.run(["git", "-C", ROOT, "rev-parse", commit], capture_output=True, check=True, text=True).stdout.strip()
+     data = subprocess.run(["git", "-C", ROOT, "archive", full, *PATHS], capture_output=True, check=True).stdout
+     os.makedirs(dst)
+     tarfile.open(fileobj=io.BytesIO(data)).extractall(dst, filter="data")
+     over = {}
+-    for rel in ([] if arm == "B" else overlay_files()):
++    for rel in (overlay_files() if arm == "D" else []):
+         os.makedirs(os.path.dirname(os.path.join(dst, rel)), exist_ok=True)
+         shutil.copyfile(os.path.join(ROOT, rel), os.path.join(dst, rel))
+         over[rel] = sha(os.path.join(dst, rel))
+     rec = {"arm": arm, "commit": full, "paths": PATHS, "dest": dst, "archive_sha256": hashlib.sha256(data).hexdigest(),
+            "overlay": over}
+-    os.makedirs(os.path.join(ROOT, "artifacts/eng9c/build"), exist_ok=True)
+-    with open(os.path.join(ROOT, f"artifacts/eng9c/build/EXPORT_{arm}.json"), "w") as f:
++    os.makedirs(os.path.join(ROOT, "artifacts/eng9c_f1/build"), exist_ok=True)
++    with open(os.path.join(ROOT, f"artifacts/eng9c_f1/build/EXPORT_{arm}.json"), "w") as f:
+         json.dump(rec, f, indent=1)
+     print(json.dumps(rec))
+ 

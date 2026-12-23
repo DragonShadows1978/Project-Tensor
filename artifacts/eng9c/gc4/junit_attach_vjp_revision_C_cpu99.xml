@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="9" skipped="0" tests="52" time="1.065" timestamp="2026-12-21T09:08:21.324464-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_single_inverse_reshape" time="0.003" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_ordered_active_slots" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_frozen_saved_slot_and_structural_zero" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_bypass_identity_and_no_retain[no_grad]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_bypass_identity_and_no_retain[frozen]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[shape-ValueError-gradient slot 1: shape mismatch]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[dtype-ValueError-gradient slot 1: dtype mismatch]" time="0.001" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[count-ValueError-wrong gradient count]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[frozen-ValueError-gradient slot 1: frozen input needs None]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[element-TypeError-Tensor or None]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_validation_is_before_accumulation[container-TypeError-return a tuple]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_value_must_be_detached_and_separate" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_callback_exception_restores_mode" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_revision_detects_alias_mutation[frozen_save]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_revision_detects_alias_mutation[value]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_callable_lifetime[backward]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_callable_lifetime[abandoned]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_callable_lifetime[exception]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_host_callback_reentrancy_refused" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_seed_fanin_and_repeated_slots" time="0.016"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">@gpu
+    def test_gpu_seed_fanin_and_repeated_slots():
+        stored = np.array([2, -3, 4, 5], dtype=np.float32)
+&gt;       seed = tc.tensor([2, -5, 7, 1])
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [2, -5, 7, 1]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_wrong_device_is_atomic[0]" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">slot = 0
+
+    @gpu
+    @pytest.mark.parametrize("slot", range(3))
+    def test_gpu_wrong_device_is_atomic(slot):
+&gt;       inputs = [tc.tensor([1, 2], requires_grad=True) for _ in range(3)]
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:230: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_wrong_device_is_atomic[1]" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">slot = 1
+
+    @gpu
+    @pytest.mark.parametrize("slot", range(3))
+    def test_gpu_wrong_device_is_atomic(slot):
+&gt;       inputs = [tc.tensor([1, 2], requires_grad=True) for _ in range(3)]
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:230: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_wrong_device_is_atomic[2]" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">slot = 2
+
+    @gpu
+    @pytest.mark.parametrize("slot", range(3))
+    def test_gpu_wrong_device_is_atomic(slot):
+&gt;       inputs = [tc.tensor([1, 2], requires_grad=True) for _ in range(3)]
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:230: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_actual_write_rejected[engine]" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">write = 'engine'
+
+    @gpu
+    @pytest.mark.parametrize("write", ["engine", "dlpack"])
+    def test_gpu_actual_write_rejected(write):
+&gt;       x = tc.tensor([1, 2], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:247: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_actual_write_rejected[dlpack]" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">write = 'dlpack'
+
+    @gpu
+    @pytest.mark.parametrize("write", ["engine", "dlpack"])
+    def test_gpu_actual_write_rejected(write):
+&gt;       x = tc.tensor([1, 2], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:247: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_external_value_storage_lifetime[False]" time="0.307"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">run_backward = False
+
+    @gpu
+    @pytest.mark.parametrize("run_backward", [False, True])
+    def test_gpu_external_value_storage_lifetime(run_backward):
+        from test_dlpack import _Producer
+    
+&gt;       x = tc.tensor([1, 2], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_external_value_storage_lifetime[True]" time="0.001"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">run_backward = True
+
+    @gpu
+    @pytest.mark.parametrize("run_backward", [False, True])
+    def test_gpu_external_value_storage_lifetime(run_backward):
+        from test_dlpack import _Producer
+    
+&gt;       x = tc.tensor([1, 2], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [1, 2]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_hook" name="test_gpu_checkpoint_replay_through_hook" time="0.000"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">@gpu
+    def test_gpu_checkpoint_replay_through_hook():
+&gt;       x = tc.tensor([2, -3, 5], requires_grad=True)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tensor_cuda/tests/test_bwd_r1_hook.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = [2, -3, 5]
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_failed_walk_discards_nonleaf_gradients" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_second_walk_through_intermediate[C1b-reuse]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_second_walk_through_intermediate[C1c-fresh]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_consumed_ancestor_refuses_before_seeding" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[shape-shape mismatch-0]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[shape-shape mismatch-1]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[shape-shape mismatch-2]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[dtype-dtype mismatch-0]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[dtype-dtype mismatch-1]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[dtype-dtype mismatch-2]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[frozen-frozen input needs None-0]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[frozen-frozen input needs None-1]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[frozen-frozen input needs None-2]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[count-wrong gradient count-0]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[count-wrong gradient count-1]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_validation_all_slots[count-wrong gradient count-2]" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_post_callback_revision_check" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_active_input_revision_check" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_external_write_contract" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_callback_grad_mode_is_local_and_backward_has_one_lane" time="0.000" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_collect_result_capturing_callback" time="0.016" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_result_cycle_keeps_callback_for_live_native_descendant" time="0.015" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_saved_value_with_native_descendant[collect]" time="0.022" /><testcase classname="tensor_cuda.tests.test_bwd_r1_review" name="test_host_saved_value_with_native_descendant[backward]" time="0.022" /></testsuite></testsuites>

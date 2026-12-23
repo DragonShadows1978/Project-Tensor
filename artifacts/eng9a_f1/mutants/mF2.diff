@@ -1,0 +1,22 @@
+--- /tmp/eng9af1_src_F/tensor_cuda/src/autograd.cpp	2026-12-21 04:15:08.915692577 -0500
++++ /tmp/eng9af1_mut/src/tensor_cuda/src/autograd.cpp	2026-12-21 04:49:12.448221191 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -68,7 +69,10 @@
+   explicit RunningBackward(const std::unordered_set<Variable*>* set) : prev(running_backward) {
+     running_backward = set;
+   }
+-  ~RunningBackward() { running_backward = prev; }
++  ~RunningBackward() {
++    if (prev) std::fprintf(stderr, "ENG9AF1_MUTANT_LINE mF2\n");
++    running_backward = nullptr;
++  }
+   RunningBackward(const RunningBackward&) = delete;
+   RunningBackward& operator=(const RunningBackward&) = delete;
+ };

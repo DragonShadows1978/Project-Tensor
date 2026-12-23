@@ -74,7 +74,7 @@ Tensor mul(const Tensor& a, const Tensor& b) {
   return Tensor::from_op(out, {a, b}, "mul", [a, b](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, b.data()));
     b.v->accumulate_grad(nmul(g, a.data()));
-  });
+  }, {saved_input(0, a.data(), {1}), saved_input(1, b.data(), {0})});
 }
 Tensor div(const Tensor& a, const Tensor& b) {
   NDArray out = ew_binary(a.data(), b.data(), 3);
@@ -83,7 +83,7 @@ Tensor div(const Tensor& a, const Tensor& b) {
     // db = -g * a / b^2
     NDArray b2 = nmul(b.data(), b.data());
     b.v->accumulate_grad(ew_unary(ndiv(nmul(g, a.data()), b2), U_NEG));
-  });
+  }, {saved_input(0, a.data(), {1}), saved_input(1, b.data(), {0, 1})});
 }
 Tensor add_scalar(const Tensor& a, double s) {
   NDArray out = ew_scalar(a.data(), s, 0, false);
@@ -101,35 +101,37 @@ Tensor neg(const Tensor& a) {
 // ------------------------------------------------------------- math / acts
 Tensor exp(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_EXP);
-  return Tensor::from_op(out, {a}, "exp", [a, out](const NDArray& g) { a.v->accumulate_grad(nmul(g, out)); });
+  return Tensor::from_op(out, {a}, "exp", [a, out](const NDArray& g) { a.v->accumulate_grad(nmul(g, out)); },
+                         {saved_output(out, {0})});
 }
 Tensor log(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_LOG);
-  return Tensor::from_op(out, {a}, "log", [a](const NDArray& g) { a.v->accumulate_grad(ndiv(g, a.data())); });
+  return Tensor::from_op(out, {a}, "log", [a](const NDArray& g) { a.v->accumulate_grad(ndiv(g, a.data())); },
+                         {saved_input(0, a.data(), {0})});
 }
 Tensor sqrt(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_SQRT);
   return Tensor::from_op(out, {a}, "sqrt", [a, out](const NDArray& g) {
     a.v->accumulate_grad(ndiv(g, nmuls(out, 2.0)));
-  });
+  }, {saved_output(out, {0})});
 }
 Tensor relu(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_RELU);
   return Tensor::from_op(out, {a}, "relu", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ge_scalar(a.data(), 0.0)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor sigmoid(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_SIGMOID);
   return Tensor::from_op(out, {a}, "sigmoid", [a, out](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, nmul(out, nsubsl(1.0, out))));  // g*out*(1-out)
-  });
+  }, {saved_output(out, {0})});
 }
 Tensor tanh(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_TANH);
   return Tensor::from_op(out, {a}, "tanh", [a, out](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, nsubsl(1.0, nmul(out, out))));  // g*(1-out^2)
-  });
+  }, {saved_output(out, {0})});
 }
 Tensor gelu(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_GELU);
@@ -144,7 +146,7 @@ Tensor gelu(const Tensor& a) {
     NDArray inner = nmuls(nadds(nmuls(x2, 3.0 * a3), 1.0), c);      // c(1+3a3 x^2)
     NDArray right = nmuls(nmul(nmul(x, sech2), inner), 0.5);        // 0.5 x sech2 inner
     a.v->accumulate_grad(nmul(g, nadd(left, right)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor gelu_exact(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_GELU_EXACT);
@@ -159,7 +161,7 @@ Tensor gelu_exact(const Tensor& a) {
     NDArray density = nmuls(
         ew_unary(nmuls(nmul(x, x), -0.5), U_EXP), inv_sqrt_2pi);
     a.v->accumulate_grad(nmul(g, nadd(cdf, nmul(x, density))));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor silu(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_SILU);
@@ -168,77 +170,77 @@ Tensor silu(const Tensor& a) {
     // d = sig * (1 + x*(1-sig))
     NDArray d = nmul(sig, nadds(nmul(a.data(), nsubsl(1.0, sig)), 1.0));
     a.v->accumulate_grad(nmul(g, d));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 
 Tensor abs(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_ABS);
   return Tensor::from_op(out, {a}, "abs", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(a.data(), U_SIGN)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 
 Tensor sin(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_SIN);
   return Tensor::from_op(out, {a}, "sin", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(a.data(), U_COS)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor cos(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_COS);
   return Tensor::from_op(out, {a}, "cos", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(ew_unary(a.data(), U_SIN), U_NEG)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor tan(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_TAN);
   return Tensor::from_op(out, {a}, "tan", [a, out](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, nadds(nmul(out, out), 1.0)));  // 1+tan^2
-  });
+  }, {saved_output(out, {0})});
 }
 Tensor asin(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_ASIN);
   return Tensor::from_op(out, {a}, "asin", [a](const NDArray& g) {
     NDArray denom = ew_unary(nsubsl(1.0, nmul(a.data(), a.data())), U_SQRT);
     a.v->accumulate_grad(ndiv(g, denom));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor acos(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_ACOS);
   return Tensor::from_op(out, {a}, "acos", [a](const NDArray& g) {
     NDArray denom = ew_unary(nsubsl(1.0, nmul(a.data(), a.data())), U_SQRT);
     a.v->accumulate_grad(ew_unary(ndiv(g, denom), U_NEG));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor atan(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_ATAN);
   return Tensor::from_op(out, {a}, "atan", [a](const NDArray& g) {
     a.v->accumulate_grad(ndiv(g, nadds(nmul(a.data(), a.data()), 1.0)));  // 1/(1+x^2)
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor sinh(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_SINH);
   return Tensor::from_op(out, {a}, "sinh", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(a.data(), U_COSH)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor cosh(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_COSH);
   return Tensor::from_op(out, {a}, "cosh", [a](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(a.data(), U_SINH)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor log2(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_LOG2);
   return Tensor::from_op(out, {a}, "log2", [a](const NDArray& g) {
     a.v->accumulate_grad(ndiv(g, nmuls(a.data(), 0.6931471805599453)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor log10(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_LOG10);
   return Tensor::from_op(out, {a}, "log10", [a](const NDArray& g) {
     a.v->accumulate_grad(ndiv(g, nmuls(a.data(), 2.302585092994046)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 // Non-differentiable (piecewise-constant / predicate) ops -> detached results.
 Tensor sign(const Tensor& a) { return Tensor::make(ew_unary(a.data(), U_SIGN), false); }
@@ -266,7 +268,7 @@ Tensor reciprocal(const Tensor& a) {
   NDArray out = ew_unary(a.data(), U_RECIP);
   return Tensor::from_op(out, {a}, "reciprocal", [a, out](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, ew_unary(nmul(out, out), U_NEG)));  // -1/x^2
-  });
+  }, {saved_output(out, {0})});
 }
 Tensor clamp(const Tensor& a, double lo, double hi) {
   NDArray out = ew_clamp(a.data(), lo, hi);
@@ -275,7 +277,7 @@ Tensor clamp(const Tensor& a, double lo, double hi) {
     // grad passes through where lo <= x <= hi
     NDArray inb = nmul(compare_scalar(ad, lo, 1), compare_scalar(ad, hi, 3));  // (x>=lo)*(x<=hi)
     a.v->accumulate_grad(nmul(g, inb));
-  });
+  }, {saved_input(0, ad, {0})});
 }
 Tensor maximum(const Tensor& a, const Tensor& b) {
   NDArray out = ew_binary(a.data(), b.data(), 4);
@@ -283,14 +285,14 @@ Tensor maximum(const Tensor& a, const Tensor& b) {
     NDArray amask = tc::compare(a.data(), b.data(), 1);  // a>=b -> a
     a.v->accumulate_grad(nmul(g, amask));
     b.v->accumulate_grad(nmul(g, tc::compare(b.data(), a.data(), 0)));  // b>a
-  });
+  }, {saved_input(0, a.data(), {0, 1}), saved_input(1, b.data(), {0, 1})});
 }
 Tensor minimum(const Tensor& a, const Tensor& b) {
   NDArray out = ew_binary(a.data(), b.data(), 5);
   return Tensor::from_op(out, {a, b}, "minimum", [a, b](const NDArray& g) {
     a.v->accumulate_grad(nmul(g, tc::compare(a.data(), b.data(), 3)));   // a<=b
     b.v->accumulate_grad(nmul(g, tc::compare(b.data(), a.data(), 2)));   // b<a
-  });
+  }, {saved_input(0, a.data(), {0, 1}), saved_input(1, b.data(), {0, 1})});
 }
 Tensor slice(const Tensor& a, int dim, int64_t start, int64_t len) {
   NDArray out = slice_nd(a.data(), dim, start, len);
@@ -909,7 +911,7 @@ Tensor matmul(const Tensor& a, const Tensor& b, float alpha, bool trans_b) {
     if (weight.ndim() != b.ndim())
       grad_b = reduce_to(grad_b, weight.shape).reshape(b.shape());
     b.v->accumulate_grad(grad_b);
-  });
+  }, {saved_input(0, a.data(), {1}), saved_input(1, b.data(), {0})});
 }
 
 // Shared VJP for both int4 linear variants: forward is y = x @ W_kn with
@@ -931,7 +933,9 @@ Tensor int4_linear(const Tensor& x, const Tensor& packed, const Tensor& scales,
   NDArray out = tc::int4_linear(x.data(), packed.data(), scales.data(),
                                 zeros.data(), group_size);
   return Tensor::from_op(out, {x}, "int4_linear",
-                         int4_grad(x, packed, scales, zeros, group_size));
+                         int4_grad(x, packed, scales, zeros, group_size),
+                         {saved_aux("packed", packed.data(), {0}), saved_aux("scales", scales.data(), {0}),
+                          saved_aux("zeros", zeros.data(), {0})});
 }
 Tensor int4_linear_fused(const Tensor& x, const Tensor& packed,
                          const Tensor& scales, const Tensor& zeros,
@@ -939,7 +943,9 @@ Tensor int4_linear_fused(const Tensor& x, const Tensor& packed,
   NDArray out = tc::int4_linear_fused(x.data(), packed.data(), scales.data(),
                                       zeros.data(), group_size);
   return Tensor::from_op(out, {x}, "int4_linear_fused",
-                         int4_grad(x, packed, scales, zeros, group_size));
+                         int4_grad(x, packed, scales, zeros, group_size),
+                         {saved_aux("packed", packed.data(), {0}), saved_aux("scales", scales.data(), {0}),
+                          saved_aux("zeros", zeros.data(), {0})});
 }
 
 Tensor w8a16_matmul(const Tensor& x, const Tensor& codes,
@@ -972,7 +978,9 @@ Tensor intn_linear(const Tensor& x, const Tensor& packed, const Tensor& scales,
                                 zeros.data(), bits, in_features, group_size);
   return Tensor::from_op(
       out, {x}, "intn_linear",
-      intn_grad(x, packed, scales, zeros, bits, in_features, group_size));
+      intn_grad(x, packed, scales, zeros, bits, in_features, group_size),
+      {saved_aux("packed", packed.data(), {0}), saved_aux("scales", scales.data(), {0}),
+       saved_aux("zeros", zeros.data(), {0})});
 }
 Tensor intn_linear_fused(const Tensor& x, const Tensor& packed,
                          const Tensor& scales, const Tensor& zeros, int bits,
@@ -982,7 +990,9 @@ Tensor intn_linear_fused(const Tensor& x, const Tensor& packed,
                                       group_size);
   return Tensor::from_op(
       out, {x}, "intn_linear_fused",
-      intn_grad(x, packed, scales, zeros, bits, in_features, group_size));
+      intn_grad(x, packed, scales, zeros, bits, in_features, group_size),
+      {saved_aux("packed", packed.data(), {0}), saved_aux("scales", scales.data(), {0}),
+       saved_aux("zeros", zeros.data(), {0})});
 }
 
 Tensor mxfp4_linear(const Tensor& x, const Tensor& blocks,
@@ -1040,7 +1050,13 @@ Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
           q.v->accumulate_grad(std::get<0>(d));
           k.v->accumulate_grad(std::get<1>(d));
           v.v->accumulate_grad(std::get<2>(d));
-        });
+        },
+        // ENG9C-F1 R-C1. Prior art: dV = P^T dO, the attention backward (Dao et al., FlashAttention, 2022), taken.
+        variant == "b" || variant == "f_pass_a"
+            ? SavedSlots{saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}),
+                         saved_aux("kq", kqd, {0, 1, 2}), saved_input(2, vd, {0, 1})}
+            : SavedSlots{saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}),
+                         saved_aux("kq", kqd, {0, 1, 2}), saved_input(2, vd, {0, 1}), saved_output(out, {0, 1})});
   }
   return Tensor::from_op(out, {q, k, v}, "apa_selective_train",
       [q, k, v, qd, kd, kqd, vd, lse, thr, scale, is_causal](const NDArray& g) {
@@ -1049,7 +1065,9 @@ Tensor apa_selective_train(const Tensor& q, const Tensor& k, const Tensor& kq,
         q.v->accumulate_grad(std::get<0>(d));
         k.v->accumulate_grad(std::get<1>(d));
         v.v->accumulate_grad(std::get<2>(d));
-      });
+      },
+      {saved_input(0, qd, {0, 1, 2}), saved_input(1, kd, {0, 1, 2}), saved_aux("kq", kqd, {0, 1, 2}),
+       saved_input(2, vd, {0, 1})});
 }
 
 // ------------------------------------------------------------- reductions
@@ -1156,7 +1174,7 @@ Tensor pow_scalar(const Tensor& a, double p) {
       return;
     }
     a.v->accumulate_grad(nmul(g, nmuls(ew_pow(a.data(), p - 1.0), p)));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor sub_scalar(const Tensor& a, double s) { return add_scalar(a, -s); }
 
@@ -1174,7 +1192,7 @@ Tensor where(const Tensor& cond, const Tensor& x, const Tensor& y) {
     NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
     x.v->accumulate_grad(where_nd(c, g, z));
     y.v->accumulate_grad(where_nd(c, z, g));
-  });
+  }, {saved_aux("cond", c, {0, 1})});
 }
 Tensor masked_fill(const Tensor& a, const Tensor& mask, double value) {
   // BWD-F1 Z2: the where below broadcasts mask against a; check it with NumPy's rule before the fill's allocation (a
@@ -1200,7 +1218,7 @@ Tensor masked_fill(const Tensor& a, const Tensor& mask, double value) {
   return Tensor::from_op(out, {a}, "masked_fill", [a, m](const NDArray& g) {
     NDArray z = NDArray::zeros(g.shape, g.dtype, g.device);
     a.v->accumulate_grad(where_nd(m, z, g));  // grad only where not filled
-  });
+  }, {saved_aux("mask", m, {0})});
 }
 
 Tensor max(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
@@ -1214,7 +1232,7 @@ Tensor max(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
     NDArray cnt = broadcast_to(reduce_sum(mask, ax, true), in_shape);
     NDArray gk = broadcast_to(g.reshape(kshape), in_shape);
     a.v->accumulate_grad(ndiv(nmul(gk, mask), cnt));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor min(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
   NDArray out = reduce_min(a.data(), axes, keepdim);
@@ -1227,7 +1245,7 @@ Tensor min(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
     NDArray cnt = broadcast_to(reduce_sum(mask, ax, true), in_shape);
     NDArray gk = broadcast_to(g.reshape(kshape), in_shape);
     a.v->accumulate_grad(ndiv(nmul(gk, mask), cnt));
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor var(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
   Tensor m = mean(a, axes, /*keepdim=*/true);
@@ -1246,7 +1264,7 @@ Tensor prod(const Tensor& a, const std::vector<int>& axes, bool keepdim) {
     NDArray gk = broadcast_to(g.reshape(kshape), in_shape);
     NDArray pb = broadcast_to(pk.reshape(kshape), in_shape);
     a.v->accumulate_grad(ndiv(nmul(gk, pb), a.data()));  // g * prod / x
-  });
+  }, {saved_input(0, a.data(), {0})});
 }
 Tensor argmax(const Tensor& a, int axis) { return Tensor::make(reduce_arg(a.data(), axis, true), false); }
 Tensor argmin(const Tensor& a, int axis) { return Tensor::make(reduce_arg(a.data(), axis, false), false); }
@@ -1265,7 +1283,7 @@ Tensor gather(const Tensor& a, int dim, const Tensor& index) {
   DType dt = a.dtype();
   return Tensor::from_op(out, {a}, "gather", [a, idx, in_shape, dt, dim](const NDArray& g) {
     a.v->accumulate_grad(scatter_add_nd(in_shape, dt, dim, idx, g));
-  });
+  }, {saved_aux("index", idx, {0})});
 }
 Tensor flip(const Tensor& a, const std::vector<int>& dims) {
   NDArray out = flip_nd(a.data(), dims);
@@ -1282,7 +1300,7 @@ std::tuple<Tensor, Tensor> topk(const Tensor& a, int k, bool largest) {
   int dim = a.ndim() - 1;
   Tensor values = Tensor::from_op(vals_nd, {a}, "topk", [a, idx, in_shape, dt, dim](const NDArray& g) {
     a.v->accumulate_grad(scatter_add_nd(in_shape, dt, dim, idx, g));
-  });
+  }, {saved_aux("idx", idx, {0})});
   return {values, Tensor::make(idx_nd, false)};
 }
 
@@ -1436,7 +1454,7 @@ Tensor embedding(const Tensor& weight, const Tensor& idx) {
   DType wdt = weight.dtype();
   return Tensor::from_op(out, {weight}, "embedding", [weight, idx_nd, wshape, wdt](const NDArray& g) {
     weight.v->accumulate_grad(embedding_backward(g, idx_nd, wshape, wdt));
-  });
+  }, {saved_aux("idx", idx_nd, {0})});
 }
 
 }  // namespace ops

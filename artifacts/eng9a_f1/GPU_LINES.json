@@ -1,0 +1,155 @@
+{
+ "written_utc": "2026-12-21T09:52:44.603415+00:00",
+ "cwd": "worktree root",
+ "how_to_run": "python3 -B -P scripts/eng9a_f1_gpu_line.py run <line> (runs preflight, then exactly 'command')",
+ "after_all": [
+  "python3 -B -P scripts/eng9a_f1_gpu_verdict.py   (GF7 -> artifacts/eng9a_f1/GPU_VERDICT.json)"
+ ],
+ "order": "ga3_F, ga6_voice_F, ga6_grapa_F; then gpu_F_01.. until series gpu_F is complete; later lines print 'already complete'. The gpu_B reference is round 1's complete series artifacts/eng9a/suite/gpu_B (no new gpu_B series is staged)",
+ "retry": "forge exit 75 (lease not taken): only a line with no RESULT.json under artifacts/eng9a_f1/gpu/<line>/; move that folder to artifacts/eng9a_f1/gpu/<line>.attempt<k>/ (never delete), then rerun; any other exit is recorded and not retried",
+ "scope": "the lead runs each line in a systemd scope with MemoryMax=12G and OOMPolicy=continue; no line sets RLIMIT_AS or touches CUDA_VISIBLE_DEVICES",
+ "mutants": "none staged: no mutant build runs on a GPU",
+ "lines": {
+  "ga3_F": {
+   "min": 180,
+   "timeout": 300,
+   "peak_host_bytes": 3221225472,
+   "gate": "GF7 ga3_F: round 1's GA3 rules on Build F, plus the A1-4 value rows",
+   "expect": "Build F: every test ID of test_checkpoint.py, test_bwd_r4_checkpoint_revision.py, test_eng9a_autograd_state.py's GPU-lane rows and test_eng9a_f1_snapshot.py's GPU-lane and host rows passes on the GPU lane; Build B's outcomes of the files it has recorded beside them (B's tree has no test_eng9a_* files)",
+   "estimate_s": "40 (round 1's ga3_E ran in 19 s; two pytest children over four files, about 70 IDs)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9af1-ga3_F -- timeout 300s python3 -B -P scripts/eng9a_f1_gpu_step.py ga3_F",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/ga3_F/",
+    "/tmp/eng9af1_gpu/ga3_F/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight ga3_F",
+   "post_device_steps": [
+    "junit parse to per-ID outcomes (scripts/eng9a_f1_gpu_step.py junit_outcomes, driven on the CPU lane in LEASE_SIDE.json) and eng9a_f1_gpu_verdict.py ga3 (driven on fixtures in VERDICT_FIXTURES.json)"
+   ]
+  },
+  "ga6_voice_F": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 8589934592,
+   "gate": "GF7 Voice: wave_with_grad + loss_and_backward on HP1 LJ001-0004 / af_jessica",
+   "expect": "children B, F, B again: every gradient array of F equals B's bitwise (unsigned views after dtype and shape checks); L19 under R-F8 (one element: nonzero; two or more: nonzero and non-constant), each array's element count and class recorded; B against B again shows the run-to-run floor; on F every cached model weight has .grad None",
+   "estimate_s": "<= 300 (round 1's ga6_voice line, LINE_RUN.json)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9af1-ga6_voice_F -- timeout 470s python3 -B -P scripts/eng9a_f1_gpu_step.py ga6_voice_F",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/ga6_voice_F/",
+    "/tmp/eng9af1_gpu/ga6_voice_F/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight ga6_voice_F",
+   "post_device_steps": [
+    "eng9a_f1_gpu_step.py compare_arrays (dtype, shape, unsigned views, L19 under R-F8) and eng9a_f1_gpu_verdict.py ga6, driven on fixtures in HOST_PROOF.json and VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "ga6_grapa_F": {
+   "min": 180,
+   "timeout": 470,
+   "peak_host_bytes": 10737418240,
+   "gate": "GF7 GRAPA: one training step of GRAPA_MLA(MLAConfig200)",
+   "expect": "children B, F, B again: every parameter's gradient of F equals B's bitwise; L19 under R-F8 with each array's element count and class recorded; B against B again shows the run-to-run floor; on F the loss weights, targets and RoPE tables have .grad None",
+   "estimate_s": "<= 300 (round 1's ga6_grapa line, LINE_RUN.json)",
+   "command": "forge-gpu-run --min 180 --max 540 --label eng9af1-ga6_grapa_F -- timeout 470s python3 -B -P scripts/eng9a_f1_gpu_step.py ga6_grapa_F",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/ga6_grapa_F/",
+    "/tmp/eng9af1_gpu/ga6_grapa_F/ (arrays and scratch, rewritten)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight ga6_grapa_F",
+   "post_device_steps": [
+    "eng9a_f1_gpu_step.py compare_arrays (dtype, shape, unsigned views, L19 under R-F8) and eng9a_f1_gpu_verdict.py ga6, driven on fixtures in HOST_PROOF.json and VERDICT_FIXTURES.json; the consumer child driven on the CPU build under the stand-in in HOST_PROOF.json"
+   ]
+  },
+  "gpu_F_01": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF7 suite per test ID, series gpu_F against round 1's complete gpu_B series (scripts/eng9a_f1_compare.py, lane gpu, artifacts/eng9a_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (round 1's gpu_E series completed in 4 parts of 200 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9af1-gpu_F_01 -- timeout 500s python3 -B -P scripts/eng9a_f1_gpu_step.py gpu_F_01",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/gpu_F_01/",
+    "artifacts/eng9a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng9af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight gpu_F_01",
+   "post_device_steps": [
+    "eng9a_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F/cpuempty_F series of GF4) and eng9a_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GF4)"
+   ]
+  },
+  "gpu_F_02": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF7 suite per test ID, series gpu_F against round 1's complete gpu_B series (scripts/eng9a_f1_compare.py, lane gpu, artifacts/eng9a_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (round 1's gpu_E series completed in 4 parts of 200 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9af1-gpu_F_02 -- timeout 500s python3 -B -P scripts/eng9a_f1_gpu_step.py gpu_F_02",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/gpu_F_02/",
+    "artifacts/eng9a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng9af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight gpu_F_02",
+   "post_device_steps": [
+    "eng9a_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F/cpuempty_F series of GF4) and eng9a_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GF4)"
+   ]
+  },
+  "gpu_F_03": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF7 suite per test ID, series gpu_F against round 1's complete gpu_B series (scripts/eng9a_f1_compare.py, lane gpu, artifacts/eng9a_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (round 1's gpu_E series completed in 4 parts of 200 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9af1-gpu_F_03 -- timeout 500s python3 -B -P scripts/eng9a_f1_gpu_step.py gpu_F_03",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/gpu_F_03/",
+    "artifacts/eng9a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng9af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight gpu_F_03",
+   "post_device_steps": [
+    "eng9a_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F/cpuempty_F series of GF4) and eng9a_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GF4)"
+   ]
+  },
+  "gpu_F_04": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF7 suite per test ID, series gpu_F against round 1's complete gpu_B series (scripts/eng9a_f1_compare.py, lane gpu, artifacts/eng9a_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (round 1's gpu_E series completed in 4 parts of 200 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9af1-gpu_F_04 -- timeout 500s python3 -B -P scripts/eng9a_f1_gpu_step.py gpu_F_04",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/gpu_F_04/",
+    "artifacts/eng9a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng9af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight gpu_F_04",
+   "post_device_steps": [
+    "eng9a_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F/cpuempty_F series of GF4) and eng9a_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GF4)"
+   ]
+  },
+  "gpu_F_05": {
+   "min": 480,
+   "timeout": 500,
+   "peak_host_bytes": 6442450944,
+   "gate": "GF7 suite per test ID, series gpu_F against round 1's complete gpu_B series (scripts/eng9a_f1_compare.py, lane gpu, artifacts/eng9a_f1/EXPECTED_CHANGES.json)",
+   "expect": "one budgeted part (200 s) of series gpu_F; a line after the series completes prints 'already complete'",
+   "estimate_s": "<= 470 (round 1's gpu_E series completed in 4 parts of 200 s)",
+   "command": "forge-gpu-run --min 480 --max 540 --label eng9af1-gpu_F_05 -- timeout 500s python3 -B -P scripts/eng9a_f1_gpu_step.py gpu_F_05",
+   "write_once": [
+    "artifacts/eng9a_f1/gpu/gpu_F_05/",
+    "artifacts/eng9a_f1/suite/gpu_F/part_<n>/",
+    "/tmp/eng9af1_pt/gpu_F_<n>/ (pytest basetemp)"
+   ],
+   "preflight": "python3 -B -P scripts/eng9a_f1_gpu_line.py preflight gpu_F_05",
+   "post_device_steps": [
+    "eng9a_f1_suite.py per-ID plugin and merge (driven on CPU by the cpu99_F/cpuempty_F series of GF4) and eng9a_f1_compare.py --lane gpu against EXPECTED_CHANGES.json (its rule run on the CPU series in GF4)"
+   ]
+  }
+ }
+}

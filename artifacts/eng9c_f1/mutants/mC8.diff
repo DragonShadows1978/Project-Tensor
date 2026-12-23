@@ -1,0 +1,72 @@
+--- /mnt/ForgeRealm/tmp/eng9cf1_src_D/tensor_cuda/include/tc/autograd.h	2026-12-22 06:01:44.759346685 -0500
++++ /mnt/ForgeRealm/tmp/eng9cf1_mut/src/tensor_cuda/include/tc/autograd.h	2026-12-22 06:25:40.419908023 -0500
+@@ -27,6 +27,8 @@
+   NDArray data;
+   uint64_t readers = 0;
+   uint64_t revision = 0;
++  Variable* owner = nullptr;
++  uint64_t owner_rev = 0;
+ 
+   std::string label() const;
+ };
+@@ -49,6 +51,7 @@
+   std::vector<VarPtr> parents;
+   std::vector<bool> parent_active;  // ENG8H-F3 R-HH2
+   SavedSlots saved;
++  uint64_t handle_rev = 0;
+   std::shared_ptr<AttachedVjp> attached_vjp;
+   const char* op = "leaf";
+   mutable TerrainDensityCacheEntry terrain_density_cache[2];
+--- /mnt/ForgeRealm/tmp/eng9cf1_src_D/tensor_cuda/src/autograd.cpp	2026-12-22 06:01:44.757346676 -0500
++++ /mnt/ForgeRealm/tmp/eng9cf1_mut/src/tensor_cuda/src/autograd.cpp	2026-12-22 06:25:40.424309977 -0500
+@@ -2,6 +2,7 @@
+ #include "tc/bp_op_timing.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+@@ -165,7 +166,11 @@
+ void check_saved(const Variable& node) {
+   for (const auto& s : node.saved) {
+     const uint64_t now = s.data.revision();
+-    if (now != s.revision)
++    if (s.owner) {
++      std::fprintf(stderr, "ENG9CF1_MUTANT_LINE mC8\n");
++      if (s.owner->handle_rev == s.owner_rev) continue;
++    } else if (now == s.revision) continue;
++    if (true)
+       throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+                                " was modified in place after the forward (revision " + std::to_string(s.revision) +
+                                ", now " + std::to_string(now) + ")");
+@@ -221,6 +226,10 @@
+     for (auto& s : saved)
+       if (s.readers & active) {
+         s.revision = s.data.revision();
++        if (s.kind == SavedSlot::Kind::Input) {
++          s.owner = parents[s.index].v.get();
++          s.owner_rev = s.owner->handle_rev;
++        }
+         v->saved.push_back(std::move(s));
+       }
+     v->grad_fn = std::move(grad_fn);
+--- /mnt/ForgeRealm/tmp/eng9cf1_src_D/tensor_cuda/src/bindings.cpp	2026-12-22 05:51:13.000000000 -0500
++++ /mnt/ForgeRealm/tmp/eng9cf1_mut/src/tensor_cuda/src/bindings.cpp	2026-12-22 06:25:40.448608121 -0500
+@@ -1974,6 +1974,7 @@
+            [](py::args a, py::kwargs k) {
+              const CoreCallArgs c("mark_modified", a, k, {{"self"}});
+              c.tensor(0).data().mark_modified();
++             ++c.tensor(0).v->handle_rev;
+            },
+            "mark_modified(self)\n\n"
+            "Bump the Storage revision. Call after an external (non-TensorCUDA) "
+@@ -2706,7 +2707,7 @@
+   m.def("adagrad_step", [](Tensor& p, Tensor& g, Tensor& acc, double lr, double eps, double wd) {
+     tc::adagrad_step(p.data(), g.data(), acc.data(), lr, eps, wd);
+   });
+-  m.def("scale_", [](Tensor& t, double s) { tc::scale_(t.data(), s); });
++  m.def("scale_", [](Tensor& t, double s) { tc::scale_(t.data(), s); ++t.v->handle_rev; });
+   m.def("axpy_", [](Tensor& p, Tensor& o, double a) { tc::axpy_(p.data(), o.data(), a); });
+ 
+   // Prior art: Project-Tensor explicit dispatch (2026); ours: opt-in census selection.

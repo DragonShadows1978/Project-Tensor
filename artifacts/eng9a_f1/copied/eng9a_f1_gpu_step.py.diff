@@ -1,0 +1,194 @@
+--- /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0y/scripts/eng9a_gpu_step.py	2026-12-21 02:02:34.431526370 -0500
++++ /mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_s0y/scripts/eng9a_f1_gpu_step.py	2026-12-21 04:23:39.675715539 -0500
+@@ -1,19 +1,7 @@
+-"""ENG9-A GPU step: the command each staged line runs inside its forge-gpu-run lease (artifacts/eng9a/GPU_LINES.json);
+-scripts/eng8m1r2_gpu_step.py's frame (lease check first, write-once line dir, L103 module checks, RESULT.json) with this
+-round's lines.
+-
+-  python3 -B -P scripts/eng9a_gpu_step.py <line>
+-
+-- ga3_E: pytest on tensor_cuda/tests/test_checkpoint.py, test_bwd_r4_checkpoint_revision.py and
+-  test_eng9a_autograd_state.py in suite tree E, then the same files in suite tree B; per-ID outcomes from junit.
+-- ga6_voice / ga6_grapa: scripts/eng9a_consumer.py children on B, E and B again (one process each), arrays under
+-  /tmp/eng9a_gpu/<line>/<arm>; E against B and B against B again per array (compare_arrays).
+-- gpu_<arm>_<nn>: one budgeted part (200 s) of suite series gpu_<arm> (scripts/eng9a_suite.py).
+-
+-Prior art: ENG5/ENG6/ENG8 GPU step scripts (this repo). No other prior art known to me.
+-"""
++"""ENG9A-F1 GPU step: the command each staged line runs inside its lease (artifacts/eng9a_f1/GPU_LINES.json)."""
++# Prior art: ENG5/ENG6/ENG8/ENG9-A GPU step scripts (this repo). No other prior art known to me.
+ import subprocess
+-if subprocess.run(["forge-gpu-lease-check", "--require-held"]).returncode != 0:
++if __name__ == "__main__" and subprocess.run(["forge-gpu-lease-check", "--require-held"]).returncode != 0:
+     raise SystemExit("not inside a held forge-gpu-run lease")
+ import datetime  # noqa: E402
+ import hashlib  # noqa: E402
+@@ -27,7 +15,9 @@
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ SO = "_tensor_cuda.cpython-312-x86_64-linux-gnu.so"
+ GA3_FILES = ["tensor_cuda/tests/test_checkpoint.py", "tensor_cuda/tests/test_bwd_r4_checkpoint_revision.py",
+-             "tensor_cuda/tests/test_eng9a_autograd_state.py"]
++             "tensor_cuda/tests/test_eng9a_autograd_state.py", "tensor_cuda/tests/test_eng9a_f1_snapshot.py"]
++RECEIPTS = {"B": "artifacts/eng9a/build/BUILD_B.json", "F": "artifacts/eng9a_f1/build/BUILD_F.json"}
++TREES = {"B": "/tmp/eng9a_tree_B", "F": "/tmp/eng9af1_tree_F"}
+ TCSIG_RECEIPT = "artifacts/eng9a/build/BUILD_TCSIG.json"
+ UINT = {2: np.uint16, 4: np.uint32, 8: np.uint64, 1: np.uint8}
+ 
+@@ -45,8 +35,8 @@
+ 
+ 
+ def tree_pkg(arm):
+-    rec = json.load(open(os.path.join(ROOT, f"artifacts/eng9a/build/BUILD_{arm}.json")))
+-    tree = f"/tmp/eng9a_tree_{arm}"
++    rec = json.load(open(os.path.join(ROOT, RECEIPTS[arm])))
++    tree = TREES[arm]
+     got = sha(os.path.join(tree, "tensor_cuda/tensor_cuda", SO))
+     if got != rec["module_sha256"]:
+         raise SystemExit(f"REFUSED (L103): {tree} module {got} differs from its receipt {rec['module_sha256']}")
+@@ -58,10 +48,10 @@
+     src = os.path.join(ROOT, rec["module_copy_rel"])
+     if sha(src) != rec["module_sha256"]:
+         raise SystemExit("REFUSED (L103): tc_signal module differs from its receipt")
+-    pkg = "/tmp/eng9a_gpu/tcsig_pkg"
++    pkg = "/tmp/eng9af1_gpu/tcsig_pkg"
+     dst = os.path.join(pkg, "tc_signal")
+     os.makedirs(dst, exist_ok=True)
+-    tree = "/tmp/eng9a_tree_E/tc_signal/tc_signal"
++    tree = "/tmp/eng9af1_tree_F/tc_signal/tc_signal"
+     for n in sorted(os.listdir(tree)):
+         if n.endswith(".py"):
+             with open(os.path.join(tree, n), "rb") as a, open(os.path.join(dst, n), "wb") as b:
+@@ -84,20 +74,32 @@
+ 
+ def ga3(out, env):
+     res = {"arms": {}}
+-    for arm in ("E", "B"):
++    for arm in ("F", "B"):
+         tree, got = tree_pkg(arm)
+         junit = os.path.join(out, f"junit_{arm}.xml")
+         e = dict(env, PYTHONPATH=os.path.join(tree, "tensor_cuda"))
++        files = [f for f in GA3_FILES if os.path.exists(os.path.join(tree, f))]
+         p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE",
+-                            "--rootdir=" + tree, f"--basetemp=/tmp/eng9a_pt/ga3_{arm}", "--junitxml=" + junit,
+-                            *[os.path.join(tree, f) for f in GA3_FILES]], cwd=tree, env=e, capture_output=True,
++                            "--rootdir=" + tree, f"--basetemp=/tmp/eng9af1_pt/ga3_{arm}", "--junitxml=" + junit,
++                            *[os.path.join(tree, f) for f in files]], cwd=tree, env=e, capture_output=True,
+                            text=True, timeout=240)
+-        res["arms"][arm] = {"module_sha256": got, "pytest_exit": p.returncode,
++        res["arms"][arm] = {"module_sha256": got, "pytest_exit": p.returncode, "files": files,
+                             "outcomes": junit_outcomes(junit) if os.path.exists(junit) else None,
+                             "stdout_tail": p.stdout[-2500:]}
+     return res
+ 
+ 
++def l19_class(arr):
++    flat = arr.reshape(-1)
++    if flat.size == 0 or np.count_nonzero(flat) == 0:
++        return "zero"
++    return "varying" if np.unique(flat[:1 << 22]).size > 1 else "constant"
++
++
++def l19_pass(n, cls):
++    return cls != "zero" if n == 1 else cls == "varying"
++
++
+ def compare_arrays(da, db):
+     ia, ib = json.load(open(os.path.join(da, "index.json"))), json.load(open(os.path.join(db, "index.json")))
+     rows, mism, l19_bad = {}, 0, []
+@@ -118,29 +120,38 @@
+             row.update(comparable=True, elements=int(a.size), mismatches=n)
+             mism += n
+         for side, arr in (("a", a), ("b", b)):
+-            flat = arr.reshape(-1)
+-            ok = bool(np.count_nonzero(flat) > 0 and np.unique(flat[:1 << 22]).size > 1)
++            cls = l19_class(arr)
++            ok = l19_pass(int(arr.size), cls)
++            row[f"elements_{side}"] = int(arr.size)
++            row[f"l19_class_{side}"] = cls
+             row[f"l19_{side}"] = ok
+             if not ok:
+                 l19_bad.append(f"{name}:{side}")
+         rows[name] = row
+-    return {"arrays": len(rows), "total_mismatches": mism, "l19_failures": l19_bad,
++    classes = {}
++    for r in rows.values():
++        for side in ("a", "b"):
++            if f"l19_class_{side}" in r:
++                k = f"{'one' if r[f'elements_{side}'] == 1 else 'many'}:{r[f'l19_class_{side}']}"
++                classes[k] = classes.get(k, 0) + 1
++    return {"arrays": len(rows), "total_mismatches": mism, "l19_rule": "R-F8: one element nonzero; two or more "
++            "nonzero and non-constant", "l19_failures": l19_bad, "l19_class_counts": classes,
+             "names_equal": set(ia) == set(ib), "rows": rows}
+ 
+ 
+ def ga6(line, out, env):
+-    kind = line.split("_", 1)[1]
+-    scratch = f"/tmp/eng9a_gpu/{line}"
++    kind = line.split("_")[1]
++    scratch = f"/tmp/eng9af1_gpu/{line}"
+     os.makedirs(scratch, exist_ok=True)
+     tcsig = "-"
+     res = {"children": {}}
+     if kind == "voice":
+         tcsig, res["tc_signal_sha256"] = tcsig_pkg()
+-    for label, arm in (("B", "B"), ("E", "E"), ("B2", "B")):
++    for label, arm in (("B", "B"), ("F", "F"), ("B2", "B")):
+         tree, got = tree_pkg(arm)
+         d = os.path.join(scratch, label)
+         p = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng9a_consumer.py"), kind,
+-                            os.path.join(tree, "tensor_cuda"), tcsig, d], cwd="/tmp/eng9a_gpu", env=env,
++                            os.path.join(tree, "tensor_cuda"), tcsig, d], cwd="/tmp/eng9af1_gpu", env=env,
+                            capture_output=True, text=True, timeout=150)
+         ls = [x for x in p.stdout.splitlines() if x.startswith("ENG9A_CONSUMER ")]
+         rec = json.loads(ls[-1][15:]) if ls else None
+@@ -149,39 +160,39 @@
+         res["children"][label] = {"arm": arm, "module_sha256": got, "exit": p.returncode, "record": rec,
+                                   "stderr_tail": p.stderr[-1500:]}
+     ok = all(c["exit"] == 0 and c["record"] for c in res["children"].values())
+-    res["E_vs_B"] = compare_arrays(os.path.join(scratch, "B"), os.path.join(scratch, "E")) if ok else None
++    res["F_vs_B"] = compare_arrays(os.path.join(scratch, "B"), os.path.join(scratch, "F")) if ok else None
+     res["B_vs_B2"] = compare_arrays(os.path.join(scratch, "B"), os.path.join(scratch, "B2")) if ok else None
+     return res
+ 
+ 
+ def main():
+     line = sys.argv[1]
+-    out = os.path.join(ROOT, "artifacts/eng9a/gpu", line)
++    out = os.path.join(ROOT, "artifacts/eng9a_f1/gpu", line)
+     os.makedirs(out)
+     res = {"line": line, "start": now(), "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES", "<unset>")}
+-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng9a_tmp/gpu", ENG8H_FLOOR_ONCE="1",
++    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR="/tmp/eng9af1_tmp/gpu", ENG8H_FLOOR_ONCE="1",
+                NVIDIA_TF32_OVERRIDE="0")
+-    os.makedirs("/tmp/eng9a_tmp/gpu", exist_ok=True)
+-    os.makedirs("/tmp/eng9a_gpu", exist_ok=True)
++    os.makedirs("/tmp/eng9af1_tmp/gpu", exist_ok=True)
++    os.makedirs("/tmp/eng9af1_gpu", exist_ok=True)
+     if line.startswith("gpu_"):
+         arm = line[4]
+         try:
+-            rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng9a_suite.py"), "run",
++            rc = subprocess.run([sys.executable, "-B", "-P", os.path.join(ROOT, "scripts/eng9a_f1_suite.py"), "run",
+                                  f"gpu_{arm}", arm, "--budget", "200"], cwd=ROOT, timeout=470, env=env).returncode
+             timed_out = False
+         except subprocess.TimeoutExpired:
+             rc, timed_out = None, True
+         res.update(kind="GA5 suite part", series=f"gpu_{arm}", runner_exit=rc, runner_timeout_470s=timed_out)
+-    elif line == "ga3_E":
+-        res.update(kind="GA3 GPU rows", **ga3(out, env))
+-    elif line in ("ga6_voice", "ga6_grapa"):
+-        res.update(kind="GA6 consumer", **ga6(line, out, env))
++    elif line == "ga3_F":
++        res.update(kind="GF7 ga3_F GPU rows", **ga3(out, env))
++    elif line in ("ga6_voice_F", "ga6_grapa_F"):
++        res.update(kind="GF7 consumer", **ga6(line, out, env))
+     else:
+         raise SystemExit(f"unknown line {line}")
+     res["end"] = now()
+     with open(os.path.join(out, "RESULT.json"), "w") as f:
+         json.dump(res, f, indent=1)
+-    print("ENG9A gpu step", line, "done", flush=True)
++    print("ENG9AF1 gpu step", line, "done", flush=True)
+ 
+ 
+ if __name__ == "__main__":

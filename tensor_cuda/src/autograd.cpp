@@ -1,5 +1,3 @@
-// autograd.cpp: Tensor construction and the reverse-mode backward engine.
-
 #include "tc/autograd.h"
 #include "tc/bp_op_timing.h"
 
@@ -12,16 +10,16 @@
 
 namespace tc {
 
-// Prior art: PyTorch GradMode (Paszke et al., 2019), thread-local mode.
-// TensorCUDA retains the global setting and overrides it only in a VJP.
-static std::atomic<bool> g_grad_enabled{true};
+// ENG9-A R-G1. Prior art: PyTorch GradMode (Paszke et al., 2019), a thread-local mode that starts enabled on every
+// thread (taken); ours: the VJP callback override kept on top of it.
+static thread_local bool t_grad_enabled = true;
 static thread_local std::optional<bool> callback_grad_mode;
 bool grad_enabled() {
-  return callback_grad_mode.value_or(g_grad_enabled.load());
+  return callback_grad_mode.value_or(t_grad_enabled);
 }
 void set_grad_enabled(bool e) {
   if (callback_grad_mode) callback_grad_mode = e;
-  else g_grad_enabled.store(e);
+  else t_grad_enabled = e;
 }
 
 namespace {
@@ -33,7 +31,6 @@ struct BackwardLane {
   BackwardLane() {
     if (callback_grad_mode)
       throw std::runtime_error("attach_vjp: re-entrant backward is not supported");
-    // Checkpoint replay may traverse on the owning thread.
     if (outermost) {
       if (backward_lane.test_and_set())
         throw std::runtime_error("backward: only one host dispatch lane is supported");
@@ -48,6 +45,40 @@ struct BackwardLane {
   }
 };
 
+// ENG9-A R-F1 B, R-F2. Prior art: PyTorch autograd (Paszke et al., 2019): next edges fixed at forward, AccumulateGrad
+// returning early for a leaf that no longer requires grad, and the engine's thread-local current node (taken; all
+// unverified -- lead to check); ours: one edge-and-requires_grad test at accumulate_grad for every closure.
+thread_local const Variable* running_node = nullptr;
+
+struct RunningNode {
+  const Variable* prev;
+  explicit RunningNode(const Variable* node) : prev(running_node) { running_node = node; }
+  ~RunningNode() { running_node = prev; }
+  RunningNode(const RunningNode&) = delete;
+  RunningNode& operator=(const RunningNode&) = delete;
+};
+
+// ENG9A-F1 R-F5. Prior art: PyTorch's engine fixes per backward call which nodes run (GraphTask exec_info) and keeps
+// the current GraphTask thread-local, saved and restored around reentrant backward (taken; unverified -- lead to
+// check); ours: the traversal's entry set as the accumulate_grad filter.
+thread_local const std::unordered_set<Variable*>* running_backward = nullptr;
+
+struct RunningBackward {
+  const std::unordered_set<Variable*>* prev;
+  explicit RunningBackward(const std::unordered_set<Variable*>* set) : prev(running_backward) {
+    running_backward = set;
+  }
+  ~RunningBackward() { running_backward = prev; }
+  RunningBackward(const RunningBackward&) = delete;
+  RunningBackward& operator=(const RunningBackward&) = delete;
+};
+
+bool edge_active(const Variable* node, const Variable* target) {
+  for (size_t i = 0; i < node->parents.size(); ++i)
+    if (node->parents[i].get() == target && node->parent_active[i]) return true;
+  return false;
+}
+
 struct CallbackNoGrad {
   CallbackNoGrad() { callback_grad_mode = false; }
   ~CallbackNoGrad() { callback_grad_mode.reset(); }
@@ -57,8 +88,7 @@ bool same_device(Device a, Device b) {
   return a.type == b.type && a.index == b.index;
 }
 
-// Compare half-open allocation ranges by subtraction to avoid end-address
-// overflow. No specific prior art known to me for this TensorCUDA check.
+// No specific prior art known to me for this TensorCUDA check.
 bool storage_overlaps(const Storage& a, const Storage& b) {
   if (&a == &b) return true;
   if (!a.ptr || !b.ptr || !a.nbytes || !b.nbytes) return false;
@@ -67,6 +97,10 @@ bool storage_overlaps(const Storage& a, const Storage& b) {
   return ap <= bp ? bp - ap < a.nbytes : ap - bp < b.nbytes;
 }
 }  // namespace
+
+bool in_running_backward(const Variable* v) {
+  return running_backward && running_backward->count(const_cast<Variable*>(v));
+}
 
 struct AttachedVjp {
   std::string name;
@@ -84,12 +118,13 @@ struct AttachedVjp {
 };
 
 void Variable::accumulate_grad(const NDArray& g) {
+  if (running_node && !(edge_active(running_node, this) && in_running_backward(this))) return;
   // Prior art: CUDA event scopes / gprof exclusive accounting (see header).
   bp::Scope scope(bp::enabled ? (op == "leaf" ? "dense_leaf_gradient_accumulation"
                                                    : "intermediate_gradient_accumulation") : "");
   DeferredStorageCheck pending("accumulate_grad", {{"grad", &grad}, {"g", &g}},  // ENG8H-F2 R-HG4
                                grad.defined() && grad.numel() > 0);
-  NDArray gr = reduce_to(g, data.shape);  // handle broadcasting (no-op if equal)
+  NDArray gr = reduce_to(g, data.shape);
   if (!grad.defined()) grad = gr;
   else grad = ew_binary(grad, gr, /*add=*/0);
 }
@@ -102,8 +137,64 @@ Tensor Tensor::make(NDArray data, bool requires_grad) {
   return Tensor(v);
 }
 
+namespace {
+uint64_t reader_mask(std::initializer_list<int> readers) {
+  uint64_t mask = 0;
+  for (int r : readers) {
+    if (r < 0 || r >= 64) throw std::invalid_argument("saved slot: reader index out of range");
+    mask |= uint64_t{1} << r;
+  }
+  return mask;
+}
+
+SavedSlot make_slot(SavedSlot::Kind kind, int index, const char* name, NDArray data,
+                    std::initializer_list<int> readers) {
+  SavedSlot s;
+  s.kind = kind;
+  s.index = index;
+  s.name = name;
+  s.data = std::move(data);
+  s.readers = reader_mask(readers);
+  return s;
+}
+
+// ENG9-C R-S1, R-S2, R-S9. Prior art: PyTorch's SavedVariable (Paszke et al., 2019) records the tensor's version at
+// save and refuses at unpack when the shared version counter moved (taken: version at save, compare at use, counter
+// shared by views, per-op saved sets); ours: Storage::revision as the counter, the slots passed to from_op, one check
+// in backward_impl before the closure runs (unverified -- lead to check: "SavedVariable unpack version_counter").
+void check_saved(const Variable& node) {
+  for (const auto& s : node.saved) {
+    const uint64_t now = s.data.revision();
+    if (now != s.revision)
+      throw std::runtime_error(std::string(node.op) + " backward: saved tensor " + s.label() +
+                               " was modified in place after the forward (revision " + std::to_string(s.revision) +
+                               ", now " + std::to_string(now) + ")");
+  }
+}
+}  // namespace
+
+std::string SavedSlot::label() const {
+  switch (kind) {
+    case Kind::Input: return "input " + std::to_string(index);
+    case Kind::Output: return "output";
+    default: return std::string("aux ") + name;
+  }
+}
+
+SavedSlot saved_input(int index, NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Input, index, "", std::move(data), readers);
+}
+
+SavedSlot saved_output(NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Output, 0, "", std::move(data), readers);
+}
+
+SavedSlot saved_aux(const char* name, NDArray data, std::initializer_list<int> readers) {
+  return make_slot(SavedSlot::Kind::Aux, 0, name, std::move(data), readers);
+}
+
 Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
-                       const char* op, GradFn grad_fn) {
+                       const char* op, GradFn grad_fn, SavedSlots saved) {
   bool req = false;
   if (grad_enabled())
     for (auto& p : parents) if (p.v && p.v->requires_grad) { req = true; break; }
@@ -119,6 +210,18 @@ Tensor Tensor::from_op(NDArray data, std::vector<Tensor> parents,
       if (p.v) {
         v->parents.push_back(p.v);  // ENG8H-F2 R-HG5
         v->parent_active.push_back(p.v->requires_grad);  // ENG8H-F3 R-HH2
+      }
+    // ENG9-C R-S7. Prior art: PyTorch's generated autograd code saves an input only when another input's gradient
+    // needs it (unverified -- lead to check: "autograd codegen should_compute_output SavedVariable"); ours: the
+    // reader mask tested against the parents active at the forward.
+    uint64_t active = 0;
+    for (size_t i = 0; i < parents.size() && i < 64; ++i)
+      if (parents[i].v && parents[i].v->requires_grad) active |= uint64_t{1} << i;
+    v->saved.reserve(saved.size());
+    for (auto& s : saved)
+      if (s.readers & active) {
+        s.revision = s.data.revision();
+        v->saved.push_back(std::move(s));
       }
     v->grad_fn = std::move(grad_fn);
   }
@@ -157,8 +260,6 @@ Tensor Tensor::attach_vjp(const Tensor& value, const std::vector<Tensor>& inputs
   auto result = from_op(value.data(), inputs, state->name.c_str(),
       [state, inputs, saved_value = value.data()](const NDArray& dy) {
         CallbackNoGrad no_grad;
-        // Move the only callback owner into this invocation. Unwinding,
-        // including a stale save or a Python exception, releases it too.
         auto callback = state->take_callback();
         if (!callback)
           throw std::runtime_error(state->prefix() + "callback already consumed");
@@ -192,9 +293,6 @@ Tensor Tensor::attach_vjp(const Tensor& value, const std::vector<Tensor>& inputs
 }
 
 void* Tensor::attached_vjp_gc_ref() const noexcept {
-  // CPython GC must subtract precisely the reference owned by this node.
-  // A native alias or descendant may still execute it, so treat the edge
-  // as an external root until there is one owning wrapper.
   return v && v.use_count() == 1 && v->attached_vjp
       ? v->attached_vjp->callback_gc_ref : nullptr;
 }
@@ -213,8 +311,6 @@ void Tensor::backward(const NDArray& seed) {
 
 void Tensor::backward_impl(const NDArray* seed) {
   BackwardLane lane;
-  // Post-order DFS over the dependency DAG (parents), iterative to avoid deep
-  // recursion. order ends with the root; we process it reversed (root first).
   std::vector<Variable*> order;
   std::unordered_set<Variable*> visited;
   std::vector<std::pair<Variable*, size_t>> stack;
@@ -235,8 +331,7 @@ void Tensor::backward_impl(const NDArray* seed) {
     }
   }
 
-  // Prior art: Abrahams (1998), exception safety. Preflight one-shot nodes
-  // before seeding, and roll back temporary gradients if execution throws.
+  // Prior art: Abrahams (1998), exception safety.
   for (const auto* node : order)
     if (node->attached_vjp && !node->attached_vjp->callback)
       throw std::runtime_error(node->attached_vjp->prefix() + "callback already consumed");
@@ -256,12 +351,16 @@ void Tensor::backward_impl(const NDArray* seed) {
     }
   }
   try {
+    RunningBackward snapshot(&visited);
+    RunningNode root(nullptr);
     if (seed) v->accumulate_grad(*seed);
     else v->accumulate_grad(NDArray::full(v->data.shape, 1.0, v->data.dtype, v->data.device));
     for (auto it = order.rbegin(); it != order.rend(); ++it) {
       Variable* node = *it;
       if (!node->grad_fn) continue;
       if (node->grad.defined()) {
+        check_saved(*node);
+        RunningNode running(node);
         if (bp::enabled) {
           bp::Scope scope(std::string("vjp:") + node->op);
           node->grad_fn(node->grad);
@@ -269,7 +368,6 @@ void Tensor::backward_impl(const NDArray* seed) {
           node->grad_fn(node->grad);
         }
       }
-      // Free the temporary after its last use. Leaves retain their gradients.
       node->grad = NDArray();
     }
   } catch (...) {

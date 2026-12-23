@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.261" timestamp="2026-12-21T09:09:34.609671-05:00" hostname="MilleniumFalcon"><testcase classname="tensor_cuda.tests.test_checkpoint" name="test_checkpoint_replay_matches_plain_autograd" time="0.019"><failure message="RuntimeError: cudaMalloc failed: no CUDA-capable device is detected">def test_checkpoint_replay_matches_plain_autograd():
+&gt;       plain_loss, plain_xg, plain_wg = _run(False)
+                                         ^^^^^^^^^^^
+
+tensor_cuda/tests/test_checkpoint.py:22: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tensor_cuda/tests/test_checkpoint.py:9: in _run
+    x = tc.tensor(x_np, requires_grad=True)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = array([[-1.  ,  0.5 ,  2.  ],
+       [ 3.  , -0.25,  1.5 ]], dtype=float32)
+
+    def tensor(data, *, device="cuda", dtype="float32", requires_grad=False):
+        """Create a Tensor from array-like data."""
+        if _np_dtype(dtype, name=True) in _DEVICE_CAST_DTYPE:  # ENG2-A1 (E2R-F01): a non-string is refused first
+            arr = np.ascontiguousarray(np.asarray(data, dtype=np.float32))
+            return _tensor_from_device_cast(arr, device, dtype, requires_grad)
+        arr = np.asarray(data, dtype=_np_dtype(dtype))  # ENG2 F1: refuses before any allocation
+        arr = np.ascontiguousarray(arr)
+&gt;       return _C.tensor(arr, device, requires_grad)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: cudaMalloc failed: no CUDA-capable device is detected
+
+tensor_cuda/tensor_cuda/__init__.py:75: RuntimeError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,886 @@
+{
+ "written_before": "any product edit of ENG9C-F1 (ops.cpp sha256 below is Build C's)",
+ "method": "ENG9C-F1 APA reader census: per bp_kernel_2 variant, the storages each backward kernel reads and the gradient each read feeds.",
+ "sources": {
+  "src/kernels.cu": "3d2e035fb3ce320e9325590c52b57c37f2fdb664213ff1d279617ca1f2da8274",
+  "src/ops.cpp": "d3dc6d20182da84d110bd0f96b598f528477ef7c4eb2cb16cef36517e3f56ed7"
+ },
+ "accepted_variants_at": "tensor_cuda/src/ops.cpp:28",
+ "accepted_variants": [
+  "a",
+  "b",
+  "d",
+  "f",
+  "f_pass_a",
+  "g1",
+  "g2"
+ ],
+ "assumption": "in bk3::backward, 'if(col<D|VD) store_matrix_sync(scratch+col,...)' over n=0..1 is taken as a full overwrite of the scratch columns the next loop reads: col is a multiple of 16 below 128 over the four warps and two fragments, so every column d below D (accum) or VD (accumv) lies in a stored 16-column block, and the next loop reads only d below D (dq, dk) or VD (dv)",
+ "not_caller_writable": "lse and thr are allocated by the forward and never returned; dO is the upstream gradient",
+ "variants": {
+  "a": {
+   "dispatch": "tensor_cuda/src/ops.cpp:1059",
+   "kernels": [
+    {
+     "kernel": "apa_selective_bwd_kernel",
+     "template": {},
+     "at": "tensor_cuda/src/kernels.cu:3750"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3775"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3775"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:3775"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3794",
+      "tensor_cuda/src/kernels.cu:3818",
+      "tensor_cuda/src/kernels.cu:3832"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3794",
+      "tensor_cuda/src/kernels.cu:3818"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:3818"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3789",
+      "tensor_cuda/src/kernels.cu:3813",
+      "tensor_cuda/src/kernels.cu:3832"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3789",
+      "tensor_cuda/src/kernels.cu:3813"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:3813"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3799",
+      "tensor_cuda/src/kernels.cu:3822"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3799",
+      "tensor_cuda/src/kernels.cu:3822"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ]
+   },
+   "reads_out": false
+  },
+  "b": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4109",
+   "kernels": [
+    {
+     "kernel": "apa_selective_bwd_bk1_kernel",
+     "template": {
+      "WRITE_KV": true,
+      "OUTPUT_DOT": false
+     },
+     "at": "tensor_cuda/src/kernels.cu:3962"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4013",
+      "tensor_cuda/src/kernels.cu:4040",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4013",
+      "tensor_cuda/src/kernels.cu:4040"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4040"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4008",
+      "tensor_cuda/src/kernels.cu:4035",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4008",
+      "tensor_cuda/src/kernels.cu:4035"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4035"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4018",
+      "tensor_cuda/src/kernels.cu:4044"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4018",
+      "tensor_cuda/src/kernels.cu:4044"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ]
+   },
+   "reads_out": false
+  },
+  "d": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4111",
+   "kernels": [
+    {
+     "kernel": "apa_selective_bwd_bk1_kernel",
+     "template": {
+      "WRITE_KV": true,
+      "OUTPUT_DOT": true
+     },
+     "at": "tensor_cuda/src/kernels.cu:3962"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4040",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4040"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4040"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4035",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4035"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4035"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4044"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4044"
+     ]
+    },
+    "out": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4003"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4003"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ],
+    "output": [
+     0,
+     1
+    ]
+   },
+   "reads_out": true
+  },
+  "f": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4241",
+   "kernels": [
+    {
+     "kernel": "apa_selective_bwd_bk1_kernel",
+     "template": {
+      "WRITE_KV": false,
+      "OUTPUT_DOT": true
+     },
+     "at": "tensor_cuda/src/kernels.cu:3962"
+    },
+    {
+     "kernel": "apa_selective_bwd_bk2_kv_kernel",
+     "template": {},
+     "at": "tensor_cuda/src/kernels.cu:4135"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4162",
+      "tensor_cuda/src/kernels.cu:4168",
+      "tensor_cuda/src/kernels.cu:4175"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4162",
+      "tensor_cuda/src/kernels.cu:4168"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4040",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4145"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4145"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4035",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4146"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4146"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4044"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4149"
+     ]
+    },
+    "out": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4003"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4003"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "saved_rowdot",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ],
+    "output": [
+     0,
+     1
+    ]
+   },
+   "reads_out": true
+  },
+  "f_pass_a": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4242",
+   "kernels": [
+    {
+     "kernel": "apa_selective_bwd_bk1_kernel",
+     "template": {
+      "WRITE_KV": false,
+      "OUTPUT_DOT": false
+     },
+     "at": "tensor_cuda/src/kernels.cu:3962"
+    },
+    {
+     "kernel": "apa_selective_bwd_bk2_kv_kernel",
+     "template": {},
+     "at": "tensor_cuda/src/kernels.cu:4135"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:3987"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:3987",
+      "tensor_cuda/src/kernels.cu:4162",
+      "tensor_cuda/src/kernels.cu:4168",
+      "tensor_cuda/src/kernels.cu:4175"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4162",
+      "tensor_cuda/src/kernels.cu:4168"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4013",
+      "tensor_cuda/src/kernels.cu:4040",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4013",
+      "tensor_cuda/src/kernels.cu:4145"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4145"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4008",
+      "tensor_cuda/src/kernels.cu:4035",
+      "tensor_cuda/src/kernels.cu:4054"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4008",
+      "tensor_cuda/src/kernels.cu:4146"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4146"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4018",
+      "tensor_cuda/src/kernels.cu:4044"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4018",
+      "tensor_cuda/src/kernels.cu:4149"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "saved_rowdot",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ]
+   },
+   "reads_out": false
+  },
+  "g1": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4453",
+   "kernels": [
+    {
+     "kernel": "bk3::backward",
+     "template": {
+      "KEY": false,
+      "DENSE": false
+     },
+     "at": "tensor_cuda/src/kernels.cu:4293"
+    },
+    {
+     "kernel": "bk3::backward",
+     "template": {
+      "KEY": true,
+      "DENSE": false
+     },
+     "at": "tensor_cuda/src/kernels.cu:4293"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4318"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4336"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4336"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4340"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4313"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4313"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4341"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4314"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4314"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4342"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4315"
+     ]
+    },
+    "out": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4350"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4350"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ],
+    "output": [
+     0,
+     1
+    ]
+   },
+   "reads_out": true
+  },
+  "g2": {
+   "dispatch": "tensor_cuda/src/kernels.cu:4453",
+   "kernels": [
+    {
+     "kernel": "bk3::backward",
+     "template": {
+      "KEY": false,
+      "DENSE": true
+     },
+     "at": "tensor_cuda/src/kernels.cu:4293"
+    },
+    {
+     "kernel": "bk3::backward",
+     "template": {
+      "KEY": true,
+      "DENSE": true
+     },
+     "at": "tensor_cuda/src/kernels.cu:4293"
+    }
+   ],
+   "storages_read": {
+    "qd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4318"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4336"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4336"
+     ]
+    },
+    "kd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4340"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4313"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4313"
+     ]
+    },
+    "kqd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4341"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4314"
+     ],
+     "dV": [
+      "tensor_cuda/src/kernels.cu:4314"
+     ]
+    },
+    "vd": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4342"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4315"
+     ]
+    },
+    "out": {
+     "dQ": [
+      "tensor_cuda/src/kernels.cu:4350"
+     ],
+     "dK": [
+      "tensor_cuda/src/kernels.cu:4350"
+     ]
+    }
+   },
+   "fresh_or_upstream_inputs": {
+    "dQ": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dK": [
+     "dO",
+     "lse",
+     "thr"
+    ],
+    "dV": [
+     "dO",
+     "lse",
+     "thr"
+    ]
+   },
+   "declares": {
+    "input 0": [
+     0,
+     1,
+     2
+    ],
+    "input 1": [
+     0,
+     1,
+     2
+    ],
+    "aux kq": [
+     0,
+     1,
+     2
+    ],
+    "input 2": [
+     0,
+     1
+    ],
+    "output": [
+     0,
+     1
+    ]
+   },
+   "reads_out": true
+  }
+ },
+ "planted_defects": {
+  "bk1_dV_scaled_by_dov": {
+   "variants": [
+    "b",
+    "d"
+   ],
+   "want_dV_reads": [
+    "v"
+   ],
+   "dV_reads": {
+    "b": [
+     "kd",
+     "kqd",
+     "qd",
+     "vd"
+    ],
+    "d": [
+     "kd",
+     "kqd",
+     "qd",
+     "vd"
+    ]
+   },
+   "ok": true
+  },
+  "a_dV_uses_dscore": {
+   "variants": [
+    "a"
+   ],
+   "want_dV_reads": [
+    "v"
+   ],
+   "dV_reads": {
+    "a": [
+     "kd",
+     "kqd",
+     "qd",
+     "vd"
+    ]
+   },
+   "ok": true
+  },
+  "kv_dV_uses_ds": {
+   "variants": [
+    "f"
+   ],
+   "want_dV_reads": [
+    "out",
+    "v"
+   ],
+   "dV_reads": {
+    "f": [
+     "kd",
+     "kqd",
+     "out",
+     "qd",
+     "vd"
+    ]
+   },
+   "ok": true
+  },
+  "g_dV_uses_bulkds": {
+   "variants": [
+    "g1",
+    "g2"
+   ],
+   "want_dV_reads": [
+    "out",
+    "v"
+   ],
+   "dV_reads": {
+    "g1": [
+     "kd",
+     "kqd",
+     "out",
+     "qd",
+     "vd"
+    ],
+    "g2": [
+     "kd",
+     "kqd",
+     "out",
+     "qd",
+     "vd"
+    ]
+   },
+   "ok": true
+  }
+ },
+ "dV_reads_vd_or_out_in_some_variant": [],
+ "verdict": "PASS"
+}
