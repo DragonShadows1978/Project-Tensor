@@ -149,3 +149,80 @@ quality, peak-memory, prefill, and decode gates at its intended operating point.
 - decode and prefill speed (prefill speed is tracked as APA-SP-PREFILL-SPEED);
 - the memory-saving tiered design;
 - installation of a rebuilt engine binary.
+
+Decode speed is covered by the decode session in section 9.
+
+## 9. The engine-owned decode session (APA-DS1DEF, 2026-12)
+
+`tensor_cuda.ApaDecodeSession` is the most advanced APA path in the engine. It owns a capacity-sized K/V cache on one
+CUDA device, appends new keys and values to it in place, and decodes from it without copying the prefix on each token.
+It is opt-in: no existing entry, default or consumer path changes. Its output is bitwise equal to the existing APA decode
+path on the same inputs.
+
+**API** (`tensor_cuda/tensor_cuda/apa_decode_session.py`):
+
+```python
+import math
+import tensor_cuda as tc
+
+session = tc.ApaDecodeSession(capacity, batch=1, heads=16, kv_heads=8,
+                              scale=1.0 / math.sqrt(128), device="cuda")
+session.seed_prefill(k, v)          # the prompt's post-RoPE keys and values, BF16 [B, KVH, S, 128]
+# each decode step:
+session.append(k_new, v_new)        # the new token's post-RoPE key and value, BF16 [B, KVH, 1, 128]
+out = session.decode(q)             # its query, BF16 [B, H, 1, 128], over every committed row
+```
+
+**Admitted profile, checked before any device work:** BF16; head dimension 128 for keys and values; grouped-query
+attention with H divisible by KVH and H/KVH from 2 to 8; one query row per step; `scale` equal to float32(1/sqrt(128));
+the query 8-byte aligned; calls from the thread that created the session. Every refusal
+message starts with `ApaDecodeSession: `.
+
+**How it got here:**
+1. APA-P1 (2026-11-17) shipped packed key storage as the default for selective-precision attention (section 8).
+2. APA-PF2 (2026-11-18) added prefill on packed keys and the non-finite norm guard.
+3. DS1 (2026-12-06) added capacity-backed (pitched) decode entries that read K and V in place: 1.08 to 1.12x flash per
+   token over five cells on Qwen3-1.7B (2K, 8K and 32K tokens) and Qwen3-4B (2K and 8K), behind an experimental switch.
+4. DS1DEF (2026-12-08) moved the cache into the engine as `ApaDecodeSession`, without the experimental switch.
+
+**Evidence** (lead-run on an RTX 4070 SUPER 12 GB; [promotion record](../artifacts/ds1def_promotion/PROMOTION.md)):
+- **Speed**, session over flash per decode token on Qwen3-1.7B (q17) and Qwen3-4B (q4), against the owner's bar of an
+  upper 95% bound under 2.0. Each ratio is whole-model decode step time in a Hugging Face Transformers (PyTorch)
+  harness, with layer 0 on flash attention and layers 1 onward on the session. Attention time alone is 1.72x flash at
+  q17 with 2,048 tokens and 0.95x at 32,768 tokens:
+
+  | Cell | Capacity | Ratio | Upper 95% |
+  |---|---|---|---|
+  | q17, 2,048 tokens | stop row | 1.072 | 1.086 |
+  | q17, 8,192 tokens | stop row | 1.081 | 1.103 |
+  | q17, 32,768 tokens | stop row | 1.085 | 1.098 |
+  | q4, 2,048 tokens | stop row | 1.094 | 1.112 |
+  | q4, 8,192 tokens | stop row | 1.094 | 1.106 |
+  | q17, 2,048 tokens | 32,768 | 1.077 | 1.096 |
+  | q17, 8,192 tokens | 32,768 | 1.063 | 1.103 |
+  | q4, 2,048 tokens | 16,384 | 1.069 | 1.128 |
+  | q4, 8,192 tokens | 16,384 | 1.127 | 1.166 |
+
+  The earlier compact single-pass path, which copied the prefix each token, ran at 1.959x flash at q17 with 32,768
+  tokens.
+- **Quality** ([receipt](../artifacts/apa_ds1def_impl/f1/r2/GPU_QUALITY_SCORE.json)), against flash, over 10 windows of
+  8,192 tokens per model with the last 256 tokens of each decoded and scored:
+
+  | Model | KL(flash ‖ session) over the FP32-vs-flash floor | Session perplexity vs flash | FP32 perplexity vs flash |
+  |---|---|---|---|
+  | Qwen3-1.7B | 1.014 | −0.14% | +0.09% |
+  | Qwen3-4B | 1.017 | +0.12% | +0.04% |
+
+  The bar is 1.5 times the floor (AB-1's rule). The session's difference from flash is the same size as FP32's.
+- **Unchanged elsewhere:** all 839 existing compiled GPU functions have identical machine code, and the GPU test suite
+  (6,974 test IDs per arm) has no differences.
+- **Review:** two cross-model reviews (blind, then a confirm of the fix diff); every finding was fixed or ruled not a
+  defect.
+
+**Not covered yet:**
+- **Memory.** The session stores BF16 K and V plus 4-bit key codes and a scale: 580 bytes per key per KV head,
+  against flash's 512. No consumer default moves to APA until its cache is smaller than flash's; that memory line is
+  open research in the lab fork.
+- Prefill on packed keys (PF2) and the EB4 variant inside the session: the prompt's K/V come from a prefill computed
+  elsewhere.
+- Any consumer adapter or loader: no model in this repository calls the session by default yet.
