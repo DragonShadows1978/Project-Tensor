@@ -1,7 +1,17 @@
 # Engine build log: what `_tensor_cuda` is installed in production
 
 The compiled engine `tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so` is gitignored, so git
-history alone does not show which binary consumers load. Every install is recorded here.
+history alone does not show which binary consumers load. The installs of October 2026 are recorded here.
+
+## Since 2026-10-13: installs are recorded in their promotion records
+
+Each later install is part of a production merge and is recorded in that merge's promotion record,
+`artifacts/<name>_promotion/PROMOTION.md`, with the installed sha256, the module it replaced and kept for rollback, and
+the import checks. The current install came with ENG9 (merge `5a1d4859`, 2026-12-23):
+- **Engine:** `_tensor_cuda.cpython-312-x86_64-linux-gnu.so`, sha256 `bf2318ae…`, replacing `557187c1…` (ENG8);
+- **Add-on:** `_tc_signal.cpython-312-x86_64-linux-gnu.so`, sha256 `b8f39587…`, replacing `920c2ab6…`.
+
+See [the ENG9 promotion record](../artifacts/eng9_promotion/PROMOTION.md).
 
 ## 2026-10-13 ~19:15 EDT: installed d6b1b7ad (main 3a678e0 sources, P1-T DLPack) and the new tc_signal add-on 30aee4e6
 

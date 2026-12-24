@@ -9,6 +9,9 @@ The repository-root `pyproject.toml` still describes this legacy package as
 `tensor-gpu` and discovers `tensor_gpu_v2*`. Its optional dependencies select a
 CuPy wheel for the installed CUDA toolkit.
 
+The CuPy-era scripts, tests, reports and `requirements.txt` that used to sit at
+the repository root are now in [`legacy/`](../legacy/README.md).
+
 ## Historical installation
 
 Requirements for this implementation, as enforced by the current project

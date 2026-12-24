@@ -4,10 +4,13 @@ A from-scratch GPU tensor library with reverse-mode autograd, written in
 **C++/CUDA with a thin Python wrapper** — **no PyTorch, no CuPy**. This is the
 full rework of `tensor_gpu_v2` (which was CuPy + Python autograd) into raw CUDA.
 
-> **Status: Phase 1 — the core engine.** Tensor, autograd, the essential
-> kernels + cuBLAS matmul, and a trainable end-to-end loop are done. The
-> remaining layers (full op surface, nn modules, optimizers, transformers,
-> APA/TurboQuant) are ported in subsequent phases — see [ROADMAP.md](ROADMAP.md).
+> **Status (2026-12):** the engine is complete through its ten build phases
+> (op surface, `nn` modules, optimizers, transformers, quantized linear layers,
+> APA) and is in production use. The newest APA path is the engine-owned decode
+> session, `tc.ApaDecodeSession` ([docs/APA.md section 9](../docs/APA.md#9-the-engine-owned-decode-session-apa-ds1def-2026-12)).
+> Changes are listed in the [project changelog](../CHANGELOG.md) and, per
+> order, in [CHANGELOG.md](CHANGELOG.md). The sections below describe the
+> original Phase 1 core.
 
 ## Why standalone (not on libtorch)
 
@@ -48,7 +51,7 @@ for step in range(50):
     print(step, float(loss.numpy()))
 ```
 
-(A proper `Module`/optimizer API replaces the manual SGD step in Phase 3–4.)
+(The `nn` modules and optimizers in `tensor_cuda.nn` and `tensor_cuda.optim` replace this manual SGD step.)
 
 ## Architecture
 
