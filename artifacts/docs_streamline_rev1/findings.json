@@ -1,0 +1,58 @@
+[
+  {
+    "id": "F-01",
+    "severity": "MINOR",
+    "file": "CHANGELOG.md",
+    "line": 89,
+    "summary": "Commit hash `72faefc2` is attached to \"INT2, INT3 and MXFP4 quantized linear kernels (`72faefc2`)\", but `72faefc2` added only INT2 and INT3; MXFP4 landed later on first-parent main in `e4d39d14` and `7cfd55e3`.",
+    "evidence": "`git show --stat 72faefc2` (2026-07-06, first-parent #136, subject `merge: native INT2 and INT3 quantized linear`) touches `quantization/affine.py` and `test_intn_linear.py` only, with zero MXFP4 code. MXFP4 was added six and seven first-parent commits later on 2026-07-06 in `e4d39d14` (`feat: add gpt oss mxfp4 linear kernel`) and `7cfd55e3` (`feat: add mxfp4 resident expert selector`), followed by `c9584dfa` and `1c2e8b0c` for sink-aware APA blend and fused attention."
+  },
+  {
+    "id": "F-02",
+    "severity": "MINOR",
+    "file": "README.md",
+    "line": 71,
+    "summary": "The DS1 (2026-12-06) speed range \"1.08 to 1.12x flash per token\" is scoped \"at 32K\" (and \"at 32K on Qwen3-1.7B\" in `CHANGELOG.md:29` and `docs/APA.md:183`), whereas 1.083 to 1.124x is DS1 r15's five-cell range across Qwen3-1.7B (2K, 8K, 32K) and Qwen3-4B (2K, 8K); the single 32K Qwen3-1.7B cell measured 1.124x.",
+    "evidence": "Although transcribed from merge commit `6010c96e`'s subject line, `artifacts/ds1port_promotion/PROMOTION.md:55` states \"5/5 cells pass. SP/flash per token is 1.083 to 1.124 (upper95 1.099 to 1.153)\", and `artifacts/apa_ds1def/REPORT.md:5` plus `artifacts/apa_ds1def_impl/G0_SCORER_SYNTH.json:161-305` record the five r15 cell ratios individually: `q4/2048` = 1.083, `q17/8192` = 1.085, `q4/8192` = 1.101, `q17/2048` = 1.108, and `q17/32768` = 1.124 (upper95 1.153)."
+  },
+  {
+    "id": "F-03",
+    "severity": "MINOR",
+    "file": "legacy/README.md",
+    "line": 3,
+    "summary": "`legacy/README.md` attributes all moved files to \"Project-Tensor's first life as a CuPy autograd library (January to June 2026), before the native C++/CUDA engine in `tensor_cuda/` replaced it\" and says running the tests requires CuPy (`legacy/README.md:16`), but two moved files (`GEMMA4_ADAPTER_SUMMARY.md`, `BugsList`) are July 2026 TensorCUDA notes and two moved test files also import PyTorch.",
+    "evidence": "`git show --stat b1e4c2f0` (2026-07-06, `docs: publish Gemma adapter reference artifacts`) added `GEMMA4_ADAPTER_SUMMARY.md` (`legacy/GEMMA4_ADAPTER_SUMMARY.md:1-5`, dated 2026-07-02, \"TensorCUDA Adapter\") and `BugsList` (`legacy/BugsList:9`, `tc.matmul`), after `tensor_cuda/` landed on 2026-06-03 (`91ea5649`..`18123623`). Separately, `legacy/test_autograd_regressions_phase6.py:19` and `legacy/test_new_features.py:3` execute top-level `import torch`."
+  },
+  {
+    "id": "F-04",
+    "severity": "MINOR",
+    "file": "legacy/README.md",
+    "line": 15,
+    "summary": "Moving the seven `test_*.py` files to `legacy/` without adding `legacy` to `norecursedirs` leaves them discoverable under unscoped root `pytest` collection (renaming 64 node IDs from `test_*.py::*` to `legacy/test_*.py::*`, or raising `ModuleNotFoundError: No module named 'tensor_gpu_v2'` when the `pytest` console script runs without `PYTHONPATH=.`).",
+    "evidence": "Current suite runners (`scripts/eng9m1_suite.py:38,44`, `scripts/apa_ds1def_cpu.py:18` `g7-suites`, `tensor_cuda/README.md:30`) pass explicit targets (`tensor_cuda/tests`, `tests`, `tc_signal/tests`) and are unaffected. However, `pyproject.toml:1-28` defines no `[tool.pytest.ini_options]` `norecursedirs` or `testpaths`; unscoped root collection (`artifacts/tv1merge/DEFAULT_AFTER.json:6506-6569`, `scripts/apa_ds1def_cpu.py:18` `g7-root`) still recurses into `legacy/test_*.py`, and `legacy/` has no `__init__.py`, so pytest's prepend import mode adds `legacy/` instead of the repository root to `sys.path` when `.` is not on `PYTHONPATH`."
+  },
+  {
+    "id": "F-05",
+    "severity": "MINOR",
+    "file": "README.md",
+    "line": 32,
+    "summary": "The decode-session speed/quality summary (`README.md:32-42`, `docs/APA.md:187-212`) and the \"What runs today\" row (`README.md:102`, under \"These are native-engine validation points\") omit that Qwen3-1.7B and Qwen3-4B run in a PyTorch/Transformers `AutoModelForCausalLM` harness with layer 0 on exact flash attention and layers 1..L-1 routed to `ApaDecodeSession`, and that 1.06 to 1.13x is whole-model decode step latency rather than standalone torch-free model execution or short-prefix isolated attention time.",
+    "evidence": "`scripts/apa_ds1def_harness/apa_ab1_runner.py:38-39` runs `AutoModelForCausalLM.from_pretrained(..., dtype=torch.bfloat16)` in PyTorch; `scripts/apa_ds1def_harness/apa_ab1_tuning.py:25` and `apa_ab1_arms.py:444` keep layer 0 on `FLASH` (`LAYER0_EXACT = True`); `artifacts/apa_ds1def_impl/f1/r2/GPU_SPEED_SCORE.json:3-22` shows `ratios` are whole-model `mean_ms` ratios (1.063 to 1.127x), while isolated `attention_ms` is 4.689 vs 2.722 ms (1.72x) on `q17/2048`, 6.032 vs 3.499 ms (1.72x) on `q4/2048`, and 9.699 vs 10.192 ms (0.95x) on `q17/32768`. Also, `docs/SUPPORT_MATRIX.md:19,33` (linked at `README.md:96`) still reflects 2026-08-04 with `Qwen3-4B — unconfirmed`."
+  },
+  {
+    "id": "F-06",
+    "severity": "NIT",
+    "file": "README.md",
+    "line": 226,
+    "summary": "The \"Repository layout\" table lists 14 of the 15 tracked top-level directories at `3118206b1`, omitting `core/` (`core/trinity_nano_tc.py`).",
+    "evidence": "`git ls-tree 3118206b1` lists `core` alongside the 14 directories shown in `README.md:228-239`; `git ls-tree -r --name-only 3118206b1 core/` returns `core/trinity_nano_tc.py` (referenced by `docs/TRINITY_NANO_PORT_LEDGER.md:62`)."
+  },
+  {
+    "id": "F-07",
+    "severity": "NIT",
+    "file": "docs/APA.md",
+    "line": 175,
+    "summary": "The admitted-profile summary writes \"grouped-query attention with H/KVH from 2 to 8\" without stating that `H` must be divisible by `KVH` (and omits creating-thread ownership and 8-byte query alignment).",
+    "evidence": "`tensor_cuda/tensor_cuda/apa_decode_session.py:55-56` enforces `heads % kv_heads == 0` (`\"ApaDecodeSession: requires 2 <= H/KVH <= 8 and divisible heads\"`), matching `artifacts/ds1def_promotion/PROMOTION.md:26` (\"GQA with H/KVH from 2 to 8, divisible\"); `apa_decode_session.py:103-105` and `:164-165` also check creating-thread ownership and `q.data_ptr() % 8 == 0` before dispatch."
+  }
+]
