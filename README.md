@@ -30,7 +30,10 @@ session.append(k_new, v_new)      # the new token's post-RoPE K/V, BF16 [B, KVH,
 out = session.decode(q)           # its query, BF16 [B, H, 1, 128]
 ```
 
-Measured on an RTX 4070 SUPER 12 GB, against flash attention on the same model, per decode token:
+Measured on an RTX 4070 SUPER 12 GB, against flash attention on the same model, as whole-model time per decode step. The
+models run in a Hugging Face Transformers (PyTorch) harness: layer 0 keeps flash attention and every other layer's
+attention runs on the session. Attention alone is slower at short prefixes and faster at long ones: 1.72x flash at 2K
+tokens and 0.95x at 32K on Qwen3-1.7B.
 
 | | Qwen3-1.7B | Qwen3-4B |
 |---|---|---|
@@ -68,7 +71,7 @@ Records:
 | 2026-10 | Five single-pass rules machine-checked in Lean 4 | [lean/apa_certs](lean/apa_certs/README.md) |
 | 2026-11-17 | Shipped in the engine with packed key storage (4-bit codes and norms, no dense key tensor) as the default | [APA.md section 8](docs/APA.md#8-the-shipped-selective-precision-path-apa-p1) |
 | 2026-11-18 | Prefill on packed keys; packed decode refuses to drop a key with a non-finite stored norm | [CHANGELOG](CHANGELOG.md#2026-11) |
-| 2026-12-06 | Decode reads K and V in place from a capacity-backed cache: 1.08 to 1.12x flash per token at 32K | [CHANGELOG](CHANGELOG.md#2026-12) |
+| 2026-12-06 | Decode reads K and V in place from a capacity-backed cache: 1.08 to 1.12x flash per token on Qwen3-1.7B and Qwen3-4B | [CHANGELOG](CHANGELOG.md#2026-12) |
 | 2026-12-08 | The engine owns the cache: `ApaDecodeSession` | [APA.md section 9](docs/APA.md#9-the-engine-owned-decode-session-apa-ds1def-2026-12) |
 
 ## Build and import the native engine
@@ -94,11 +97,12 @@ The build is Release by default and writes `_tensor_cuda.*.so` into `tensor_cuda
 ## What runs today
 
 These are native-engine validation points, not an exhaustive model list. The [evidence matrix](docs/SUPPORT_MATRIX.md)
-distinguishes local receipts from historical reports and `unconfirmed` cells.
+distinguishes local receipts from historical reports and `unconfirmed` cells; it was last updated on 2026-08-04 and
+predates the decode session.
 
 | Native validation point | Current public status | Evidence |
 |---|---|---|
-| Qwen3-1.7B, Qwen3-4B | **APA decode session**: 1.06 to 1.13x flash per decode token, quality at the FP32 noise floor (2026-12) | [Promotion record](artifacts/ds1def_promotion/PROMOTION.md) |
+| Qwen3-1.7B, Qwen3-4B | **APA decode session**: 1.06 to 1.13x flash per decode step, quality at the FP32 noise floor (2026-12; measured in a Transformers harness with the session as the attention of layers 1 onward) | [Promotion record](artifacts/ds1def_promotion/PROMOTION.md) |
 | MiniCPM3-4B | **Engine port**; **APA positive**; **single-pass positive** (SP3, 2026-09: −0.12 ppl vs two-pass at equal 10 % refine; exact to 0.0005) | [SP3 results](artifacts/apa_sp3/RESULTS.md) |
 | Qwen3.5-9B | **Engine port**; **APA positive** in the historical paper | [Matrix](docs/SUPPORT_MATRIX.md) |
 | [Gemma-4 12B / MQA](docs/GEMMA4_MQA_ADJUDICATION.md) | **Engine port**, **Parity-gated**; **APA neutral** (SP4G, 2026-09: single pass exact per call at 1e-6; every tail inside the model's own ±2.56 ppl noise floor; no VRAM lever) | [SP4G results](artifacts/apa_sp4g/RESULTS.md) |
@@ -180,8 +184,8 @@ visual attention.
 
 ## Representative performance receipts
 
-- APA decode session (2026-12): 1.06 to 1.13x flash per decode token on Qwen3-1.7B (2K to 32K tokens) and Qwen3-4B
-  (2K and 8K); see [the promotion record](artifacts/ds1def_promotion/PROMOTION.md).
+- APA decode session (2026-12): 1.06 to 1.13x flash in whole-model time per decode token on Qwen3-1.7B (2K to 32K
+  tokens) and Qwen3-4B (2K and 8K); see [the promotion record](artifacts/ds1def_promotion/PROMOTION.md).
 - Single-pass APA (2026-09): MiniCPM3-4B −0.12 ppl and GPT-OSS-20B −29 ppl versus two-pass at equal refine fraction,
   Gemma-4 tie; see the [single-pass record](#single-pass-selective-apa-2026-09).
 - MiniCPM3-4B's historical MLA report records 675 to 21.6 ms/token and a 3K-to-32K context extension; see the
@@ -236,7 +240,8 @@ visual attention.
 | `orders/`, `lead/`, `logs/` | The work orders, the lead's records and run logs behind those receipts |
 | `scripts/`, `tests/`, `apa_cuda/` | Harnesses, campaign tests, and the original PyTorch-extension APA kernel |
 | `tensor_gpu_v2/`, `pyproject.toml` | The historical CuPy package ([notes](docs/LEGACY_TENSOR_GPU_V2.md)) |
-| [`legacy/`](legacy/README.md) | Files from the CuPy era, moved off the root in 2026-12 |
+| [`legacy/`](legacy/README.md) | Early files, mostly from the CuPy era, moved off the root in 2026-12 |
+| `core/` | `trinity_nano_tc.py`, the Trinity Nano model on the engine ([port ledger](docs/TRINITY_NANO_PORT_LEDGER.md)) |
 | `external/` | Third-party agent outputs kept for reference |
 
 ## Documentation

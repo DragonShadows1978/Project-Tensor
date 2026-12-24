@@ -22,12 +22,13 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
   `causal_pv` and composed SDPA. `nan_to_num`'s gradient is 0 at non-finite inputs. Calls that were undefined now
   raise; no signature or default changes.
 - **`ApaDecodeSession`, the engine-owned APA decode session (APA-DS1DEF; `6b5c257a`).** The engine owns a
-  capacity-sized K/V cache and decodes from it in place, at 1.06 to 1.13x flash per decode token on Qwen3-1.7B and
-  Qwen3-4B, with quality at 1.01 to 1.02 times the flash noise floor and output bitwise equal to the existing APA path.
+  capacity-sized K/V cache and decodes from it in place, at 1.06 to 1.13x flash in whole-model time per decode token on
+  Qwen3-1.7B and Qwen3-4B, with quality at 1.01 to 1.02 times the flash noise floor and output bitwise equal to the
+  existing APA path.
   Opt-in; no existing entry changes. See [docs/APA.md section 9](docs/APA.md#9-the-engine-owned-decode-session-apa-ds1def-2026-12).
 - **Capacity-backed APA decode (DS1 port; `6010c96e`).** `apa_eb3_pitched`, `apa_eb4_pitched` and
   `ApaSpq1Workspace.append_pitched` let APA decode read K and V in place instead of copying the prefix every token:
-  1.08 to 1.12x flash per token at 32K on Qwen3-1.7B.
+  1.08 to 1.12x flash per token over five cells (Qwen3-1.7B at 2K, 8K and 32K tokens; Qwen3-4B at 2K and 8K).
 - **Causal-visibility fixes (ENG7-PX; `2ae7d04f`).** A causal encoder layer is causal. Masked non-finite values no
   longer reach earlier rows in dense SDPA, composed APA, SB2 or BK4. Sentinel-masked keys get no weight in the legacy
   and sink blends. Sparse APA refines per row with a fixed-order kernel.
@@ -86,7 +87,8 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
   the visual diffusion transformer; terrain and paint kernels for other projects.
 - **Trinity Nano port** with fp32 semantic parity, and the **kernel optimization program** (split-K APA decode,
   warp-cooperative key loads, and documented negative results).
-- **INT2, INT3 and MXFP4 quantized linear kernels (`72faefc2`)**, and the sink-aware APA blend and fused attention.
+- **INT2 and INT3 (`72faefc2`) and MXFP4 (`e4d39d14`, `7cfd55e3`) quantized linear kernels**, and the sink-aware APA
+  blend and fused attention (`c9584dfa`, `1c2e8b0c`).
 - **APA paper v1.0** with its Zenodo DOI, and the relicense from MIT to AGPL-3.0 (July 2).
 
 ## 2026-01 to 2026-06

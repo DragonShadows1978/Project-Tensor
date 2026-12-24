@@ -174,19 +174,22 @@ out = session.decode(q)             # its query, BF16 [B, H, 1, 128], over every
 ```
 
 **Admitted profile, checked before any device work:** BF16; head dimension 128 for keys and values; grouped-query
-attention with H/KVH from 2 to 8; one query row per step; `scale` equal to float32(1/sqrt(128)). Every refusal
+attention with H divisible by KVH and H/KVH from 2 to 8; one query row per step; `scale` equal to float32(1/sqrt(128));
+the query 8-byte aligned; calls from the thread that created the session. Every refusal
 message starts with `ApaDecodeSession: `.
 
 **How it got here:**
 1. APA-P1 (2026-11-17) shipped packed key storage as the default for selective-precision attention (section 8).
 2. APA-PF2 (2026-11-18) added prefill on packed keys and the non-finite norm guard.
 3. DS1 (2026-12-06) added capacity-backed (pitched) decode entries that read K and V in place: 1.08 to 1.12x flash per
-   token at 32K on Qwen3-1.7B, behind an experimental switch.
+   token over five cells on Qwen3-1.7B (2K, 8K and 32K tokens) and Qwen3-4B (2K and 8K), behind an experimental switch.
 4. DS1DEF (2026-12-08) moved the cache into the engine as `ApaDecodeSession`, without the experimental switch.
 
 **Evidence** (lead-run on an RTX 4070 SUPER 12 GB; [promotion record](../artifacts/ds1def_promotion/PROMOTION.md)):
 - **Speed**, session over flash per decode token on Qwen3-1.7B (q17) and Qwen3-4B (q4), against the owner's bar of an
-  upper 95% bound under 2.0:
+  upper 95% bound under 2.0. Each ratio is whole-model decode step time in a Hugging Face Transformers (PyTorch)
+  harness, with layer 0 on flash attention and layers 1 onward on the session. Attention time alone is 1.72x flash at
+  q17 with 2,048 tokens and 0.95x at 32,768 tokens:
 
   | Cell | Capacity | Ratio | Upper 95% |
   |---|---|---|---|
