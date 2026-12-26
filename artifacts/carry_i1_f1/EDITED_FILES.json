@@ -1,0 +1,707 @@
+{
+ "base": "be8a4a8df",
+ "time": "2026-12-26T19:54:10.470136+00:00",
+ "files": {
+  "scripts/carry_i1_build.py": {
+   "before_sha256": "cee98658cae5a4b16c63df9e21617ce671e38e307003ed32c4cf87ee6967a4c7",
+   "after_sha256": "7efada6fd85756410e8a06741eefdefa50fec202c98923494abe324d10bb9bf9",
+   "removed": 10,
+   "added": 18,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 15,
+     "before": [
+      "ART = ROOT / \"artifacts/carry_i1\"",
+      "TMP = Path(\"/mnt/ForgeRealm/tmp/carryi1\")"
+     ],
+     "after_line": 15,
+     "after": [
+      "ROUND = os.environ.get(\"CARRY_I1_ROUND\", \"\")",
+      "if ROUND not in (\"\", \"f1\"):",
+      "    raise SystemExit(\"CARRY_I1_ROUND must be unset or f1\")",
+      "ROUND1 = ROOT / \"artifacts/carry_i1\"",
+      "ART = ROOT / \"artifacts/carry_i1_f1\" if ROUND else ROUND1",
+      "TMP = Path(\"/mnt/ForgeRealm/tmp/carryi1\" + ROUND)",
+      "FLOORS = {\"/\": 40, \"/mnt/ForgeRealm/tmp\": 10} if ROUND else {\"/\": 40, \"/mnt/ForgeRealm\": 50}"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 24,
+     "before": [],
+     "after_line": 29,
+     "after": [
+      "ENTRY = \"tensor_cuda/tensor_cuda/apa_sp2.py\""
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 44,
+     "before": [
+      "        df = subprocess.check_output([\"df\", \"-h\", \"/\", \"/mnt/ForgeRealm\"], text=True)"
+     ],
+     "after_line": 50,
+     "after": [
+      "        df = subprocess.check_output([\"df\", \"-h\", *FLOORS], text=True)"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 47,
+     "before": [
+      "        free = {d: shutil.disk_usage(d).free for d in (\"/\", \"/mnt/ForgeRealm\")}"
+     ],
+     "after_line": 53,
+     "after": [
+      "        free = {d: shutil.disk_usage(d).free for d in FLOORS}"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 51,
+     "before": [
+      "        if available >= 12 * 1024**2 and free[\"/\"] >= 40 * 1024**3 and free[\"/mnt/ForgeRealm\"] >= 50 * 1024**3:"
+     ],
+     "after_line": 57,
+     "after": [
+      "        if available >= 12 * 1024**2 and all(free[d] >= n * 1024**3 for d, n in FLOORS.items()):"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 64,
+     "before": [
+      "def archive(dst, name, paths, overlay):"
+     ],
+     "after_line": 70,
+     "after": [
+      "def archive(dst, name, paths, overlay, base=BASE):"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 70,
+     "before": [
+      "    args = [\"git\", \"--no-optional-locks\", \"archive\", \"--format=tar\", \"-o\", str(tar), BASE, *paths]"
+     ],
+     "after_line": 76,
+     "after": [
+      "    args = [\"git\", \"--no-optional-locks\", \"archive\", \"--format=tar\", \"-o\", str(tar), base, *paths]"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 84,
+     "before": [
+      "    return dict(base=BASE, path=str(dst), arguments=args, tar_sha256=digest, tar_dropped=not tar.exists(),"
+     ],
+     "after_line": 90,
+     "after": [
+      "    return dict(base=base, path=str(dst), arguments=args, tar_sha256=digest, tar_dropped=not tar.exists(),"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 93,
+     "before": [
+      "def check(arm, src=None, art=ART):"
+     ],
+     "after_line": 99,
+     "after": [
+      "def check(arm, src=None, art=ROUND1, changed=None):"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 101,
+     "before": [
+      "    if tree_map(source) != data[\"tree_sha256\"]:"
+     ],
+     "after_line": 107,
+     "after": [
+      "    if tree_map(source) != dict(data[\"tree_sha256\"], **(changed or {})):"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 107,
+     "before": [],
+     "after_line": 113,
+     "after": [
+      "    if ROUND:",
+      "        raise SystemExit(\"F1 uses the round 1 builds\")"
+     ]
+    }
+   ]
+  },
+  "scripts/carry_i1_gpu_line.py": {
+   "before_sha256": "6c6deb6310027622f8677617aa40290bb8a0043e85abc97ec6f1c51b29594f8d",
+   "after_sha256": "25d94cb1e8a6e741c27ef7d65c31a78d26f7a100409dfb67c8d8401a8e9efd7b",
+   "removed": 12,
+   "added": 26,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 13,
+     "before": [
+      "from carry_i1_build import ART, ROOT, TMP, check, new_files, now, save, sha"
+     ],
+     "after_line": 13,
+     "after": [
+      "from carry_i1_build import ART, ROOT, ROUND, ROUND1, TMP, check, new_files, now, save, sha"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 15,
+     "before": [
+      "from carry_i1_suite import DISPATCH, RULE, checked_tree, read"
+     ],
+     "after_line": 15,
+     "after": [
+      "from carry_i1_suite import DISPATCH, RULE, checked_tree, read, receipt"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 22,
+     "before": [
+      "REGISTRATION = ART / \"EXPECTED_CHANGES.json\""
+     ],
+     "after_line": 22,
+     "after": [
+      "REGISTRATION = ROUND1 / \"EXPECTED_CHANGES.json\"",
+      "SUFFIX = \"_f1\" if ROUND else \"\"",
+      "ENV = [\"env\", \"CARRY_I1_ROUND=f1\"] if ROUND else []",
+      "PYTHON = shlex.join([*ENV, \"python3\", \"-B\", \"-P\"])",
+      "DENSE = [f\"{DISPATCH}::test_dispatch[dense-{v}-{n}]\" for v in (\"row\", \"partition\", \"invalid\") for n in (1, 3)]"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 45,
+     "before": [
+      "        lines[name] = dict(kind=\"mutant\" if fault else \"identity\", cases=cases, mutant=fault,"
+     ],
+     "after_line": 49,
+     "after": [
+      "        lines[name + SUFFIX] = dict(kind=\"mutant\" if fault else \"identity\", cases=cases, mutant=fault,"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 49,
+     "before": [
+      "        lines[name] = dict(kind=\"suite\", files=files, builds=[\"B\", \"E\"], min=480, timeout=450,"
+     ],
+     "after_line": 53,
+     "after": [
+      "        lines[name + SUFFIX] = dict(kind=\"suite\", files=files, builds=[\"B\", \"E\"], min=480, timeout=450,"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 51,
+     "before": [],
+     "after_line": 55,
+     "after": [
+      "        if ROUND and DISPATCH in files[\"E\"]:",
+      "            lines[name + SUFFIX][\"required_pass\"] = DENSE"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 55,
+     "before": [
+      "                        \"--label\", \"carryi1-\" + name, \"--\", \"timeout\", str(spec[\"timeout\"]) + \"s\",",
+      "                        \"nice\", \"-n\", \"19\", \"python3\", \"-B\", \"-P\", STEP, name]"
+     ],
+     "after_line": 61,
+     "after": [
+      "                        \"--label\", f\"carryi1{ROUND}-\" + name, \"--\", \"timeout\", str(spec[\"timeout\"]) + \"s\",",
+      "                        \"nice\", \"-n\", \"19\", *ENV, \"python3\", \"-B\", \"-P\", STEP, name]"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 58,
+     "before": [
+      "        spec[\"lead\"] = f\"timeout 620s nice -n 19 python3 -B -P {SCRIPT} run {name}\"",
+      "        spec[\"preflight\"] = f\"timeout 90s nice -n 19 python3 -B -P {SCRIPT} preflight {name}\"",
+      "        spec[\"verdict\"] = f\"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}\""
+     ],
+     "after_line": 64,
+     "after": [
+      "        spec[\"lead\"] = f\"timeout 620s nice -n 19 {PYTHON} {SCRIPT} run {name}\"",
+      "        spec[\"preflight\"] = f\"timeout 90s nice -n 19 {PYTHON} {SCRIPT} preflight {name}\"",
+      "        spec[\"verdict\"] = f\"timeout 90s nice -n 19 {PYTHON} {VERDICT} check {name}\""
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 65,
+     "before": [
+      "    return {arm: read(ART / f\"BUILD_{arm}.json\")[\"module_sha256\"] for arm in spec[\"builds\"]}"
+     ],
+     "after_line": 71,
+     "after": [
+      "    return {arm: read(ROUND1 / f\"BUILD_{arm}.json\")[\"module_sha256\"] for arm in spec[\"builds\"]}",
+      "",
+      "",
+      "def exports():",
+      "    return {arm: dict(path=str(checked_tree(arm)), receipt_sha256=sha(receipt(\"TREE\", arm))) for arm in (\"B\", \"E\")}"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 76,
+     "before": [
+      "                after_all=f\"timeout 90s nice -n 19 python3 -B -P {VERDICT} all\","
+     ],
+     "after_line": 86,
+     "after": [
+      "                after_all=f\"timeout 90s nice -n 19 {PYTHON} {VERDICT} all\","
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 80,
+     "before": [],
+     "after_line": 90,
+     "after": [
+      "    if ROUND:",
+      "        data[\"exports\"] = exports()"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 93,
+     "before": [],
+     "after_line": 105,
+     "after": [
+      "    if ROUND and registered[\"exports\"] != exports():",
+      "        raise ValueError(\"changed export\")"
+     ]
+    }
+   ]
+  },
+  "scripts/carry_i1_gpu_step.py": {
+   "before_sha256": "f3e15e98bc96b4b5632f698d01ff61f8b6a60ecc3cc374cbde1ea79428f09ba1",
+   "after_sha256": "3126c9ce074ad69911715459d0fe1b3aa194c46d0151d9ee043826a5fd6e2ad1",
+   "removed": 2,
+   "added": 2,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 15,
+     "before": [
+      "from carry_i1_build import ART, ROOT, TMP, check, floors, now, save, sha"
+     ],
+     "after_line": 15,
+     "after": [
+      "from carry_i1_build import ART, ROOT, ROUND1, TMP, check, floors, now, save, sha"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 139,
+     "before": [
+      "    reg = read(ART / \"EXPECTED_CHANGES.json\")"
+     ],
+     "after_line": 139,
+     "after": [
+      "    reg = read(ROUND1 / \"EXPECTED_CHANGES.json\")"
+     ]
+    }
+   ]
+  },
+  "scripts/carry_i1_gpu_verdict.py": {
+   "before_sha256": "9f9ed6af06a37bb4e41dda06232ea1bad2e5f21d3ec32b73247ec191c5085cbf",
+   "after_sha256": "f62f225543b0f46aaa63abe8e7bab1acd15e7a1bcbfa37ba4208a188513fd2d5",
+   "removed": 2,
+   "added": 8,
+   "changes": [
+    {
+     "op": "insert",
+     "before_line": 110,
+     "before": [],
+     "after_line": 110,
+     "after": [
+      "    require(all(b.get(t) == \"passed\" for t in spec.get(\"required_pass\", [])), \"dense refusal rows\")"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 238,
+     "before": [
+      "        checks = {k: verify(name, spec, value) for k, value in",
+      "                  ((\"pass\", good), (\"fail\", fail), (\"missing\", None), (\"wrong_sha256\", wrong))}"
+     ],
+     "after_line": 239,
+     "after": [
+      "        shapes = [(\"pass\", good), (\"fail\", fail), (\"missing\", None), (\"wrong_sha256\", wrong)]",
+      "        if spec.get(\"required_pass\"):",
+      "            dense = copy.deepcopy(good)",
+      "            dense[\"runs\"][\"E\"][\"outcomes\"].update(dict.fromkeys(spec[\"required_pass\"], \"failed\"))",
+      "            dense[\"runs\"][\"E\"][\"counts\"] = dict(Counter(dense[\"runs\"][\"E\"][\"outcomes\"].values()))",
+      "            shapes.append((\"f1_dense_rows_failed\", dense))",
+      "        checks = {k: verify(name, spec, value) for k, value in shapes}"
+     ]
+    }
+   ]
+  },
+  "scripts/carry_i1_host.py": {
+   "before_sha256": "0311b80819de84b004451a962f5c3319596609a0f887671761fafd0fbacd9eee",
+   "after_sha256": "d42200386b4207794d565d5ff60fc71ae80214889e509c9fb9a767927dce8148",
+   "removed": 7,
+   "added": 12,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 14,
+     "before": [
+      "from carry_i1_build import ART, ROOT, TMP, check, new_files, now, save, sha"
+     ],
+     "after_line": 14,
+     "after": [
+      "from carry_i1_build import ART, ROOT, ROUND, ROUND1, TMP, check, new_files, now, save, sha"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 18,
+     "before": [
+      "from carry_i1_suite import checked_tree, read"
+     ],
+     "after_line": 18,
+     "after": [
+      "from carry_i1_suite import checked_tree, read, receipt"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 37,
+     "before": [],
+     "after_line": 37,
+     "after": [
+      "    require(root.is_relative_to(TMP), f\"{root} outside {TMP}\")"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 147,
+     "before": [
+      "                results = read(ART / f\"K6_{arm}_r1_core.json\")[\"outcomes\"]"
+     ],
+     "after_line": 148,
+     "after": [
+      "                results = read(receipt(\"K6\", arm, \"_core\"))[\"outcomes\"]"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 165,
+     "before": [
+      "def lease():"
+     ],
+     "after_line": 166,
+     "after": [
+      "def lease(*only):"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 167,
+     "before": [
+      "    folder.mkdir()"
+     ],
+     "after_line": 168,
+     "after": [
+      "    folder.mkdir(exist_ok=bool(only))"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 175,
+     "before": [],
+     "after_line": 176,
+     "after": [
+      "    readonly = [s for p in (\"/mnt/ForgeRealm/tmp/carryi1\", str(ROUND1), *(f\"/tmp/carryi1_{a}\" for a in \"BEHM\"))",
+      "                for s in (\"--ro-bind\", p, p)] if ROUND else []"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 176,
+     "before": [],
+     "after_line": 179,
+     "after": [
+      "        if only and name not in only:",
+      "            continue"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 181,
+     "before": [
+      "        cmd = [\"bwrap\", \"--dev-bind\", \"/\", \"/\", \"--dev\", \"/dev\", \"--chdir\", str(ROOT),"
+     ],
+     "after_line": 186,
+     "after": [
+      "        cmd = [\"bwrap\", \"--dev-bind\", \"/\", \"/\", *readonly, \"--dev\", \"/dev\", \"--chdir\", str(ROOT),"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 194,
+     "before": [
+      "    save(ART / \"LEASE_SIDE.json\", dict(method=\"ENG9-B L79 isolated /dev and output bindings. CPU visibility inherited. \""
+     ],
+     "after_line": 199,
+     "after": [
+      "    save(folder / f\"part_{only[0]}.json\" if only else ART / \"LEASE_SIDE.json\", dict(method=\"ENG9-B L79 isolated /dev and output bindings. CPU visibility inherited. \""
+     ]
+    }
+   ]
+  },
+  "scripts/carry_i1_suite.py": {
+   "before_sha256": "1171b92ddc5965d539f532fbfe389f74ce517c8ca695419e66960f07073a5c39",
+   "after_sha256": "b0b3a09830dbcbf9802b8cad7c7796cb7543ebe6f1a468f3d5327bec06d4b022",
+   "removed": 17,
+   "added": 36,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 15,
+     "before": [
+      "from carry_i1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, new_files, now, save, sha"
+     ],
+     "after_line": 15,
+     "after": [
+      "from carry_i1_build import ART, ENTRY, ROOT, ROUND, ROUND1, TMP, PRODUCT, PYBIND, archive, check, floors, new_files, now, save, sha"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 30,
+     "before": [],
+     "after_line": 30,
+     "after": [
+      "def label(arm):",
+      "    return arm + (\"_f1\" if ROUND and arm == \"E\" else \"_r1\")",
+      "",
+      "",
+      "def receipt(kind, arm, tail=\"\"):",
+      "    return (ART if arm == \"E\" else ROUND1) / f\"{kind}_{label(arm)}{tail}.json\"",
+      "",
+      ""
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 31,
+     "before": [
+      "    return Path(read(ART / f\"TREE_{arm}_r1.json\")[\"path\"])"
+     ],
+     "after_line": 39,
+     "after": [
+      "    return Path(read(receipt(\"TREE\", arm))[\"path\"])"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 35,
+     "before": [
+      "    assert arm in (\"B\", \"E\")"
+     ],
+     "after_line": 43,
+     "after": [
+      "    assert arm in ((\"E\",) if ROUND else (\"B\", \"E\"))"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 37,
+     "before": [
+      "    name = \"suite_\" + arm + \"_r1\" + suffix"
+     ],
+     "after_line": 45,
+     "after": [
+      "    name = \"suite_\" + label(arm) + suffix"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 42,
+     "before": [
+      "    additions = [*PRODUCT, *new_files()] if arm == \"E\" else []",
+      "    info = archive(dst, name, paths, additions)"
+     ],
+     "after_line": 50,
+     "after": [
+      "    additions = [*PRODUCT, *([ENTRY] if ROUND else []), *new_files()] if arm == \"E\" else []",
+      "    base = [subprocess.check_output([\"git\", \"rev-parse\", \"HEAD\"], cwd=ROOT, text=True).strip()] if ROUND else []",
+      "    info = archive(dst, name, paths, additions, *base)",
+      "    if ROUND:",
+      "        info[\"product_change\"] = {ENTRY: info[\"overlay\"][ENTRY]}"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 45,
+     "before": [
+      "    check(arm, dst)"
+     ],
+     "after_line": 56,
+     "after": [
+      "    check(arm, dst, changed=product_change(info))"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 48,
+     "before": [
+      "    save(ART / f\"TREE_{arm}_r1.json\", info)"
+     ],
+     "after_line": 59,
+     "after": [
+      "    save(receipt(\"TREE\", arm), info)"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 52,
+     "before": [],
+     "after_line": 63,
+     "after": [
+      "def product_change(info):",
+      "    return {p: pin[\"after\"] for p, pin in info.get(\"product_change\", {}).items()}",
+      "",
+      ""
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 53,
+     "before": [
+      "    root = tree(arm)",
+      "    check(arm, root)",
+      "    for p, pin in read(ART / f\"TREE_{arm}_r1.json\")[\"overlay\"].items():"
+     ],
+     "after_line": 68,
+     "after": [
+      "    info = read(receipt(\"TREE\", arm))",
+      "    root = Path(info[\"path\"])",
+      "    check(arm, root, changed=product_change(info))",
+      "    for p, pin in info[\"overlay\"].items():"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 154,
+     "before": [
+      "    guard = read(ART / \"L58_GUARD.json\")"
+     ],
+     "after_line": 170,
+     "after": [
+      "    guard = read(ROUND1 / \"L58_GUARD.json\")"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 166,
+     "before": [
+      "    if root != ROOT and rep[\"module_sha256\"] != check(arm, root)[\"module_sha256\"]:"
+     ],
+     "after_line": 182,
+     "after": [
+      "    if root != ROOT and rep[\"module_sha256\"] != check(arm)[\"module_sha256\"]:"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 209,
+     "before": [
+      "    ids = read(ART / \"EXPECTED_CHANGES.json\")"
+     ],
+     "after_line": 225,
+     "after": [
+      "    ids = read(ROUND1 / \"EXPECTED_CHANGES.json\")"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 233,
+     "before": [
+      "    reg = read(ART / \"EXPECTED_CHANGES.json\")",
+      "    suites = {a: [read(ART / f\"K6_{a}_r1_{k}.json\") for k in (\"core\", \"signal\")] for a in \"BE\"}"
+     ],
+     "after_line": 249,
+     "after": [
+      "    reg = read(ROUND1 / \"EXPECTED_CHANGES.json\")",
+      "    suites = {a: [read(receipt(\"K6\", a, \"_\" + k)) for k in (\"core\", \"signal\")] for a in \"BE\"}"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 239,
+     "before": [],
+     "after_line": 255,
+     "after": [
+      "    per_id = {k: [b.get(k), e.get(k)] for k in sorted({*b, *e})}"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 255,
+     "before": [],
+     "after_line": 272,
+     "after": [
+      "    if ROUND:",
+      "        result[\"per_id\"] = per_id"
+     ]
+    },
+    {
+     "op": "replace",
+     "before_line": 269,
+     "before": [
+      "        run_cpu(f\"K6_{arm}_r1_{group}\", group, arm)"
+     ],
+     "after_line": 288,
+     "after": [
+      "        run_cpu(f\"K6_{label(arm)}_{group}\", group, arm)"
+     ]
+    }
+   ]
+  },
+  "tensor_cuda/tensor_cuda/apa_sp2.py": {
+   "before_sha256": "965f8bdfcdfe4ae475e3746ba4cf253043ebfe7fc1e09c7a5b6cd5da1ebe83f5",
+   "after_sha256": "003928ccfb9dcfb8932af7e6f4fbcf154645b43a81cd4e53a8c88e783ae4319a",
+   "removed": 1,
+   "added": 2,
+   "changes": [
+    {
+     "op": "replace",
+     "before_line": 122,
+     "before": [
+      "                             _record_route, DENSE_BACKEND)"
+     ],
+     "after_line": 122,
+     "after": [
+      "                             _check_dense_carry, _record_route, DENSE_BACKEND)"
+     ]
+    },
+    {
+     "op": "insert",
+     "before_line": 127,
+     "before": [],
+     "after_line": 127,
+     "after": [
+      "    _check_dense_carry()"
+     ]
+    }
+   ]
+  }
+ }
+}

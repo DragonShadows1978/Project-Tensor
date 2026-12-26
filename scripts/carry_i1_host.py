@@ -11,11 +11,11 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from carry_i1_build import ART, ROOT, TMP, check, new_files, now, save, sha
+from carry_i1_build import ART, ROOT, ROUND, ROUND1, TMP, check, new_files, now, save, sha
 from carry_i1_gpu_line import MANIFEST, STEP, preflight
 from carry_i1_gpu_rows import CHUNK, EQ, SPLITS, digest, equal, operands, raw_px1, require, slices
 from carry_i1_gpu_step import GPU, WORK, engine
-from carry_i1_suite import checked_tree, read
+from carry_i1_suite import checked_tree, read, receipt
 
 
 def copies():
@@ -34,6 +34,7 @@ def copies():
 
 def names():
     root = checked_tree("E")
+    require(root.is_relative_to(TMP), f"{root} outside {TMP}")
     manifest = read(MANIFEST)
     paths = set(manifest["script_sha256"])
     for name, spec in manifest["lines"].items():
@@ -144,7 +145,7 @@ def host():
             parts = {}
             for arm, files in spec["files"].items():
                 root = checked_tree(arm)
-                results = read(ART / f"K6_{arm}_r1_core.json")["outcomes"]
+                results = read(receipt("K6", arm, "_core"))["outcomes"]
                 parts[arm] = {f: dict(path=os.path.abspath(root/f), exists=(root/f).is_file(),
                                       cpu_ids=sum(t.split("::")[0] == f for t in results)) for f in files}
             rows[name] = dict(files=parts, first_unmet_need="held GPU lease and visible device for the K7 suite")
@@ -162,9 +163,9 @@ def host():
 
 
 # ENG9-B (2026), scripts/eng9b_lease_side.py:20-23,37-74, device-absent lease-check double.
-def lease():
+def lease(*only):
     folder = TMP / "lease_side"
-    folder.mkdir()
+    folder.mkdir(exist_ok=bool(only))
     local = folder / "forge-gpu-lease-check"
     local.write_text('#!/bin/sh\n[ "$1" = "--require-held" ] || exit 1\n'
                      'for node in /dev/nvidia*; do [ ! -e "$node" ] || exit 1; done\nexit 0\n')
@@ -172,13 +173,17 @@ def lease():
     GPU.mkdir(exist_ok=True)
     WORK.mkdir(exist_ok=True)
     rows = {}
+    readonly = [s for p in ("/mnt/ForgeRealm/tmp/carryi1", str(ROUND1), *(f"/tmp/carryi1_{a}" for a in "BEHM"))
+                for s in ("--ro-bind", p, p)] if ROUND else []
     for name, spec in read(MANIFEST)["lines"].items():
+        if only and name not in only:
+            continue
         preflight(name)
         argv = spec["argv"][spec["argv"].index("--")+1:]
         dirs = [folder / name / "results", folder / name / "scratch"]
         for p in dirs:
             p.mkdir(parents=True)
-        cmd = ["bwrap", "--dev-bind", "/", "/", "--dev", "/dev", "--chdir", str(ROOT),
+        cmd = ["bwrap", "--dev-bind", "/", "/", *readonly, "--dev", "/dev", "--chdir", str(ROOT),
                "--bind", str(dirs[0]), str(GPU), "--bind", str(dirs[1]), str(WORK), "--", *argv]
         env = dict(os.environ, PATH=str(folder)+os.pathsep+os.environ["PATH"])
         start = now()
@@ -191,7 +196,7 @@ def lease():
                           result_present=bool(result), stdout_stderr_tail=output[-1250:], status=status,
                           first_unmet_need=(output.strip()[:520] if not result else result.get("error", "")[-550:]))
         print(name, status, p.returncode, flush=True)
-    save(ART / "LEASE_SIDE.json", dict(method="ENG9-B L79 isolated /dev and output bindings. CPU visibility inherited. "
+    save(folder / f"part_{only[0]}.json" if only else ART / "LEASE_SIDE.json", dict(method="ENG9-B L79 isolated /dev and output bindings. CPU visibility inherited. "
                                       "The lease double exists only on the bubblewrap PATH and requires absent NVIDIA nodes.",
                                       rows=rows, device_run=False))
 

@@ -12,8 +12,13 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT / "artifacts/carry_i1"
-TMP = Path("/mnt/ForgeRealm/tmp/carryi1")
+ROUND = os.environ.get("CARRY_I1_ROUND", "")
+if ROUND not in ("", "f1"):
+    raise SystemExit("CARRY_I1_ROUND must be unset or f1")
+ROUND1 = ROOT / "artifacts/carry_i1"
+ART = ROOT / "artifacts/carry_i1_f1" if ROUND else ROUND1
+TMP = Path("/mnt/ForgeRealm/tmp/carryi1" + ROUND)
+FLOORS = {"/": 40, "/mnt/ForgeRealm/tmp": 10} if ROUND else {"/": 40, "/mnt/ForgeRealm": 50}
 BASE = "165fa419c440211ed6211463a9f43fcd29132c62"
 NVCC = "/usr/local/cuda-12.6/bin/nvcc"
 PYBIND = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
@@ -21,6 +26,7 @@ TREES = ("tensor_cuda/src", "tensor_cuda/include", "tensor_cuda/tensor_cuda")
 PACKED = "tensor_cuda/tensor_cuda/apa_packed.py"
 PREFILL = "tensor_cuda/src/apa_spo/packed_prefill.cuh"
 PRODUCT = (PACKED, PREFILL, "tensor_cuda/src/bindings.cpp")
+ENTRY = "tensor_cuda/tensor_cuda/apa_sp2.py"
 ARMS = {"B": "", "E": "", "M": "-DCARRYI1_MUTANTS", "H": "-DTC_APA_P1_TEST_HOOKS=1"}
 
 
@@ -41,14 +47,14 @@ def save(path, value):
 
 def floors(job):
     for tick in range(21):
-        df = subprocess.check_output(["df", "-h", "/", "/mnt/ForgeRealm"], text=True)
+        df = subprocess.check_output(["df", "-h", *FLOORS], text=True)
         available = next(int(s.split()[1]) for s in Path("/proc/meminfo").read_text().splitlines()
                          if s.startswith("MemAvailable:"))
-        free = {d: shutil.disk_usage(d).free for d in ("/", "/mnt/ForgeRealm")}
+        free = {d: shutil.disk_usage(d).free for d in FLOORS}
         row = dict(job=job, time=now(), mem_available_KiB=available, free_bytes=free, df=df, steps=tick)
         with (ART / "FLOORS.jsonl").open("a") as stream:
             print(json.dumps(row), file=stream)
-        if available >= 12 * 1024**2 and free["/"] >= 40 * 1024**3 and free["/mnt/ForgeRealm"] >= 50 * 1024**3:
+        if available >= 12 * 1024**2 and all(free[d] >= n * 1024**3 for d, n in FLOORS.items()):
             return row
         if tick != 20:
             time.sleep(60)
@@ -61,13 +67,13 @@ def new_files():
     return sorted(os.path.relpath(p, ROOT) for pat in patterns for p in ROOT.glob(pat))
 
 
-def archive(dst, name, paths, overlay):
+def archive(dst, name, paths, overlay, base=BASE):
     fl = floors("export " + name)
     dst.mkdir(parents=True, exist_ok=False)
     tar = TMP / (name + ".tar")
     if tar.exists():
         raise FileExistsError(tar)
-    args = ["git", "--no-optional-locks", "archive", "--format=tar", "-o", str(tar), BASE, *paths]
+    args = ["git", "--no-optional-locks", "archive", "--format=tar", "-o", str(tar), base, *paths]
     subprocess.run(args, cwd=ROOT, check=True)
     digest = sha(tar)
     subprocess.run(["tar", "-xf", str(tar), "-C", str(dst)], check=True)
@@ -81,7 +87,7 @@ def archive(dst, name, paths, overlay):
         if sha(ROOT / rel) != sha(p):
             raise RuntimeError(f"copy mismatch {p}")
         copied[rel] = dict(before=before, after=sha(p))
-    return dict(base=BASE, path=str(dst), arguments=args, tar_sha256=digest, tar_dropped=not tar.exists(),
+    return dict(base=base, path=str(dst), arguments=args, tar_sha256=digest, tar_dropped=not tar.exists(),
                 overlay=copied, floors=fl)
 
 
@@ -90,7 +96,7 @@ def tree_map(src):
             if p.is_file() and p.suffix not in (".so", ".pyc") and "__pycache__" not in p.parts}
 
 
-def check(arm, src=None, art=ART):
+def check(arm, src=None, art=ROUND1, changed=None):
     data = json.loads((art / f"BUILD_{arm}.json").read_text())
     if data["arm"] != arm or data["verdict"] != "PASS" or data["base"] != BASE:
         raise ValueError(f"invalid build receipt {arm}")
@@ -98,12 +104,14 @@ def check(arm, src=None, art=ART):
     module = source / data["module_rel"]
     if sha(module) != data["module_sha256"]:
         raise ValueError(f"L103 module SHA-256 mismatch {arm} {module}")
-    if tree_map(source) != data["tree_sha256"]:
+    if tree_map(source) != dict(data["tree_sha256"], **(changed or {})):
         raise ValueError(f"L103 source mismatch {arm} {source}")
     return data
 
 
 def build(arm, attempt=""):
+    if ROUND:
+        raise SystemExit("F1 uses the round 1 builds")
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "99" or os.environ.get("TMPDIR") != str(TMP):
         raise SystemExit("invalid CPU environment")
     flag = ARMS[arm]

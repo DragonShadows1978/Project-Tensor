@@ -10,16 +10,20 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from carry_i1_build import ART, ROOT, TMP, check, new_files, now, save, sha
+from carry_i1_build import ART, ROOT, ROUND, ROUND1, TMP, check, new_files, now, save, sha
 from carry_i1_gpu_rows import batches
-from carry_i1_suite import DISPATCH, RULE, checked_tree, read
+from carry_i1_suite import DISPATCH, RULE, checked_tree, read, receipt
 
 
 MANIFEST = ART / "GPU_LINES.json"
 STEP = "scripts/carry_i1_gpu_step.py"
 SCRIPT = "scripts/carry_i1_gpu_line.py"
 VERDICT = "scripts/carry_i1_gpu_verdict.py"
-REGISTRATION = ART / "EXPECTED_CHANGES.json"
+REGISTRATION = ROUND1 / "EXPECTED_CHANGES.json"
+SUFFIX = "_f1" if ROUND else ""
+ENV = ["env", "CARRY_I1_ROUND=f1"] if ROUND else []
+PYTHON = shlex.join([*ENV, "python3", "-B", "-P"])
+DENSE = [f"{DISPATCH}::test_dispatch[dense-{v}-{n}]" for v in ("row", "partition", "invalid") for n in (1, 3)]
 
 
 def suite_parts():
@@ -42,27 +46,33 @@ def definitions():
     lines = {}
     for name, cases in batches().items():
         fault = name[3:] if name.startswith("K8_") else None
-        lines[name] = dict(kind="mutant" if fault else "identity", cases=cases, mutant=fault,
+        lines[name + SUFFIX] = dict(kind="mutant" if fault else "identity", cases=cases, mutant=fault,
                            builds=["B", "E", "H", "M"], min=180, timeout=115,
                            basis="ENG10 G2/G3 row budget, two interleaved blocks at most")
     for name, files in suite_parts().items():
-        lines[name] = dict(kind="suite", files=files, builds=["B", "E"], min=480, timeout=450,
+        lines[name + SUFFIX] = dict(kind="suite", files=files, builds=["B", "E"], min=480, timeout=450,
                            basis="ENG10 G7 parts, paired APA test groups")
+        if ROUND and DISPATCH in files["E"]:
+            lines[name + SUFFIX]["required_pass"] = DENSE
     for name, spec in lines.items():
         spec["max"] = 540
         spec["margin"] = 60
         spec["argv"] = ["forge-gpu-run", "--min", str(spec["min"]), "--max", "540",
-                        "--label", "carryi1-" + name, "--", "timeout", str(spec["timeout"]) + "s",
-                        "nice", "-n", "19", "python3", "-B", "-P", STEP, name]
+                        "--label", f"carryi1{ROUND}-" + name, "--", "timeout", str(spec["timeout"]) + "s",
+                        "nice", "-n", "19", *ENV, "python3", "-B", "-P", STEP, name]
         spec["command"] = shlex.join(spec["argv"])
-        spec["lead"] = f"timeout 620s nice -n 19 python3 -B -P {SCRIPT} run {name}"
-        spec["preflight"] = f"timeout 90s nice -n 19 python3 -B -P {SCRIPT} preflight {name}"
-        spec["verdict"] = f"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}"
+        spec["lead"] = f"timeout 620s nice -n 19 {PYTHON} {SCRIPT} run {name}"
+        spec["preflight"] = f"timeout 90s nice -n 19 {PYTHON} {SCRIPT} preflight {name}"
+        spec["verdict"] = f"timeout 90s nice -n 19 {PYTHON} {VERDICT} check {name}"
     return lines
 
 
 def module_pins(spec):
-    return {arm: read(ART / f"BUILD_{arm}.json")["module_sha256"] for arm in spec["builds"]}
+    return {arm: read(ROUND1 / f"BUILD_{arm}.json")["module_sha256"] for arm in spec["builds"]}
+
+
+def exports():
+    return {arm: dict(path=str(checked_tree(arm)), receipt_sha256=sha(receipt("TREE", arm))) for arm in ("B", "E")}
 
 
 def stage():
@@ -73,10 +83,12 @@ def stage():
                 expected_changes_sha256=sha(REGISTRATION),
                 script_sha256={p: sha(ROOT / p) for p in new_files()},
                 run="Use each lead field from the worktree root. It preflights before issuing the sealed forge argv.",
-                after_all=f"timeout 90s nice -n 19 python3 -B -P {VERDICT} all",
+                after_all=f"timeout 90s nice -n 19 {PYTHON} {VERDICT} all",
                 retry="Only on forge exit 75 with no RESULT.json. Never rerun a recorded result or a timeout.",
                 limits="Lead MemoryMax=14G. No RLIMIT_AS. Expected host peak under 4 GiB, ENG10 0.48-1.14 GB.",
                 evidence="GPU unrun until the lead obtains the card. Stop on a RED control.")
+    if ROUND:
+        data["exports"] = exports()
     save(MANIFEST, data)
     print(MANIFEST, len(lines))
 
@@ -90,6 +102,8 @@ def preflight(name, check_new=True):
         raise ValueError("changed line or registration")
     if {p: sha(ROOT / p) for p in new_files()} != registered["script_sha256"]:
         raise ValueError("changed script or test")
+    if ROUND and registered["exports"] != exports():
+        raise ValueError("changed export")
     if check_new and (ART / "gpu" / name / "RESULT.json").exists():
         raise FileExistsError(ART / "gpu" / name / "RESULT.json")
     for arm in spec["builds"]:

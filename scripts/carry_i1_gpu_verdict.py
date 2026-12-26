@@ -107,6 +107,7 @@ def check_suite(spec, result):
         require(all(test.split("::")[0] in files for test in run["outcomes"]), "suite outside scope")
         require(not any(test.endswith("::<collection error>") for test in run["outcomes"]), "collection error")
     additions = bool(set(reg["new_files"]) & set(spec["files"]["E"]))
+    require(all(b.get(t) == "passed" for t in spec.get("required_pass", [])), "dense refusal rows")
     initial = comparisons(a, b, additions, reg)
     require(initial == result["initial"], "initial comparison")
     for test, attempts in result["reruns"].items():
@@ -235,8 +236,13 @@ def fixtures(lines):
             fail["rows"][0]["checks"]["split_C"] = 0
         wrong = copy.deepcopy(good)
         wrong["module_sha256"]["E"] = "0"*64
-        checks = {k: verify(name, spec, value) for k, value in
-                  (("pass", good), ("fail", fail), ("missing", None), ("wrong_sha256", wrong))}
+        shapes = [("pass", good), ("fail", fail), ("missing", None), ("wrong_sha256", wrong)]
+        if spec.get("required_pass"):
+            dense = copy.deepcopy(good)
+            dense["runs"]["E"]["outcomes"].update(dict.fromkeys(spec["required_pass"], "failed"))
+            dense["runs"]["E"]["counts"] = dict(Counter(dense["runs"]["E"]["outcomes"].values()))
+            shapes.append(("f1_dense_rows_failed", dense))
+        checks = {k: verify(name, spec, value) for k, value in shapes}
         records[name] = dict(checks=checks, accepted_fixture=good,
                              expected=all((x["verdict"] == "PASS") == (key == "pass") for key, x in checks.items()))
     ok = all(row["expected"] for row in records.values()) and bool(records)

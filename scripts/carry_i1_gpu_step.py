@@ -12,7 +12,7 @@ import sys
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from carry_i1_build import ART, ROOT, TMP, check, floors, now, save, sha
+from carry_i1_build import ART, ROOT, ROUND1, TMP, check, floors, now, save, sha
 from carry_i1_suite import MARKER, checked_tree, comparisons, read, run_pytest
 
 
@@ -136,7 +136,7 @@ def matrix(spec, result):
 
 
 def suite(spec, result):
-    reg = read(ART / "EXPECTED_CHANGES.json")
+    reg = read(ROUND1 / "EXPECTED_CHANGES.json")
     runs = result["runs"] = {}
     for arm in spec["builds"]:
         floors("K7 " + result["line"] + " " + arm)

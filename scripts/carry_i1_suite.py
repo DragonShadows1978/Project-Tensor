@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from carry_i1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, new_files, now, save, sha
+from carry_i1_build import ART, ENTRY, ROOT, ROUND, ROUND1, TMP, PRODUCT, PYBIND, archive, check, floors, new_files, now, save, sha
 
 
 DISPATCH = "tensor_cuda/tests/test_carry_i1_dispatch.py"
@@ -27,32 +27,48 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
+def label(arm):
+    return arm + ("_f1" if ROUND and arm == "E" else "_r1")
+
+
+def receipt(kind, arm, tail=""):
+    return (ART if arm == "E" else ROUND1) / f"{kind}_{label(arm)}{tail}.json"
+
+
 def tree(arm):
-    return Path(read(ART / f"TREE_{arm}_r1.json")["path"])
+    return Path(read(receipt("TREE", arm))["path"])
 
 
 def export(arm, suffix=""):
-    assert arm in ("B", "E")
+    assert arm in (("E",) if ROUND else ("B", "E"))
     build = check(arm)
-    name = "suite_" + arm + "_r1" + suffix
+    name = "suite_" + label(arm) + suffix
     dst = TMP / name
     prior = read(ROOT / "artifacts/eng9m1/suite/TREE_P.json")
     paths = ["tensor_cuda", "tests", "scripts", "tc_signal", "pyproject.toml",
              *prior["artifact_dirs"], "artifacts/carry_s0", "artifacts/apa_sp4g", "artifacts/bp_kernel_3", "orders"]
-    additions = [*PRODUCT, *new_files()] if arm == "E" else []
-    info = archive(dst, name, paths, additions)
+    additions = [*PRODUCT, *([ENTRY] if ROUND else []), *new_files()] if arm == "E" else []
+    base = [subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()] if ROUND else []
+    info = archive(dst, name, paths, additions, *base)
+    if ROUND:
+        info["product_change"] = {ENTRY: info["overlay"][ENTRY]}
     shutil.copyfile(build["module"], dst / build["module_rel"])
-    check(arm, dst)
+    check(arm, dst, changed=product_change(info))
     info.update(module_sha256=build["module_sha256"], arm=arm,
                 module=str(dst / build["module_rel"]), source_matches_build=True)
-    save(ART / f"TREE_{arm}_r1.json", info)
+    save(receipt("TREE", arm), info)
     print(dst, arm, info["tar_sha256"], build["module_sha256"])
 
 
+def product_change(info):
+    return {p: pin["after"] for p, pin in info.get("product_change", {}).items()}
+
+
 def checked_tree(arm):
-    root = tree(arm)
-    check(arm, root)
-    for p, pin in read(ART / f"TREE_{arm}_r1.json")["overlay"].items():
+    info = read(receipt("TREE", arm))
+    root = Path(info["path"])
+    check(arm, root, changed=product_change(info))
+    for p, pin in info["overlay"].items():
         if sha(root / p) != pin["after"] or sha(ROOT / p) != pin["after"]:
             raise ValueError(f"overlay mismatch {root / p}")
     return root
@@ -151,7 +167,7 @@ def cpu_worker(name, mode, arm, path, targets):
         root = checked_tree(arm)
     else:
         root = ROOT
-    guard = read(ART / "L58_GUARD.json")
+    guard = read(ROUND1 / "L58_GUARD.json")
     ignore = [guard["terrain"], *guard["excluded"]]
     if mode == "core":
         targets = ["tensor_cuda/tests", "tests"]
@@ -163,7 +179,7 @@ def cpu_worker(name, mode, arm, path, targets):
         os.environ["APA_P1D_SRC"] = str(Path(check("B")["source"]) / "tensor_cuda/tensor_cuda")
     rep = run_pytest(root, TMP / "pytest" / name, targets, ignore, root != ROOT,
                      detail=mode in ("local", "clean", "mutant", "control"))
-    if root != ROOT and rep["module_sha256"] != check(arm, root)["module_sha256"]:
+    if root != ROOT and rep["module_sha256"] != check(arm)["module_sha256"]:
         raise ValueError(f"loaded module mismatch {arm}")
     save(path, rep)
 
@@ -206,7 +222,7 @@ def run_cpu(name, mode, arm, targets=(), mutant=None):
 
 def unit(name, mode, arm, targets):
     rep = run_cpu(name, mode, arm, targets)
-    ids = read(ART / "EXPECTED_CHANGES.json")
+    ids = read(ROUND1 / "EXPECTED_CHANGES.json")
     expected = {i for i in ids["only_new_ids"] if i.split("::")[0] in targets}
     if set(rep["outcomes"]) != expected or any(v != "passed" and not (v == "skipped" and i in ids["capture_ids"])
                                                for i, v in rep["outcomes"].items()):
@@ -230,12 +246,13 @@ def kill(mutant):
 
 
 def compare_suites():
-    reg = read(ART / "EXPECTED_CHANGES.json")
-    suites = {a: [read(ART / f"K6_{a}_r1_{k}.json") for k in ("core", "signal")] for a in "BE"}
+    reg = read(ROUND1 / "EXPECTED_CHANGES.json")
+    suites = {a: [read(receipt("K6", a, "_" + k)) for k in ("core", "signal")] for a in "BE"}
     if not all(s["complete"] for pair in suites.values() for s in pair):
         raise ValueError("incomplete suite")
     b, e = (dict(pair[0]["outcomes"], **pair[1]["outcomes"]) for pair in suites.values())
     report = comparisons(b, e, True, reg)
+    per_id = {k: [b.get(k), e.get(k)] for k in sorted({*b, *e})}
     retries = {}
     for test in report["differences"]:
         if test.split("::")[0] not in reg["L124"]["eligible_files"]:
@@ -252,6 +269,8 @@ def compare_suites():
     result = dict(initial=report, retries=retries, final=final, verdict="PASS" if final["pass"] else "RED",
                   suite_counts={a: [s["counts"] for s in pair] for a, pair in suites.items()},
                   scope="Exact per-ID parity on admitted CPU suites, including baseline failures and module skips.")
+    if ROUND:
+        result["per_id"] = per_id
     save(ART / "K6.json", result)
     print(ART / "K6.json", result["verdict"], result["suite_counts"], len(final["differences"]))
     if not final["pass"]:
@@ -266,7 +285,7 @@ def main(args):
         export(*args)
     elif action == "suite":
         arm, group = args
-        run_cpu(f"K6_{arm}_r1_{group}", group, arm)
+        run_cpu(f"K6_{label(arm)}_{group}", group, arm)
     elif action == "compare":
         compare_suites()
     elif action == "K2":

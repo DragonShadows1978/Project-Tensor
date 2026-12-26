@@ -119,11 +119,12 @@ def apa_selective_attention_sp(q, k, kq, v, scale, epsilon, *, bulk_bits,
     keeps the dense route below unchanged; a packed table with dense kq raises.
     """
     from .apa_packed import (PackedSpKeys, PackedRegisteredMargins, packed_attention,
-                             _record_route, DENSE_BACKEND)
+                             _check_dense_carry, _record_route, DENSE_BACKEND)
     if isinstance(kq, PackedSpKeys):
         return packed_attention(q, k, kq, v, scale, epsilon, bulk_bits=bulk_bits,
                                 margins=margins, is_causal=is_causal, sinks=sinks,
                                 diagnostics=diagnostics)
+    _check_dense_carry()
     if isinstance(margins, PackedRegisteredMargins):
         raise ValueError("apa_sp2: packed margin table with dense Kq; load the dense table")
     result = _dense_sp(q, k, kq, v, scale, epsilon, bulk_bits=bulk_bits, margins=margins,
