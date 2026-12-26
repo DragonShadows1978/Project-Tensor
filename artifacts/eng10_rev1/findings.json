@@ -1,0 +1,29 @@
+[
+  {
+    "id": "F1",
+    "severity": "MAJOR",
+    "file": "tensor_cuda/src/bindings.cpp",
+    "line": 2806,
+    "summary": "Ruling R-A2 violated in tc.attach_vjp.__doc__: an unauthorized extra sentence (\"APA's packed_append updates each written buffer's revision.\") was inserted instead of only removing packed_append from the list of undetected writes, to satisfy an out-of-scope substring assertion in tensor_cuda/tests/test_bwd_r1_review.py:129.",
+    "producing_path": "Inspecting tc.attach_vjp.__doc__ or git diff 0e3fecfe0 351f1e4d6 -- tensor_cuda/src/bindings.cpp; triggered during G6/G7 suite execution by tensor_cuda/tests/test_bwd_r1_review.py::test_host_external_write_contract (test_bwd_r1_review.py:127-130), which asserts \"packed_append\" in tc.attach_vjp.__doc__.",
+    "evidence": "orders/ENG10_ENGINE_ROUND.md:55-56 (R-A2) rules: \"in the three docstring and comment sites above, remove packed_append from the list of undetected writes. Nothing else in those texts changes.\" Sites 1 (tensor_cuda/src/bindings.cpp:170) and 3 (tensor_cuda/tensor_cuda/__init__.py:1493) strictly remove packed_append and alter nothing else. At site 2 (tensor_cuda/src/bindings.cpp:2805-2806), removing \"and APA's packed_append\" literally would fail tensor_cuda/tests/test_bwd_r1_review.py:129, which lies outside ENG10's writable set (orders/ENG10_ENGINE_ROUND.md:185-197). Instead of stopping or reporting the cross-boundary conflict, the author appended \"APA's packed_append updates each written buffer's revision.\" (which also names only packed_append and omits packed_append_pitched and _session_append). At merge, the lead should either ratify this sentence under R-A2 or apply R-A2 literally and update test_bwd_r1_review.py:129."
+  },
+  {
+    "id": "F2",
+    "severity": "MINOR",
+    "file": "scripts/eng10_gpu_step.py",
+    "line": 66,
+    "summary": "Direct execution of a staged forge-gpu-run command/argv from artifacts/eng10/GPU_LINES.json (bypassing line[\"launch\"]) acquires a GPU lease before checking module sha256 or G9's quiet gate, then fails inside the lease with an unhandled KeyError: 'ENG10_PREFLIGHT' without writing RESULT.json.",
+    "producing_path": "Executing GPU_LINES.json[\"lines\"][<name>][\"command\"] directly (forge-gpu-run --min ... -- timeout ... python3 -B -P scripts/eng10_gpu_step.py <name>) without the outer wrapper python3 -B -P scripts/eng10_gpu_line.py run <name> (line[\"launch\"]) that sets ENG10_PREFLIGHT.",
+    "evidence": "orders/ENG10_ENGINE_ROUND.md:154-157,298-301 (L103) requires each staged line in artifacts/eng10/GPU_LINES.json to be a forge-gpu-run line that refuses a drifted module sha256 before any lease. In scripts/eng10_gpu_line.py:29-33, pre-lease module sha256 verification (preflight(), lines 83-99), G9's pre-lease quiet_gate() (lines 157-160), and ENG10_PREFLIGHT ticket creation (lines 164-166) run only inside line[\"launch\"] (eng10_gpu_line.py:run). Top-level GPU_LINES.json[\"leader\"] instructs the lead to use launch; when launched via line[\"launch\"], pre-lease module sha256 refusal works as specified. However, if line[\"command\"] is executed directly, forge-gpu-run acquires the GPU lease first and eng10_gpu_step.py:66 (Path(os.environ[\"ENG10_PREFLIGHT\"]), outside the try block at line 75) raises KeyError: 'ENG10_PREFLIGHT' and exits 1 without writing RESULT.json."
+  },
+  {
+    "id": "F3",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_eng1.py",
+    "line": 844,
+    "summary": "_e6_files in e6_snapshot silently omits directory symlinks created under artifacts/ and raises an unhandled FileNotFoundError on dangling file symlinks instead of recording symlink entries.",
+    "producing_path": "Calling e6_snapshot(target) (via test_e6_terrain_writes_nothing) when a test under audit creates a symlink to a directory under artifacts/ (os.symlink(some_dir, target / \"sym_dir\"), yielding before == after) or a dangling symlink (os.symlink(\"/nonexistent\", target / \"broken\"), raising FileNotFoundError at path.open(\"rb\"), line 849).",
+    "evidence": "At tensor_cuda/tests/test_eng1.py:844-852, os.walk(target, onerror=raise_error) runs with followlinks=False. Python's os.walk places symlinks to existing directories into dirs (not names) and does not descend into them; _e6_files iterates only over names, so neither the directory symlink nor files reachable through it appear in the snapshot (confirmed empirically on Python 3.12 in /tmp/eng10rev1_scratch/walk_probe). For a dangling symlink placed in names, path.open(\"rb\") at line 849 raises FileNotFoundError rather than recording a snapshot diff. The replaced git status --porcelain --ignored probe recorded symlinks via lstat/readlink without dereferencing. Reach is limited because test_terrain_render.py writes regular files (.ppm/.json) if its confinement regresses."
+  }
+]
