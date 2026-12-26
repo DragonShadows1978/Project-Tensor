@@ -28,6 +28,7 @@ import json
 import math
 import os
 from pathlib import Path
+from stat import S_ISLNK
 import subprocess
 import sys
 
@@ -844,13 +845,18 @@ def _e6_files(target, exclude_eng1):
         for folder, dirs, names in os.walk(target, onerror=raise_error):
             if exclude_eng1 and Path(folder) == target:
                 dirs[:] = [d for d in dirs if d != "eng1"]
-            for name in names:
+            links = [d for d in dirs if os.path.islink(os.path.join(folder, d))]
+            for name in names + links:
                 path = Path(folder) / name
+                stat = os.lstat(path)
+                if S_ISLNK(stat.st_mode):
+                    files[os.path.relpath(path, target)] = ["link", os.readlink(path)]
+                    continue
                 digest = hashlib.sha256()
                 with path.open("rb") as stream:
                     for block in iter(lambda: stream.read(1 << 20), b""):
                         digest.update(block)
-                files[os.path.relpath(path, target)] = [path.stat().st_size, digest.hexdigest()]
+                files[os.path.relpath(path, target)] = [stat.st_size, digest.hexdigest()]
     return files
 
 
@@ -871,6 +877,44 @@ def test_e6_snapshot_same_size(tmp_path):
     after = e6_snapshot(root)
     assert before["stat"]["sample.bin"][0] == after["stat"]["sample.bin"][0] == 4
     assert before != after, "E6 missed a same-size rewrite"
+
+
+# lstat(2), readlink(2) (4.2BSD, 1983). ENG10-F1 link rows.
+@pytest.fixture
+def linked_tree(tmp_path):
+    root = tmp_path / "artifacts"
+    for name in ("one", "two"):
+        (root / name).mkdir(parents=True)
+        (root / name / "same.bin").write_bytes(b"same")
+    (root / "file_link").symlink_to("one/same.bin")
+    (root / "dir_link").symlink_to("one", target_is_directory=True)
+    (root / "dangling_link").symlink_to("absent")
+    return root
+
+
+def _relink(path, to):
+    path.unlink(missing_ok=True)
+    path.symlink_to(to)
+
+
+def test_e6_snapshot_links_unchanged(linked_tree):
+    before = e6_snapshot(linked_tree)
+    assert before == e6_snapshot(linked_tree)
+    assert before["stat"] == before["ordered"] == {
+        "one/same.bin": [4, hashlib.sha256(b"same").hexdigest()],
+        "two/same.bin": [4, hashlib.sha256(b"same").hexdigest()],
+        "file_link": ["link", "one/same.bin"], "dir_link": ["link", "one"], "dangling_link": ["link", "absent"]}
+
+
+@pytest.mark.parametrize("name,to", [("file_link", "two/same.bin"), ("added_dangling", "gone"), ("added_dir", "two"),
+                                     ("dir_link", "two")],
+                         ids=["file_link_retarget", "dangling_link_added", "dir_link_added", "dir_link_retarget"])
+def test_e6_snapshot_sees_link_change(linked_tree, name, to):
+    before = e6_snapshot(linked_tree)
+    _relink(linked_tree / name, to)
+    after = e6_snapshot(linked_tree)
+    assert before != after, "E6 missed a link change"
+    assert after["stat"][name] == ["link", to]
 
 
 def test_e6_terrain_writes_nothing(tmp_path):

@@ -88,6 +88,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import pytest
@@ -591,6 +592,26 @@ def _subproc_env(**extra):
     env.update(extra)
     return env
 
+
+HOLD_LIMIT_S = 60
+# ENG10-F1. State and voluntary_ctxt_switches: proc_pid_status(5), Linux. No prior art known to me for the pairing.
+_HOLD = r"""
+import os, sys, time
+def main_waits(last=[None]):
+    with open("/proc/self/task/%d/status" % os.getpid()) as f:
+        s = dict(ln.split(":", 1) for ln in f)
+    now = s["voluntary_ctxt_switches"] if s["State"].split()[0] == "S" else None
+    same, last[0] = now is not None and now == last[0], now
+    return same
+def hold(*conditions):
+    end = time.monotonic() + SECONDS
+    for met in conditions:
+        while not met():
+            if time.monotonic() > end:
+                print("HOLD LIMIT: %s was not met within SECONDS s" % met.__name__, file=sys.__stderr__, flush=True)
+                raise RuntimeError("hold limit")
+            time.sleep(0.005)
+""".replace("SECONDS", str(HOLD_LIMIT_S))
 
 # A torch-free ctypes producer for the subprocess scripts (same v1.3 layout as _Producer above), over TensorCUDA memory.
 _SUBPROC_PRODUCER = r"""
@@ -1097,10 +1118,11 @@ def test_fix2_n4_throwing_producer_deleter_is_contained(fix2_thrower, mode):
 # fresh process. atexit runs callbacks last-registered-first, so `_after_hook` (registered BEFORE tensor_cuda is
 # imported) runs after tensor_cuda's hook, and `_start_in_flight` (registered after the import) runs before it.
 # Staging "in flight": `_start_in_flight` starts a foreign pthread release of a real imported Storage whose producer
-# deleter (a ctypes callback, so it needs the GIL) sleeps; it returns only once that deleter has STARTED, so the
-# release is admitted and unfinished when the hook closes admission. (A thread merely blocked in PyGILState_Ensure
-# cannot be held there: the eval loop hands it the GIL at the next bytecode boundary, before the hook's C call.)
-# Without the in-flight wait (mutant (e); d116ac0 has no hook at all) the deleter is still sleeping when CPython marks
+# deleter (a ctypes callback, so it needs the GIL) is held until the hook has closed admission and waits (ENG10-F1); it
+# returns only once that deleter has STARTED, so the release is admitted and unfinished at the close. (A thread merely
+# blocked in PyGILState_Ensure cannot be held there: the eval loop hands it the GIL at the next bytecode boundary,
+# before the hook's C call.)
+# Without the in-flight wait (mutant (e); d116ac0 has no hook at all) the deleter is still held when CPython marks
 # the runtime finalizing; it wakes during the Finalizer's sleep in __del__ (module teardown) and must re-take the GIL:
 # CPython 3.12 take_gil -> PyThread_exit_thread -> a forced unwind through the noexcept Storage destructor -> abort.
 # Prior art: the reviewer's core_shutdown.py + release_worker.cpp scenario (a real imported Storage released on a
@@ -1112,7 +1134,7 @@ def test_fix2_n4_throwing_producer_deleter_is_contained(fix2_thrower, mode):
 # os._exit anywhere in this script), "idle" (nothing in flight at exit) and "self" (the exit hook called from inside the
 # main thread's own admitted release). The reviewer's probe artifacts/p1t_rev3/probes/core_exit_overrun.py is the
 # same staging with the default 5 s knob and a 5.5 s deleter.
-_FIX2_N5_SCRIPT = r"""
+_FIX2_N5_SCRIPT = _HOLD + r"""
 import atexit, ctypes, gc, json, os, sys, time
 RESULTS = {}
 PRODS = []
@@ -1127,7 +1149,7 @@ def _after_hook():
 atexit.register(_after_hook)
 """ + _SUBPROC_PRODUCER + _FIX2_PTHREAD + r"""
 MODE = sys.argv[1]
-SLEEP = float(sys.argv[2]) if MODE == "overrun" else {"during": 1.0, "nested": 0.0}.get(MODE, 0.0)
+SLEEP, LINES = (float(sys.argv[2]), int(sys.argv[3])) if MODE == "overrun" else (0.0, 0)
 RESULTS["knob_s"] = tc._DLPACK_SHUTDOWN_WAIT_S  # the default knob, unchanged, read by the hook at exit
 class SlowProducer(Producer):
     def _delete(self, _p):
@@ -1135,14 +1157,13 @@ class SlowProducer(Producer):
         self.started = True
         if self.on_delete:
             self.on_delete()
-        time.sleep(self.sleep_s)                # GIL released while sleeping; re-taken to return
         self.done = True
-def _new(sleep_s):
+def _new():
     p = SlowProducer(tc.empty(16), 16)
     p.started = p.done = False
-    p.on_delete, p.sleep_s = None, sleep_s
+    p.on_delete = None
     return p
-prod_a, prod_b = _new(SLEEP), _new(0.0)
+prod_a, prod_b = _new(), _new()
 PRODS.extend([prod_a, prod_b])
 M_A, FP_A = held_export(prod_a)
 M_B, FP_B = held_export(prod_b)
@@ -1157,8 +1178,20 @@ def _nested():                                  # runs in A's deleter, i.e. whil
     RESULTS["nested"] = {"before": dict(tc._C._dlpack_release_stats())}
     join(start_foreign(FP_B, M_B))
     RESULTS["nested"]["after"] = dict(tc._C._dlpack_release_stats())
+CLOSED_AT = []
+def closed():
+    if tc._C._dlpack_release_stats()["closing"]:
+        CLOSED_AT.append(time.monotonic())
+    return bool(CLOSED_AT)
+def diagnosed():
+    with open("/proc/self/fd/2") as err:
+        return err.read().count("still running after") >= LINES
+def outlasted():
+    return time.monotonic() - CLOSED_AT[0] >= SLEEP
 if MODE == "nested":
     prod_a.on_delete = _nested
+elif MODE in ("during", "overrun"):             # A's deleter outlasts the close, LINES diagnostics and SLEEP seconds
+    prod_a.on_delete = lambda: hold(closed, main_waits, diagnosed, outlasted)
 def _start_in_flight():
     start_foreign(FP_A, M_A)
     _wait_for(lambda: prod_a.started, "the in-flight deleter to start")
@@ -1194,8 +1227,12 @@ print("ARMED", flush=True)
 
 
 def _run_n5(mode, *args):
-    r = subprocess.run([sys.executable, "-c", _FIX2_N5_SCRIPT, mode, *args], capture_output=True, text=True,
-                       timeout=_SUBPROC_TIMEOUT, env=_subproc_env())
+    with tempfile.TemporaryFile("w+") as err:
+        r = subprocess.run([sys.executable, "-c", _FIX2_N5_SCRIPT, mode, *args], stdout=subprocess.PIPE, stderr=err,
+                           text=True, timeout=_SUBPROC_TIMEOUT, env=_subproc_env())
+        err.seek(0)
+        r.stderr = err.read()
+    assert "HOLD LIMIT" not in r.stderr, r.stderr
     lines = [ln for ln in r.stdout.splitlines() if ln.startswith("RESULT ")]
     res = json.loads(lines[-1][len("RESULT "):]) if lines else None
     return r, res
@@ -1259,7 +1296,8 @@ def test_fix3_v301_script_has_no_immediate_exit_escape():
 
 @pytest.mark.parametrize("deleter_s", [0.1, 5.5, 12.0])
 def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(deleter_s):
-    r, res = _run_n5("overrun", repr(deleter_s))
+    want = [] if deleter_s < 5.0 else [5.0] if deleter_s < 10.0 else [5.0, 10.0]   # doubling schedule: 5 s, 10 s, 20 s
+    r, res = _run_n5("overrun", repr(deleter_s), str(len(want)))
     assert res is not None, f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     assert res["knob_s"] == 5.0, res                                            # the default knob, not lowered
     assert res["before_hook"]["stats"]["in_flight"] == 1, res                   # admitted and unfinished at the hook
@@ -1272,7 +1310,6 @@ def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(d
     assert after["shutdown_wait_us"] >= (deleter_s - 1.0) * 1e6, res            # it waited for the deleter
     lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]
     if deleter_s > res["knob_s"]:
-        want = [5.0] if deleter_s < 10.0 else [5.0, 10.0]                       # doubling schedule: 5 s, 10 s, 20 s
         assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr
         assert after["shutdown_timeouts"] == 1 and after["shutdown_diagnostics"] == len(want), res
         assert "finished after" in r.stderr and "interpreter exit continues" in r.stderr, r.stderr
@@ -2002,12 +2039,13 @@ def test_fix5_sweep_d_core_fill_unwinding_restore_failure_is_recorded(fix4_shim)
 # ------------------------------------------------------------------------------------------------ sweep (c), core
 # Core's exit wait (dlpack_begin_shutdown) re-took the GIL in py::gil_scoped_release's DESTRUCTOR. A non-main thread can
 # run the wait (tensor_cuda._dlpack_shutdown_hook is a plain function): here a daemon thread calls it while a foreign
-# pthread's release (1 s) is in flight, then the main thread's own atexit call waits too. When the release leaves, both
-# wake; if the main thread re-takes the GIL first, CPython finalizes, and the daemon thread's GIL re-acquisition exits it
-# (a forced unwind). Started inside a destructor, that unwind terminates the process; FIX5 re-takes the GIL explicitly
-# in a non-noexcept frame. Which waiter wins is a race, so the scenario runs several times; every run must exit rc 0
-# with the release completed before finalization. Prior art: as the FIX2 N5 / FIX3 V3-01 scripts above.
-_FIX5_CORE_HOOK_THREAD_SCRIPT = r"""
+# pthread's release is in flight, held until the main thread's own atexit call waits too (ENG10-F1). When the release
+# leaves, both wake; if the main thread re-takes the GIL first, CPython finalizes, and the daemon thread's GIL
+# re-acquisition exits it (a forced unwind). Started inside a destructor, that unwind terminates the process; FIX5
+# re-takes the GIL explicitly in a non-noexcept frame. Which waiter wins is a race, so the scenario runs several times;
+# every run must exit rc 0 with the release completed before finalization. Prior art: as the FIX2 N5 / FIX3 V3-01
+# scripts above.
+_FIX5_CORE_HOOK_THREAD_SCRIPT = _HOLD + r"""
 import atexit, ctypes, gc, json, os, sys, threading, time, types
 RESULTS = {}
 def _after_hook():
@@ -2019,10 +2057,11 @@ class SlowProducer(Producer):
     def _delete(self, _p):
         self.calls += 1
         self.started = True
-        time.sleep(1.0)
+        hold(before_read.is_set, main_waits)
         self.done = True
 prod = SlowProducer(tc.empty(16), 16)
 prod.started = prod.done = False
+before_read = threading.Event()
 M, FP = held_export(prod)
 def _wait_for(cond, what):
     t0 = time.monotonic()
@@ -2036,6 +2075,7 @@ def start():
     threading.Thread(target=tc._dlpack_shutdown_hook, daemon=True).start()     # a NON-main thread runs the wait
     _wait_for(lambda: tc._C._dlpack_release_stats()["closing"], "the daemon thread's hook to close admission")
     RESULTS["before_hook"] = {"stats": dict(tc._C._dlpack_release_stats())}
+    before_read.set()
 atexit.register(start)
 class Finalizer:
     def __init__(self):
@@ -2056,6 +2096,7 @@ print("ARMED", flush=True)
 def test_fix5_sweep_c_core_exit_wait_on_a_non_main_thread_never_aborts(run):
     r = subprocess.run([sys.executable, "-c", _FIX5_CORE_HOOK_THREAD_SCRIPT], capture_output=True, text=True,
                        timeout=_SUBPROC_TIMEOUT, env=_subproc_env())
+    assert "HOLD LIMIT" not in r.stderr, r.stderr
     lines = [ln for ln in r.stdout.splitlines() if ln.startswith("RESULT ")]
     assert lines, f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     res = json.loads(lines[-1][len("RESULT "):])
@@ -2279,7 +2320,7 @@ def start():
     th.start()
     if started.wait(2):
         print("CAST IN PROGRESS", flush=True)
-    th.join(2)
+    th.join()
 atexit.register(start)
 class Final:
     def __init__(self):
@@ -2393,7 +2434,7 @@ def start():
     th.start()
     if started.wait(2):
         print("CAST IN PROGRESS", flush=True)
-    th.join(2)
+    th.join()
 atexit.register(start)
 class Final:
     def __init__(self):
@@ -2468,9 +2509,9 @@ def test_fix6_r7_recorded_core_failure_is_raised_once_or_logged_at_exit(f05_shim
 #    cudaStreamSynchronize), fill_'s launch check names the kernel and device without claiming the launch failed, the
 #    label proof's failed query says the allocation's device is unknown.
 # Prior art: the round-7 reviewer's probes core_knob_exit_cpu.py / core_knob_exit_gpu.py (staging reused: a zero-size
-# imported capsule whose deleter sleeps, released on a daemon thread at exit); CPython 3.12 _thread.interrupt_main;
+# imported capsule whose deleter is held, released on a daemon thread at exit); CPython 3.12 _thread.interrupt_main;
 # LD_PRELOAD interposition (FIX1's F05 shim). Ours: the value census and the interrupted-hook staging.
-_FIX7_CORE_EXIT_SCRIPT = r"""
+_FIX7_CORE_EXIT_SCRIPT = _HOLD + r"""
 import atexit, json, resource, sys, threading, time, types, _thread
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 RESULTS = {}
@@ -2520,10 +2561,14 @@ def knob_value(name):
         "numpy_float64": lambda: __import__("numpy").float64(2.0),
     }[name]()
 started = threading.Event()
+def closed():
+    return C_._dlpack_release_stats()["closing"]
+def lock_failures_spent():
+    return LOCK is None or LOCK.shim_lock_left() == 0
 def slow(_p):
     print("DELETER started", flush=True)
     started.set()
-    time.sleep(0.6)
+    hold(closed, lock_failures_spent, main_waits)
     print("DELETER finished", flush=True)
 CB = DELETER(slow)
 SHAPE = (ctypes.c_int64 * 1)(0)
@@ -2600,6 +2645,7 @@ def _run_fix7_core_exit(mode, arg, **env):
                        timeout=_SUBPROC_TIMEOUT, env=_subproc_env(**env))
     lines = [ln[ln.index("RESULT {"):] for ln in r.stdout.splitlines() if "RESULT {" in ln]
     res = json.loads(lines[-1][len("RESULT "):]) if lines else None
+    assert "HOLD LIMIT" not in r.stderr, r.stderr
     assert r.returncode == 0 and res is not None, f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     for bad in ("FATAL", "terminate called", "Aborted", "exception not rethrown", "core dumped"):
         assert bad not in r.stderr, r.stderr
@@ -2734,7 +2780,7 @@ def test_fix7_sweep_i_core_exit_close_retries_a_failed_lifecycle_lock_instead_of
 @pytest.mark.parametrize("where", ["close", "relock_after_diagnostic"])
 def test_fix7_l1_core_lock_retry_wait_is_diagnosed_like_the_exit_wait(fix7_lock_shim, where):
     # "close": the lock that precedes `closing = true`; "relock_after_diagnostic": the close's lock succeeds, the timed
-    # wait writes its first line (the 0.6 s deleter outlasts 0.05 s), and its re-lock then meets the failures.
+    # wait writes its first line (the deleter is held until every failure is spent), and its re-lock meets the failures.
     _torch_or_skip()
     n = 15
     purpose = ("to close DLPack release admission" if where == "close"

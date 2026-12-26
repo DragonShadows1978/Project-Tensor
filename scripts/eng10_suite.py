@@ -51,8 +51,57 @@ def suite_export(arm):
     print("suite archive", dest, native)
 
 
-def tree_for(arm):
-    record = ec.read(ec.receipt_dir(arm) / f"SUITE_EXPORT_{arm}.json")
+F1 = "f1_"
+F1_ART = ec.ROOT / "artifacts/eng10_f1"
+F1_TESTS = ("tensor_cuda/tests/test_eng1.py", "tensor_cuda/tests/test_dlpack.py", ec.NEW_TEST,
+            "tensor_cuda/tests/test_eng10f1_tools.py",
+            *(f"tc_signal/tests/test_fix{n}_findings.py" for n in (5, 6, 7)))
+
+
+def f1_scripts():
+    return sorted("scripts/" + p.name for p in (ec.ROOT / "scripts").glob("eng10*.py"))
+
+
+# Git archive (2005), ENG9-M1 (2026) suite placement. ENG10-F1 overlays its tests and scripts on the tip.
+def f1_export():
+    ec.check_cpu()
+    tip = subprocess.check_output(["git", "--no-optional-locks", "rev-parse", "HEAD"], cwd=ec.ROOT, text=True).strip()
+    scratch = Path(tempfile.mkdtemp(prefix="eng10f1_tar_", dir="/tmp"))
+    tar, dest = scratch / "tip.tar", ec.TMP / "suite_E_f1"
+    ec.require(ec.floor("f1 export", build=True), "resources")
+    dest.mkdir()
+    argv = ["git", "--no-optional-locks", "archive", "--format=tar", "-o", str(tar), tip]
+    subprocess.run(argv, cwd=ec.ROOT, check=True, timeout=900)
+    subprocess.run(["tar", "-xf", tar, "-C", dest], check=True, timeout=900)
+    overlay = {}
+    for rel in (*F1_TESTS, *f1_scripts()):
+        old = ec.sha(dest / rel) if (dest / rel).exists() else None
+        shutil.copyfile(ec.ROOT / rel, dest / rel)
+        if ec.sha(dest / rel) != old:
+            overlay[rel] = dict(base=old, tip=ec.sha(dest / rel))
+    native = {}
+    for key in ("E", "S"):
+        rec, so = ec.build_record(key), ec.verify(key)
+        check_tree(dest, rec)
+        path = dest / rec["package"] / rec["package"] / so.name
+        ec.require(not path.exists(), "native binary in tracked tree")
+        shutil.copyfile(so, path)
+        ec.require(ec.sha(path) == rec["module_sha256"], "module placement failure")
+        native[key] = str(path)
+    ec.write(F1_ART / "SUITE_EXPORT_E.json", dict(
+        argv=argv, tip=tip, base=ec.BASE, arm="E", archive_sha256=ec.sha(tar), root=str(dest), overlay=overlay,
+        binaries=native, modules={k: ec.sha(p) for k, p in native.items()}, prepared=ec.now()))
+    print("F1 suite export", dest, "overlay", len(overlay))
+
+
+def export_record(arm, group=""):
+    if arm == "E" and group.startswith(F1):
+        return ec.read(F1_ART / "SUITE_EXPORT_E.json")
+    return ec.read(ec.receipt_dir(arm) / f"SUITE_EXPORT_{arm}.json")
+
+
+def tree_for(arm, group=""):
+    record = export_record(arm, group)
     tree = Path(record["root"])
     ec.require(not (tree / ".git").exists() and record["base"] == ec.BASE, "unexpected suite root")
     check_tree(tree, ec.build_record(arm))
@@ -85,6 +134,9 @@ def partition(path):
 
 
 def files(tree, group, gpu=False):
+    if group == F1 + "changed":
+        return [p for p in F1_TESTS if not p.startswith("tc_signal/") and "dlpack" not in p]
+    group = group.removeprefix(F1)
     all_files = sorted(os.path.relpath(p, tree) for root in ec.ROOTS for p in (tree / root).rglob("*.py")
                        if p.name.startswith("test_") or p.name.endswith("_test.py"))
     if group == "changed":
@@ -133,10 +185,17 @@ class PerID:
             self.ids[report.nodeid] = verdict
 
 
+def completed(rc, log, targets, only=None):
+    missing = set(log.selected) - log.ids.keys()
+    ran = {only} <= log.ids.keys() if only else {t.split("::")[0] for t in targets} <= log.collected
+    return bool(rc in (0, 1) and log.selected and not missing and len(log.selected) == len(set(log.selected))
+                and set(log.errors) <= {SELECTOR} and set(log.ids.values()) <= ALLOWED and ran)
+
+
 def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
     if not gpu:
         ec.check_cpu()
-    tree = ec.ROOT if worktree else tree_for(arm)
+    tree = ec.ROOT if worktree else tree_for(arm, group)
     targets = files(tree, group, gpu)
     if only:
         ec.require(only.split("::")[0] in targets, "unregistered re-run")
@@ -147,7 +206,7 @@ def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
     env = test_env(tree, arm, home)
     if not worktree:
         env["PYTHONPATH"] = os.pathsep.join(map(str, (tree / "tensor_cuda", tree / "tc_signal", tree)))
-        native = ec.read(ec.receipt_dir(arm) / f"SUITE_EXPORT_{arm}.json")["binaries"]
+        native = export_record(arm, group)["binaries"]
     else:
         native = {arm: str(ec.verify(arm))}
     os.environ.update({k: env[k] for k in ("TMPDIR", "PYTHONPATH", "GIT_OPTIONAL_LOCKS", "PYTHONDONTWRITEBYTECODE",
@@ -159,7 +218,7 @@ def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
     ec.require(Path(tc._C.__file__).resolve() == Path(native[arm]), "wrong engine module")
     ec.require(Path(tc.__file__).resolve() == tree / "tensor_cuda/tensor_cuda/__init__.py", "wrong Python package")
     modules = {arm: ec.sha(tc._C.__file__)}
-    if group.startswith("signal"):
+    if group.removeprefix(F1).startswith("signal"):
         import tc_signal as ts
         ec.require(Path(ts._C.__file__).resolve() == Path(native["S"]), "wrong signal dependency")
         modules["S"] = ec.sha(ts._C.__file__)
@@ -171,17 +230,14 @@ def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
     rc = int(pytest.main(args, plugins=[log]))
     missing = sorted(set(log.selected) - log.ids.keys())
     duplicate = [k for k, n in Counter(log.selected).items() if n != 1]
-    requested = {target.split("::")[0] for target in targets}
     empty = sorted(log.collected - {node.split("::")[0] for node in log.ids})
-    valid = (rc in (0, 1) and log.selected and not missing and not duplicate
-             and set(log.errors) <= {SELECTOR} and set(log.ids.values()) <= ALLOWED
-             and requested <= log.collected)
+    valid = completed(rc, log, targets, only)
     data = dict(lane="gpu" if gpu else "cpu99", arm=arm, group=group, tree=str(tree), modules=modules,
                 start=t0, end=ec.now(), pytest_rc=rc, pytest_args=args, resources=resources, scratch=str(home),
                 targets=targets, collected=sorted(log.collected), zero_tests=empty, selected=len(log.selected), counts=dict(Counter(log.ids.values())),
-                ids=log.ids, missing=missing, duplicate=duplicate, collection_errors=log.errors, complete=bool(valid))
+                ids=log.ids, missing=missing, duplicate=duplicate, collection_errors=log.errors, complete=valid)
     ec.write(dest, data)
-    print("ENG10 suite", arm, group, data["counts"], "missing", len(missing), "complete", bool(valid), flush=True)
+    print("ENG10 suite", arm, group, data["counts"], "missing", len(missing), "complete", valid, flush=True)
     return 0 if valid else 1
 
 
@@ -277,7 +333,7 @@ def clean_export():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare"))
+    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare", "f1-export"))
     p.add_argument("arm", nargs="?", choices=("B", "E"))
     p.add_argument("group", nargs="?")
     p.add_argument("--worktree", action="store_true")
@@ -286,6 +342,8 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.kind == "prepare":
         suite_export(a.arm)
+    elif a.kind == "f1-export":
+        f1_export()
     elif a.kind == "compare":
         compare_cpu()
     elif a.kind == "clean":

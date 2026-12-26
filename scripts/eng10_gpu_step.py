@@ -60,14 +60,32 @@ def memory():
                 peak_method="getrusage RSS self plus max waited child, summed high-water marks")
 
 
+def refuse(name, reason):
+    raise SystemExit(f"eng10_gpu_step: no valid ENG10_PREFLIGHT ticket ({reason}), launch this line with: "
+                     f"python3 -B -P scripts/eng10_gpu_line.py run {name}")
+
+
+def lead_ticket(name):
+    if not os.environ.get("ENG10_PREFLIGHT"):
+        refuse(name, "not set")
+    path = Path(os.environ["ENG10_PREFLIGHT"]).resolve()
+    if not path.is_relative_to(ec.TMP) or path.name != "preflight.json":
+        refuse(name, "not a lead preflight path")
+    try:
+        ticket = ec.read(path)
+    except (OSError, ValueError) as exc:
+        refuse(name, type(exc).__name__)
+    if not isinstance(ticket, dict) or ticket.get("line") != name:
+        refuse(name, "not for this line")
+    return path.parent, ticket
+
+
 def main(name):
+    home, ticket = lead_ticket(name)
     pre = lines.preflight(name)
     spec = lines.definition(name)[1]
-    path = Path(os.environ["ENG10_PREFLIGHT"]).resolve()
-    ec.require(path.is_relative_to(ec.TMP) and path.name == "preflight.json", "missing lead preflight")
-    home = path.parent
-    ticket = ec.read(path)
-    ec.require(all(ticket[k] == v for k, v in pre.items() if k != "utc"), "pre-lease evidence mismatch")
+    if not all(k in ticket and ticket[k] == v for k, v in pre.items() if k != "utc"):
+        refuse(name, "pre-lease evidence mismatch")
     ec.write(home / "lease_started.json", dict(line=name, utc=ec.now()))
     start = time.monotonic()
     result = dict(line=name, gate=spec["gate"], modules=pre["modules"], plan_sha256=pre["plan_sha256"],

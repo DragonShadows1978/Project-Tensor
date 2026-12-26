@@ -9,9 +9,10 @@ What each group pins, and the registered mutant it must kill (G4):
       - census: a producer callback running on a daemon thread when the exit hook runs, at ORDINARY interpreter exit
         (no os._exit): deleters of 0.1 s, 5.5 s and 12 s on the immediate-refusal path (a versioned read-only output
         refused after consumption; CPU only, no launch) and on the deferred path (a completed entry released by a
-        daemon thread's next-call drain; one GPU); plus a 0.6 s deleter on the immediate path with no visible GPU, a
-        0.6 s capsule destructor (the last reference of an unconsumed capsule dropped by a refused plan) and a 0.6 s
-        producer __dlpack__. Rule: rc 0, the callback finished before CPython finalized, no abort marker, and the wait's
+        daemon thread's next-call drain; one GPU); plus a deleter on the immediate path with no visible GPU, a
+        capsule destructor (the last reference of an unconsumed capsule dropped by a refused plan) and a producer
+        __dlpack__. Each is held until the hook has closed admission and waits; durations count from the close
+        (ENG10-F1). Rule: rc 0, the callback finished before CPython finalized, no abort marker, and the wait's
         stderr diagnostics follow the default 5 s doubling schedule (none / one at 5 s / two at 5 s and 10 s);
       - a release, capsule drop or producer callback that starts after admission closed: leaked or refused without
         entering Python, and counted;
@@ -45,6 +46,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -62,9 +64,28 @@ ROOT = TESTS_DIR.parents[1]
 SUBPROC_TIMEOUT = 120
 CUDA_HOME = '/usr/local/cuda-12.6'
 EXIT_DIAG_DEFAULT_S = 5.0          # tc_signal._RELEASE_EXIT_DIAG_S (P1T-FIX6: synchronize() no longer waits, so its knob is gone)
-MATMUL_BACKLOG = 40                # 4096^3 fp32 matmuls (~0.3-0.5 s) queued ahead of the V5-02 entries ("not ready")
 _DIAG_RE = re.compile(r'tc_signal: \d+ DLPack producer callback\(s\) .* still running after (\d+\.\d) s')
 _ABORT_MARKERS = ('FATAL', 'terminate called', 'exception not rethrown', 'Aborted', 'core dumped')
+
+HOLD_LIMIT_S = 60
+# ENG10-F1. State and voluntary_ctxt_switches: proc_pid_status(5), Linux. No prior art known to me for the pairing.
+_HOLD = r'''
+import os, sys, time
+def main_waits(last=[None]):
+    with open('/proc/self/task/%d/status' % os.getpid()) as f:
+        s = dict(ln.split(':', 1) for ln in f)
+    now = s['voluntary_ctxt_switches'] if s['State'].split()[0] == 'S' else None
+    same, last[0] = now is not None and now == last[0], now
+    return same
+def hold(*conditions):
+    end = time.monotonic() + SECONDS
+    for met in conditions:
+        while not met():
+            if time.monotonic() > end:
+                print('HOLD LIMIT: %s was not met within SECONDS s' % met.__name__, file=sys.__stderr__, flush=True)
+                raise RuntimeError('hold limit')
+            time.sleep(0.005)
+'''.replace('SECONDS', str(HOLD_LIMIT_S))
 
 
 def _env(**extra):
@@ -75,11 +96,17 @@ def _env(**extra):
 
 
 def _run(script, *args, env=None, timeout=SUBPROC_TIMEOUT):
-    r = subprocess.run([sys.executable, '-c', script, *args], capture_output=True, text=True, timeout=timeout,
-                       env=env or _env())
+    with tempfile.TemporaryFile('w+') as own, tempfile.TemporaryFile('w+') as err:
+        r = subprocess.run([sys.executable, '-c', script, *args], stdout=subprocess.PIPE, stderr=err, text=True,
+                           timeout=timeout, pass_fds=[own.fileno()],
+                           env=dict(env or _env(), RESULT_FD=str(own.fileno())))
+        own.seek(0)
+        err.seek(0)
+        result, r.stderr = own.read() or r.stdout, err.read()
+    assert 'HOLD LIMIT' not in r.stderr, r.stderr
     # P1T-FIX6: the marker may follow another thread's partial line (print() writes the text and the newline
     # separately, so a daemon thread's line can be cut by the main thread's RESULT line): find it anywhere in a line.
-    lines = [ln[ln.index('RESULT {'):] for ln in r.stdout.splitlines() if 'RESULT {' in ln]
+    lines = [ln[ln.index('RESULT {'):] for ln in result.splitlines() if 'RESULT {' in ln]
     res = json.loads(lines[-1][len('RESULT '):]) if lines else None
     return r, res
 
@@ -95,20 +122,21 @@ def _no_abort(r):
 
 # ================================================================================================== V5-01 census
 # Atexit order (LIFO): `_report` is registered BEFORE tc_signal is imported, so it runs AFTER tc_signal's exit hook and
-# prints what the hook left; `start` is registered after the import, so it runs FIRST: it starts the daemon worker whose
-# producer callback is in flight when tc_signal's hook runs. The Finalizer, held by its own module, prints during
+# reports what the hook left; `start` is registered after the import, so it runs FIRST: it starts the daemon worker
+# whose producer callback is held until tc_signal's hook has closed admission and waits (ENG10-F1), then for argv[2] seconds
+# from the close and argv[3] diagnostic lines. The Finalizer, held by its own module, prints during
 # CPython's finalization and then sleeps (dropping the GIL), as in the reviewer's probes. No os._exit anywhere.
-_EXIT_SCRIPT = r'''
+_EXIT_SCRIPT = _HOLD + r'''
 import atexit, ctypes, json, sys, threading, time, types
 RESULTS = {}
 def _report():
     RESULTS['after_hook'] = {'stats': dict(_C.pending_stats()), 'calls': DEL['calls'], 'done': DEL['done'],
                              'finalizing': sys.is_finalizing(), 'capsule_dtor_calls': DEL['capsule_dtor_calls']}
-    print('RESULT ' + json.dumps(RESULTS), flush=True)
+    os.write(int(os.environ['RESULT_FD']), ('RESULT ' + json.dumps(RESULTS) + '\n').encode())
 atexit.register(_report)
 sys.path.insert(0, TESTS_DIR)
 import tcs_producer as P
-PATH, SLEEP = sys.argv[1], float(sys.argv[2])
+PATH, SLEEP, LINES = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
 if PATH in ('deferred', 'sync_wait'):
     import torch
 import tc_signal as ts
@@ -119,11 +147,21 @@ new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
 DEL = {'calls': 0, 'done': 0, 'capsule_dtor_calls': 0}
 started = threading.Event()
 KEEP = []
+CLOSED_AT = []
+def closed():
+    if _C.pending_stats()['release_admission_closed']:
+        CLOSED_AT.append(time.monotonic())
+    return bool(CLOSED_AT)
+def diagnosed():
+    with open('/proc/self/fd/2') as err:
+        return err.read().count('still running after') >= LINES
+def outlasted():
+    return time.monotonic() - CLOSED_AT[0] >= SLEEP
 def slow_body():
     DEL['calls'] += 1
     print('DELETER started', flush=True)
     started.set()
-    time.sleep(SLEEP)                                   # releases the GIL; re-taken to return
+    hold(closed, main_waits, diagnosed, outlasted)
     DEL['done'] += 1
     print('DELETER finished', flush=True)
 slow = P.DELETER(lambda _p: slow_body())
@@ -150,7 +188,7 @@ if PATH in ('immediate', 'immediate_nogpu'):
         try:
             _C.rint_run(x, out)
         except ValueError as e:
-            print('REFUSED ' + str(e)[:60], flush=True)
+            os.write(1, ('REFUSED ' + str(e)[:60] + '\n').encode())
 elif PATH == 'deferred':
     # The reviewer's addon_exit_gpu.py staging: a completed entry released by a daemon thread's next-call drain.
     owner = torch.ones(4, device='cuda')
@@ -185,7 +223,7 @@ elif PATH == 'capsule_drop':
         try:
             _C.rint_plan(Prod())
         except TypeError as e:
-            print('REFUSED ' + str(e)[:60], flush=True)
+            os.write(1, ('REFUSED ' + str(e)[:60] + '\n').encode())
 elif PATH == 'callback':
     # A producer whose __dlpack__ itself is slow; it returns an fp16 capsule (refused), whose last reference tc_signal
     # then drops AFTER the hook closed admission: kept, its destructor never runs.
@@ -204,7 +242,7 @@ elif PATH == 'callback':
         try:
             _C.rint_plan(Prod())
         except TypeError as e:
-            print('REFUSED ' + str(e)[:60], flush=True)
+            os.write(1, ('REFUSED ' + str(e)[:60] + '\n').encode())
 def start():
     th = threading.Thread(target=worker, daemon=True)
     th.start()
@@ -227,7 +265,8 @@ print('ARMED ' + PATH, flush=True)
 
 
 def _census(path, sleep_s, env=None):
-    r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), env=env, timeout=SUBPROC_TIMEOUT)
+    want = [] if sleep_s < EXIT_DIAG_DEFAULT_S else [5.0] if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else [5.0, 10.0]
+    r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), str(len(want)), env=env, timeout=SUBPROC_TIMEOUT)
     out = r.stdout
     assert res is not None, f'rc={r.returncode}\nstdout={out}\nstderr={r.stderr}'
     assert r.returncode == 0, f'rc={r.returncode}\nstdout={out}\nstderr={r.stderr}'   # mutant (a): rc -6
@@ -243,8 +282,7 @@ def _census(path, sleep_s, env=None):
     lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]
     if sleep_s < EXIT_DIAG_DEFAULT_S:
         assert lines == [], r.stderr
-    else:
-        want = [5.0] if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else [5.0, 10.0]   # doubling: 5 s, 10 s, 20 s, ...
+    else:                                                                    # doubling: 5 s, 10 s, 20 s, ...
         assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr
     return r, res
 
@@ -258,12 +296,9 @@ def test_fix5_v501_immediate_refusal_deleter_in_flight_at_exit(sleep_s):
     r, res = _census('immediate', sleep_s)
     st = res['after_hook']['stats']
     assert res['before_hook']['stats']['releases_in_flight'] == 1, res    # admitted and running when the hook ran
-    # P1T-FIX6 (V6-01): the exit hook's close-and-wait waited for it (FIX5 asserted synchronize()'s removed wait). A
-    # 0.1 s deleter may legitimately finish before the close (the hook's synchronize() makes the process's first CUDA
-    # call, a context initialization of about 0.2 s): then nothing is in flight to wait for. The order check in _census
-    # (finished before FINALIZING, rc 0) holds for every duration; the wait is certain for 5.5 s and 12 s.
+    # P1T-FIX6 (V6-01): the exit hook's close-and-wait waited for it (FIX5 asserted synchronize()'s removed wait).
     assert st['admitted_releases'] >= 1, res
-    assert st['exit_in_flight_at_close'] == 1 if sleep_s > 1 else st['exit_in_flight_at_close'] in (0, 1), res
+    assert st['exit_in_flight_at_close'] == 1, res
     assert st['deleters_leaked_after_close'] == 0, res
 
 
@@ -273,17 +308,17 @@ def test_fix5_v501_deferred_release_in_flight_at_exit(sleep_s):
     st = res['after_hook']['stats']
     assert res['before_hook']['stats']['releases_in_flight'] == 1, res
     assert res['before_hook']['stats']['entries'] == 0, res               # popped: invisible to the pending list
-    # P1T-FIX6: the exit hook's wait (certain for 5.5 s and 12 s; a 0.1 s deleter may finish first, see above)
-    assert st['exit_in_flight_at_close'] == 1 if sleep_s > 1 else st['exit_in_flight_at_close'] in (0, 1), res
+    # P1T-FIX6: the exit hook's wait
+    assert st['exit_in_flight_at_close'] == 1, res
 
 
 def test_fix5_v501_immediate_refusal_with_no_visible_gpu():
-    r, res = _census('immediate_nogpu', 0.6, env=_env(CUDA_VISIBLE_DEVICES=''))
+    r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))
     assert 'cudaErrorNoDevice' in r.stderr, r.stderr                      # the hook's synchronize() logged, did not raise
 
 
 def test_fix5_v501_capsule_destructor_in_flight_at_exit():
-    r, res = _census('capsule_drop', 0.6)
+    r, res = _census('capsule_drop', 0.0)
     after = res['after_hook']
     assert after['capsule_dtor_calls'] == 1, res                          # the drop ran the producer destructor once
     assert res['before_hook']['stats']['releases_in_flight'] == 1, res    # an admitted release (capsule drop)
@@ -291,7 +326,7 @@ def test_fix5_v501_capsule_destructor_in_flight_at_exit():
 
 
 def test_fix5_v501_producer_dlpack_callback_in_flight_at_exit_and_late_capsule_drop_is_kept():
-    r, res = _census('callback', 0.6)
+    r, res = _census('callback', 0.0)
     after = res['after_hook']
     st = after['stats']
     assert res['before_hook']['stats']['callbacks_in_flight'] == 1, res   # an admitted producer callback
@@ -375,6 +410,10 @@ import tcs_producer as P
 new = ctypes.pythonapi['PyCapsule_New']
 new.restype = ctypes.py_object
 new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+try:
+    ts.synchronize()                                            # ENG10-F1: CUDA initialization before the clock
+except RuntimeError:
+    pass
 MODE = sys.argv[1]
 RES = {}
 SH = (ctypes.c_int64 * 1)(1)
@@ -452,13 +491,11 @@ def test_fix5_v501_exit_hook_inside_its_own_producer_callback_does_not_wait_and_
 # ================================================================================================== V5-01 C++ thrower
 _THROWER_SRC = r'''
 // P1T-FIX5 test producer: DLPack deleters that throw a C++ exception (out of the DLPack C contract on purpose). The slow
-// one releases the GIL, sleeps, re-takes it and then throws: it is the callback in flight at interpreter exit.
+// one runs the script's hold() and then throws: it is the callback in flight at interpreter exit.
 #include <Python.h>
 #include <atomic>
-#include <chrono>
 #include <cstdio>
 #include <stdexcept>
-#include <thread>
 static std::atomic<long> g_calls{0};
 extern "C" void fix5_throwing_deleter(void*) {
   g_calls.fetch_add(1);
@@ -468,9 +505,7 @@ extern "C" void fix5_slow_throwing_deleter(void*) {
   g_calls.fetch_add(1);
   std::printf("DELETER started\n");
   std::fflush(stdout);
-  PyThreadState* s = PyEval_SaveThread();
-  std::this_thread::sleep_for(std::chrono::milliseconds(600));
-  PyEval_RestoreThread(s);
+  PyRun_SimpleString("hold(closed, main_waits)");
   std::printf("DELETER finished\n");
   std::fflush(stdout);
   throw std::runtime_error("fix5 slow test producer deleter threw");
@@ -491,7 +526,7 @@ def thrower(tmp_path_factory):
     return str(so)
 
 
-_THROW_SCRIPT = r'''
+_THROW_SCRIPT = _HOLD + r'''
 import atexit, ctypes, json, sys, threading, time, types
 RESULTS = {}
 def _report():
@@ -504,6 +539,8 @@ from tc_signal import _tc_signal as _C
 import tcs_producer as P
 lib = ctypes.CDLL(sys.argv[1])
 MODE = sys.argv[2]
+def closed():
+    return _C.pending_stats()['release_admission_closed']
 new = ctypes.pythonapi['PyCapsule_New']
 new.restype = ctypes.py_object
 new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
@@ -584,7 +621,7 @@ def test_fix5_v501_throwing_cpp_deleter_in_flight_at_exit_is_contained_once(thro
 
 
 # ================================================================================================== V5-01 synchronize()
-_SYNC_WAIT_SCRIPT = r'''
+_SYNC_WAIT_SCRIPT = _HOLD + r'''
 import ctypes, json, sys, threading, time
 sys.path.insert(0, TESTS_DIR)
 import torch
@@ -593,9 +630,11 @@ from tc_signal import _tc_signal as _C
 import tcs_producer as P
 T = {}
 started = threading.Event()
+def sync_returned():
+    return 'finished_at_return' in T
 def body(_p):
     started.set()
-    time.sleep(0.6)
+    hold(sync_returned)
     T['deleter_finished'] = time.monotonic()
 slow = P.DELETER(body)
 owner = torch.ones(4, device='cuda')
@@ -644,6 +683,35 @@ def fix4_shim(tmp_path_factory):
     so = tmp_path_factory.mktemp('fix5_fix4_shim') / 'fix4_cudart_shim.so'
     r = subprocess.run(['gcc', '-shared', '-fPIC', '-O1', '-o', str(so), str(TESTS_DIR / 'fix4_cudart_shim.c'), '-ldl'],
                        capture_output=True, text=True, timeout=SUBPROC_TIMEOUT)
+    assert r.returncode == 0, r.stderr
+    return str(so)
+
+
+# cuLaunchHostFunc (CUDA driver API). ENG10-F1: a host function that ends on device_release().
+_DEVICE_HOLD_C = r'''
+#include <stdio.h>
+#include <unistd.h>
+static int released;
+void device_release(void) { __atomic_store_n(&released, 1, __ATOMIC_RELEASE); }
+void device_hold(void* unused) {
+  (void)unused;
+  for (int ms = 0; ms < SECONDS * 1000; ++ms) {
+    if (__atomic_load_n(&released, __ATOMIC_ACQUIRE)) return;
+    usleep(1000);
+  }
+  fprintf(stderr, "HOLD LIMIT: the device work was not released within SECONDS s\n");
+  fflush(stderr);
+}
+'''.replace('SECONDS', str(HOLD_LIMIT_S))
+
+
+@pytest.fixture(scope='module')
+def device_hold(tmp_path_factory):
+    d = tmp_path_factory.mktemp('fix5_device_hold')
+    src, so = d / 'device_hold.c', d / 'device_hold.so'
+    src.write_text(_DEVICE_HOLD_C)
+    r = subprocess.run(['gcc', '-shared', '-fPIC', '-O1', '-o', str(so), str(src)], capture_output=True, text=True,
+                       timeout=SUBPROC_TIMEOUT)
     assert r.returncode == 0, r.stderr
     return str(so)
 
@@ -701,17 +769,16 @@ elif mode == 'one_pending_then_drained':      # a LATER drain that succeeds must
 elif mode == 'completed_pending':
     rint(ys[0])                               # warm: the add-on's first launch loads its module (CUDA lazy loading
     ts.synchronize()                          # synchronizes), and the completion-event pool gets its event
-    a = tc.randn(4096, 4096)
-    tc.matmul(a, a)                           # warm cuBLAS the same way
-    tc.synchronize()
-    # Legacy-stream backlog, so no entry below completes during the calls. The outputs are KEPT: freeing an engine
-    # tensor can call cudaFree, which synchronizes the device and would drain the backlog on the spot.
-    backlog = [tc.matmul(a, a) for _ in range(BACKLOG)]
+    held = ctypes.CDLL(sys.argv[3])
+    launch = ctypes.CDLL('libcuda.so.1').cuLaunchHostFunc
+    launch.argtypes = [ctypes.c_void_p] * 3
+    legacy_stream = 1                         # CU_STREAM_LEGACY
+    assert launch(legacy_stream, ctypes.cast(held.device_hold, ctypes.c_void_p), None) == 0
     for y in ys:
         rint(y)                               # each drain stops at the first entry, not ready yet: 3 entries pending
     res['entries_after_staging'] = _C.pending_stats()['entries']   # staging precondition: 3
+    held.device_release()
     tc.synchronize()                          # now all three are complete, still pending
-    del backlog
     s0 = dict(_C.pending_stats())
     shim.shim_fail(b'cudaEventQuery')
     attempt(plan_only, 'call')                # the first query fails: recorded, the drain stops, 3 stay pending
@@ -733,21 +800,21 @@ import gc
 gc.collect()
 res['deleted'], res['exported'], res['unknown_delete'] = P.STATS['deleted'], P.STATS['exported'], P.STATS['unknown_delete']
 print('RESULT ' + json.dumps(res), flush=True)
-'''.replace('TESTS_DIR', repr(str(TESTS_DIR))).replace('BACKLOG', str(MATMUL_BACKLOG))
+'''.replace('TESTS_DIR', repr(str(TESTS_DIR)))
 
 
-def _v502(shim, mode):
-    r, res = _run(_V502_SCRIPT, shim, mode, env=_env(LD_PRELOAD=shim))
+def _v502(shim, mode, held):
+    r, res = _run(_V502_SCRIPT, shim, mode, held, env=_env(LD_PRELOAD=shim))
     _ok(r, res)
     return res
 
 
 @pytest.mark.parametrize('mode, pending', [('one_pending', 1), ('one_pending_then_drained', 1),
                                            ('completed_pending', 3)])
-def test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once(fix4_shim, mode, pending):
+def test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once(fix4_shim, device_hold, mode, pending):
     # `pending` = entries left for synchronize(): the failing entry (and the two behind it), or, when the same call's
     # later drain already released the failing entry, that call's own new entry.
-    res = _v502(fix4_shim, mode)
+    res = _v502(fix4_shim, mode, device_hold)
     if mode == 'completed_pending':
         assert res['entries_after_staging'] == 3, res                            # staging precondition
     assert res['call']['raised'] is None and res['call_slot'] == 0, res          # consumed in the drain, call clean
@@ -762,8 +829,8 @@ def test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once(fix4_shi
     assert res['correct'] is True and res['unknown_delete'] == 0 and res['deleted'] == res['exported'], res
 
 
-def test_fix5_sweep_d_failed_event_record_is_recorded_and_reported_once(fix4_shim):
-    res = _v502(fix4_shim, 'record_fail')
+def test_fix5_sweep_d_failed_event_record_is_recorded_and_reported_once(fix4_shim, device_hold):
+    res = _v502(fix4_shim, 'record_fail', device_hold)
     assert res['call']['raised'] is None and res['call_slot'] == 0, res
     assert res['delta']['event_record_failures'] == 1 and res['delta']['fallback_syncs'] == 1, res
     assert res['sync']['raised'] == 'RuntimeError', res                          # 1475fae: consumed, never reported

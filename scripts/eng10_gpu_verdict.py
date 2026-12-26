@@ -174,12 +174,12 @@ def b_verdict(spec, runs, reference=None):
 
 def suite_check(spec, data, modules):
     arm, group = spec["arm"], spec["group"]
-    tree = suite.tree_for(arm)
+    tree = suite.tree_for(arm, group)
     targets = suite.files(tree, group, True)
     valid(data["lane"] == "gpu" and data["arm"] == arm and data["group"] == group, "G7 lane")
     valid(data["tree"] == str(tree) and data["targets"] == targets and set(targets) <= set(data["collected"]),
           "G7 scope")
-    want = [arm, "S"] if group.startswith("signal") else [arm]
+    want = [arm, "S"] if group.removeprefix(suite.F1).startswith("signal") else [arm]
     valid(data["modules"] == {k: modules[k] for k in want}, "G7 module")
     valid(data["complete"] and not data["missing"] and not data["duplicate"] and data["pytest_rc"] in (0, 1),
           "incomplete suite part")
@@ -265,6 +265,53 @@ def evaluate(name, spec, result, modules, seal, reference=None):
         return dict(verdict="INVALID", why=str(exc))
 
 
+# ENG10-F1. Changed files pass in every repeat, all other IDs keep their ENG10 G7 E outcome.
+def f1_verdict(payloads, expected, reference):
+    invalid = sorted(set(lines.f1_specs()) - payloads.keys())
+    if invalid:
+        return dict(verdict="INVALID", why="incomplete F1 lines", lines=invalid)
+    pair = suite_pair({a: [payloads["f1_g7_" + a + "_terrain_parent"]] for a in ("B", "E")}, expected["terrain_parent"])
+    repeats = {}
+    for part in ("signal2", "signal3", "dlpack"):
+        for n in (1, 2):
+            name = f"f1_E_{part}_r{n}"
+            ids = payloads[name]["ids"]
+            want = {k: "passed" if k.split("::")[0] in expected["changed_files"] else v
+                    for k, v in reference[part].items()}
+            repeats[name] = {k: [want.get(k), ids.get(k)] for k in sorted(want.keys() | ids.keys())
+                             if want.get(k) != ids.get(k)}
+    ok = pair["verdict"] == "PASS" and not any(repeats.values())
+    return dict(verdict="PASS" if ok else "FAIL", terrain_parent=pair, repeat_differences=repeats)
+
+
+def f1_reference():
+    return {part: ec.read(ec.ART / "gpu" / ("g7_E_" + part) / "RESULT.json")["runs"][0]["payload"]["ids"]
+            for part in ("signal2", "signal3", "dlpack")}
+
+
+def f1_main():
+    plan = lines.definition(next(iter(lines.f1_specs())))[0]
+    hashes = {a: ec.sha(ec.verify(a)) for a in plan["modules"]}
+    valid(hashes == plan["modules"], "build drift")
+    seal = ec.sha(lines.F1_PLAN)
+    checked, payloads = {}, {}
+    for name, line in lines.f1_specs().items():
+        path = lines.result_path(name)
+        data = ec.read(path) if path.is_file() else None
+        row = checked[name] = evaluate(name, line, data, hashes, seal)
+        if row["verdict"] == "COMPLETE":
+            payloads[name] = data["runs"][0]["payload"]
+        print(name, row["verdict"], row.get("why", ""))
+    bar = f1_verdict(payloads, ec.read(suite.F1_ART / "EXPECTED_CHANGES.json"), f1_reference())
+    ok = bar["verdict"] == "PASS"
+    out = dict(verdict="PASS" if ok else "INCOMPLETE_OR_RED", utc=ec.now(), plan_sha256=seal, lines=checked, bar=bar)
+    target = suite.F1_ART / ("GPU_VERDICT.json" if ok else "GPU_CHECK_" + ec.digest([checked, bar])[:16] + ".json")
+    if not target.exists():
+        ec.write(target, out)
+    print(out["verdict"], bar["verdict"], os.path.abspath(target))
+    return 0 if ok else 1
+
+
 def main():
     spec = lines.specs()
     plan = lines.definition("g2")[0]
@@ -311,4 +358,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(f1_main() if sys.argv[1:] == ["f1"] else main())
