@@ -20,9 +20,11 @@ EXPECTED = "3673cd7ce943717bab1bc9b00f395a7f500d3b3268f46b7ef26327695c8ac13f"
 F1_PLAN = suite.F1_ART / "GPU_LINES.json"
 F2_PLAN = suite.F2_ART / "GPU_LINES.json"
 F3_PLAN = suite.F3_ART / "GPU_LINES.json"
-PLANS = {"": PLAN, suite.F1: F1_PLAN, suite.F2: F2_PLAN, suite.F3: F3_PLAN}
-BUDGET = {suite.F3: dict(lo=540, hi=600)}
-ESTIMATE = {suite.F3: "F2 lead runs of these parts took 30.2 to 406.7 s and peaked at 0.48 to 1.14 GB of host memory."}
+F4_PLAN = suite.F4_ART / "GPU_LINES.json"
+PLANS = {"": PLAN, suite.F1: F1_PLAN, suite.F2: F2_PLAN, suite.F3: F3_PLAN, suite.F4: F4_PLAN}
+BUDGET = {suite.F3: dict(lo=540, hi=600), suite.F4: dict(lo=540, hi=600)}
+ESTIMATE = {suite.F3: "F2 lead runs of these parts took 30.2 to 406.7 s and peaked at 0.48 to 1.14 GB of host memory.",
+            suite.F4: "F3 lead runs of these parts took 39.3 to 321.0 s and peaked at 0.48 to 1.14 GB of host memory."}
 
 
 def make_line(name, gate, arms, lo=None, hi=540, **kw):
@@ -71,6 +73,10 @@ def f2_specs():
 
 def f3_specs():
     return round_specs(suite.F3)
+
+
+def f4_specs():
+    return round_specs(suite.F4)
 
 
 def plan_path(name):
@@ -246,15 +252,15 @@ def run(name):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("stage", "stage-f1", "stage-f2", "stage-f3", "dry", "preflight", "run"))
-    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), *f2_specs(), *f3_specs(), "all", "f1", "f2", "f3"])
+    p.add_argument("action", choices=("stage", "stage-f1", "stage-f2", "stage-f3", "stage-f4", "dry", "preflight", "run"))
+    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), *f2_specs(), *f3_specs(), *f4_specs(), "all", "f1", "f2", "f3", "f4"])
     args = p.parse_args()
     if args.action == "stage":
         stage()
-    elif args.action in ("stage-f1", "stage-f2", "stage-f3"):
+    elif args.action in ("stage-f1", "stage-f2", "stage-f3", "stage-f4"):
         round_stage(args.action[-2:] + "_")
     elif args.action == "dry":
-        groups = {"all": specs, "f1": f1_specs, "f2": f2_specs, "f3": f3_specs}
+        groups = {"all": specs, "f1": f1_specs, "f2": f2_specs, "f3": f3_specs, "f4": f4_specs}
         names = list(groups[args.name]()) if args.name in groups else [args.name]
         checks = [dry(n) for n in names]
         sys.exit(0 if all(checks) else 1)

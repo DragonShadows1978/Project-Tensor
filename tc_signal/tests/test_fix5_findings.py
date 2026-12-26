@@ -274,12 +274,20 @@ def _check_diag_lines(printed, callback_s, stderr):
         rounding = Decimal('0.15' if n else '0.05')
         assert line >= due[n] - rounding, f'diagnostic line {n + 1} at {line} s is before its due time {due[n]} s\n{stderr}'
         assert line < due[n] + Decimal('0.5'), f'diagnostic line {n + 1} at {line} s is late, due at {due[n]} s\n{stderr}'
-    want = sum(d < callback_s for d in due)
+    want = sum(d < Decimal(repr(callback_s)) for d in due)
     assert len(lines) == want, f'{len(lines)} diagnostic lines, {want} due before {callback_s} s\n{stderr}'
 
 
+# ENG10-F4. Exact decimal arithmetic: Cowlishaw (2003), unverified here, lead to check.
+def _diag_count(callback_s):
+    due, count = Decimal(EXIT_DIAG_DEFAULT_S), 0
+    while due < Decimal(repr(callback_s)):
+        due, count = 2 * due, count + 1
+    return count
+
+
 def _census(path, sleep_s, env=None):
-    want = 0 if sleep_s < EXIT_DIAG_DEFAULT_S else 1 if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else 2
+    want = _diag_count(sleep_s)
     r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), str(want), env=env, timeout=SUBPROC_TIMEOUT)
     out = r.stdout
     assert res is not None, f'rc={r.returncode}\nstdout={out}\nstderr={r.stderr}'
@@ -294,7 +302,7 @@ def _census(path, sleep_s, env=None):
     assert st['release_admission_closed'] is True and st['exit_hook_calls'] == 1, res
     assert st['lifecycle_lock_failures'] == 0, res
     lines = _DIAG_RE.findall(r.stderr)
-    if sleep_s < EXIT_DIAG_DEFAULT_S:
+    if want == 0:
         assert lines == [], r.stderr
     else:
         _check_diag_lines(lines, sleep_s, r.stderr)

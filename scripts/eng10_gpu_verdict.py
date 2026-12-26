@@ -310,6 +310,10 @@ def f3_main():
     return round_main(suite.F3)
 
 
+def f4_main():
+    return round_main(suite.F4)
+
+
 def round_main(prefix):
     specs, art = lines.round_specs(prefix), suite.art_for(prefix)
     plan = lines.definition(next(iter(specs)))[0]
@@ -379,4 +383,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit({("f1",): f1_main, ("f2",): f2_main, ("f3",): f3_main}.get(tuple(sys.argv[1:]), main)())
+    sys.exit({("f1",): f1_main, ("f2",): f2_main, ("f3",): f3_main, ("f4",): f4_main}.get(tuple(sys.argv[1:]), main)())

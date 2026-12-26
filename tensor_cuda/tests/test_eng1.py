@@ -862,10 +862,18 @@ def _e6_files(target, exclude_eng1):
     return files
 
 
+# ENG10-F4. Per-component link check, as RESOLVE_NO_SYMLINKS of openat2(2) (Linux 5.6, 2020).
 def e6_snapshot(target):
     outer = next((p.parent for p in target.parents if p.name == "eng1" and p.parent.name == "artifacts"), target)
     ordered = _e6_files(outer, True)
-    stat = ordered if outer == target else _e6_files(target, False)
+    below = [p for p in (target, *target.parents) if p == outer or outer in p.parents]
+    link = next((p for p in reversed(below) if os.path.islink(p)), None)
+    if outer == target:
+        stat = ordered
+    elif link is None:
+        stat = _e6_files(target, False)
+    else:
+        stat = {os.path.relpath(link, target): ["link", os.readlink(link)]}
     return dict(target=os.path.relpath(target, outer.parent), ordered=ordered, uall=sorted(stat), stat=stat)
 
 
@@ -940,6 +948,72 @@ def test_e6_snapshot_root_link(tmp_path, record_property, root, outside):
     assert "outside.bin" not in json.dumps(seen), "E6 followed a root link"
     assert [s["stat"] for s in seen] == [{".": ["link", str(other)]}] * (1 + outside) + [{".": ["link", "elsewhere"]}]
     assert [s["uall"] for s in seen] == [["."]] * (2 + outside)
+
+
+# CPython audit events "open", "os.scandir" and "os.listdir" (PEP 578, 2019).
+_e6_reads = []
+
+
+def _e6_audit(event, args):
+    if _e6_reads and event in ("open", "os.scandir", "os.listdir") and isinstance(args[0], (str, os.PathLike)):
+        root, reads = _e6_reads[-1]
+        path = os.path.realpath(args[0])
+        if os.path.commonpath([root, path]) == root:
+            reads.append([event, os.path.relpath(path, root)])
+
+
+@pytest.fixture(scope="module")
+def e6_audit():
+    sys.addaudithook(_e6_audit)
+
+
+def _e6_watched(target, outside):
+    reads = []
+    _e6_reads.append((os.path.realpath(outside), reads))
+    try:
+        return e6_snapshot(target), reads
+    finally:
+        _e6_reads.pop()
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["outside_dir", "dangling"])
+@pytest.mark.parametrize("link", ["artifacts", "artifacts/eng1"], ids=["artifacts", "eng1"])
+def test_e6_snapshot_linked_path(tmp_path, e6_audit, record_property, link, held):
+    target, other = tmp_path / "artifacts/eng1/sub", tmp_path / "other"
+    inner = other / os.path.relpath(target, tmp_path / link)
+    if held:
+        inner.mkdir(parents=True)
+        (inner / "outside.bin").write_bytes(b"left")
+    (tmp_path / link).parent.mkdir(exist_ok=True)
+    (tmp_path / link).symlink_to(other)
+    control = _e6_watched(inner, other)[1]
+    seen = [_e6_watched(target, other)]
+    if held:
+        (inner / "outside.bin").write_bytes(b"lift")
+        seen.append(_e6_watched(target, other))
+    _relink(tmp_path / link, "elsewhere")
+    seen.append(_e6_watched(target, other))
+    reads = [r for _, r in seen]
+    record_property("observed", json.dumps(dict(
+        link=link, held=held, control_reads=control, reads=reads, stat=[s["stat"] for s, _ in seen],
+        ordered=[s["ordered"] for s, _ in seen])).replace(str(tmp_path), "TREE"))
+    assert reads == [[]] * len(seen), f"E6 read the outside tree {reads}"
+    assert bool(control) == held
+    where = os.path.relpath(tmp_path / link, target)
+    assert [s["stat"] for s, _ in seen] == [{where: ["link", str(other)]}] * (1 + held) + [{where: ["link", "elsewhere"]}]
+
+
+def test_e6_snapshot_regular_subpath(tmp_path, record_property):
+    target = tmp_path / "artifacts/eng1/sub"
+    (target / "deep").mkdir(parents=True)
+    (tmp_path / "artifacts/top.bin").write_bytes(b"same")
+    (target / "deep/inner.bin").write_bytes(b"same")
+    (target / "dir_link").symlink_to("deep", target_is_directory=True)
+    seen = e6_snapshot(target)
+    record_property("observed", json.dumps(seen))
+    same = [4, hashlib.sha256(b"same").hexdigest()]
+    assert seen == dict(target="artifacts/eng1/sub", ordered={"top.bin": same}, uall=["deep/inner.bin", "dir_link"],
+                        stat={"deep/inner.bin": same, "dir_link": ["link", "deep"]})
 
 
 def test_e6_terrain_writes_nothing(tmp_path):

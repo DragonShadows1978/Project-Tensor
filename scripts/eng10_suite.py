@@ -60,11 +60,16 @@ F2 = "f2_"
 F2_ART = ec.ROOT / "artifacts/eng10_f2"
 F3 = "f3_"
 F3_ART = ec.ROOT / "artifacts/eng10_f3"
+F3_TESTS = (*F1_TESTS, "tensor_cuda/tests/test_eng10f2_tools.py", "tensor_cuda/tests/test_eng10f3_diag.py")
+F4 = "f4_"
+F4_ART = ec.ROOT / "artifacts/eng10_f4"
 ROUNDS = {F1: dict(art=F1_ART, tests=F1_TESTS, root=ec.TMP / "suite_E_f1", tar=Path("/tmp")),
           F2: dict(art=F2_ART, tests=(*F1_TESTS, "tensor_cuda/tests/test_eng10f2_tools.py"),
                    root=Path("/mnt/ForgeRealm/tmp/eng10f2/suite_E_f2"), tar=Path("/mnt/ForgeRealm/tmp/eng10f2")),
-          F3: dict(art=F3_ART, tests=(*F1_TESTS, "tensor_cuda/tests/test_eng10f2_tools.py", "tensor_cuda/tests/test_eng10f3_diag.py"),
-                   root=Path("/mnt/ForgeRealm/tmp/eng10f3/suite_E_f3"), tar=Path("/mnt/ForgeRealm/tmp/eng10f3"))}
+          F3: dict(art=F3_ART, tests=F3_TESTS,
+                   root=Path("/mnt/ForgeRealm/tmp/eng10f3/suite_E_f3"), tar=Path("/mnt/ForgeRealm/tmp/eng10f3")),
+          F4: dict(art=F4_ART, tests=(*F3_TESTS, "tensor_cuda/tests/test_eng10f4_rows.py"),
+                   root=Path("/mnt/ForgeRealm/tmp/eng10f4/suite_E_f4"), tar=Path("/mnt/ForgeRealm/tmp/eng10f4"))}
 
 
 def round_of(name):
@@ -361,7 +366,8 @@ def clean_export():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare", "f1-export", "f2-export", "f3-export"))
+    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare", "f1-export", "f2-export", "f3-export",
+                                    "f4-export"))
     p.add_argument("arm", nargs="?", choices=("B", "E"))
     p.add_argument("group", nargs="?")
     p.add_argument("--worktree", action="store_true")
@@ -370,7 +376,7 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.kind == "prepare":
         suite_export(a.arm)
-    elif a.kind in ("f1-export", "f2-export", "f3-export"):
+    elif a.kind in ("f1-export", "f2-export", "f3-export", "f4-export"):
         round_export(a.kind[:2] + "_")
     elif a.kind == "compare":
         compare_cpu()

@@ -9,12 +9,13 @@ import sys
 def test_import():
     directory = Path(__file__).resolve().parents[2] / "scripts"
     paths = sorted([*directory.glob("eng10_*.py"), *directory.glob("eng10f1_*.py"), *directory.glob("eng10f2_*.py"),
-                    *directory.glob("eng10f3_*.py")])
+                    *directory.glob("eng10f3_*.py"), *directory.glob("eng10f4_*.py")])
     required = {"common", "build", "mutants", "suite", "gpu_line", "gpu_step", "gpu_rows",
                 "gpu_verdict", "host_proof", "cpu"}
     names = {"eng10_" + name for name in required} | {"eng10f1_exit_rows", "eng10f1_mutants", "eng10f1_stage",
                                                     "eng10f2_mutants", "eng10f2_stage", "eng10f3_exit_lines",
-                                                    "eng10f3_k0", "eng10f3_mutants", "eng10f3_stage"}
+                                                    "eng10f3_k0", "eng10f3_mutants", "eng10f3_stage",
+                                                    "eng10f4_k0", "eng10f4_mutants", "eng10f4_stage"}
     assert names <= {p.stem for p in paths}
     for path in paths:
         ast.parse(path.read_bytes(), filename=str(path))

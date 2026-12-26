@@ -12,7 +12,8 @@ ROOT = Path(os.path.abspath(__file__)).parents[1]
 ART = ROOT / "artifacts/eng10"
 RECHECK = ART / "recheck"
 TMP = Path("/tmp/eng10_run")
-SEAT_TMP = (TMP, Path("/tmp/eng10f2_tmp"), Path("/mnt/ForgeRealm/tmp/eng10f3"))
+SEAT_TMP = (TMP, Path("/tmp/eng10f2_tmp"), Path("/mnt/ForgeRealm/tmp/eng10f3"),
+            Path("/mnt/ForgeRealm/tmp/eng10f4"))
 BASE = "0e3fecfe06e9e2a770e618205f5653c16f19ee16"
 PYBIND = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
 NVCC = "/usr/local/cuda-12.6/bin/nvcc"

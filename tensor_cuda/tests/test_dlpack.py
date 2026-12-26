@@ -1304,13 +1304,21 @@ def _check_diag_lines(printed, callback_s, stderr):
         rounding = Decimal("0.15" if n else "0.05")
         assert line >= due[n] - rounding, f"diagnostic line {n + 1} at {line} s is before its due time {due[n]} s\n{stderr}"
         assert line < due[n] + Decimal("0.5"), f"diagnostic line {n + 1} at {line} s is late, due at {due[n]} s\n{stderr}"
-    want = sum(d < callback_s for d in due)
+    want = sum(d < Decimal(repr(callback_s)) for d in due)
     assert len(lines) == want, f"{len(lines)} diagnostic lines, {want} due before {callback_s} s\n{stderr}"
+
+
+# ENG10-F4. Exact decimal arithmetic: Cowlishaw (2003), unverified here, lead to check.
+def _diag_count(callback_s):
+    due, count = Decimal("5.0"), 0
+    while due < Decimal(repr(callback_s)):
+        due, count = 2 * due, count + 1
+    return count
 
 
 @pytest.mark.parametrize("deleter_s", [0.1, 5.5, 12.0])
 def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(deleter_s):
-    want = 0 if deleter_s < 5.0 else 1 if deleter_s < 10.0 else 2
+    want = _diag_count(deleter_s)
     r, res = _run_n5("overrun", repr(deleter_s), str(want))
     assert res is not None, f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     assert res["knob_s"] == 5.0, res                                            # the default knob, not lowered
@@ -1323,7 +1331,7 @@ def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(d
     assert ah["finalizing"] is False, res                                       # the hook ran before finalizing
     assert after["shutdown_wait_us"] >= (deleter_s - 1.0) * 1e6, res            # it waited for the deleter
     lines = _DIAG_RE.findall(r.stderr)
-    if deleter_s > res["knob_s"]:
+    if want > 0:
         _check_diag_lines(lines, deleter_s, r.stderr)
         assert after["shutdown_timeouts"] == 1 and after["shutdown_diagnostics"] == want, res
         assert "finished after" in r.stderr and "interpreter exit continues" in r.stderr, r.stderr
