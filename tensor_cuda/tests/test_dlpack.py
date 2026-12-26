@@ -89,6 +89,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 
 import numpy as np
 import pytest
@@ -1294,10 +1295,23 @@ def test_fix3_v301_script_has_no_immediate_exit_escape():
     assert "os._exit" not in _FIX2_N5_SCRIPT and "_exit(" not in _FIX2_N5_SCRIPT
 
 
+# ENG10-F3. Tolerance windows on a timed event sequence: Alur & Dill (1994), timed automata; print rounding as an
+# interval: Moore (1966). Both unverified here, lead to check.
+def _check_diag_lines(printed, callback_s, stderr):
+    lines = [Decimal(p) for p in printed]
+    due = [Decimal("5.0"), *(2 * line for line in lines)]
+    for n, line in enumerate(lines):
+        rounding = Decimal("0.15" if n else "0.05")
+        assert line >= due[n] - rounding, f"diagnostic line {n + 1} at {line} s is before its due time {due[n]} s\n{stderr}"
+        assert line < due[n] + Decimal("0.5"), f"diagnostic line {n + 1} at {line} s is late, due at {due[n]} s\n{stderr}"
+    want = sum(d < callback_s for d in due)
+    assert len(lines) == want, f"{len(lines)} diagnostic lines, {want} due before {callback_s} s\n{stderr}"
+
+
 @pytest.mark.parametrize("deleter_s", [0.1, 5.5, 12.0])
 def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(deleter_s):
-    want = [] if deleter_s < 5.0 else [5.0] if deleter_s < 10.0 else [5.0, 10.0]   # doubling schedule: 5 s, 10 s, 20 s
-    r, res = _run_n5("overrun", repr(deleter_s), str(len(want)))
+    want = 0 if deleter_s < 5.0 else 1 if deleter_s < 10.0 else 2
+    r, res = _run_n5("overrun", repr(deleter_s), str(want))
     assert res is not None, f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     assert res["knob_s"] == 5.0, res                                            # the default knob, not lowered
     assert res["before_hook"]["stats"]["in_flight"] == 1, res                   # admitted and unfinished at the hook
@@ -1308,10 +1322,10 @@ def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(d
     assert after["shutdown_still_in_flight"] == 0 and after["shutdown_in_flight_at_close"] == 1, res
     assert ah["finalizing"] is False, res                                       # the hook ran before finalizing
     assert after["shutdown_wait_us"] >= (deleter_s - 1.0) * 1e6, res            # it waited for the deleter
-    lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]
+    lines = _DIAG_RE.findall(r.stderr)
     if deleter_s > res["knob_s"]:
-        assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr
-        assert after["shutdown_timeouts"] == 1 and after["shutdown_diagnostics"] == len(want), res
+        _check_diag_lines(lines, deleter_s, r.stderr)
+        assert after["shutdown_timeouts"] == 1 and after["shutdown_diagnostics"] == want, res
         assert "finished after" in r.stderr and "interpreter exit continues" in r.stderr, r.stderr
     else:
         assert lines == [] and after["shutdown_timeouts"] == 0 and after["shutdown_diagnostics"] == 0, (res, r.stderr)

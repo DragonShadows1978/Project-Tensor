@@ -19,16 +19,19 @@ PLAN = ec.ART / "GPU_LINES.json"
 EXPECTED = "3673cd7ce943717bab1bc9b00f395a7f500d3b3268f46b7ef26327695c8ac13f"
 F1_PLAN = suite.F1_ART / "GPU_LINES.json"
 F2_PLAN = suite.F2_ART / "GPU_LINES.json"
-PLANS = {"": PLAN, suite.F1: F1_PLAN, suite.F2: F2_PLAN}
+F3_PLAN = suite.F3_ART / "GPU_LINES.json"
+PLANS = {"": PLAN, suite.F1: F1_PLAN, suite.F2: F2_PLAN, suite.F3: F3_PLAN}
+BUDGET = {suite.F3: dict(lo=540, hi=600)}
+ESTIMATE = {suite.F3: "F2 lead runs of these parts took 30.2 to 406.7 s and peaked at 0.48 to 1.14 GB of host memory."}
 
 
-def make_line(name, gate, arms, **kw):
-    lo = 480 if gate in ("G7", "G9") else 180
+def make_line(name, gate, arms, lo=None, hi=540, **kw):
+    lo = lo or (480 if gate in ("G7", "G9") else 180)
     inner = ["timeout", str(lo - 20) + "s", "nice", "-n", "19", "python3", "-B", "-P",
              "scripts/eng10_gpu_step.py", name]
-    argv = ["forge-gpu-run", "--min", str(lo), "--max", "540", "--margin", "60",
+    argv = ["forge-gpu-run", "--min", str(lo), "--max", str(hi), "--margin", "60",
             "--label", "eng10-" + name, "--", *inner]
-    return dict(gate=gate, builds=arms, min=lo, max=540, margin=60, timeout=lo - 20,
+    return dict(gate=gate, builds=arms, min=lo, max=hi, margin=60, timeout=lo - 20,
                 argv=argv, command=shlex.join(argv), inner=inner,
                 launch="python3 -B -P scripts/eng10_gpu_line.py run " + name, **kw)
 
@@ -54,7 +57,8 @@ def specs():
 def round_specs(prefix):
     rows = [(prefix + "g7_" + arm + "_terrain_parent", arm, "terrain_parent") for arm in ("B", "E")]
     rows += [(f"{prefix}E_{part}_r{n}", "E", part) for part in ("signal2", "signal3", "dlpack") for n in (1, 2)]
-    return {name: make_line(name, "G7", [arm, "S"], group=prefix + part, arm=arm) for name, arm, part in rows}
+    budget = BUDGET.get(prefix, {})
+    return {name: make_line(name, "G7", [arm, "S"], group=prefix + part, arm=arm, **budget) for name, arm, part in rows}
 
 
 def f1_specs():
@@ -63,6 +67,10 @@ def f1_specs():
 
 def f2_specs():
     return round_specs(suite.F2)
+
+
+def f3_specs():
+    return round_specs(suite.F3)
 
 
 def plan_path(name):
@@ -90,7 +98,7 @@ def round_stage(prefix):
                 expectation_sha256=ec.sha(art / "EXPECTED_CHANGES.json"),
                 leader="Use launch for each line in order, one at a time with an available GPU.",
                 retry="75 only before lease with no RESULT.json. Completed lines are write-once.",
-                estimate="ENG10 lead runs of these parts took 162 to 278 s and peaked under 1.2 GB of host memory.",
+                estimate=ESTIMATE.get(prefix, "ENG10 lead runs of these parts took 162 to 278 s and peaked under 1.2 GB of host memory."),
                 verdict="python3 -B -P scripts/eng10_gpu_verdict.py " + prefix[:-1], lines=round_specs(prefix))
     ec.write(plan, data)
     print("sealed", len(data["lines"]), ec.sha(plan))
@@ -238,15 +246,15 @@ def run(name):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("stage", "stage-f1", "stage-f2", "dry", "preflight", "run"))
-    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), *f2_specs(), "all", "f1", "f2"])
+    p.add_argument("action", choices=("stage", "stage-f1", "stage-f2", "stage-f3", "dry", "preflight", "run"))
+    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), *f2_specs(), *f3_specs(), "all", "f1", "f2", "f3"])
     args = p.parse_args()
     if args.action == "stage":
         stage()
-    elif args.action in ("stage-f1", "stage-f2"):
+    elif args.action in ("stage-f1", "stage-f2", "stage-f3"):
         round_stage(args.action[-2:] + "_")
     elif args.action == "dry":
-        groups = {"all": specs, "f1": f1_specs, "f2": f2_specs}
+        groups = {"all": specs, "f1": f1_specs, "f2": f2_specs, "f3": f3_specs}
         names = list(groups[args.name]()) if args.name in groups else [args.name]
         checks = [dry(n) for n in names]
         sys.exit(0 if all(checks) else 1)

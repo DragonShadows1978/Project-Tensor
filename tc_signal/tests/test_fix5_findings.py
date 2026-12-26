@@ -13,7 +13,7 @@ What each group pins, and the registered mutant it must kill (G4):
         capsule destructor (the last reference of an unconsumed capsule dropped by a refused plan) and a producer
         __dlpack__. Each is held until the hook has closed admission and waits; durations count from the close
         (ENG10-F1). Rule: rc 0, the callback finished before CPython finalized, no abort marker, and the wait's
-        stderr diagnostics follow the default 5 s doubling schedule (none / one at 5 s / two at 5 s and 10 s);
+        stderr diagnostics follow the default 5 s doubling schedule (none / one / two lines, ENG10-F3);
       - a release, capsule drop or producer callback that starts after admission closed: leaked or refused without
         entering Python, and counted;
       - the exit hook called from inside a callback on its own thread (a deleter; a producer __dlpack__): no self-wait;
@@ -47,6 +47,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -264,9 +265,22 @@ print('ARMED ' + PATH, flush=True)
 '''.replace('TESTS_DIR', repr(str(TESTS_DIR)))
 
 
+# ENG10-F3. Tolerance windows on a timed event sequence: Alur & Dill (1994), timed automata; print rounding as an
+# interval: Moore (1966). Both unverified here, lead to check.
+def _check_diag_lines(printed, callback_s, stderr):
+    lines = [Decimal(p) for p in printed]
+    due = [Decimal(EXIT_DIAG_DEFAULT_S), *(2 * line for line in lines)]
+    for n, line in enumerate(lines):
+        rounding = Decimal('0.15' if n else '0.05')
+        assert line >= due[n] - rounding, f'diagnostic line {n + 1} at {line} s is before its due time {due[n]} s\n{stderr}'
+        assert line < due[n] + Decimal('0.5'), f'diagnostic line {n + 1} at {line} s is late, due at {due[n]} s\n{stderr}'
+    want = sum(d < callback_s for d in due)
+    assert len(lines) == want, f'{len(lines)} diagnostic lines, {want} due before {callback_s} s\n{stderr}'
+
+
 def _census(path, sleep_s, env=None):
-    want = [] if sleep_s < EXIT_DIAG_DEFAULT_S else [5.0] if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else [5.0, 10.0]
-    r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), str(len(want)), env=env, timeout=SUBPROC_TIMEOUT)
+    want = 0 if sleep_s < EXIT_DIAG_DEFAULT_S else 1 if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else 2
+    r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), str(want), env=env, timeout=SUBPROC_TIMEOUT)
     out = r.stdout
     assert res is not None, f'rc={r.returncode}\nstdout={out}\nstderr={r.stderr}'
     assert r.returncode == 0, f'rc={r.returncode}\nstdout={out}\nstderr={r.stderr}'   # mutant (a): rc -6
@@ -279,11 +293,11 @@ def _census(path, sleep_s, env=None):
     assert st['releases_in_flight'] == 0 and st['callbacks_in_flight'] == 0, res
     assert st['release_admission_closed'] is True and st['exit_hook_calls'] == 1, res
     assert st['lifecycle_lock_failures'] == 0, res
-    lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]
+    lines = _DIAG_RE.findall(r.stderr)
     if sleep_s < EXIT_DIAG_DEFAULT_S:
         assert lines == [], r.stderr
-    else:                                                                    # doubling: 5 s, 10 s, 20 s, ...
-        assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr
+    else:
+        _check_diag_lines(lines, sleep_s, r.stderr)
     return r, res
 
 

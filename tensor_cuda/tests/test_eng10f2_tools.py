@@ -162,7 +162,7 @@ def test_dlpack_held_timeouts_outlast_the_hold(record_property):
     assert all(r["margin_s"] > r["other_steps_s"] > 0 and r["hold_limit_s"] == 60 for r in rows), rows
 
 
-@pytest.fixture(params=["f1", "f2"])
+@pytest.fixture(params=["f1", "f2", "f3"])
 def round_verdict(request, tmp_path, monkeypatch, record_property):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     import eng10_common as ec

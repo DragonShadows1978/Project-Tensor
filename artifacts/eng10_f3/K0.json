@@ -1,0 +1,221 @@
+{
+ "verdict": "PASS",
+ "utc": "2026-12-26T14:20:59.296475+00:00",
+ "head": "3ad1dacc20b6cf03b675c8af4ae921cc2b483941",
+ "checks": {
+  "cites": true,
+  "_census 6": true,
+  "_DIAG_RE 5": true,
+  "no reader elsewhere": true,
+  "node files 5": true,
+  "production main carries both checks": true,
+  "L124 24 and 51": true,
+  "F2 failing lines": true
+ },
+ "cites": {
+  "fix5 _census": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:267",
+   "text": "def _census(path, sleep_s, env=None):",
+   "found": true
+  },
+  "fix5 want": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:268",
+   "text": "want = [] if sleep_s < EXIT_DIAG_DEFAULT_S else [5.0] if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else [5.0, 10.0]",
+   "found": true
+  },
+  "fix5 printed lines": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:282",
+   "text": "lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]",
+   "found": true
+  },
+  "fix5 fixed instants": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:286",
+   "text": "assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr",
+   "found": true
+  },
+  "fix5 _DIAG_RE": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:67",
+   "text": "_DIAG_RE = re.compile(r'tc_signal: \\d+ DLPack producer callback\\(s\\) .* still running after (\\d+\\.\\d) s')",
+   "found": true
+  },
+  "dlpack test": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1298",
+   "text": "def test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit(deleter_s):",
+   "found": true
+  },
+  "dlpack want": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1299",
+   "text": "want = [] if deleter_s < 5.0 else [5.0] if deleter_s < 10.0 else [5.0, 10.0]   # doubling schedule: 5 s, 10 s, 20 s",
+   "found": true
+  },
+  "dlpack count argument": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1300",
+   "text": "r, res = _run_n5(\"overrun\", repr(deleter_s), str(len(want)))",
+   "found": true
+  },
+  "dlpack printed lines": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1311",
+   "text": "lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]",
+   "found": true
+  },
+  "dlpack fixed instants": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1313",
+   "text": "assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr",
+   "found": true
+  },
+  "dlpack _DIAG_RE": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1283",
+   "text": "_DIAG_RE = __import__(\"re\").compile(r\"DLPack release\\(s\\) admitted before exit still running after (\\d+\\.\\d) s\")",
+   "found": true
+  },
+  "signal schedule": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:298",
+   "text": "const auto waited = now - t0;  // next line when the time waited has doubled",
+   "found": true
+  },
+  "signal schedule next": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:299",
+   "text": "next = now + (waited > tick ? waited : tick);",
+   "found": true
+  },
+  "signal poll schedule": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:321",
+   "text": "const auto waited = now - t0;",
+   "found": true
+  },
+  "signal poll next": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:322",
+   "text": "next = now + (waited > tick ? waited : tick);",
+   "found": true
+  },
+  "signal device schedule": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:1155",
+   "text": "const auto waited = now - s.t0;  // next line when the time waited has doubled (at least one tick: no busy loop)",
+   "found": true
+  },
+  "signal device next": {
+   "cite": "tc_signal/src/dlpack_operand.cpp:1157",
+   "text": "s.next = now + (waited > tick ? waited : tick);",
+   "found": true
+  },
+  "core lock schedule": {
+   "cite": "tensor_cuda/src/bindings.cpp:1053",
+   "text": "next = now + (waited > tick ? waited : tick);",
+   "found": true
+  },
+  "core schedule": {
+   "cite": "tensor_cuda/src/bindings.cpp:1108",
+   "text": "const auto tick = std::chrono::steady_clock::duration(1);",
+   "found": true
+  },
+  "core schedule next": {
+   "cite": "tensor_cuda/src/bindings.cpp:1109",
+   "text": "next = now + (waited > tick ? waited : tick);",
+   "found": true
+  },
+  "signal contract": {
+   "cite": "tc_signal/src/dlpack_operand.h:241",
+   "text": "// stack are excluded (self-exclusion: the hook may run inside its own callback). After `first_diag_s` seconds it writes",
+   "found": true
+  },
+  "signal contract doubling": {
+   "cite": "tc_signal/src/dlpack_operand.h:242",
+   "text": "// a stderr line, then another each time the time waited has doubled. Returns {in_flight_at_close, own_thread_in_flight,",
+   "found": true
+  },
+  "core contract": {
+   "cite": "tensor_cuda/src/bindings.cpp:990",
+   "text": "// (the knob tensor_cuda._DLPACK_SHUTDOWN_WAIT_S) is the time waited before the first stderr diagnostic; each later one",
+   "found": true
+  },
+  "core contract doubling": {
+   "cite": "tensor_cuda/src/bindings.cpp:991",
+   "text": "// is written when the time waited has doubled since the previous one (geometric schedule: k lines take 2^(k-1) times",
+   "found": true
+  }
+ },
+ "readers": {
+  "_census(": [
+   "tc_signal/tests/test_fix5_findings.py:267:def _census(path, sleep_s, env=None):",
+   "tc_signal/tests/test_fix5_findings.py:296:    r, res = _census('immediate', sleep_s)",
+   "tc_signal/tests/test_fix5_findings.py:307:    r, res = _census('deferred', sleep_s)",
+   "tc_signal/tests/test_fix5_findings.py:316:    r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+   "tc_signal/tests/test_fix5_findings.py:321:    r, res = _census('capsule_drop', 0.0)",
+   "tc_signal/tests/test_fix5_findings.py:329:    r, res = _census('callback', 0.0)"
+  ],
+  "_DIAG_RE": [
+   "tc_signal/tests/test_fix5_findings.py:67:_DIAG_RE = re.compile(r'tc_signal: \\d+ DLPack producer callback\\(s\\) .* still running after (\\d+\\.\\d) s')",
+   "tc_signal/tests/test_fix5_findings.py:282:    lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]",
+   "tensor_cuda/tests/test_dlpack.py:1283:_DIAG_RE = __import__(\"re\").compile(r\"DLPack release\\(s\\) admitted before exit still running after (\\d+\\.\\d) s\")",
+   "tensor_cuda/tests/test_dlpack.py:1311:    lines = [float(x) for x in _DIAG_RE.findall(r.stderr)]",
+   "tensor_cuda/tests/test_dlpack.py:1328:    assert _DIAG_RE.search(r.stderr) is None, r.stderr"
+  ],
+  "_census( as a substring of other names": [
+   "tc_signal/tests/fix2_native_harness.cpp:282:int ck_census() {",
+   "tc_signal/tests/fix2_native_harness.cpp:358:  if (std::strcmp(argv[1], \"ck_census\") == 0) rc = ck_census();",
+   "tc_signal/tests/test_bwd_r4b_public_conv_backward.py:121:def test_host_fixture_geometry_census():",
+   "tc_signal/tests/test_conv.py:73:def test_conv1d_census(cell, receipt):",
+   "tc_signal/tests/test_conv.py:85:def test_conv_transpose1d_census(cell, receipt):",
+   "tc_signal/tests/test_lstm.py:148:def test_lstm_census(cell, receipt):",
+   "tc_signal/tests/test_norms.py:51:def test_norm_census(cell, receipt):",
+   "tc_signal/tests/test_small_ops.py:64:def test_upsample_census(cell, receipt):",
+   "tc_signal/tests/test_small_ops.py:79:def test_reflection_pad_census(cell, receipt):",
+   "tc_signal/tests/test_small_ops.py:90:def test_rint_census(cell, receipt):"
+  ],
+  "_census( and _DIAG_RE elsewhere": []
+ },
+ "node": "test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit",
+ "node_files": {
+  "tensor_cuda/tests/test_dlpack.py": 1,
+  "artifacts/eng10_f2/gpu/f2_E_dlpack_r1/RESULT.json": 3,
+  "artifacts/eng10_f2/gpu/f2_E_dlpack_r2/RESULT.json": 3,
+  "artifacts/eng10_f2/suite/f1_dlpack_cpu.json": 3,
+  "artifacts/eng10_f2/suite/f2_dlpack_cpu.json": 3
+ },
+ "node_ids": {
+  "f1_dlpack_cpu": {
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[0.1]": "failure",
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[5.5]": "failure",
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[12.0]": "failure"
+  },
+  "f2_dlpack_cpu": {
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[0.1]": "failure",
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[5.5]": "failure",
+   "tensor_cuda/tests/test_dlpack.py::test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit[12.0]": "failure"
+  }
+ },
+ "production_main": "0e3fecfe06e9e2a770e618205f5653c16f19ee16",
+ "production": {
+  "tc_signal/tests/test_fix5_findings.py:248": {
+   "text": "assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr",
+   "equals_start_line": 286,
+   "same": true
+  },
+  "tensor_cuda/tests/test_dlpack.py:1276": {
+   "text": "assert len(lines) == len(want) and all(abs(a - b) < 0.5 for a, b in zip(lines, want)), r.stderr",
+   "equals_start_line": 1313,
+   "same": true
+  }
+ },
+ "l124": {
+  "receipt": "L124_CENSUS.txt",
+  "counts": {
+   "tc_signal/tests/test_fix5_findings.py": 24,
+   "tensor_cuda/tests/test_dlpack.py": 51
+  }
+ },
+ "cuda_visible_devices": [
+  "tc_signal/tests/test_fix5_findings.py:316:    r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+  "tensor_cuda/tests/test_dlpack.py:1729:    # CUDA_VISIBLE_DEVICES=\"\" makes cudaGetDevice fail (cudaErrorNoDevice). 62c8d9f: cur stayed 0, the device-0",
+  "tensor_cuda/tests/test_dlpack.py:1733:                       timeout=_SUBPROC_TIMEOUT, env=_subproc_env(CUDA_VISIBLE_DEVICES=\"\"))"
+ ],
+ "f2_r2_printed": [
+  "5.4",
+  "10.9"
+ ],
+ "load": [
+  36.1005859375,
+  34.4013671875,
+  36.5380859375
+ ]
+}
