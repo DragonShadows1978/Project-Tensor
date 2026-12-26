@@ -133,7 +133,8 @@ quality, peak-memory, prefill, and decode gates at its intended operating point.
    them finite. Clause 2 allows that difference.
 2. If any element of q, k, v or a sink is non-finite, the packed route never hides a row that the dense route makes
    non-finite.
-3. A key whose stored norm is non-finite, for any reason, makes every row that reads it non-finite.
+3. On every packed route, including EB3 and EB4 compact and pitched decode and `ApaDecodeSession`, a key whose stored
+   norm is non-finite, for any reason, makes every output row that reads it non-finite.
 4. Finite inputs whose score or softmax arithmetic overflows fp32 are outside both routes' contract.
    - Each route follows IEEE propagation, and the two may differ: they form different sums in different orders.
    - Example: a finite key element of 1e19 against a query element of −1e23 overflows the packed bulk score to −Inf,
