@@ -1,0 +1,14 @@
+export CUDA_VISIBLE_DEVICES=99 TMPDIR="$PWD/scratch/carry_s0" LC_ALL=C OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+F=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa
+SP="$F/WorkTree/tensor_fork_apa_wt_spq3/artifacts/apa_spq3/captures"
+MX="$F/WorkTree/tensor_fork_apa_wt_mx4cap/artifacts/apa_mx4cap"
+V=/mnt/ForgeRealm/Project-Voice/engine
+G=/mnt/ForgeRealm/GRAPA-Native-LLM
+R=/mnt/ForgeRealm/GraftRepository/core
+A=artifacts/carry_s0; T=scratch/carry_s0; C=tensor_cuda/src; P=tensor_cuda/tensor_cuda; O="$C/apa_spo"
+scopes=(--hidden --no-ignore -g '!**/.git/**' -g '!**/tc_signal/**' -g '!**/tensor_cuda/tests/support/**' -g '!**/tests/support/**' -g '!**/__pycache__/**')
+codefiles=(-g '*.{py,pyi,pyx,ipynb,cpp,cc,cxx,c,cu,cuh,h,hpp,sh,bash,rs,js,ts,go,java,swift,cs,zig,lua,kt,pxd,mm,m,rb,scala,clj,ps1,cmake,toml,yml,yaml}')
+SPREG='apa_selective_attention_sp|quantize_sp2_keys|apa_sp([12oq]|_d)|apa_eb[234]|apa_session_decode|_spo2|_tensor_cuda_spo2|apa_packed|packed_attention|packed_prefill|packed_run|PackedSpKeys|PackedRegisteredMargins|ApaSpq1Workspace|paDecodeSession|TC_APA_SP|eb[234]b?_run|spq[146]::|apa_p1pf2_packed_prefill|_session_decode|apa_selective_sp(_kernel|_splitk)|apa_spq1_core|apa_spo2_baseline_dump_kernel'
+GENREG='apa_selective_attention|apa_selective_train|apa_blend_softmax|apa_gemm_selective|apa_quant_attention|apa_int4|apa_(quantize|fused)|refine_percentile'
+SPMORE='_p1_test_run|_apa_sp[qod]|_apa_eb[234]|\bapa_decode_session|\b_packed_(prepare|append|rotate)|\bpacked_(prepare|append|rotate)|\b_?packedspkeys\b|\b_?spq[1-6]_(run|dump|entry|core|dispatch)|\beb[234]b?_run(_pitched)?|\b_spo[0-9]?\b|\bTC_APA_(EB2B|EB3|EB4|PACKED)|([.]|::)apa_sp|\bPackedRegisteredMargins\b|\bRegisteredMargins\b|\bbaseline_dump\b|\bspq_packed_prefill|spq4_packed_r2'
+fixed=(-e _p1_test_run -e _apa_sp -e _apa_eb -e apa_decode_session -e packed_prepare -e packed_append -e packed_rotate -e packedspkeys -e spq1_ -e spq2_ -e spq3_ -e spq4_ -e spq5_ -e spq6_ -e eb2b_run -e eb2_run -e eb3_run -e eb4_run -e _spo -e TC_APA_EB -e TC_APA_PACKED -e .apa_sp -e ::apa_sp -e RegisteredMargins -e baseline_dump -e spq_packed_prefill -e spq4_packed_r2 -e apa_selective_attention_sp -e quantize_sp2_keys -e apa_sp -e apa_eb -e apa_session_decode -e apa_packed -e packed_attention -e packed_prefill -e packed_run -e ApaSpq1Workspace -e paDecodeSession -e TC_APA_SP -e spq1:: -e spq4:: -e spq6:: -e apa_p1pf2_packed_prefill -e _session_decode -e apa_selective_sp)
