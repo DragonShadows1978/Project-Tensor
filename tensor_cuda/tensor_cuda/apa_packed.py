@@ -96,18 +96,27 @@ def last_route(kind="attention"):
     return None if route is None else dict(route)
 
 
+def _check_dense_carry():
+    if os.environ.get("TC_APA_SP_CARRY") not in (None, "", "split"):
+        raise ValueError("TC_APA_SP_CARRY must be 'split' for dense storage ('row' and 'partition' require packed keys)")
+
+
 def resolve_storage(storage):
-    """R-A: return (storage, source). Raises ValueError before any device work."""
+    """Return the storage and its source."""
     if storage is not None:
         if type(storage) is not str or storage not in STORAGES:
             raise ValueError("apa_sp2: storage must be 'packed' or 'dense'")
-        return storage, "argument"
-    value = os.environ.get(STORAGE_ENV)
-    if value is not None:
-        if value not in STORAGES:
+        source = "argument"
+    else:
+        storage = os.environ.get(STORAGE_ENV)
+        if storage is None:
+            return SHIPPED_DEFAULT, "default"
+        if storage not in STORAGES:
             raise ValueError(f"apa_sp2: {STORAGE_ENV} must be 'packed' or 'dense'")
-        return value, "environment"
-    return SHIPPED_DEFAULT, "default"
+        source = "environment"
+    if storage == "dense":
+        _check_dense_carry()
+    return storage, source
 
 
 def _packed_backend_present():
@@ -119,18 +128,21 @@ def _packed_backend_present():
 
 
 def packed_ineligible_reason(k, bulk_bits):
-    """R-B: None if packed storage covers this input, else the fallback reason."""
+    """Return the packed ineligibility reason, or None."""
     if bulk_bits != PACKED_BULK_BITS:
-        return f"bulk_bits={bulk_bits}: packed storage covers 4-bit bulk only"
-    if k.ndim != 4 or k.shape[-1] not in PACKED_DIMS:
-        return "packed storage covers rank-4 keys at D64/D128 only"
-    if k.dtype != "float32":
-        return f"dtype={k.dtype}: packed storage covers the public fp32 route only"
-    if not str(k.device).startswith("cuda"):
-        return f"device={k.device}: packed storage needs a CUDA tensor"
-    if not _packed_backend_present():
-        return "this build has no packed backend (TC_APA_PACKED off)"
-    return None
+        reason = f"bulk_bits={bulk_bits}: packed storage covers 4-bit bulk only"
+    elif k.ndim != 4 or k.shape[-1] not in PACKED_DIMS:
+        reason = "packed storage covers rank-4 keys at D64/D128 only"
+    elif k.dtype != "float32":
+        reason = f"dtype={k.dtype}: packed storage covers the public fp32 route only"
+    elif not str(k.device).startswith("cuda"):
+        reason = f"device={k.device}: packed storage needs a CUDA tensor"
+    elif not _packed_backend_present():
+        reason = "this build has no packed backend (TC_APA_PACKED off)"
+    else:
+        return None
+    _check_dense_carry()
+    return reason
 
 
 def derive_delta(epsilon, e_q):
@@ -488,22 +500,15 @@ def check_pinned_margins(margins):
 
 def packed_attention(q, k, kq, v, scale, epsilon, *, bulk_bits, margins,
                      is_causal=False, sinks=None, diagnostics=False):
-    """R-D: the packed route of apa_selective_attention_sp. Every refusal is raised
-    before any device work.
-
-    L == 1 (decode): the ordered packed-r2 route, partition carry (unchanged).
-    L > 1 (prefill, APA-P1-PF2, replacing P1-D's R-E refusal): route (a-S) of the
-    P1-PF design, one native kernel (packed_prefill) with the dense SP prefill
-    kernel's structure and the whole-row running-maximum carry; each key's bulk
-    score comes from its 4-bit codes in rotated space (packed decode's per-pair
-    arithmetic), refined keys are scored exactly from k, and one softmax covers
-    every key. It holds no key-shaped transient and never reconstructs dense
-    keys. Returns out, or (out, mask) with diagnostics, as the dense route does.
-    The pinned packed margin table and the delta rule apply unchanged."""
+    """Run public packed SP attention with the registered packed margin."""
     import importlib
     from .apa_sp2 import RegisteredMargins
     if os.environ.get("TC_APA_SP") != "1":
         raise RuntimeError("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)")
+    # CARRY-I1. Thinking Machines Lab (2025), batch-invariant kernels. unverified — lead to check.
+    carry = os.environ.get("TC_APA_SP_CARRY") or "split"
+    if carry not in ("split", "row", "partition"):
+        raise ValueError("TC_APA_SP_CARRY must be 'split', 'row' or 'partition'")
     if isinstance(margins, RegisteredMargins):
         raise ValueError("apa_sp2: dense margin table with packed keys; load the packed table")
     if not isinstance(margins, PackedRegisteredMargins):
@@ -523,30 +528,16 @@ def packed_attention(q, k, kq, v, scale, epsilon, *, bulk_bits, margins,
     L = q.shape[2]
     spo2 = importlib.import_module(__package__)._spo2
     if L != 1:
-        # APA-P1-PF2 (lead ruling 2026-11-16, replacing P1-D's R-E refusal):
-        # prefill on packed keys takes route (a-S) of the P1-PF design
-        # (tensor_fork_apa_wt_p1pf artifacts/apa_p1pf/DESIGN.md section 2.1):
-        # the native packed_prefill kernel reads the store's codes and norms
-        # (bulk, in rotated space), the caller's exact k (refined keys only) and
-        # v; the carry is the whole-row running maximum (the dense prefill rule);
-        # delta is the pinned packed table's, derived above. No dense
-        # reconstruction and no key-shaped transient. Every refusal above ran
-        # first; the native entry restates the shape/dtype checks before any
-        # allocation or launch.
-        # Prior art: TurboQuant (Zandieh et al., 2025, arXiv 2504.19874) codes;
-        # asymmetric distance computation (Jegou, Douze and Schmid, 2011);
-        # BLASST (arXiv 2512.12087) running-max threshold; online softmax
-        # (Milakov and Gimelshein, 2018); FlashAttention (Dao et al., 2022).
-        # Ours: the packed decode's bulk arithmetic inside the dense prefill
-        # structure (details at the kernel, apa_spo/packed_prefill.cuh).
+        options = {"carry": "partition"} if carry == "partition" else {}
         result = spo2.packed_prefill(q, k, v, kq._packed_tuple(), float(scale), delta, is_causal,
-                                     sinks, diagnostics, fmt=PACKED_FORMAT)
-        _record_route("attention", storage="packed", backend="spq_packed_prefill_tq4_row", l=L,
-                      fallback_reason=None, delta=delta, e_q=e_q)
-        return result
-    result = spo2.packed_run(q, k, v, kq._packed_tuple(), float(scale), delta, is_causal,
-                             sinks, diagnostics, fmt=PACKED_FORMAT, carry="partition",
-                             gqa_path="r2")
-    _record_route("attention", storage="packed", backend=PACKED_BACKEND, l=L,
+                                     sinks, diagnostics, fmt=PACKED_FORMAT, **options)
+        backend = "spq_packed_prefill_tq4_partition" if options else "spq_packed_prefill_tq4_row"
+    else:
+        decode_carry = "row" if carry == "row" else "partition"
+        result = spo2.packed_run(q, k, v, kq._packed_tuple(), float(scale), delta, is_causal,
+                                 sinks, diagnostics, fmt=PACKED_FORMAT, carry=decode_carry,
+                                 gqa_path="r2")
+        backend = "spq4_packed_r2_tq4_row" if carry == "row" else PACKED_BACKEND
+    _record_route("attention", storage="packed", backend=backend, l=L,
                   fallback_reason=None, delta=delta, e_q=e_q)
     return result

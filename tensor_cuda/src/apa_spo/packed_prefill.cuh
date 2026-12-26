@@ -47,7 +47,7 @@ __global__ void prefill(
     const T* q, const T* k, const T* v, const T* sinks,
     const uint8_t* codes, const float* norms, const float* rot, const float* cb,
     T* out, uint8_t* selected, float* bulk_dump, int H, int L, int S, int D, int VD,
-    int KVH, int group, int capacity, float scale, float delta, bool causal) {
+    int KVH, int group, int capacity, float scale, float delta, bool causal, bool partition) {
   const int row = blockIdx.x;
   const int lane = threadIdx.x;
   const int i = row % L, bh = row / L, h = bh % H, b = bh / H;
@@ -82,7 +82,10 @@ __global__ void prefill(
   }
   float bulk_max = -INFINITY, m = -INFINITY, denom = 0.f;
   float block = 0.f;
+  // CARRY-I1. BLASST (2025, arXiv 2512.12087), running-max threshold. Flash-Decoding (2023),
+  // split KV. Project-Tensor SP1.1 (2026), 2048 keys. External sources unverified — lead to check.
   for (int j = 0; j < smax; ++j) {
+    if (partition && j > 0 && j % TC_APA_SPLITK_PART_KEYS == 0) bulk_max = -INFINITY;
     const int64_t koff = (kvbh * S + j) * D;
     float bulk;
     if constexpr (SEQ) {
@@ -194,8 +197,10 @@ __global__ void prefill(
 inline std::tuple<NDArray,NDArray,NDArray> apa_spq_prefill_run(
     const NDArray& q,const NDArray& k,const NDArray& v,const NDArray& codes,const NDArray& sc,const NDArray& r,
     const NDArray& cb,float scale,float delta,bool causal,const NDArray* sinks,bool diagnostics,
-    const std::string& fmt,bool dump) {
+    const std::string& fmt,bool dump,const std::string& carry) {
   const char* entry="apa_spq packed prefill (packed_prefill)";
+  const bool partition=carry=="partition";
+  if(!partition && carry!="row")throw std::invalid_argument(std::string(entry)+": carry must be row or partition");
   apa_spo_require_attention_extents(entry,{{"q",&q},{"k",&k},{"v",&v}});
   if(fmt!="tq4")throw std::invalid_argument(std::string(entry)+": fmt must be tq4 (prefill is served on TQ4 packed keys only)");
 #if !TC_APA_P1_TEST_HOOKS
@@ -252,7 +257,7 @@ inline std::tuple<NDArray,NDArray,NDArray> apa_spq_prefill_run(
       sinks?(const TT*)sinks->data_ptr():nullptr,(const uint8_t*)codes.data_ptr(),(const float*)sc.data_ptr(),
       (const float*)r.data_ptr(),(const float*)cb.data_ptr(),(TT*)out.data_ptr(),
       diagnostics?(uint8_t*)mask.data_ptr():nullptr,dump?(float*)bulk.data_ptr():nullptr,
-      (int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,G,(int)codes.shape[2],scale,delta,causal);
+      (int)H,(int)L,(int)S,(int)D,(int)VD,(int)KVH,G,(int)codes.shape[2],scale,delta,causal,partition);
   };
   auto by_seq=[&](auto tag,auto cap_tag,auto diag_tag){
     if(seq)launch(tag,cap_tag,diag_tag,std::true_type{});else launch(tag,cap_tag,diag_tag,std::false_type{});
@@ -276,8 +281,8 @@ inline std::tuple<NDArray,NDArray,NDArray> apa_spq_prefill_run(
 std::tuple<tc::NDArray,tc::NDArray,tc::NDArray> apa_p1pf2_packed_prefill(
     const tc::NDArray& q,const tc::NDArray& k,const tc::NDArray& v,const tc::NDArray& codes,const tc::NDArray& sc,
     const tc::NDArray& r,const tc::NDArray& cb,float scale,float delta,bool causal,const tc::NDArray* sinks,
-    bool diagnostics,const std::string& fmt,bool dump){
-  return tc::apa_spq_prefill_run(q,k,v,codes,sc,r,cb,scale,delta,causal,sinks,diagnostics,fmt,dump);
+    bool diagnostics,const std::string& fmt,bool dump,const std::string& carry){
+  return tc::apa_spq_prefill_run(q,k,v,codes,sc,r,cb,scale,delta,causal,sinks,diagnostics,fmt,dump,carry);
 }
 namespace tc {
 // APA_P1PF2_END packed_prefill
