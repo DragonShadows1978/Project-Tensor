@@ -65,6 +65,12 @@ def refuse(name, reason):
                      f"python3 -B -P scripts/eng10_gpu_line.py run {name}")
 
 
+def used(name, home):
+    found = [n for n in ("launch.json", "lease_started.json", "RESULT.json") if os.path.lexists(home / n)]
+    found += sorted(p.name for p in home.glob("data_*.json"))
+    return found + (["a result for this line"] if os.path.lexists(lines.result_path(name)) else [])
+
+
 def lead_ticket(name):
     if not os.environ.get("ENG10_PREFLIGHT"):
         refuse(name, "not set")
@@ -77,16 +83,25 @@ def lead_ticket(name):
         refuse(name, type(exc).__name__)
     if not isinstance(ticket, dict) or ticket.get("line") != name:
         refuse(name, "not for this line")
+    found = used(name, path.parent)
+    if found:
+        refuse(name, "already used, found " + found[0])
     return path.parent, ticket
 
 
 def main(name):
     home, ticket = lead_ticket(name)
-    pre = lines.preflight(name)
+    try:
+        pre = lines.preflight(name)
+    except (KeyError, OSError, ValueError) as exc:
+        refuse(name, "preflight " + " ".join(str(exc).split()).replace(str(Path.home()), "$HOME"))
     spec = lines.definition(name)[1]
     if not all(k in ticket and ticket[k] == v for k, v in pre.items() if k != "utc"):
         refuse(name, "pre-lease evidence mismatch")
-    ec.write(home / "lease_started.json", dict(line=name, utc=ec.now()))
+    try:
+        ec.write(home / "lease_started.json", dict(line=name, utc=ec.now()))
+    except FileExistsError:
+        refuse(name, "already used, found lease_started.json")
     start = time.monotonic()
     result = dict(line=name, gate=spec["gate"], modules=pre["modules"], plan_sha256=pre["plan_sha256"],
                   preflight=ticket, lease_checked=True, started=ec.now(), runs=[], complete=False)

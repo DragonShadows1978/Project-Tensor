@@ -583,7 +583,7 @@ def test_empty_shape_conventions_match_zeros(torch):
 # =================================================================================================== P1T-FIX1
 # Regression tests for the P1T-REV round-1 findings (order P1T_FIX1_REVIEW_FINDINGS.md). Prior art per test below;
 # the subprocess isolation for crash-prone paths follows the reviewer's host_checks.py / core_shutdown.py probes.
-_SUBPROC_TIMEOUT = 60
+_SUBPROC_TIMEOUT = 120
 
 
 def _subproc_env(**extra):

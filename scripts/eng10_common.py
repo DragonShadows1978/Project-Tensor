@@ -12,6 +12,7 @@ ROOT = Path(os.path.abspath(__file__)).parents[1]
 ART = ROOT / "artifacts/eng10"
 RECHECK = ART / "recheck"
 TMP = Path("/tmp/eng10_run")
+SEAT_TMP = (TMP, Path("/tmp/eng10f2_tmp"))
 BASE = "0e3fecfe06e9e2a770e618205f5653c16f19ee16"
 PYBIND = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
 NVCC = "/usr/local/cuda-12.6/bin/nvcc"
@@ -56,11 +57,11 @@ def require(ok, message):
 
 def check_cpu():
     require(os.environ.get("CUDA_VISIBLE_DEVICES") == "99", "CPU seat requires CUDA_VISIBLE_DEVICES=99")
-    require(Path(os.environ["TMPDIR"]).resolve().is_relative_to(TMP), "TMPDIR outside scratch")
+    require(any(Path(os.environ["TMPDIR"]).resolve().is_relative_to(p) for p in SEAT_TMP), "TMPDIR outside scratch")
 
 
 # ENG10 L164 (2026), Linux procfs MemAvailable (2014) and statvfs. Thresholds from order.
-def floor(label, build=False):
+def floor(label, build=False, art=ART):
     for attempt in range(21):
         available = int(next(s.split()[1] for s in Path("/proc/meminfo").read_text().splitlines()
                              if s.startswith("MemAvailable:")))
@@ -72,7 +73,7 @@ def floor(label, build=False):
             return row
         if attempt < 20:
             time.sleep(60)
-    write(ART / "STOPPED.json", row)
+    write(art / "STOPPED.json", row)
     raise SystemExit("STOP after resource wait")
 
 

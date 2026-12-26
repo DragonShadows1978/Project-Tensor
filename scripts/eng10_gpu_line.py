@@ -18,6 +18,8 @@ import eng10_suite as suite
 PLAN = ec.ART / "GPU_LINES.json"
 EXPECTED = "3673cd7ce943717bab1bc9b00f395a7f500d3b3268f46b7ef26327695c8ac13f"
 F1_PLAN = suite.F1_ART / "GPU_LINES.json"
+F2_PLAN = suite.F2_ART / "GPU_LINES.json"
+PLANS = {"": PLAN, suite.F1: F1_PLAN, suite.F2: F2_PLAN}
 
 
 def make_line(name, gate, arms, **kw):
@@ -49,51 +51,56 @@ def specs():
     return lines
 
 
+def round_specs(prefix):
+    rows = [(prefix + "g7_" + arm + "_terrain_parent", arm, "terrain_parent") for arm in ("B", "E")]
+    rows += [(f"{prefix}E_{part}_r{n}", "E", part) for part in ("signal2", "signal3", "dlpack") for n in (1, 2)]
+    return {name: make_line(name, "G7", [arm, "S"], group=prefix + part, arm=arm) for name, arm, part in rows}
+
+
 def f1_specs():
-    rows = [("f1_g7_" + arm + "_terrain_parent", arm, "terrain_parent") for arm in ("B", "E")]
-    rows += [(f"f1_E_{part}_r{n}", "E", part) for part in ("signal2", "signal3", "dlpack") for n in (1, 2)]
-    return {name: make_line(name, "G7", [arm, "S"], group=suite.F1 + part, arm=arm) for name, arm, part in rows}
+    return round_specs(suite.F1)
 
 
-def is_f1(name):
-    return name.startswith(suite.F1)
+def f2_specs():
+    return round_specs(suite.F2)
 
 
 def plan_path(name):
-    return F1_PLAN if is_f1(name) else PLAN
+    return PLANS[suite.round_of(name)]
 
 
-def f1_hashes():
-    record = suite.export_record("E", suite.F1)
+def round_hashes(prefix):
+    record = suite.export_record("E", prefix)
     source = Path(record["root"])
-    hashes = {rel: ec.sha(source / rel) for rel in (*suite.F1_TESTS, *suite.f1_scripts(), *ec.PRODUCT)}
+    hashes = {rel: ec.sha(source / rel) for rel in (*suite.ROUNDS[prefix]["tests"], *suite.f1_scripts(), *ec.PRODUCT)}
     ec.require(all(ec.sha(ec.ROOT / k) == v for k, v in hashes.items()), "source/export mismatch")
     return hashes
 
 
-def f1_stage():
+def round_stage(prefix):
     ec.check_cpu()
     check_tree(ec.ROOT, ec.build_record("E"))
     modules = {arm: ec.sha(ec.verify(arm)) for arm in ("B", "E", "S")}
-    record = suite.F1_ART / "SUITE_EXPORT_E.json"
+    art, plan = suite.art_for(prefix), plan_path(prefix)
+    record = art / "SUITE_EXPORT_E.json"
     ec.require(modules["E"] == ec.read(record)["modules"]["E"] and modules["S"] == ec.read(record)["modules"]["S"],
-               "F1 export modules")
+               "round export modules")
     data = dict(base=ec.BASE, tip=ec.read(record)["tip"], utc=ec.now(), cwd="worktree root", modules=modules,
-                files=f1_hashes(), suite_export_sha256=ec.sha(record),
-                expectation_sha256=ec.sha(suite.F1_ART / "EXPECTED_CHANGES.json"),
+                files=round_hashes(prefix), suite_export_sha256=ec.sha(record),
+                expectation_sha256=ec.sha(art / "EXPECTED_CHANGES.json"),
                 leader="Use launch for each line in order, one at a time with an available GPU.",
                 retry="75 only before lease with no RESULT.json. Completed lines are write-once.",
                 estimate="ENG10 lead runs of these parts took 162 to 278 s and peaked under 1.2 GB of host memory.",
-                verdict="python3 -B -P scripts/eng10_gpu_verdict.py f1", lines=f1_specs())
-    ec.write(F1_PLAN, data)
-    print("sealed", len(data["lines"]), ec.sha(F1_PLAN))
+                verdict="python3 -B -P scripts/eng10_gpu_verdict.py " + prefix[:-1], lines=round_specs(prefix))
+    ec.write(plan, data)
+    print("sealed", len(data["lines"]), ec.sha(plan))
 
 
-def f1_definition(name):
-    p = ec.read(F1_PLAN)
-    ec.require(p["base"] == ec.BASE and p["lines"] == f1_specs(), "line registration drift")
-    ec.require(p["expectation_sha256"] == ec.sha(suite.F1_ART / "EXPECTED_CHANGES.json"), "outcome registration drift")
-    ec.require(p["suite_export_sha256"] == ec.sha(suite.F1_ART / "SUITE_EXPORT_E.json"), "suite export drift")
+def round_definition(name):
+    p, art = ec.read(plan_path(name)), suite.art_for(name)
+    ec.require(p["base"] == ec.BASE and p["lines"] == round_specs(suite.round_of(name)), "line registration drift")
+    ec.require(p["expectation_sha256"] == ec.sha(art / "EXPECTED_CHANGES.json"), "outcome registration drift")
+    ec.require(p["suite_export_sha256"] == ec.sha(art / "SUITE_EXPORT_E.json"), "suite export drift")
     return p, p["lines"][name]
 
 
@@ -121,8 +128,8 @@ def stage():
 
 
 def definition(name):
-    if is_f1(name):
-        return f1_definition(name)
+    if suite.round_of(name):
+        return round_definition(name)
     p = ec.read(PLAN)
     ec.require(p["base"] == ec.BASE and p["lines"] == specs(), "line registration drift")
     ec.require(p["expectation_sha256"] == ec.sha(ec.ART / "EXPECTED_CHANGES.json") == EXPECTED,
@@ -132,7 +139,7 @@ def definition(name):
 
 
 def result_path(name):
-    return (suite.F1_ART if is_f1(name) else ec.ART) / "gpu" / name / "RESULT.json"
+    return suite.art_for(name) / "gpu" / name / "RESULT.json"
 
 
 def preflight(name):
@@ -141,7 +148,8 @@ def preflight(name):
     ec.require("ENG10_MUTANT" not in os.environ, "ambient ENG10_MUTANT")
     ec.require(line["min"] <= line["max"] - line["margin"], "inadmissible budget")
     check_tree(ec.ROOT, ec.build_record("E"))
-    ec.require((f1_hashes() if is_f1(name) else export_hashes()) == plan["files"], "L103 export drift")
+    prefix = suite.round_of(name)
+    ec.require((round_hashes(prefix) if prefix else export_hashes()) == plan["files"], "L103 export drift")
     modules = {}
     for arm in line["builds"]:
         rec = ec.build_record(arm)
@@ -200,7 +208,7 @@ def dry(name):
              and all(msg.get(k) == line[k] for k in ("min", "max", "margin")))
     data = dict(name=name, command=line["command"], preflight=pre, exit=p.returncode,
                 dry_run=msg, lease_record=log.exists(), stdout_stderr=output, verdict="PASS" if valid else "FAIL")
-    ec.write((suite.F1_ART if is_f1(name) else ec.ART) / "gpu_dry" / (name + ".json"), data)
+    ec.write(suite.art_for(name) / "gpu_dry" / (name + ".json"), data)
     print(name, p.returncode, msg.get("budget"), data["verdict"], flush=True)
     return valid
 
@@ -215,7 +223,7 @@ def run(name):
         pre = preflight(name)
         pre["quiet_samples"] = samples
     if line["gate"] == "G7":
-        pre["resources"] = ec.floor(name)
+        pre["resources"] = ec.floor(name, art=suite.art_for(name))
     home = Path(tempfile.mkdtemp(prefix="lead_" + name + "_", dir=ec.TMP))
     ticket = home / "preflight.json"
     ec.write(ticket, pre)
@@ -230,15 +238,16 @@ def run(name):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("stage", "stage-f1", "dry", "preflight", "run"))
-    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), "all", "f1"])
+    p.add_argument("action", choices=("stage", "stage-f1", "stage-f2", "dry", "preflight", "run"))
+    p.add_argument("name", nargs="?", choices=[*specs(), *f1_specs(), *f2_specs(), "all", "f1", "f2"])
     args = p.parse_args()
     if args.action == "stage":
         stage()
-    elif args.action == "stage-f1":
-        f1_stage()
+    elif args.action in ("stage-f1", "stage-f2"):
+        round_stage(args.action[-2:] + "_")
     elif args.action == "dry":
-        names = list({"all": specs, "f1": f1_specs}[args.name]()) if args.name in ("all", "f1") else [args.name]
+        groups = {"all": specs, "f1": f1_specs, "f2": f2_specs}
+        names = list(groups[args.name]()) if args.name in groups else [args.name]
         checks = [dry(n) for n in names]
         sys.exit(0 if all(checks) else 1)
     elif args.action == "preflight":

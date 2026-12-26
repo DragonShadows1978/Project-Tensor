@@ -179,7 +179,7 @@ def suite_check(spec, data, modules):
     valid(data["lane"] == "gpu" and data["arm"] == arm and data["group"] == group, "G7 lane")
     valid(data["tree"] == str(tree) and data["targets"] == targets and set(targets) <= set(data["collected"]),
           "G7 scope")
-    want = [arm, "S"] if group.removeprefix(suite.F1).startswith("signal") else [arm]
+    want = [arm, "S"] if suite.bare(group).startswith("signal") else [arm]
     valid(data["modules"] == {k: modules[k] for k in want}, "G7 module")
     valid(data["complete"] and not data["missing"] and not data["duplicate"] and data["pytest_rc"] in (0, 1),
           "incomplete suite part")
@@ -266,15 +266,16 @@ def evaluate(name, spec, result, modules, seal, reference=None):
 
 
 # ENG10-F1. Changed files pass in every repeat, all other IDs keep their ENG10 G7 E outcome.
-def f1_verdict(payloads, expected, reference):
-    invalid = sorted(set(lines.f1_specs()) - payloads.keys())
+def round_verdict(prefix, payloads, expected, reference):
+    invalid = sorted(set(lines.round_specs(prefix)) - payloads.keys())
     if invalid:
-        return dict(verdict="INVALID", why="incomplete F1 lines", lines=invalid)
-    pair = suite_pair({a: [payloads["f1_g7_" + a + "_terrain_parent"]] for a in ("B", "E")}, expected["terrain_parent"])
+        return dict(verdict="INVALID", why="incomplete " + prefix[:-1].upper() + " lines", lines=invalid)
+    pair = suite_pair({a: [payloads[prefix + "g7_" + a + "_terrain_parent"]] for a in ("B", "E")},
+                      expected["terrain_parent"])
     repeats = {}
     for part in ("signal2", "signal3", "dlpack"):
         for n in (1, 2):
-            name = f"f1_E_{part}_r{n}"
+            name = f"{prefix}E_{part}_r{n}"
             ids = payloads[name]["ids"]
             want = {k: "passed" if k.split("::")[0] in expected["changed_files"] else v
                     for k, v in reference[part].items()}
@@ -289,25 +290,45 @@ def f1_reference():
             for part in ("signal2", "signal3", "dlpack")}
 
 
+def seal_verdict(target, out):
+    if not target.exists():
+        ec.write(target, out)
+    else:
+        previous = ec.read(target)
+        valid(all(previous[k] == v for k, v in out.items() if k != "utc"), "existing verdict differs")
+
+
 def f1_main():
-    plan = lines.definition(next(iter(lines.f1_specs())))[0]
+    return round_main(suite.F1)
+
+
+def f2_main():
+    return round_main(suite.F2)
+
+
+def round_main(prefix):
+    specs, art = lines.round_specs(prefix), suite.art_for(prefix)
+    plan = lines.definition(next(iter(specs)))[0]
     hashes = {a: ec.sha(ec.verify(a)) for a in plan["modules"]}
     valid(hashes == plan["modules"], "build drift")
-    seal = ec.sha(lines.F1_PLAN)
+    seal = ec.sha(lines.plan_path(prefix))
     checked, payloads = {}, {}
-    for name, line in lines.f1_specs().items():
+    for name, line in specs.items():
         path = lines.result_path(name)
-        data = ec.read(path) if path.is_file() else None
-        row = checked[name] = evaluate(name, line, data, hashes, seal)
+        try:
+            data = ec.read(path) if path.is_file() else None
+            row = evaluate(name, line, data, hashes, seal)
+        except (AttributeError, OSError, ValueError) as exc:
+            row = dict(verdict="INVALID", why=type(exc).__name__ + " " + str(exc))
+        checked[name] = row
         if row["verdict"] == "COMPLETE":
             payloads[name] = data["runs"][0]["payload"]
         print(name, row["verdict"], row.get("why", ""))
-    bar = f1_verdict(payloads, ec.read(suite.F1_ART / "EXPECTED_CHANGES.json"), f1_reference())
+    bar = round_verdict(prefix, payloads, ec.read(art / "EXPECTED_CHANGES.json"), f1_reference())
     ok = bar["verdict"] == "PASS"
     out = dict(verdict="PASS" if ok else "INCOMPLETE_OR_RED", utc=ec.now(), plan_sha256=seal, lines=checked, bar=bar)
-    target = suite.F1_ART / ("GPU_VERDICT.json" if ok else "GPU_CHECK_" + ec.digest([checked, bar])[:16] + ".json")
-    if not target.exists():
-        ec.write(target, out)
+    target = art / ("GPU_VERDICT.json" if ok else "GPU_CHECK_" + ec.digest([checked, bar])[:16] + ".json")
+    seal_verdict(target, out)
     print(out["verdict"], bar["verdict"], os.path.abspath(target))
     return 0 if ok else 1
 
@@ -348,14 +369,10 @@ def main():
     target = ec.ART / "GPU_VERDICT.json"
     if not ok:
         target = ec.ART / ("GPU_CHECK_" + ec.digest(checked)[:16] + ".json")
-    if not target.exists():
-        ec.write(target, out)
-    else:
-        previous = ec.read(target)
-        valid(all(previous[k] == v for k, v in out.items() if k != "utc"), "existing verdict differs")
+    seal_verdict(target, out)
     print(out["verdict"], "G7", g7["verdict"], os.path.abspath(target))
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(f1_main() if sys.argv[1:] == ["f1"] else main())
+    sys.exit({("f1",): f1_main, ("f2",): f2_main}.get(tuple(sys.argv[1:]), main)())

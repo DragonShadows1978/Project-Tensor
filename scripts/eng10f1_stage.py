@@ -22,7 +22,7 @@ import eng10_gpu_verdict as verdict
 import eng10_suite as suite
 import eng10f1_exit_rows as rows
 
-ART = suite.F1_ART
+ROUND, ART = suite.F1, suite.F1_ART
 PY = [sys.executable, "-B", "-P"]
 TOOLS = "tensor_cuda/tests/test_eng10f1_tools.py"
 ENG1 = ec.D_FILES[2]
@@ -34,12 +34,17 @@ WRITABLE = ("scripts/eng10_gpu_step.py", "scripts/eng10_suite.py", "scripts/eng1
             "tensor_cuda/tests/test_eng10_verdict_import.py", "tensor_cuda/tests/test_eng10f1_", "artifacts/eng10_f1/")
 
 
+def select(prefix):
+    global ROUND, ART
+    ROUND, ART = prefix, suite.art_for(prefix)
+
+
 def home(text):
     return text.replace(str(Path.home()), "$HOME")
 
 
 def tools():
-    log = Path(tempfile.mkdtemp(prefix="tools_", dir=ec.TMP)) / "forge.log"
+    log = Path(tempfile.mkdtemp(prefix="tools_", dir=os.environ["TMPDIR"])) / "forge.log"
     commands = {
         "python3": ["python3", "--version"], "python3 no-op": ["python3", "-c", "pass"],
         "pytest": ["python3", "-m", "pytest", "--version"], "cmake": ["cmake", "--version"], "gcc": ["gcc", "--version"],
@@ -57,7 +62,7 @@ def tools():
 
 
 def run_ids(tree, label, ids, git=False):
-    scratch = Path(tempfile.mkdtemp(prefix="f1_" + label + "_", dir=ec.TMP))
+    scratch = Path(tempfile.mkdtemp(prefix=ROUND + label + "_", dir=os.environ["TMPDIR"]))
     env = cpu.test_env(tree, "E", scratch)
     if tree != ec.ROOT:
         env["PYTHONPATH"] = os.pathsep.join(map(str, (tree / "tensor_cuda", tree / "tc_signal", tree)))
@@ -96,7 +101,7 @@ def git_equality():
 def worker(name, group, only=None):
     target = ART / "suite" / (name + ".json")
     argv = [*PY, "scripts/eng10_suite.py", "worker", "E", group, "--out", str(target)] + (["--only", only] if only else [])
-    log = Path(tempfile.mkdtemp(prefix="f1_" + name + "_", dir=ec.TMP)) / "suite.log"
+    log = Path(tempfile.mkdtemp(prefix=ROUND + name + "_", dir=os.environ["TMPDIR"])) / "suite.log"
     with log.open("x") as f:
         rc = subprocess.run(argv, cwd=ec.ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=1660).returncode
     ec.require(target.is_file(), "no suite record " + str(log))
@@ -184,20 +189,20 @@ sys.exit(pytest.main(["--collect-only", "-q", "-p", "no:cacheprovider", "--rootd
 def host_proof():
     expected = ec.read(ART / "EXPECTED_CHANGES.json")
     out, cache = {}, {}
-    for name, spec in lines.f1_specs().items():
+    for name, spec in lines.round_specs(ROUND).items():
         arm, group = spec["arm"], spec["group"]
         tree = suite.tree_for(arm, group)
         targets = suite.files(tree, group, True)
         if (arm, group) not in cache:
-            resources = ec.floor(name)
+            resources = ec.floor(name, art=ART)
             env = dict(os.environ, PYTHONPATH=f"{tree}/tensor_cuda:{tree}/tc_signal:{tree}", PYTHONDONTWRITEBYTECODE="1",
                        OPENBLAS_NUM_THREADS="1", TC_SIGNAL_PYBIND11_INCLUDE=ec.PYBIND + "/include")
             p = subprocess.run([*PY, "-c", COLLECT, *targets], cwd=tree, env=env, capture_output=True, text=True, timeout=300)
             found, = [s for s in p.stdout.splitlines() if s.startswith("COLLECTED ")]
-            ref = ec.read(ec.ART / "gpu" / f"g7_{arm}_{group.removeprefix(suite.F1)}" / "RESULT.json")
+            ref = ec.read(ec.ART / "gpu" / f"g7_{arm}_{suite.bare(group)}" / "RESULT.json")
             want = set(ref["runs"][0]["payload"]["ids"])
-            if arm == "E" and group == "f1_terrain_parent":
-                want |= {k for k in expected["terrain_parent"] if k in expected["changes"]}
+            if arm == "E" and suite.bare(group) == "terrain_parent":
+                want |= set(expected["terrain_parent"])
             ids = json.loads(found[len("COLLECTED "):])
             ec.require(p.returncode == 0 and set(ids) == want and len(ids) == len(want), "collection drift " + name)
             cache[arm, group] = dict(targets=targets, ids=len(ids), ids_sha256=ec.digest(sorted(ids)), resources=resources,
@@ -205,15 +210,15 @@ def host_proof():
         out[name] = dict(arm=arm, group=group, tree=str(tree), **cache[arm, group],
                          schedule=step.schedule(spec), first_need="held GPU lease before suite imports")
         print(name, cache[arm, group]["ids"], flush=True)
-    ec.write(ART / "HOST_PROOF.json", dict(verdict="PASS", plan_sha256=ec.sha(lines.F1_PLAN), lines=out,
+    ec.write(ART / "HOST_PROOF.json", dict(verdict="PASS", plan_sha256=ec.sha(lines.plan_path(ROUND)), lines=out,
              limit="Collection only, CUDA_VISIBLE_DEVICES=99. torch.cuda.is_available is patched in the collecting process."))
 
 
 def names():
-    plan = lines.definition("f1_E_signal2_r1")[0]
+    plan = lines.definition(ROUND + "E_signal2_r1")[0]
     export = Path(ec.read(ART / "SUITE_EXPORT_E.json")["root"])
-    found = ["ENG10-F1 L191", "E " + str(export)]
-    ec.require(plan["files"] == lines.f1_hashes(), "exported paths")
+    found = ["ENG10-" + ROUND[:-1].upper() + " L191", "E " + str(export)]
+    ec.require(plan["files"] == lines.round_hashes(ROUND), "exported paths")
     for rel, digest in plan["files"].items():
         ec.require(ec.sha(export / rel) == digest, "exported file " + rel)
         found.append("PASS " + digest + " " + str(export / rel))
@@ -238,13 +243,13 @@ def lease_side():
     smoke = subprocess.run(probe, capture_output=True, text=True, timeout=30)
     out = {}
     if smoke.returncode == 0:
-        for name, spec in ec.read(lines.F1_PLAN)["lines"].items():
+        for name, spec in ec.read(lines.plan_path(ROUND))["lines"].items():
             p = subprocess.run(base + spec["inner"], cwd=ec.ROOT, capture_output=True, text=True, timeout=60)
             ok = p.returncode == 3 and "forge-gpu-lease-check" in p.stderr and not lines.result_path(name).exists()
             out[name] = dict(argv=spec["inner"], rc=p.returncode, stderr=home(p.stderr.strip()), refused_before_import=ok)
     ok = len(out) == 8 and all(r["refused_before_import"] for r in out.values())
     ec.write(ART / "LEASE_SIDE.json", dict(
-        plan_sha256=ec.sha(lines.F1_PLAN), probe=probe, device_nodes_absent=smoke.returncode == 0,
+        plan_sha256=ec.sha(lines.plan_path(ROUND)), probe=probe, device_nodes_absent=smoke.returncode == 0,
         first_unmet=smoke.stderr.strip() or "held forge-gpu-run lease", rows=out,
         verdict="PASS" if ok else ("FAIL" if out else "UNAVAILABLE"), method="Sealed inner argv, real lease checker."))
     print("lease side", ok, len(out))
@@ -263,12 +268,13 @@ def hand(name, spec, modules, seal, ids):
                 runs=[dict(label=spec["group"], arm=spec["arm"], rc=0, markers=[], payload=payload)])
 
 
-# The step and the verdict run on a scratch copy of the F1 receipts, the suite worker replaced.
-def end_to_end(plan, seal, payloads, expect):
-    scratch = Path(tempfile.mkdtemp(prefix="f1_fixture_", dir=ec.TMP))
+# The step and the verdict run on a scratch copy of the round's receipts, the suite worker replaced.
+def end_to_end(plan, payloads, expect, more=None):
+    scratch = Path(tempfile.mkdtemp(prefix=ROUND + "fixture_", dir=os.environ["TMPDIR"])).resolve()
     for n in ("EXPECTED_CHANGES.json", "SUITE_EXPORT_E.json"):
         shutil.copyfile(ART / n, scratch / n)
-    real, suite.F1_ART = suite.F1_ART, scratch
+    real = ec.TMP, step.worker
+    ec.TMP, suite.ROUNDS[ROUND]["art"] = scratch, scratch
     try:
         step.worker = lambda spec, where, index, label, arm, limit: dict(
             label=label, arm=arm, rc=0, markers=[], payload=payloads[spec["launch"].split()[-1]])
@@ -287,17 +293,20 @@ def end_to_end(plan, seal, payloads, expect):
             expect(name, "step refuses changed ticket evidence", want, got)
             os.environ["ENG10_PREFLIGHT"] = str(scratch / name / "preflight.json")
             expect(name, "step accepts its launcher ticket", 0, step.main(name))
-        expect("verdict", "main on eight passing receipts", 0, verdict.f1_main())
-        lines.result_path("f1_E_dlpack_r2").rename(scratch / "aside.json")
-        expect("verdict", "main with one receipt missing", 1, verdict.f1_main())
+        expect("verdict", "main on eight passing receipts", 0, verdict.round_main(ROUND))
+        lines.result_path(ROUND + "E_dlpack_r2").rename(scratch / "aside.json")
+        expect("verdict", "main with one receipt missing", 1, verdict.round_main(ROUND))
+        if more:
+            more(scratch, expect)
     finally:
-        suite.F1_ART = real
+        ec.TMP, step.worker = real
+        suite.ROUNDS[ROUND]["art"] = ART
         os.environ.pop("ENG10_PREFLIGHT")
 
 
 # ENG9-B L191 (2026) handmade receipts.
-def fixtures():
-    plan, seal = ec.read(lines.F1_PLAN), ec.sha(lines.F1_PLAN)
+def fixture_cases(more=None):
+    plan, seal = ec.read(lines.plan_path(ROUND)), ec.sha(lines.plan_path(ROUND))
     expected, reference = ec.read(ART / "EXPECTED_CHANGES.json"), verdict.f1_reference()
     b = ec.read(ec.ART / "gpu/g7_B_terrain_parent/RESULT.json")["runs"][0]["payload"]["ids"]
     e = {**b, **{k: v[1] for k, v in expected["terrain_parent"].items()}}
@@ -306,7 +315,7 @@ def fixtures():
     def expect(line, fixture, want, got, why=None):
         cases.append(dict(line=line, fixture=fixture, expected=want, actual=got, why=why))
     for name, spec in plan["lines"].items():
-        part = spec["group"].removeprefix(suite.F1)
+        part = suite.bare(spec["group"])
         ids = (b if spec["arm"] == "B" else e) if part == "terrain_parent" else dict.fromkeys(reference[part], "passed")
         data = hand(name, spec, plan["modules"], seal, ids)
         payloads[name] = data["runs"][0]["payload"]
@@ -330,18 +339,18 @@ def fixtures():
                 p[line]["ids"][node] = value
         if drop:
             p.pop(drop)
-        expect("bar", label, want, verdict.f1_verdict(p, expected, reference)["verdict"])
+        expect("bar", label, want, verdict.round_verdict(ROUND, p, expected, reference)["verdict"])
     bar("all pass", "PASS")
     for part in ("signal2", "signal3", "dlpack"):
         node = next(iter(reference[part]))
-        bar(part + " changed-file ID fails in run 2 only", "FAIL", (f"f1_E_{part}_r2", node, "failed"))
-        bar(part + " ID absent in run 1", "FAIL", (f"f1_E_{part}_r1", node, None))
-    bar("known ENG10 failure still fails", "FAIL", ("f1_E_signal3_r1", next(iter(expected["previously_failing_on_E"])), "failed"))
-    bar("terrain_parent E regression", "FAIL", ("f1_g7_E_terrain_parent", SIZE_ID, "failed"))
-    bar("missing line", "INVALID", drop="f1_E_dlpack_r2")
+        bar(part + " changed-file ID fails in run 2 only", "FAIL", (f"{ROUND}E_{part}_r2", node, "failed"))
+        bar(part + " ID absent in run 1", "FAIL", (f"{ROUND}E_{part}_r1", node, None))
+    bar("known ENG10 failure still fails", "FAIL", (ROUND + "E_signal3_r1", next(iter(expected["previously_failing_on_E"])), "failed"))
+    bar("terrain_parent E regression", "FAIL", (ROUND + "g7_E_terrain_parent", SIZE_ID, "failed"))
+    bar("missing line", "INVALID", drop=ROUND + "E_dlpack_r2")
     run = dict(id="x", start_load1=1.0, end_load1=2.0, nice=19, outcome="passed",
                children=[dict(rc=0, reports=True, result_lines=1, parsed=1, hold_limit=False, counters={})])
-    end_to_end(plan, seal, payloads, expect)
+    end_to_end(plan, payloads, expect, more)
     good = dict(rounds=[dict(runs=[run], modules={})] * 2, modules={})
     good["summary"] = rows.summary(good["rounds"])
 
@@ -366,6 +375,11 @@ def fixtures():
         d["rounds"][1]["runs"][0]["children"][0]["parsed"] = 0
         d["summary"] = rows.summary(d["rounds"])
     h4_case("one unparsed RESULT line", "REFUSED", unparsed)
+    return cases, seal
+
+
+def fixtures():
+    cases, seal = fixture_cases()
     ok = all(c["expected"] == c["actual"] for c in cases)
     ec.write(ART / "VERDICT_FIXTURES.json", dict(verdict="PASS" if ok else "FAIL", plan_sha256=seal, cases=cases,
              scope="Handmade in memory, no GPU result"))
@@ -373,9 +387,9 @@ def fixtures():
 
 
 def h6():
-    out = {n: ec.read(ART / "gpu_dry" / (n + ".json")) for n in lines.f1_specs()}
+    out = {n: ec.read(ART / "gpu_dry" / (n + ".json")) for n in lines.round_specs(ROUND)}
     checks = {n: ec.read(ART / n)["verdict"] for n in ("HOST_PROOF.json", "LEASE_SIDE.json", "VERDICT_FIXTURES.json")}
-    seal = ec.sha(lines.F1_PLAN)
+    seal = ec.sha(lines.plan_path(ROUND))
     ok = (len(out) == 8 and all(d["exit"] == 78 and d["verdict"] == "PASS" and d["preflight"]["plan_sha256"] == seal
                                 for d in out.values()) and set(checks.values()) == {"PASS"})
     ec.write(ART / "H6.json", dict(verdict="PASS" if ok else "FAIL", plan_sha256=seal, evidence=checks,

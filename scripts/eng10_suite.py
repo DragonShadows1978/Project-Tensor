@@ -56,6 +56,23 @@ F1_ART = ec.ROOT / "artifacts/eng10_f1"
 F1_TESTS = ("tensor_cuda/tests/test_eng1.py", "tensor_cuda/tests/test_dlpack.py", ec.NEW_TEST,
             "tensor_cuda/tests/test_eng10f1_tools.py",
             *(f"tc_signal/tests/test_fix{n}_findings.py" for n in (5, 6, 7)))
+F2 = "f2_"
+F2_ART = ec.ROOT / "artifacts/eng10_f2"
+ROUNDS = {F1: dict(art=F1_ART, tests=F1_TESTS, root=ec.TMP / "suite_E_f1", tar=Path("/tmp")),
+          F2: dict(art=F2_ART, tests=(*F1_TESTS, "tensor_cuda/tests/test_eng10f2_tools.py"),
+                   root=Path("/mnt/ForgeRealm/tmp/eng10f2/suite_E_f2"), tar=Path("/mnt/ForgeRealm/tmp/eng10f2"))}
+
+
+def round_of(name):
+    return next((p for p in ROUNDS if name.startswith(p)), "")
+
+
+def bare(group):
+    return group.removeprefix(round_of(group))
+
+
+def art_for(name):
+    return ROUNDS[round_of(name)]["art"] if round_of(name) else ec.ART
 
 
 def f1_scripts():
@@ -63,18 +80,24 @@ def f1_scripts():
 
 
 # Git archive (2005), ENG9-M1 (2026) suite placement. ENG10-F1 overlays its tests and scripts on the tip.
-def f1_export():
+def round_export(prefix):
     ec.check_cpu()
+    place = ROUNDS[prefix]
     tip = subprocess.check_output(["git", "--no-optional-locks", "rev-parse", "HEAD"], cwd=ec.ROOT, text=True).strip()
-    scratch = Path(tempfile.mkdtemp(prefix="eng10f1_tar_", dir="/tmp"))
-    tar, dest = scratch / "tip.tar", ec.TMP / "suite_E_f1"
-    ec.require(ec.floor("f1 export", build=True), "resources")
+    dest = place["root"]
+    ec.require(ec.floor(prefix + "export", build=True, art=place["art"]), "resources")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    ec.require(shutil.disk_usage(dest.parent).free >= 12 * 1024**3, "export disk floor")
     dest.mkdir()
+    scratch = tempfile.TemporaryDirectory(prefix="eng10_tar_", dir=place["tar"])
+    tar = Path(scratch.name) / "tip.tar"
     argv = ["git", "--no-optional-locks", "archive", "--format=tar", "-o", str(tar), tip]
     subprocess.run(argv, cwd=ec.ROOT, check=True, timeout=900)
     subprocess.run(["tar", "-xf", tar, "-C", dest], check=True, timeout=900)
+    archive = ec.sha(tar)
+    scratch.cleanup()
     overlay = {}
-    for rel in (*F1_TESTS, *f1_scripts()):
+    for rel in (*place["tests"], *f1_scripts()):
         old = ec.sha(dest / rel) if (dest / rel).exists() else None
         shutil.copyfile(ec.ROOT / rel, dest / rel)
         if ec.sha(dest / rel) != old:
@@ -88,15 +111,15 @@ def f1_export():
         shutil.copyfile(so, path)
         ec.require(ec.sha(path) == rec["module_sha256"], "module placement failure")
         native[key] = str(path)
-    ec.write(F1_ART / "SUITE_EXPORT_E.json", dict(
-        argv=argv, tip=tip, base=ec.BASE, arm="E", archive_sha256=ec.sha(tar), root=str(dest), overlay=overlay,
+    ec.write(place["art"] / "SUITE_EXPORT_E.json", dict(
+        argv=argv, tip=tip, base=ec.BASE, arm="E", archive_sha256=archive, root=str(dest), overlay=overlay,
         binaries=native, modules={k: ec.sha(p) for k, p in native.items()}, prepared=ec.now()))
-    print("F1 suite export", dest, "overlay", len(overlay))
+    print(prefix, "suite export", dest, "overlay", len(overlay))
 
 
 def export_record(arm, group=""):
-    if arm == "E" and group.startswith(F1):
-        return ec.read(F1_ART / "SUITE_EXPORT_E.json")
+    if arm == "E" and round_of(group):
+        return ec.read(art_for(group) / "SUITE_EXPORT_E.json")
     return ec.read(ec.receipt_dir(arm) / f"SUITE_EXPORT_{arm}.json")
 
 
@@ -134,9 +157,10 @@ def partition(path):
 
 
 def files(tree, group, gpu=False):
-    if group == F1 + "changed":
-        return [p for p in F1_TESTS if not p.startswith("tc_signal/") and "dlpack" not in p]
-    group = group.removeprefix(F1)
+    if round_of(group) and bare(group) == "changed":
+        tests = ROUNDS[round_of(group)]["tests"]
+        return [p for p in tests if not p.startswith("tc_signal/") and "dlpack" not in p]
+    group = bare(group)
     all_files = sorted(os.path.relpath(p, tree) for root in ec.ROOTS for p in (tree / root).rglob("*.py")
                        if p.name.startswith("test_") or p.name.endswith("_test.py"))
     if group == "changed":
@@ -201,8 +225,8 @@ def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
         ec.require(only.split("::")[0] in targets, "unregistered re-run")
         targets = [only]
     ec.require(targets and TERRAIN not in targets, "empty or forbidden suite")
-    home = Path(tempfile.mkdtemp(prefix=f"pytest_{arm}_{group}_", dir=ec.TMP))
-    resources = ec.floor(f"suite {arm} {group}")
+    home = Path(tempfile.mkdtemp(prefix=f"pytest_{arm}_{group}_", dir=ec.TMP if gpu else os.environ["TMPDIR"]))
+    resources = ec.floor(f"suite {arm} {group}", art=art_for(group))
     env = test_env(tree, arm, home)
     if not worktree:
         env["PYTHONPATH"] = os.pathsep.join(map(str, (tree / "tensor_cuda", tree / "tc_signal", tree)))
@@ -218,7 +242,7 @@ def run_suite(arm, group, dest, worktree=False, gpu=False, only=None):
     ec.require(Path(tc._C.__file__).resolve() == Path(native[arm]), "wrong engine module")
     ec.require(Path(tc.__file__).resolve() == tree / "tensor_cuda/tensor_cuda/__init__.py", "wrong Python package")
     modules = {arm: ec.sha(tc._C.__file__)}
-    if group.removeprefix(F1).startswith("signal"):
+    if bare(group).startswith("signal"):
         import tc_signal as ts
         ec.require(Path(ts._C.__file__).resolve() == Path(native["S"]), "wrong signal dependency")
         modules["S"] = ec.sha(ts._C.__file__)
@@ -333,7 +357,7 @@ def clean_export():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare", "f1-export"))
+    p.add_argument("kind", choices=("run", "worker", "gpu", "compare", "clean", "prepare", "f1-export", "f2-export"))
     p.add_argument("arm", nargs="?", choices=("B", "E"))
     p.add_argument("group", nargs="?")
     p.add_argument("--worktree", action="store_true")
@@ -342,8 +366,8 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.kind == "prepare":
         suite_export(a.arm)
-    elif a.kind == "f1-export":
-        f1_export()
+    elif a.kind in ("f1-export", "f2-export"):
+        round_export(a.kind[:2] + "_")
     elif a.kind == "compare":
         compare_cpu()
     elif a.kind == "clean":

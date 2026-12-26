@@ -840,6 +840,8 @@ def _e6_files(target, exclude_eng1):
     def raise_error(exc):
         raise exc
 
+    if os.path.islink(target):
+        return {".": ["link", os.readlink(target)]}
     files = {}
     if target.is_dir():
         for folder, dirs, names in os.walk(target, onerror=raise_error):
@@ -915,6 +917,29 @@ def test_e6_snapshot_sees_link_change(linked_tree, name, to):
     after = e6_snapshot(linked_tree)
     assert before != after, "E6 missed a link change"
     assert after["stat"][name] == ["link", to]
+
+
+@pytest.mark.parametrize("root,outside", [("artifacts", True), ("artifacts/eng1/sub", True), ("artifacts", False)],
+                         ids=["outside_dir", "eng1_outside_dir", "dangling"])
+def test_e6_snapshot_root_link(tmp_path, record_property, root, outside):
+    other = tmp_path / "other"
+    if outside:
+        other.mkdir()
+        (other / "outside.bin").write_bytes(b"left")
+    link = tmp_path / root
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(other)
+    seen = [e6_snapshot(link)]
+    if outside:
+        (other / "outside.bin").write_bytes(b"lift")
+        seen.append(e6_snapshot(link))
+    _relink(link, "elsewhere")
+    seen.append(e6_snapshot(link))
+    record_property("observed", json.dumps(dict(stat=[s["stat"] for s in seen], listing=sorted(os.listdir(tmp_path)))).replace(
+        str(tmp_path), "TREE"))
+    assert "outside.bin" not in json.dumps(seen), "E6 followed a root link"
+    assert [s["stat"] for s in seen] == [{".": ["link", str(other)]}] * (1 + outside) + [{".": ["link", "elsewhere"]}]
+    assert [s["uall"] for s in seen] == [["."]] * (2 + outside)
 
 
 def test_e6_terrain_writes_nothing(tmp_path):
