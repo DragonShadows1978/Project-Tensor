@@ -1,0 +1,87 @@
+{
+ "gate": "G2",
+ "verdict": "STAGED",
+ "gpu_executed": false,
+ "plan": "GPU_LINES.json",
+ "plan_sha256": "6d388561637412da65a14d8b6f7688cd3924f015312a6a1e780b0df03ea823a6",
+ "lines": {
+  "g2": {
+   "receipt": "gpu_dry/g2.json",
+   "sha256": "877ec9754b1930912d28df7dc6adf008c3214ddc9a287285b214bfc72a560262",
+   "exit": 78,
+   "budget": 540.0,
+   "would_start": true,
+   "lease_record": false,
+   "lease_side": 3
+  },
+  "g2_hooks": {
+   "receipt": "gpu_dry/g2_hooks.json",
+   "sha256": "b4fb5819bc28f05ff2dbc9c834f060bd895352d0c8d5afdb4b5cd1b1fab05c4c",
+   "exit": 78,
+   "budget": 540.0,
+   "would_start": true,
+   "lease_record": false,
+   "lease_side": 3
+  }
+ },
+ "census": "A_CENSUS.json",
+ "by_entry": {
+  "B": {
+   "eb3_run": 180,
+   "eb3_run_pitched": 180,
+   "eb4_run": 40,
+   "eb4_run_pitched": 40,
+   "_session_decode": 10,
+   "ApaDecodeSession.decode": 3
+  },
+  "E": {
+   "eb3_run": 180,
+   "eb3_run_pitched": 180,
+   "eb4_run": 40,
+   "eb4_run_pitched": 40,
+   "_session_decode": 10,
+   "ApaDecodeSession.decode": 3
+  },
+  "M": {
+   "eb3_run": 180,
+   "eb3_run_pitched": 180,
+   "eb4_run": 40,
+   "eb4_run_pitched": 40,
+   "_session_decode": 10,
+   "ApaDecodeSession.decode": 3
+  },
+  "BH": {
+   "_p1_test_run.eb": 90,
+   "_p1_test_run.mixed": 20,
+   "_p1_test_run_pitched.eb": 90,
+   "_p1_test_run_pitched.mixed": 20
+  },
+  "EH": {
+   "_p1_test_run.eb": 90,
+   "_p1_test_run.mixed": 20,
+   "_p1_test_run_pitched.eb": 90,
+   "_p1_test_run_pitched.mixed": 20
+  }
+ },
+ "inputs": "BF16 [1,4,1,128], KVH=2, S=273, capacities 273 or 280. Keys 260 and 269, separately. KV heads 0 and 1 are independent.",
+ "checks": "Per-head BF16 uint16. Finite B reader required for each EB load. E readers non-finite and other heads bitwise unchanged. Clean B/E equal. Default M unset vs E for all rows.",
+ "site_counts": {
+  "SPQ6": 180,
+  "bulk_copy": 60,
+  "bulk_swap": 313,
+  "bulk_stats": 120
+ },
+ "poison_counts": {
+  "clean": 135,
+  "+Inf": 134,
+  "-Inf": 134,
+  "NaN": 134,
+  "K+Inf": 136
+ },
+ "prepared_by": "HOST_PROOF.json",
+ "cases_sha256": "ed2c3b8e9ca6ae4f860e1760633d709bcbb8a809d32a5659d3ab62037cb52fc6",
+ "generator": "scripts/eng10_gpu_rows.py:84",
+ "checker": "scripts/eng10_gpu_verdict.py:61",
+ "R_E2": "No extra fix indicated by the path analysis. The output gate remains pending.",
+ "R_E4": "On every packed route, including EB3 and EB4 compact and pitched decode and ApaDecodeSession, a key whose stored norm is non-finite for any reason makes every output row that reads it non-finite."
+}

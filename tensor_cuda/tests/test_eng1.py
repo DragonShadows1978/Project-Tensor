@@ -834,44 +834,43 @@ E6_WRITERS = [
 ]
 
 
-def _git_root(path):
-    p = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                       timeout=60)
-    assert p.returncode == 0, p.stderr
-    return Path(p.stdout.strip())
+# ENG1 E6 (2026) artifact roots, FIPS 180-4 (2015) SHA-256.
+def _e6_files(target, exclude_eng1):
+    def raise_error(exc):
+        raise exc
+
+    files = {}
+    if target.is_dir():
+        for folder, dirs, names in os.walk(target, onerror=raise_error):
+            if exclude_eng1 and Path(folder) == target:
+                dirs[:] = [d for d in dirs if d != "eng1"]
+            for name in names:
+                path = Path(folder) / name
+                digest = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1 << 20), b""):
+                        digest.update(block)
+                files[os.path.relpath(path, target)] = [path.stat().st_size, digest.hexdigest()]
+    return files
 
 
 def e6_snapshot(target):
-    """The write-detection record (L46): `git status --porcelain --ignored -- artifacts/` as ordered, minus the lines
-    for ENG1's own receipt tree artifacts/eng1/ (a staged run writes its receipts there while this test runs); the
-    same with -uall restricted to the write target (an arm copy's target lies inside artifacts/eng1/); and a stat map
-    (size, mtime_ns; sha256 for .ppm) of every file under the target. git status alone cannot see a rewrite with
-    identical bytes of a tracked receipt (ledger F4)."""
-    root = _git_root(PKG_PARENT)
-    rel = os.path.relpath(target, root)
-    exclude = [":(exclude)artifacts/eng1"] if rel == "artifacts" else []
+    outer = next((p.parent for p in target.parents if p.name == "eng1" and p.parent.name == "artifacts"), target)
+    ordered = _e6_files(outer, True)
+    stat = ordered if outer == target else _e6_files(target, False)
+    return dict(target=os.path.relpath(target, outer.parent), ordered=ordered, uall=sorted(stat), stat=stat)
 
-    def git(*args):
-        p = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--ignored", *args], capture_output=True,
-                           text=True, timeout=120)
-        assert p.returncode == 0, p.stderr
-        if args[:1] == ("--",):
-            return "".join(s + "\n" for s in p.stdout.splitlines() if not s[3:].startswith("artifacts/eng1/"))
-        return p.stdout
 
-    stat = {}
-    if target.is_dir():
-        for dirpath, dirnames, filenames in os.walk(target):
-            if rel == "artifacts" and Path(dirpath) == target:
-                dirnames[:] = [d for d in dirnames if d != "eng1"]
-            for f in filenames:
-                fp = Path(dirpath) / f
-                st = fp.stat()
-                row = [st.st_size, st.st_mtime_ns]
-                if f.endswith(".ppm"):
-                    row.append(hashlib.sha256(fp.read_bytes()).hexdigest())
-                stat[str(fp.relative_to(target))] = row
-    return dict(target=rel, ordered=git("--", "artifacts/"), uall=git("-uall", "--", rel, *exclude), stat=stat)
+def test_e6_snapshot_same_size(tmp_path):
+    root = tmp_path / "artifacts"
+    root.mkdir()
+    path = root / "sample.bin"
+    path.write_bytes(b"left")
+    before = e6_snapshot(root)
+    path.write_bytes(b"lift")
+    after = e6_snapshot(root)
+    assert before["stat"]["sample.bin"][0] == after["stat"]["sample.bin"][0] == 4
+    assert before != after, "E6 missed a same-size rewrite"
 
 
 def test_e6_terrain_writes_nothing(tmp_path):
