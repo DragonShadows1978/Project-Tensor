@@ -1,0 +1,94 @@
+{
+ "record": {
+  "file": "/tmp/eng10f1_mutants/native/tc_signal/src/dlpack_operand.cpp",
+  "before_sha256": "cd40657acc73ca8f1253aaa49e8dd44dcc0138b7c4c534178788b2a364e75055",
+  "after_sha256": "dbd9f6d7cba0e7e5ccae882a1e95d030d8ccec9be8a47e5a809de17e4ae99aa0",
+  "changes": [
+   {
+    "line": 331,
+    "old": "WaitOutcome wait_for_other_threads(double first_diag_s) {\n",
+    "new": "bool eng10f1_active(const char* id) {\n  const char* value = std::getenv(\"ENG10F1_MUTANT\");\n  if (value == nullptr || std::strcmp(value, id) != 0) return false;\n  std::fprintf(stderr, \"ENG10F1_MUTANT_LINE %s\\n\", id);\n  return true;\n}\n\nWaitOutcome wait_for_other_threads(double first_diag_s) {\n"
+   },
+   {
+    "line": 343,
+    "old": "  w.running_at_start = others_running(lc, w.own);\n",
+    "new": "  w.running_at_start = others_running(lc, w.own);\n  if (eng10f1_active(\"mX1\")) return w;\n  eng10f1_active(\"control\");\n"
+   },
+   {
+    "line": 1687,
+    "old": "ExitClose exit_close_and_wait(double first_diag_s) {\n  Lifecycle& lc = lifecycle();\n  lc.closing.store(true, std::memory_order_seq_cst);",
+    "new": "ExitClose exit_close_and_wait(double first_diag_s) {\n  Lifecycle& lc = lifecycle();\n  if (eng10f1_active(\"mX2\")) return ExitClose{};\n  if (!eng10f1_active(\"mX2_wait_kept\")) lc.closing.store(true, std::memory_order_seq_cst);"
+   }
+  ],
+  "prepended": "#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n"
+ },
+ "phases": [
+  {
+   "argv": [
+    "timeout",
+    "1500",
+    "nice",
+    "-n",
+    "19",
+    "cmake",
+    "-S",
+    "/tmp/eng10f1_mutants/native/tc_signal",
+    "-B",
+    "/tmp/eng10f1_mutants/native/objects",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_CUDA_ARCHITECTURES=89",
+    "-DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc",
+    "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+    "-DFETCHCONTENT_SOURCE_DIR_PYBIND11=/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
+   ],
+   "rc": 0,
+   "resources": {
+    "step": "mutant build",
+    "utc": "2026-12-26T07:07:13.174498+00:00",
+    "wait_steps": 0,
+    "mem_available_kib": 46863188,
+    "root_free_bytes": 55176683520,
+    "df": [
+     "Filesystem      Size  Used Avail Use% Mounted on",
+     "/dev/sda2       916G  818G   52G  95% /",
+     "/dev/nvme0n1p1  916G  849G   59G  94% /mnt/ForgeRealm"
+    ],
+    "load1": 13.697265625
+   }
+  },
+  {
+   "argv": [
+    "timeout",
+    "1500",
+    "nice",
+    "-n",
+    "19",
+    "cmake",
+    "--build",
+    "/tmp/eng10f1_mutants/native/objects",
+    "-j",
+    "4"
+   ],
+   "rc": 0,
+   "resources": {
+    "step": "mutant build",
+    "utc": "2026-12-26T07:07:16.699235+00:00",
+    "wait_steps": 0,
+    "mem_available_kib": 46794516,
+    "root_free_bytes": 55170633728,
+    "df": [
+     "Filesystem      Size  Used Avail Use% Mounted on",
+     "/dev/sda2       916G  818G   52G  95% /",
+     "/dev/nvme0n1p1  916G  849G   59G  94% /mnt/ForgeRealm"
+    ],
+    "load1": 13.24072265625
+   }
+  }
+ ],
+ "module": "/tmp/eng10f1_mutants/native/tc_signal/tc_signal/_tc_signal.cpython-312-x86_64-linux-gnu.so",
+ "module_sha256": "74d32addd2101870a6634053080f2e44ff59959870982a6539dca41df5f6803f",
+ "changed": [
+  "tc_signal/src/dlpack_operand.cpp"
+ ],
+ "base_module_sha256": "b86f2807f3bf92b31d1afe61e77f316df3dc0d811ccf35d34f1f422f454d4ad2"
+}

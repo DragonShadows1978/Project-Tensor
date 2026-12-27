@@ -53,6 +53,26 @@ PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
 INJECTED_ERROR = 'cudaErrorLaunchFailure'   # dlpack_operand.cpp kTestInjectedCudaError
 _ABORT_MARKERS = ('FATAL', 'terminate called', 'exception not rethrown', 'Aborted', 'core dumped')
 
+HOLD_LIMIT_S = 60
+# ENG10-F1. State and voluntary_ctxt_switches: proc_pid_status(5), Linux. No prior art known to me for the pairing.
+_HOLD = r'''
+import os, sys, time
+def main_waits(last=[None]):
+    with open('/proc/self/task/%d/status' % os.getpid()) as f:
+        s = dict(ln.split(':', 1) for ln in f)
+    now = s['voluntary_ctxt_switches'] if s['State'].split()[0] == 'S' else None
+    same, last[0] = now is not None and now == last[0], now
+    return same
+def hold(*conditions):
+    end = time.monotonic() + SECONDS
+    for met in conditions:
+        while not met():
+            if time.monotonic() > end:
+                print('HOLD LIMIT: %s was not met within SECONDS s' % met.__name__, file=sys.__stderr__, flush=True)
+                raise RuntimeError('hold limit')
+            time.sleep(0.005)
+'''.replace('SECONDS', str(HOLD_LIMIT_S))
+
 
 def _env(**extra):
     env = os.environ.copy()
@@ -64,6 +84,7 @@ def _env(**extra):
 def _run(script, *args, env=None, timeout=SUBPROC_TIMEOUT):
     r = subprocess.run([sys.executable, '-c', script, *args], capture_output=True, text=True, timeout=timeout,
                        env=env or _env())
+    assert 'HOLD LIMIT' not in r.stderr, r.stderr
     # P1T-FIX6: the marker may follow another thread's partial line (print() writes the text and the newline
     # separately, so a daemon thread's line can be cut by the main thread's RESULT line): find it anywhere in a line.
     lines = [ln[ln.index('RESULT {'):] for ln in r.stdout.splitlines() if 'RESULT {' in ln]
@@ -120,6 +141,10 @@ def worker():
         _C.rint_run(x, y)
     except ValueError:
         pass
+try:
+    ts.synchronize()                            # ENG10-F1: CUDA initialization before the clock
+except RuntimeError:
+    pass
 LOCK.acquire()
 th = threading.Thread(target=worker)
 th.start()
@@ -164,8 +189,9 @@ def test_fix6_v601_synchronize_does_not_wait_for_a_release_blocked_on_a_caller_h
         assert 'cudaErrorNoDevice' in (res['err'] or ''), res
 
 
-# The exit hook still waits (the only waiter): a refused operand's slow deleter on a daemon thread at ordinary exit.
-_EXIT_SCRIPT = r'''
+# The exit hook still waits (the only waiter): a refused operand's deleter on a daemon thread at ordinary exit, held
+# until the hook has closed admission and waits (ENG10-F1).
+_EXIT_SCRIPT = _HOLD + r'''
 import atexit, ctypes, json, sys, threading, time, types
 RESULTS = {}
 def _report():
@@ -182,10 +208,12 @@ new.restype = ctypes.py_object
 new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
 DONE = {'n': 0}
 started = threading.Event()
+def closed():
+    return _C.pending_stats()['release_admission_closed']
 def slow_body():
     print('CALLBACK started', flush=True)
     started.set()
-    time.sleep(0.6)
+    hold(closed, main_waits)
     DONE['n'] += 1
     print('CALLBACK finished', flush=True)
 SH = (ctypes.c_int64 * 1)(1)
@@ -335,17 +363,17 @@ def trace_module(tmp_path_factory):
     return str(d)
 
 
-_LATE_SCRIPT = r'''
+_LATE_SCRIPT = _HOLD + r'''
 import json, sys, threading, time
 sys.path.insert(0, sys.argv[1])
 import _p1t_fix6_trace as n
-first_started, late_started, late_end = threading.Event(), threading.Event(), threading.Event()
+first_started, late_started, late_end, flag_read = [threading.Event() for _ in range(4)]
 def first():
     first_started.set()
     late_started.wait(3)
 def late():
     late_started.set()
-    time.sleep(0.6)
+    hold(flag_read.is_set)
     late_end.set()
 n.queue(first)
 a = threading.Thread(target=n.drain)
@@ -361,7 +389,8 @@ t0 = time.monotonic()
 n.synchronize()
 elapsed = time.monotonic() - t0
 waited_for_later = late_end.is_set()
-a.join(5); b.join(5)
+flag_read.set()
+a.join(); b.join()
 print('RESULT ' + json.dumps({'elapsed': elapsed, 'waited_for_later': waited_for_later,
                               'late_finished': late_end.is_set()}), flush=True)
 '''
@@ -371,7 +400,7 @@ def test_fix6_v601_release_started_after_synchronize_began_is_not_waited_for(tra
     # The reviewer's sync_late_release_cpu.py scenario on this tree's dlpack_operand.cpp (host trace module).
     r, res = _run(_LATE_SCRIPT, trace_module)
     _ok(r, res)
-    assert res['waited_for_later'] is False and res['elapsed'] < 0.5, res   # acd42fa / mutant (a): True, ~0.7 s
+    assert res['waited_for_later'] is False and res['elapsed'] < 0.5, res   # acd42fa / mutant (a): waits
     assert res['late_finished'] is True, res
 
 
@@ -692,7 +721,7 @@ def start():
     th.start()
     if started.wait(2):
         print('CAST IN PROGRESS', flush=True)
-    th.join(2)
+    th.join()
 atexit.register(start)
 class Final:
     def __init__(self):

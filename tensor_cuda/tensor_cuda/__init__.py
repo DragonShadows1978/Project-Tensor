@@ -1490,8 +1490,8 @@ def checkpoint(fn, *inputs):
 
     Writes the guard does not detect, because they do not update the
     revision: an external write that does not call ``mark_modified()``;
-    writes through a DLPack re-import of an engine tensor; APA's
-    ``packed_append``; and tc_signal's untracked ``out=`` paths (for example
+    writes through a DLPack re-import of an engine tensor;
+    and tc_signal's untracked ``out=`` paths (for example
     ``instance_norm1d(..., out=t)`` and the conv ops under ``no_grad``), which
     write ``out`` without ``mark_modified()``. After an external write to
     checkpointed input storage, call ``mark_modified()`` on the saved input

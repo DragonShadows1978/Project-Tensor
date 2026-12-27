@@ -167,7 +167,7 @@ Tensor checkpoint_py(py::function fn, std::vector<Tensor> inputs) {
   // as soon as fn returns. Backward then refuses the recomputation if any input changed after this snapshot (an
   // in-place op, an optimizer step, mark_modified() after an external write). Same mechanism and error style as
   // Tensor::attach_vjp's check_revisions (autograd.cpp). Writes that do not bump the revision (a raw write without
-  // mark_modified(), a DLPack re-import, APA packed_append, tc_signal's untracked out= paths) and tensors fn captures
+  // mark_modified(), a DLPack re-import, tc_signal's untracked out= paths) and tensors fn captures
   // in a closure instead of receiving them as inputs are outside this guard (documented contract).
   // Prior art: PyTorch saved-tensor version counters (Paszke et al., 2019: a saved tensor's _version is recorded at
   // save time and backward raises "modified by an inplace operation"), taken as the idea; PyTorch's reentrant
@@ -2803,7 +2803,7 @@ output storage to avoid this cycle, and traverses grad_fn only for a sole owner.
 Finish writing the value, call mark_modified() on any tensor written outside
 the engine's in-place ops, and only then call attach_vjp. Keep saved tensors
 read-only afterwards. Writes through a DLPack re-import of an engine tensor
-and APA's packed_append do not update the original tensor's revision.
+do not update the original tensor's revision. APA's packed_append updates each written buffer's revision.
 A callback exception clears temporary gradients. Clear leaf gradients and
 register fresh callbacks for the consumed nodes before retrying. Backward
 rejects a consumed callback before accumulation. Use one host dispatch lane:

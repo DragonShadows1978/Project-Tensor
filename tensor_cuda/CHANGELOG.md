@@ -592,3 +592,49 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - Measured (CPU, stand-in): a kernel-source census gives the readers of all 7 variants (no variant's dV reads `vd` or
   `out`); GCF3 0 misses, 0 extra slots; both lanes 7,265 to 7,305 IDs, 40 differences, all registered, 0 unexpected;
   clean export 158 passed, 3 skipped, 0 differences; GCF6 10 of 10 mutants killed. 9 GPU lines staged, not run.
+
+## 2026-12-25 — ENG10 (orders/ENG10_ENGINE_ROUND.md), commit: 351f1e4d6
+- EB3 and EB4 read caller-stored key norms through the PF2-F1 sentinel (`isfinite(n) ? n : NaN`) at `eb3.cuh` bulk_copy
+  and bulk_swap and `eb4.cuh` bulk_stats (R-E1; register EB-NORM-GUARD, ENG9 S0-B O1). A non-finite stored norm now
+  makes every row that reads the key non-finite on every packed route, as APA-P1 clause 3 says (R-E2). Rows that do not
+  read the key, and clean runs, stay bit for bit equal to the previous build (R-E3). No propagation change was needed:
+  the refinement compare keeps the NaN score and the existing denominator handling carries it.
+- `packed_append`, `packed_append_pitched` and `_session_append` bump the revision of codes and scales after a
+  successful non-empty pack. The pitched path keeps its K and V accounting, and validation comes before the bumps
+  (R-A1; APPEND-REVISION, ENG9-C R-S3). The `bindings.cpp` and `__init__.py` docstrings no longer list `packed_append`
+  as a write the saved-revision check cannot see (R-A2, as amended by ruling R-A2').
+- Clean-checkout test validity (R-C1 to R-C3): the two `test_bp_kernel_4` dry-run tests build their reference files
+  under `tmp_path` from tracked CPU references. Source pins in `test_bp_kernel_3` and `test_bp_kernel_4` whose regions
+  promoted rounds changed now compare the tracked campaign baselines (trace: `artifacts/eng10/D_PIN_TRACE.json`, no
+  unpromoted change found). The ENG1 terrain test's no-write check takes per-file sha256 snapshots in place of
+  `git status`.
+- Measured: CPU per-ID compare against the previous build on 3,500 IDs, 0 unexpected. GPU: 453 of 453 poisoned-norm
+  cases give the required rows, and mutants mE1 to mE4, mA1 to mA3 and mC2 were killed (receipts `00f6c2ab8`,
+  `21eac8114`).
+
+## 2026-12-26 — ENG10-F1 (orders/ENG10_F1_FIX_ROUND.md), commit: 745134a55
+- The GPU step refuses a missing or invalid launcher ticket in one line, after the lease check and before any engine
+  import (ENG10-REV1 F2). The E6 snapshot records symlinks as links, dangling ones included (REV1 F3). A single-ID
+  suite run can complete (F4). The `test_dlpack.py` exit tests use the held callback (FIX7-EXIT-WINDOW). F1 suite
+  export, eight staged GPU lines and their verdict added. No engine source change.
+
+## 2026-12-26 — ENG10-F2 (orders/ENG10_F2_FIX_ROUND.md), commit: 5051eb663
+- The GPU step refuses, in one line, a ticket from a launch that already reached or passed the lease, and any failed
+  preflight (ENG10-REV2 F1). `test_dlpack.py` subprocess timeouts go from 60 to 120 s, above the 60 s hold limit
+  (REV2 F2). The E6 snapshot records a symlinked root as a link (REV2 F3). The F1 and F2 verdicts record a malformed
+  receipt as INVALID and compare a re-run with an existing verdict (REV2 F4). F2 suite export and eight staged GPU
+  lines; they supersede the F1 plan. No engine source change.
+
+## 2026-12-26 — ENG10-F3 (orders/ENG10_F3_FIX_ROUND.md), commit: f8e6cf65d
+- The exit-wait diagnostic check in `test_dlpack.py` (admitted-release exit test) follows the documented schedule:
+  first line due at 5.0 s, each later line at twice the printed time of the line before, each under 0.5 s late
+  (ruling: the documented schedule is the specification, and the engine does not change). New `test_eng10f3_diag.py`
+  feeds accepted and rejected line sequences to both checks. F3 suite export, eight staged GPU lines (540 to 600 s
+  budgets, 520 s inner timeout) and the `f3` verdict; the F2 plan is superseded.
+
+## 2026-12-26 — ENG10-F4 (orders/ENG10_F4_FIX_ROUND.md), commit: 333563221
+- `test_dlpack.py` uses the same exact decimal comparison and the same count rule as `test_fix5_findings.py`. Here the
+  rule also gives the expected `shutdown_diagnostics` (R-I1, R-I2, from ENG10-REV3 F1 and F2). `e6_snapshot` in
+  `test_eng1.py` records the first symbolic link on the path from the outer root to the target and does not walk past it
+  (R-I3, REV3 F3). New `test_eng10f4_rows.py` holds the boundary, count-rule and `f4` verdict rows. F4 suite export,
+  eight staged GPU lines and the `f4` verdict; the F3 plan is superseded. Reviewed clean by ENG10-REV4 (`76ce29663`).

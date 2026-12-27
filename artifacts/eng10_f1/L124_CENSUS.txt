@@ -1,0 +1,62 @@
+tc_signal/tests/test_fix7_findings.py:162:    time.sleep(0.6)
+tc_signal/tests/test_fix7_findings.py:240:        self.sleep(1.5)
+tc_signal/tests/test_fix7_findings.py:450:t = time.perf_counter()
+tc_signal/tests/test_fix7_findings.py:451:torch.cuda._sleep(50_000_000)                # calibration: GPU cycles per second of torch's spin kernel
+tc_signal/tests/test_fix7_findings.py:453:RATE = 50_000_000 / (time.perf_counter() - t)
+tc_signal/tests/test_fix7_findings.py:456:torch.cuda._sleep(int(RATE * 0.3))           # an ORDINARY synchronize() waiting for device work: never diagnosed
+tc_signal/tests/test_fix7_findings.py:460:    torch.cuda._sleep(int(RATE * 0.6))       # ~0.6 s of GPU work on the legacy default stream, queued at exit
+tc_signal/tests/test_fix5_findings.py:126:    time.sleep(SLEEP)                                   # releases the GIL; re-taken to return
+tc_signal/tests/test_fix5_findings.py:220:        self.sleep(1.5)
+tc_signal/tests/test_fix5_findings.py:393:    t0 = time.monotonic()
+tc_signal/tests/test_fix5_findings.py:395:    RES[key] = {'hook_s': time.monotonic() - t0, 'stats': dict(_C.pending_stats())}
+tc_signal/tests/test_fix5_findings.py:541:        t0 = time.monotonic()
+tc_signal/tests/test_fix5_findings.py:542:        while lib.fix5_throwing_deleter_calls() < 1 and time.monotonic() - t0 < 10:   # out's slow deleter runs first
+tc_signal/tests/test_fix5_findings.py:543:            time.sleep(0.005)
+tc_signal/tests/test_fix5_findings.py:551:            self.sleep(1.5)
+tc_signal/tests/test_fix5_findings.py:598:    time.sleep(0.6)
+tc_signal/tests/test_fix5_findings.py:599:    T['deleter_finished'] = time.monotonic()
+tc_signal/tests/test_fix5_findings.py:619:T['sync_returned'] = time.monotonic()
+tc_signal/tests/test_fix6_findings.py:135:t0 = time.monotonic()
+tc_signal/tests/test_fix6_findings.py:141:elapsed = time.monotonic() - t0
+tc_signal/tests/test_fix6_findings.py:188:    time.sleep(0.6)
+tc_signal/tests/test_fix6_findings.py:251:        self.sleep(1.5)
+tc_signal/tests/test_fix6_findings.py:348:    time.sleep(0.6)
+tc_signal/tests/test_fix6_findings.py:355:    time.sleep(0.1)
+tc_signal/tests/test_fix6_findings.py:360:t0 = time.monotonic()
+tc_signal/tests/test_fix6_findings.py:362:elapsed = time.monotonic() - t0
+tc_signal/tests/test_fix6_findings.py:670:        print('INDEX started', flush=True); started.set(); time.sleep(0.6); print('INDEX finished', flush=True); return 1
+tc_signal/tests/test_fix6_findings.py:701:        print('FINALIZING', self.fin(), flush=True); self.sleep(1.5)
+tensor_cuda/tests/test_dlpack.py:367:        torch.cuda._sleep(SLEEP_CYCLES)                  # legacy default stream (TensorCUDA's)
+tensor_cuda/tests/test_dlpack.py:386:            torch.cuda._sleep(SLEEP_CYCLES)
+tensor_cuda/tests/test_dlpack.py:407:    torch.cuda._sleep(1)
+tensor_cuda/tests/test_dlpack.py:417:        torch.cuda._sleep(SLEEP_CYCLES)                  # legacy default stream
+tensor_cuda/tests/test_dlpack.py:541:    torch.cuda._sleep(SLEEP_CYCLES)                      # fill_ is queued (asynchronous) on the legacy stream ...
+tensor_cuda/tests/test_dlpack.py:1138:        time.sleep(self.sleep_s)                # GIL released while sleeping; re-taken to return
+tensor_cuda/tests/test_dlpack.py:1150:    t0 = time.monotonic()
+tensor_cuda/tests/test_dlpack.py:1152:        if time.monotonic() - t0 > 10:
+tensor_cuda/tests/test_dlpack.py:1154:        time.sleep(0.005)
+tensor_cuda/tests/test_dlpack.py:1170:    t0 = time.monotonic()
+tensor_cuda/tests/test_dlpack.py:1172:    RESULTS["self"]["hook_s"] = time.monotonic() - t0
+tensor_cuda/tests/test_dlpack.py:1183:        self.sleep(1.5)
+tensor_cuda/tests/test_dlpack.py:2022:        time.sleep(1.0)
+tensor_cuda/tests/test_dlpack.py:2028:    t0 = time.monotonic()
+tensor_cuda/tests/test_dlpack.py:2030:        if time.monotonic() - t0 > 10:
+tensor_cuda/tests/test_dlpack.py:2032:        time.sleep(0.002)
+tensor_cuda/tests/test_dlpack.py:2045:        self.sleep(1.5)                          # drops the GIL during finalization: the daemon thread can take it
+tensor_cuda/tests/test_dlpack.py:2239:    print("CAST started " + name, flush=True); started.set(); time.sleep(0.6); print("CAST finished", flush=True)
+tensor_cuda/tests/test_dlpack.py:2288:        print("FINAL finalizing=%s" % self.fin(), flush=True); self.sleep(1.5)
+tensor_cuda/tests/test_dlpack.py:2367:        print("CAST started", flush=True); started.set(); time.sleep(0.6); print("CAST finished", flush=True)
+tensor_cuda/tests/test_dlpack.py:2402:        print("FINAL finalizing=%s" % self.fin(), flush=True); self.sleep(1.5)
+tensor_cuda/tests/test_dlpack.py:2526:    time.sleep(0.6)
+tensor_cuda/tests/test_dlpack.py:2580:        self.sleep(1.5)
+tc_signal/tests/test_fix8_findings.py:326:t = time.perf_counter(); torch.cuda._sleep(50_000_000); torch.cuda.synchronize()
+tc_signal/tests/test_fix8_findings.py:327:RATE = 50_000_000 / (time.perf_counter() - t)
+tc_signal/tests/test_fix8_findings.py:338:torch.cuda._sleep(int(RATE * 0.3))
+tc_signal/tests/test_fix8_findings.py:569:  if (w && hold_ms > 0 && !held && __atomic_load_n(&stop_began, __ATOMIC_ACQUIRE)) { held = 1; usleep(hold_ms * 1000); }
+tc_signal/tests/test_fix8_findings.py:601:  usleep(200000);   /* let a detached watchdog finish before reading (its after-detach calls are counted) */
+tc_signal/tests/test_fix8_findings.py:618:t = time.perf_counter(); torch.cuda._sleep(50_000_000); torch.cuda.synchronize()
+tc_signal/tests/test_fix8_findings.py:619:RATE = 50_000_000 / (time.perf_counter() - t)
+tc_signal/tests/test_fix8_findings.py:627:torch.cuda._sleep(int(RATE * 0.4))            # ~0.4 s of GPU work on the legacy default stream
+tc_signal/tests/test_fix2_findings.py:171:    torch.cuda._sleep(LONG)                    # the entry below stays "not ready" while synchronize() runs
+tc_signal/tests/test_fix2_findings.py:184:        torch.cuda._sleep(LONG)
+tc_signal/tests/test_fix2_findings.py:344:    torch.cuda._sleep(LONG)

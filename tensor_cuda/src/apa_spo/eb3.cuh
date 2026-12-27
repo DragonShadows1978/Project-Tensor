@@ -291,7 +291,11 @@ template<int D,int MINB,bool TL> __global__ void __launch_bounds__(128,MINB) bul
     #pragma unroll
     for(int i=0;i<2;++i){
       int j=(warp+4*t)*8+2*tig+i;ks[t][i]=0.f;
-      if(j<count)ks[t][i]=scales[(int64_t)bh*capacity+start+j];
+      // APA-PF2-F1 (2026), stored-norm sentinel.
+      if(j<count){
+        const float n=scales[(int64_t)bh*capacity+start+j];
+        ks[t][i]=isfinite(n)?n:__int_as_float(0x7fc00000);
+      }
     }
   }
   __syncthreads();   // ctab ready
@@ -378,8 +382,11 @@ template<int D,int MINB,bool XPF,bool TL> __global__ void __launch_bounds__(128,
     for(int i=0;i<NW;++i){w0[t][i]=0u;w1[t][i]=0u;}
     if(j0<count){uint4 u=*reinterpret_cast<const uint4*>(pk+(int64_t)j0*(D/2));w0[t][0]=u.x;w0[t][1]=u.y;w0[t][2]=u.z;w0[t][3]=u.w;}
     if(j1<count){uint4 u=*reinterpret_cast<const uint4*>(pk+(int64_t)j1*(D/2));w1[t][0]=u.x;w1[t][1]=u.y;w1[t][2]=u.z;w1[t][3]=u.w;}
-    k0[t]=j0<count?scales[(int64_t)bh*capacity+start+j0]:0.f;
-    k1[t]=j1<count?scales[(int64_t)bh*capacity+start+j1]:0.f;
+    // APA-PF2-F1 (2026), stored-norm sentinel.
+    const float n0=j0<count?scales[(int64_t)bh*capacity+start+j0]:0.f;
+    const float n1=j1<count?scales[(int64_t)bh*capacity+start+j1]:0.f;
+    k0[t]=isfinite(n0)?n0:__int_as_float(0x7fc00000);
+    k1[t]=isfinite(n1)?n1:__int_as_float(0x7fc00000);
   }
   __syncthreads();   // ctab ready
   float mx0=-INFINITY,mx1=-INFINITY;   // heads 2tig, 2tig+1

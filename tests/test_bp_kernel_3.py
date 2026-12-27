@@ -108,20 +108,28 @@ def test_decision_registered_threshold_and_red():
     assert k.decision(fabricated_gate(),t,True)[2]=='DRY_RUN'
 
 
+# BP-KERNEL-3/4 (2026), registered post-image in the next campaign baseline.
+def _bp3_source(name):
+    path=k.ROOT/'artifacts/bp_kernel_4/baseline'/name
+    data=path.read_bytes()
+    assert hashlib.sha256(data).hexdigest()==json.loads(k.REG.read_text())['pins']['tensor_cuda/src/'+name]
+    return data
+
+
 def test_variant_a_bytes_and_default_body_unchanged():
     r=json.loads((k.ROOT/'artifacts/bp_kernel_1/registration.json').read_text());p=r['variant_a_region']
-    src=(k.ROOT/'tensor_cuda/src/kernels.cu').read_bytes();before=(k.ART/'baseline/kernels.cu').read_bytes()
+    src=_bp3_source('kernels.cu');before=(k.ART/'baseline/kernels.cu').read_bytes()
     assert hashlib.sha256(src[p['start_byte']:p['end_byte_exclusive']]).hexdigest()==p['sha256']
     offset=before.index(b'// BP-KERNEL-1 opt-in variants;')
     assert src[:offset]==before[:offset]
-    old=(k.ART/'baseline/ops.cpp').read_text();new=(k.ROOT/'tensor_cuda/src/ops.cpp').read_text()
+    old=(k.ART/'baseline/ops.cpp').read_text();new=_bp3_source('ops.cpp').decode()
     start=old.index('  return Tensor::from_op(out, {q, k, v}, "apa_selective_train",')
     end=old.index('// ------------------------------------------------------------- reductions',start)
     assert old[start:end] in new
 
 
 def test_native_ownership_and_mma_sites():
-    s=(k.ROOT/'tensor_cuda/src/kernels.cu').read_text();s=s[s.index('// BP-KERNEL-3 g1/g2.'):s.index('// ----------------------------------------------- APA blend+softmax')]
+    s=_bp3_source('kernels.cu').decode();s=s[s.index('// BP-KERNEL-3 g1/g2.'):s.index('// ----------------------------------------------- APA blend+softmax')]
     assert 'atomicAdd' not in s and 'wmma::mma_sync' in s
     assert 'if constexpr(DENSE)' in s and 'if(selected)' in s
     assert 'scores(qs,kqs,bulk,D)' in s and 'scores(dos,vs,dov,VD)' in s

@@ -1,0 +1,564 @@
+{
+ "verdict": "PASS",
+ "utc": "2026-12-26T18:21:14.151740+00:00",
+ "head": "0776cfd59b2401224890ae1c626796839b8a919a",
+ "checks": {
+  "cites": true,
+  "ruled commands": true,
+  "suite group files": true,
+  "findings": {
+   "F1": true,
+   "F2": true,
+   "F3": true
+  }
+ },
+ "cites": {
+  "F1 fix5 comparison": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:277",
+   "text": "want = sum(d < callback_s for d in due)",
+   "found": true
+  },
+  "F1 dlpack comparison": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1307",
+   "text": "want = sum(d < callback_s for d in due)",
+   "found": true
+  },
+  "F2 fix5 count": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:282",
+   "text": "want = 0 if sleep_s < EXIT_DIAG_DEFAULT_S else 1 if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else 2",
+   "found": true
+  },
+  "F2 dlpack count": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1313",
+   "text": "want = 0 if deleter_s < 5.0 else 1 if deleter_s < 10.0 else 2",
+   "found": true
+  },
+  "F2 dlpack LINES read": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1153",
+   "text": "SLEEP, LINES = (float(sys.argv[2]), int(sys.argv[3])) if MODE == \"overrun\" else (0.0, 0)",
+   "found": true
+  },
+  "F2 dlpack LINES use": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1189",
+   "text": "return err.read().count(\"still running after\") >= LINES",
+   "found": true
+  },
+  "F2 dlpack branch": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1326",
+   "text": "if deleter_s > res[\"knob_s\"]:",
+   "found": true
+  },
+  "F2 dlpack counter": {
+   "cite": "tensor_cuda/tests/test_dlpack.py:1328",
+   "text": "assert after[\"shutdown_timeouts\"] == 1 and after[\"shutdown_diagnostics\"] == want, res",
+   "found": true
+  },
+  "F3 outer link": {
+   "cite": "tensor_cuda/tests/test_eng1.py:843",
+   "text": "if os.path.islink(target):",
+   "found": true
+  },
+  "F3 outer link row": {
+   "cite": "tensor_cuda/tests/test_eng1.py:844",
+   "text": "return {\".\": [\"link\", os.readlink(target)]}",
+   "found": true
+  },
+  "F3 subpath walk": {
+   "cite": "tensor_cuda/tests/test_eng1.py:868",
+   "text": "stat = ordered if outer == target else _e6_files(target, False)",
+   "found": true
+  },
+  "_census caller 310": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:310",
+   "text": "r, res = _census('immediate', sleep_s)",
+   "found": true
+  },
+  "_census caller 321": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:321",
+   "text": "r, res = _census('deferred', sleep_s)",
+   "found": true
+  },
+  "_census caller 330": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:330",
+   "text": "r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+   "found": true
+  },
+  "_census caller 335": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:335",
+   "text": "r, res = _census('capsule_drop', 0.0)",
+   "found": true
+  },
+  "_census caller 343": {
+   "cite": "tc_signal/tests/test_fix5_findings.py:343",
+   "text": "r, res = _census('callback', 0.0)",
+   "found": true
+  }
+ },
+ "ruled": {
+  "_check_diag_lines": {
+   "command": "grep -rn \"_check_diag_lines\" tc_signal/tests tensor_cuda/tests scripts",
+   "rc": 0,
+   "hits": [
+    "tc_signal/tests/test_fix5_findings.py:270:def _check_diag_lines(printed, callback_s, stderr):",
+    "tc_signal/tests/test_fix5_findings.py:300:        _check_diag_lines(lines, sleep_s, r.stderr)",
+    "tensor_cuda/tests/test_dlpack.py:1300:def _check_diag_lines(printed, callback_s, stderr):",
+    "tensor_cuda/tests/test_dlpack.py:1327:        _check_diag_lines(lines, deleter_s, r.stderr)",
+    "scripts/eng10f3_exit_lines.py:47:            module._check_diag_lines(printed, CALLBACK_S, r.stderr)"
+   ]
+  },
+  "_census": {
+   "command": "grep -rnw \"_census\" tc_signal/tests",
+   "rc": 0,
+   "hits": [
+    "tc_signal/tests/test_fix5_findings.py:281:def _census(path, sleep_s, env=None):",
+    "tc_signal/tests/test_fix5_findings.py:310:    r, res = _census('immediate', sleep_s)",
+    "tc_signal/tests/test_fix5_findings.py:321:    r, res = _census('deferred', sleep_s)",
+    "tc_signal/tests/test_fix5_findings.py:330:    r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+    "tc_signal/tests/test_fix5_findings.py:335:    r, res = _census('capsule_drop', 0.0)",
+    "tc_signal/tests/test_fix5_findings.py:343:    r, res = _census('callback', 0.0)"
+   ]
+  },
+  "e6_snapshot": {
+   "command": "grep -rn \"e6_snapshot\\|_e6_files\" tensor_cuda/tests scripts tests",
+   "rc": 0,
+   "hits": [
+    "tensor_cuda/tests/test_eng1.py:839:def _e6_files(target, exclude_eng1):",
+    "tensor_cuda/tests/test_eng1.py:865:def e6_snapshot(target):",
+    "tensor_cuda/tests/test_eng1.py:867:    ordered = _e6_files(outer, True)",
+    "tensor_cuda/tests/test_eng1.py:868:    stat = ordered if outer == target else _e6_files(target, False)",
+    "tensor_cuda/tests/test_eng1.py:872:def test_e6_snapshot_same_size(tmp_path):",
+    "tensor_cuda/tests/test_eng1.py:877:    before = e6_snapshot(root)",
+    "tensor_cuda/tests/test_eng1.py:879:    after = e6_snapshot(root)",
+    "tensor_cuda/tests/test_eng1.py:902:def test_e6_snapshot_links_unchanged(linked_tree):",
+    "tensor_cuda/tests/test_eng1.py:903:    before = e6_snapshot(linked_tree)",
+    "tensor_cuda/tests/test_eng1.py:904:    assert before == e6_snapshot(linked_tree)",
+    "tensor_cuda/tests/test_eng1.py:914:def test_e6_snapshot_sees_link_change(linked_tree, name, to):",
+    "tensor_cuda/tests/test_eng1.py:915:    before = e6_snapshot(linked_tree)",
+    "tensor_cuda/tests/test_eng1.py:917:    after = e6_snapshot(linked_tree)",
+    "tensor_cuda/tests/test_eng1.py:924:def test_e6_snapshot_root_link(tmp_path, record_property, root, outside):",
+    "tensor_cuda/tests/test_eng1.py:932:    seen = [e6_snapshot(link)]",
+    "tensor_cuda/tests/test_eng1.py:935:        seen.append(e6_snapshot(link))",
+    "tensor_cuda/tests/test_eng1.py:937:    seen.append(e6_snapshot(link))",
+    "tensor_cuda/tests/test_eng1.py:949:    before = e6_snapshot(target)",
+    "tensor_cuda/tests/test_eng1.py:954:    after = e6_snapshot(target)",
+    "scripts/eng10f2_stage.py:29:    \"K3\": [f\"{ENG1}::test_e6_snapshot_root_link[{k}]\" for k in (\"outside_dir\", \"eng1_outside_dir\", \"dangling\")],",
+    "scripts/eng10f2_stage.py:130:    if test == \"test_e6_snapshot_root_link\":",
+    "scripts/eng10f2_stage.py:158:        keep.update({k: v for k, v in rows.items() if \"::test_e6_snapshot\" in k})",
+    "scripts/eng10f1_stage.py:29:SIZE_ID = ENG1 + \"::test_e6_snapshot_same_size\"",
+    "scripts/eng10f1_stage.py:156:    snap = {k: v for k, v in ids.items() if \"test_e6_snapshot\" in k}",
+    "scripts/eng10f1_mutants.py:40:                     \"                                      for k, v in _e6_files(path.resolve(), False).items()})\\n\"",
+    "scripts/eng10f1_mutants.py:49:        \"mF3a\": (ENG1, \"e6_snapshot\", \"E6 missed a link change\"),",
+    "scripts/eng10f1_mutants.py:50:        \"mF3b\": (ENG1, \"e6_snapshot\", \"E6 missed a link change\"),",
+    "scripts/eng10f1_mutants.py:52:KILL = {\"mF2\": \"test_step_without_ticket_refuses\", \"mF3a\": \"test_e6_snapshot_sees_link_change[dangling_link_added]\",",
+    "scripts/eng10f1_mutants.py:53:        \"mF3b\": \"test_e6_snapshot_sees_link_change[dir_link_retarget]\", \"mF4\": \"test_suite_completeness[missing]\"}",
+    "scripts/eng10f2_mutants.py:43:        \"mG3\": (ENG1, \"root_link\", \"test_e6_snapshot_root_link[outside_dir]\", \"E6 followed a root link\"),",
+    "scripts/eng10_cpu.py:15:SIZE_ID = \"test_e6_snapshot_same_size\""
+   ]
+  }
+ },
+ "readers": {
+  "tc_signal/tests/test_fix5_findings.py": [
+   "140:PATH, SLEEP, LINES = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])",
+   "158:return err.read().count('still running after') >= LINES",
+   "270:def _check_diag_lines(printed, callback_s, stderr):",
+   "281:def _census(path, sleep_s, env=None):",
+   "300:_check_diag_lines(lines, sleep_s, r.stderr)",
+   "310:r, res = _census('immediate', sleep_s)",
+   "321:r, res = _census('deferred', sleep_s)",
+   "330:r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+   "335:r, res = _census('capsule_drop', 0.0)",
+   "343:r, res = _census('callback', 0.0)"
+  ],
+  "tensor_cuda/tests/test_dlpack.py": [
+   "1153:SLEEP, LINES = (float(sys.argv[2]), int(sys.argv[3])) if MODE == \"overrun\" else (0.0, 0)",
+   "1189:return err.read().count(\"still running after\") >= LINES",
+   "1194:elif MODE in (\"during\", \"overrun\"):             # A's deleter outlasts the close, LINES diagnostics and SLEEP seconds",
+   "1300:def _check_diag_lines(printed, callback_s, stderr):",
+   "1327:_check_diag_lines(lines, deleter_s, r.stderr)"
+  ],
+  "tensor_cuda/tests/test_eng1.py": [
+   "839:def _e6_files(target, exclude_eng1):",
+   "865:def e6_snapshot(target):",
+   "867:ordered = _e6_files(outer, True)",
+   "868:stat = ordered if outer == target else _e6_files(target, False)",
+   "877:before = e6_snapshot(root)",
+   "879:after = e6_snapshot(root)",
+   "903:before = e6_snapshot(linked_tree)",
+   "904:assert before == e6_snapshot(linked_tree)",
+   "915:before = e6_snapshot(linked_tree)",
+   "917:after = e6_snapshot(linked_tree)",
+   "932:seen = [e6_snapshot(link)]",
+   "935:seen.append(e6_snapshot(link))",
+   "937:seen.append(e6_snapshot(link))",
+   "949:before = e6_snapshot(target)",
+   "954:after = e6_snapshot(target)"
+  ],
+  "tensor_cuda/tests/test_eng10f3_diag.py": [
+   "52:module._census(\"deferred\", callback_s)"
+  ],
+  "scripts/apa_pf2f1_audit.py": [
+   "28:assert C.sha(C.ART/'LINES.json')==pins['lines_sha256']",
+   "29:lines=json.loads((C.ART/'LINES.json').read_text())"
+  ],
+  "scripts/apa_pf2f1_gpu.py": [
+   "112:spec=json.loads((C.ART/'LINES.json').read_text())[args.line]"
+  ],
+  "scripts/apa_pf2f1_lead_summary.py": [
+   "21:lines=get('LINES.json')"
+  ],
+  "scripts/apa_pf2f1_stage.py": [
+   "57:C.save(C.ART/'LINES.json',lines)",
+   "59:lines_sha256=C.sha(C.ART/'LINES.json'),shim_sha256=C.sha('/tmp/pf2f1_shim/libpf2count.so')))"
+  ],
+  "scripts/apa_pf2f2_gpu.py": [
+   "275:spec = B.read(B.ART / 'LINES.json')[line]"
+  ],
+  "scripts/apa_pf2f2_line.py": [
+   "27:spec = B.read(B.ART / 'LINES.json')[name]"
+  ],
+  "scripts/apa_pf2f2_stage.py": [
+   "41:reference = B.ROOT / 'artifacts/apa_pf2f1/LINES.json'",
+   "50:B.save(B.ART / 'LINES.json', rows)",
+   "52:artifacts = [B.ART / name for name in ('LINES.json','REGISTRATION.md','REGISTRATION.sha256',",
+   "65:for name in B.read(B.ART / 'LINES.json'):"
+  ],
+  "scripts/apa_pf2f3_gpu.py": [
+   "377:spec = B.read(B.ART / 'LINES.json')[line]"
+  ],
+  "scripts/apa_pf2f3_line.py": [
+   "32:spec = B.read(B.ART / 'LINES.json')[name]"
+  ],
+  "scripts/apa_pf2f3_stage.py": [
+   "20:F2_LINES = B.ROOT / 'artifacts/apa_pf2f2/LINES.json'",
+   "70:B.save(B.ART / 'LINES.json', rows)",
+   "72:evidence = [B.ART / name for name in ('LINES.json', 'REGISTRATION.md', 'REGISTRATION.sha256', 'COPY_DEPS.json')]",
+   "86:for name, spec in B.read(B.ART / 'LINES.json').items():"
+  ],
+  "scripts/eng10f1_mutants.py": [
+   "40:\"                                      for k, v in _e6_files(path.resolve(), False).items()})\\n\"",
+   "49:\"mF3a\": (ENG1, \"e6_snapshot\", \"E6 missed a link change\"),",
+   "50:\"mF3b\": (ENG1, \"e6_snapshot\", \"E6 missed a link change\"),"
+  ],
+  "scripts/eng10f3_exit_lines.py": [
+   "12:RUNS, CALLBACK_S, LINES = 20, 12.0, 2",
+   "44:r, res = module._run(module._EXIT_SCRIPT, \"immediate_nogpu\", repr(CALLBACK_S), str(LINES), env=env)",
+   "47:module._check_diag_lines(printed, CALLBACK_S, r.stderr)",
+   "54:late = [[float(x[2]) for x in r[\"due_printed_late_s\"][k:k + 1]] for r in runs for k in range(LINES)]"
+  ],
+  "scripts/eng10f3_k0.py": [
+   "17:(\"fix5 _census\", FIX5, 267, \"def _census(path, sleep_s, env=None):\"), (\"fix5 want\", FIX5, 268, \"[5.0, 10.0]\"),",
+   "51:census = r\"(^|[^A-Za-z0-9_])_census\\(\"",
+   "52:readers = {\"_census(\": grep(head, census, \"tc_signal/tests\", fixed=False),",
+   "54:\"_census( as a substring of other names\": sorted(",
+   "55:set(grep(head, \"_census(\", \"tc_signal/tests\")) - set(grep(head, census, \"tc_signal/tests\", fixed=False))),",
+   "56:\"_census( and _DIAG_RE elsewhere\": [s for t in (census, \"_DIAG_RE\") for s in grep(head, t, *tracked, fixed=False)",
+   "76:checks = {\"cites\": all(c[\"found\"] for c in cites.values()), \"_census 6\": len(readers[\"_census(\"]) == 6,",
+   "78:\"no reader elsewhere\": not readers[\"_census( and _DIAG_RE elsewhere\"], \"node files 5\": len(node) == 5,"
+  ],
+  "scripts/eng10f3_mutants.py": [
+   "17:LINES = \"    lines = [Decimal(p) for p in printed]\\n\"",
+   "34:return LINES, LINES + (f\"    {mark(name)}\\n    want = [] if callback_s < 5.0 else [5.0] if callback_s < 10.0 else [5.0, 10.0]\\n\""
+  ],
+  "scripts/eng3f4_stage.py": [
+   "17:LINES = ('gpu-tests', 'g3-g1', 'g3-g2')",
+   "211:assert line in LINES"
+  ],
+  "scripts/eng4_f1_gpu_line.py": [
+   "65:LINES = {  # line -> (min s, inner timeout s, arms, expected peak host bytes, description)",
+   "75:LINES[f\"g4_{_arm}_{_i:02d}\"] = (480, 500, sorted({_arm, \"F1\"}), 6 << 30,",
+   "81:mn, inner, _, _, _ = LINES[line]",
+   "105:for arm in LINES[line][2]:",
+   "134:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "184:\"modules\": {a: receipt_sha(a) for a in LINES[line][2]}})"
+  ],
+  "scripts/eng4_f2_gpu_line.py": [
+   "67:LINES = {  # line -> (min s, inner timeout s, arms, expected peak host bytes, description)",
+   "76:LINES[f\"g4_{_arm}_{_i:02d}\"] = (480, 500, sorted({_arm, \"F2\"}), 6 << 30,",
+   "82:mn, inner, _, _, _ = LINES[line]",
+   "106:for arm in LINES[line][2]:",
+   "135:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "189:\"modules\": {a: receipt_sha(a) for a in LINES[line][2]}})"
+  ],
+  "scripts/eng4_f3_gpu_line.py": [
+   "44:LINES = {  # line -> (min s, inner timeout s, arms, expected peak host bytes, description)",
+   "61:mn, inner, _, _, _ = LINES[line]",
+   "85:for arm in LINES[line][2]:",
+   "101:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "147:\"modules\": {a: receipt_sha(a) for a in LINES[line][2]}})"
+  ],
+  "scripts/eng4_gpu_line.py": [
+   "50:LINES = {",
+   "65:LINES[f\"g4_{_arm}_{_i:02d}\"] = (480, 500, [_arm, \"E\"], 6 << 30,",
+   "71:mn, inner, _, _, _ = LINES[line]",
+   "95:for arm in LINES[line][2]:",
+   "119:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "168:\"modules\": {a: receipt_sha(a) for a in LINES[line][2]}})"
+  ],
+  "scripts/eng5s_gpu_line.py": [
+   "41:LINES = {}  # line -> (min s, inner timeout s, arms, expected peak host bytes, description)",
+   "44:LINES[f\"g3_{short}\"] = (120, 480, arms, 3 << 30,",
+   "51:LINES[f\"suite_{arm}_{i:02d}\"] = (480, 500, [arm], 6 << 30,",
+   "78:for arm in LINES[line][2]:",
+   "91:mn, inner, _, _, _ = LINES[line]",
+   "117:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "178:json.dump({\"time\": now(), \"argv\": argv, \"cwd\": ROOT, \"modules\": {a: receipt_sha(a) for a in LINES[line][2]}},"
+  ],
+  "scripts/eng6_gpu_line.py": [
+   "44:LINES = {}",
+   "46:LINES[f\"g2_{a}\"] = (120, 420, [a], 3 << 30, f\"G2 on Build {a}: int4 (dequant / two-stage / fused GEMV and tile, \"",
+   "50:LINES[f\"g3_{a}\"] = (120, 420, [ARM[a]], 3 << 30, f\"G3 on {ARM[a]}: device-index refusals (-1, V, V + 1000 at the \"",
+   "56:LINES[f\"g3r_{a}\"] = (60, 420, [ARM[a]], 3 << 30,",
+   "67:LINES[f\"g2f_{a}\"] = (90, 420, [ARM_F1[a]], 3 << 30,",
+   "72:LINES[f\"g3f_{a}\"] = (90, 420, [ARM_F1[a]], 3 << 30,",
+   "80:LINES[f\"g4f_{a}_{i:02d}\"] = (480, 500, [ARM_F1[a]], 6 << 30,",
+   "84:LINES[\"g7f\"] = (240, 480, [\"B\", \"EF1\"], 3 << 30, \"G7 (ENG6-F1) embedding forward timing, Build B and Build EF1 in \"",
+   "91:LINES[f\"g2g_{a}\"] = (60, 420, [ARM_F2[a]], 3 << 30,",
+   "95:LINES[f\"g3g_{a}\"] = (90, 420, [ARM_F2[a]] + ([\"EF1\"] if a == \"E\" else []), 3 << 30,",
+   "103:LINES[f\"g4g_{a}_{i:02d}\"] = (480, 500, [ARM_F2[a]], 6 << 30,",
+   "107:LINES[\"g7g\"] = (90, 480, [\"B\", \"EF1\", \"EF3\"], 3 << 30, \"G7 (ENG6-F2) embedding forward timing, Build B, EF1 and EF3 in \"",
+   "114:LINES[f\"g2h_{a}\"] = (60, 420, [ARM_F3[a]], 3 << 30,",
+   "119:LINES[f\"g4h_{a}_{i:02d}\"] = (480, 500, [ARM_F3[a]], 6 << 30,",
+   "124:LINES[f\"g4_{a}_{i:02d}\"] = (480, 500, [a], 6 << 30, f\"G4 production suite on Build {a}, chunk {i} of at most \"",
+   "126:LINES[\"g7\"] = (240, 480, [\"B\", \"E\"], 3 << 30, \"G7 embedding forward timing, Build B and Build E in alternating \"",
+   "148:for arm in LINES[line][2]:",
+   "163:mn, inner = LINES[line][0], LINES[line][1]",
+   "211:for line, (mn, inner, arms, peak, desc) in LINES.items():",
+   "271:mn, inner, arms, peak, desc = LINES[line]",
+   "326:mn, inner, arms, peak, desc = LINES[line]",
+   "394:mn, inner, arms, peak, desc = LINES[line]",
+   "463:mn, inner, arms, peak, desc = LINES[line]",
+   "557:json.dump({\"time\": now(), \"argv\": argv, \"cwd\": ROOT, \"modules\": {a: receipt_sha(a) for a in LINES[line][2]}},"
+  ],
+  "scripts/eng7_a04.py": [
+   "70:route, dtype = w.reg.LINES[line]"
+  ],
+  "scripts/eng7_a3.py": [
+   "154:route, dtype = w.reg.LINES[key]"
+  ],
+  "scripts/eng7_lines.py": [
+   "86:legacy = [k for k, (route, _) in px.LINES.items() if route in (\"legacy\", \"legacy-sink\")]",
+   "87:for key, (route, _) in px.LINES.items():",
+   "97:for key, (route, _) in px.LINES.items():"
+  ],
+  "scripts/eng7_step.py": [
+   "74:route, dtype = w.reg.LINES[key]",
+   "190:report = a02.visibility(w, w.reg.LINES[key][1], folder)"
+  ],
+  "scripts/eng8af1_gpu_step.py": [
+   "36:LINES = {\"gf4_F\": (\"F\", GF4), \"gf4_E\": (\"E\", GF4), \"ga45_F\": (\"F\", GA4 + GA4_REC + GA5),",
+   "93:arm, rows = LINES[line]"
+  ],
+  "scripts/eng8af1_host_proof.py": [
+   "29:exec(_STEP[_STEP.index(\"GF4 = (\"):_STEP.index(\"LINES = {\")], {}, _ROWS)"
+  ],
+  "scripts/eng8af2_gpu_step.py": [
+   "36:LINES = {\"gg4_G\": (\"G\", RG2 + GF4 + GA4 + GA4_REC + GA5), \"mut_mG5\": (\"mG5\", MUT_ROWS[\"mG5\"])}",
+   "89:arm, rows = LINES[line]"
+  ],
+  "scripts/eng8af2_host_proof.py": [
+   "30:exec(_STEP[_STEP.index(\"GF4 = (\"):_STEP.index(\"LINES = {\")], {}, _ROWS)"
+  ],
+  "scripts/eng8af3_gpu_step.py": [
+   "37:LINES = {\"gk0_G\": (\"G\", NTN + RG2), \"gk3_H\": (\"H\", NTN + RG2 + GF4 + GA4 + GA4_REC + GA5), \"mut_mK1\": (\"mK1\", NTN + RG2)}",
+   "92:arm, rows = LINES[line]"
+  ],
+  "scripts/eng8af3_host_proof.py": [
+   "36:exec(_STEP[_STEP.index(\"GF4 = (\"):_STEP.index(\"LINES = {\")], {}, _ROWS)"
+  ],
+  "scripts/eng8af4_gpu_step.py": [
+   "40:LINES = {\"gl0_H\": (\"H\", INPLACE), \"gl1v_G\": (\"G\", HIGH),",
+   "97:arm, rows = LINES[line]"
+  ],
+  "scripts/eng8af4_host_proof.py": [
+   "40:GF4, GA4, GA4_REC, GA5, RG2, NTN, INPLACE, HIGH, LINES = (",
+   "41:_ROWS[k] for k in (\"GF4\", \"GA4\", \"GA4_REC\", \"GA5\", \"RG2\", \"NTN\", \"INPLACE\", \"HIGH\", \"LINES\"))",
+   "187:plan = [(line, arm, r) for line, (arm, rows) in LINES.items() for r in rows]",
+   "386:gl3_rows = LINES[\"gl3_I\"][1]"
+  ],
+  "scripts/eng8af5_gpu_step.py": [
+   "29:LINES = {\"gm3_J\": (\"J\", NTN + INPLACE + HIGH)}",
+   "79:arm, rows = LINES[line]"
+  ],
+  "scripts/eng8af5_host_proof.py": [
+   "37:ROWS = _STEP[\"LINES\"][\"gm3_J\"][1]"
+  ],
+  "scripts/narrowf1_gpu_line.py": [
+   "156:\"(scripts/narrowf1_gpu_step.py LINES); otherwise VERDICT 'not run (R-8)', exit 3 (not a pass)\","
+  ],
+  "scripts/narrowf1_gpu_step.py": [
+   "33:LINES = {",
+   "49:LINES[f\"g4_{_arm}_{_k:02d}\"] = {\"arms\": [_arm], \"device_bytes\": 4 * GIB, \"suite\": True}",
+   "155:spec = LINES[line]"
+  ],
+  "scripts/narrowf1_host_proof.py": [
+   "22:LINES = {\"d1\": [\"B\", \"F\"], \"d6c\": [\"B\", \"F\"], \"d8c\": [\"B\", \"F\"], \"d10c\": [\"B\", \"F\"], \"d8a\": [\"B\", \"F\"],",
+   "39:for line, arms in LINES.items():"
+  ],
+  "scripts/narrowf2_gpu_line.py": [
+   "161:\"(scripts/narrowf2_gpu_step.py LINES); otherwise VERDICT 'not run (R-8)', exit 3 (not a pass)\","
+  ],
+  "scripts/narrowf2_gpu_step.py": [
+   "35:LINES = {",
+   "52:LINES[f\"g4_{_arm}_{_k:02d}\"] = {\"arms\": [_arm], \"device_bytes\": 4 * GIB, \"suite\": True}",
+   "158:spec = LINES[line]"
+  ],
+  "scripts/narrowf2_host_proof.py": [
+   "22:LINES = {\"d1\": [\"B\", \"G\"], \"d6c\": [\"B\", \"G\"], \"d8c\": [\"B\", \"G\"], \"d10c\": [\"B\", \"G\"], \"d8a\": [\"B\", \"G\"],",
+   "39:for line, arms in LINES.items():"
+  ],
+  "scripts/narrowf3_gpu_line.py": [
+   "180:\"(scripts/narrowf3_gpu_step.py LINES: n2 = 2 x 4 GiB + 64 MiB, the shared bulk/rank tensor and the \""
+  ],
+  "scripts/narrowf3_gpu_step.py": [
+   "25:LINES = {",
+   "32:LINES[f\"u4_U_{_k:02d}\"] = {\"arms\": [\"U\"], \"device_bytes\": 4 * GIB, \"suite\": True}",
+   "180:spec = LINES[line]"
+  ],
+  "scripts/narrowf3_host_proof.py": [
+   "14:LINES = {\"n2\": [\"G\", \"n2\"], \"cost_ab\": [\"B\", \"E\", \"G\", \"U\"], \"u_row0\": [\"G\", \"U\"], \"u_d12\": [\"G\", \"U\"]}",
+   "78:check = gl.case_check(list(LINES))",
+   "80:for line, arms in LINES.items():"
+  ],
+  "scripts/narrowi1_gpu_line.py": [
+   "140:\"(scripts/narrowi1_gpu_step.py LINES); otherwise VERDICT 'not run (R-8)', exit 3 (not a pass)\","
+  ],
+  "scripts/narrowi1_gpu_step.py": [
+   "29:LINES = {",
+   "43:LINES[f\"g4_{_arm}_{_k:02d}\"] = {\"arms\": [_arm], \"device_bytes\": 4 * GIB, \"suite\": True}",
+   "135:spec = LINES[line]"
+  ],
+  "scripts/narrowi1_host_proof.py": [
+   "19:LINES = {\"d1\": [\"B\", \"E\"], \"d6c\": [\"B\", \"E\"], \"d8c\": [\"B\", \"E\"], \"d10c\": [\"B\", \"E\"], \"d8a\": [\"B\", \"E\"],",
+   "35:for line, arms in LINES.items():"
+  ]
+ },
+ "want_uses": [
+  "tc_signal/tests/test_fix5_findings.py:277:_check_diag_lines:want = sum(d < callback_s for d in due)",
+  "tc_signal/tests/test_fix5_findings.py:278:_check_diag_lines:assert len(lines) == want, f'{len(lines)} diagnostic lines, {want} due before {callback_s} s\\n{stderr}'",
+  "tc_signal/tests/test_fix5_findings.py:282:_census:want = 0 if sleep_s < EXIT_DIAG_DEFAULT_S else 1 if sleep_s < 2 * EXIT_DIAG_DEFAULT_S else 2",
+  "tc_signal/tests/test_fix5_findings.py:283:_census:r, res = _run(_EXIT_SCRIPT, path, repr(sleep_s), str(want), env=env, timeout=SUBPROC_TIMEOUT)",
+  "tensor_cuda/tests/test_dlpack.py:1307:_check_diag_lines:want = sum(d < callback_s for d in due)",
+  "tensor_cuda/tests/test_dlpack.py:1308:_check_diag_lines:assert len(lines) == want, f\"{len(lines)} diagnostic lines, {want} due before {callback_s} s\\n{stderr}\"",
+  "tensor_cuda/tests/test_dlpack.py:1313:test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit:want = 0 if deleter_s < 5.0 else 1 if deleter_s < 10.0 else 2",
+  "tensor_cuda/tests/test_dlpack.py:1314:test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit:r, res = _run_n5(\"overrun\", repr(deleter_s), str(want))",
+  "tensor_cuda/tests/test_dlpack.py:1328:test_fix3_v301_admitted_release_finishes_before_finalization_ordinary_exit:assert after[\"shutdown_timeouts\"] == 1 and after[\"shutdown_diagnostics\"] == want, res"
+ ],
+ "findings_at_start": {
+  "F1 fix5": [
+   [
+    [
+     "5.4"
+    ],
+    10.8,
+    "failed, 1 diagnostic lines, 2 due before 10.8 s"
+   ],
+   [
+    [
+     "5.4",
+     "10.8"
+    ],
+    10.8,
+    "passed"
+   ],
+   [
+    [
+     "5.2"
+    ],
+    10.4,
+    "failed, 1 diagnostic lines, 2 due before 10.4 s"
+   ],
+   [
+    [
+     "5.2",
+     "10.4"
+    ],
+    10.4,
+    "passed"
+   ]
+  ],
+  "F1 dlpack": [
+   [
+    [
+     "5.4"
+    ],
+    10.8,
+    "failed, 1 diagnostic lines, 2 due before 10.8 s"
+   ],
+   [
+    [
+     "5.4",
+     "10.8"
+    ],
+    10.8,
+    "passed"
+   ],
+   [
+    [
+     "5.2"
+    ],
+    10.4,
+    "failed, 1 diagnostic lines, 2 due before 10.4 s"
+   ],
+   [
+    [
+     "5.2",
+     "10.4"
+    ],
+    10.4,
+    "passed"
+   ]
+  ],
+  "F2 at 5.0 s": {
+   "fix5_lines": "1",
+   "dlpack_lines": "1",
+   "helper_count": [
+    0
+   ]
+  },
+  "F2 at 10.0 s": {
+   "fix5_lines": "2",
+   "dlpack_lines": "2",
+   "helper_count": [
+    1
+   ]
+  },
+  "F2 at 20.01 s": {
+   "fix5_lines": "2",
+   "dlpack_lines": "2",
+   "helper_count": [
+    3
+   ]
+  },
+  "F2 at 45.0 s": {
+   "fix5_lines": "2",
+   "dlpack_lines": "2",
+   "helper_count": [
+    4
+   ]
+  },
+  "F3 linked artifacts": [
+   "outside.bin"
+  ],
+  "F3 linked artifacts/eng1": [
+   "outside.bin"
+  ]
+ },
+ "l124": {
+  "receipt": "L124_CENSUS.txt",
+  "counts": {
+   "tc_signal/tests/test_fix5_findings.py": 24,
+   "tensor_cuda/tests/test_dlpack.py": 51,
+   "tensor_cuda/tests/test_eng1.py": 2
+  }
+ },
+ "cuda_visible_devices": [
+  "tc_signal/tests/test_fix5_findings.py:330:r, res = _census('immediate_nogpu', 0.0, env=_env(CUDA_VISIBLE_DEVICES=''))",
+  "tensor_cuda/tests/test_dlpack.py:1743:# CUDA_VISIBLE_DEVICES=\"\" makes cudaGetDevice fail (cudaErrorNoDevice). 62c8d9f: cur stayed 0, the device-0",
+  "tensor_cuda/tests/test_dlpack.py:1747:timeout=_SUBPROC_TIMEOUT, env=_subproc_env(CUDA_VISIBLE_DEVICES=\"\"))"
+ ],
+ "load": [
+  38.67431640625,
+  35.19482421875,
+  35.076171875
+ ]
+}
