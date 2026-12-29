@@ -1,0 +1,75 @@
+{
+ "archive_sha256": "550a7e7b4e0ecea886a98a00b8393313651ac27ae851433c502138fbe9992840",
+ "cmd": [
+  "git",
+  "--no-optional-locks",
+  "archive",
+  "--format=tar",
+  "-o",
+  "/mnt/ForgeRealm/tmp/carryprom/prom/tmppws48r42/tree.tar",
+  "a6bfe680d15c7478d91d58a34dbef4c0c88ecc2f"
+ ],
+ "destination": "/mnt/ForgeRealm/tmp/carryprom/prom/tip",
+ "engine_sha": "f839953f84cc505a394ca8c8e2b12e3a06ba817ad820edc4283a7851fb73739d",
+ "overlay": {
+  "docs/APA.md": {
+   "after": "0c1c6170d6c80d17c565dca05441856632b26f13af54b64949827cbf9e5c1a7e",
+   "before": "4ccee26e797f38a6e0ae333a5e8be233593a3aeb8c98da40a326a46b85fb97d6",
+   "edits": [
+    {
+     "after": "  - For the same carry rule, packed prefill and decode agree on bulk scores and refine decisions.\n    Their outputs agree within tolerance and can differ in rounding.\n- **Carry** (`TC_APA_SP_CARRY`) controls the running maximum used for refinement.\n  - With packed keys, unset, empty or `partition` resets the maximum every 2,048 keys in both prefill and\n    decode. This is the default.\n  - `row` carries the maximum across the whole row in both phases. `split` restores the previous packed\n    default, with whole-row prefill and partitioned decode. The rules agree through 2,048 visible keys.\n  - Dense storage keeps whole-row prefill and partitioned decode with the selector unset, empty or\n    `split`. It rejects `row` and `partition`.",
+     "before": "  - Its bulk scores and refine decisions equal packed decode's with `carry=\"row\"`. The public decode's partition\n    carry gives the same decisions for S \u2264 2048.\n  - Its outputs match packed decode within tolerance, not bit for bit.",
+     "line": 126
+    }
+   ]
+  },
+  "tensor_cuda/tensor_cuda/apa_packed.py": {
+   "after": "873f9d366a34be74c149d7ac2dc7877dc4cd44e8d55eb1cf0f2415d14d817e61",
+   "before": "047c285a52a6ff7b7e5f9205bc71dde946d16affcef9d04f6a4b7a924021d439",
+   "edits": [
+    {
+     "after": "    # Project-Tensor CARRY-I1 selector, AB2 C default (2026). Thinking Machines Lab (2025), batch invariance. Unverified \u2014 lead to check.",
+     "before": "    # CARRY-I1. Thinking Machines Lab (2025), batch-invariant kernels. unverified \u2014 lead to check.",
+     "line": 508
+    },
+    {
+     "after": "os.environ.get(\"TC_APA_SP_CARRY\") or \"partition\"",
+     "before": "os.environ.get(\"TC_APA_SP_CARRY\") or \"split\"",
+     "line": 509
+    }
+   ]
+  },
+  "tensor_cuda/tests/test_apa_p1d_policy.py": {
+   "after": "5bc63c75c7c7b0843514f90fca2d0f464c2a4a6049705f04bd6ee372c66adbeb",
+   "before": "3ca1fb3cd22a2cac7070cebfe0e01055d11af1d06b6f799a333126e4fb8932ac",
+   "edits": [
+    {
+     "after": "args[6] is True and kwargs == {\"fmt\": \"tq4\", \"carry\": \"partition\"}",
+     "before": "args[6] is True and kwargs == {\"fmt\": \"tq4\"}",
+     "line": 594
+    },
+    {
+     "after": "spq_packed_prefill_tq4_partition",
+     "before": "spq_packed_prefill_tq4_row",
+     "line": 598
+    }
+   ]
+  },
+  "tensor_cuda/tests/test_carry_i1_dispatch.py": {
+   "after": "19e871d11328441473c138a4fa1ec9ee7b62588a8beeae3640b51e5da1d5c531",
+   "before": "e765bfefb136f66e4ebbf86cb9107c2ae36bfbced174d261ca46fa6595256279",
+   "edits": [
+    {
+     "after": "mode = \"partition\" if value in (None, \"\", \"partition\") else \"row\"",
+     "before": "mode = \"partition\" if value == \"partition\" else \"row\"",
+     "line": 105
+    }
+   ]
+  },
+  "tensor_cuda/tests/test_carry_prom_default.py": {
+   "after": "9285131dfb4b2c32e8220c054cf8803cc99e753a1bc4c3fe2199bbaf648a8efa",
+   "before": null
+  }
+ },
+ "tip": "a6bfe680d15c7478d91d58a34dbef4c0c88ecc2f"
+}

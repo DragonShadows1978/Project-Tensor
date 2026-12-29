@@ -102,7 +102,7 @@ def test_dispatch(monkeypatch, tmp_path, storage, index, length):
         backend = "spq4_packed_r2_tq4_" + mode
         assert result == ("packed_out", "packed_mask")
     else:
-        mode = "partition" if value == "partition" else "row"
+        mode = "partition" if value in (None, "", "partition") else "row"
         entry = "packed_prefill"
         kwargs = dict(fmt="tq4", carry="partition") if mode == "partition" else dict(fmt="tq4")
         backend = "spq_packed_prefill_tq4_" + mode

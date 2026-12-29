@@ -505,8 +505,8 @@ def packed_attention(q, k, kq, v, scale, epsilon, *, bulk_bits, margins,
     from .apa_sp2 import RegisteredMargins
     if os.environ.get("TC_APA_SP") != "1":
         raise RuntimeError("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)")
-    # CARRY-I1. Thinking Machines Lab (2025), batch-invariant kernels. unverified — lead to check.
-    carry = os.environ.get("TC_APA_SP_CARRY") or "split"
+    # Project-Tensor CARRY-I1 selector, AB2 C default (2026). Thinking Machines Lab (2025), batch invariance. Unverified — lead to check.
+    carry = os.environ.get("TC_APA_SP_CARRY") or "partition"
     if carry not in ("split", "row", "partition"):
         raise ValueError("TC_APA_SP_CARRY must be 'split', 'row' or 'partition'")
     if isinstance(margins, RegisteredMargins):
