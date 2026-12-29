@@ -141,7 +141,6 @@ def packed_ineligible_reason(k, bulk_bits):
         reason = "this build has no packed backend (TC_APA_PACKED off)"
     else:
         return None
-    _check_dense_carry()
     return reason
 
 

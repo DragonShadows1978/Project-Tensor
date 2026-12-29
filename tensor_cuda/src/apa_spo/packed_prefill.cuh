@@ -2,9 +2,8 @@
 // APA-P1-PF2: prefill (L >= 1, served for L > 1) on packed SP keys, route (a-S)
 // of the P1-PF design (artifacts/apa_p1pf/DESIGN.md section 2.1, in
 // tensor_fork_apa_wt_p1pf). Lead rulings 2026-11-16: R-E is replaced by this
-// route; carry = the whole-row running maximum (the dense prefill rule,
-// kernels.cu apa_selective_sp_kernel); the pinned packed margin table applies
-// unchanged; no key-shaped transient.
+// route. The caller selects row or partition carry. The pinned packed margin
+// table applies unchanged; no key-shaped transient.
 //
 // Structure: apa_selective_sp_kernel (kernels.cu, the dense SP prefill kernel),
 // one warp per query row, keys visited in ascending order. One substitution:
