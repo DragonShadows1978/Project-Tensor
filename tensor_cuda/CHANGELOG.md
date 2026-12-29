@@ -638,3 +638,50 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
   `test_eng1.py` records the first symbolic link on the path from the outer root to the target and does not walk past it
   (R-I3, REV3 F3). New `test_eng10f4_rows.py` holds the boundary, count-rule and `f4` verdict rows. F4 suite export,
   eight staged GPU lines and the `f4` verdict; the F3 plan is superseded. Reviewed clean by ENG10-REV4 (`76ce29663`).
+
+## 2026-12-26 — CARRY-I1 (orders/CARRY_I1_ARMS.md), commit: e62ecccde
+- Opt-in `TC_APA_SP_CARRY` selector on public packed SP attention (`apa_packed.packed_attention`), read and checked
+  after the `TC_APA_SP` gate on every call: `row` carries the refinement running maximum across the whole row in
+  prefill and decode (decode backend `spq4_packed_r2_tq4_row`); `partition` resets it every 2,048 keys in both phases
+  (prefill backend `spq_packed_prefill_tq4_partition`); unset, empty or `split` kept the shipped convention at this
+  round (whole-row prefill, partitioned decode). Other values are refused before device work.
+- `_spo2.packed_prefill` takes `carry="row"|"partition"` (keyword, default `"row"`); with `partition` the kernel resets
+  only the bulk running maximum at each 2,048-key boundary (`packed_prefill.cuh`). Margin table, delta rule and output
+  layout unchanged.
+- Why: register row PX1-SP-CARRY. Under the shipped convention the refined set at the same absolute query depended on
+  how a prompt was split into calls, because prefill and decode carried the maximum differently (CARRY-S0 survey,
+  `165fa419c`). Both length-invariant arms were built so a sealed A/B could choose.
+- Round 1 was RED on one item: the cached dense route ran with a set selector instead of refusing (fixed in
+  CARRY-I1-F1). CPU rule oracle, four builds and 18 K3 cases passed.
+
+## 2026-12-26 — CARRY-I1-F1 (orders/CARRY_I1_F1_DENSE_GUARD.md), commit: 475f88fb5
+- Dense storage refuses `TC_APA_SP_CARRY` values other than unset, empty or `split` with `ValueError` before any
+  native call: in `resolve_storage` when dense is chosen, and in `apa_selective_attention_sp` on dense `kq` (ruling
+  R-F1; CARRY-I1 R-C1: a carry arm never runs on dense keys silently). Unset-selector dense and packed routes
+  unchanged; raw natives, D1, the session and the EB entries out of scope (R-C5).
+- GPU: 21 of 21 lines passed (receipts on the fork's carry-i1 branch, `8b1df890d`).
+
+## 2026-12-28 — CARRY-PROM (orders/CARRY_PROM_DEFAULT.md), commit: 4b687ad7a
+- Partition carry is the packed SP default: with `TC_APA_SP_CARRY` unset or empty, packed prefill and decode reset the
+  running maximum every 2,048 keys (`apa_packed.py`, the fallback changes from `split` to `partition`). Explicit
+  `split` gives the previous packed behaviour; explicit `row` and `partition` and the dense rule are unchanged. No
+  kernel, binding, margin, table or signature change.
+- Why: CARRY-AB2 sealed outcome C (fork branch carry-ab, `fb7e4a75e`): partition clears the quality bar in all four
+  cells (KL 1.23, 1.18, 1.02 and 1.00 times the flash noise floor; bar 1.5; the old convention scored 1.75 in one
+  cell) and the speed bar in all 12 timed cells (upper 95% bound of C/A at most 1.046; bar 1.05). Output is the same
+  whether a prompt is split or not.
+- Tests that pinned the old default above 2,048 keys now name `split` or compare with the partition reference
+  (`test_carry_i1_dispatch.py`, `test_apa_p1d_policy.py`); new `test_carry_prom_default.py`. docs/APA.md states the
+  default and the explicit values. Existing suites: 3,651 IDs, 0 outcome differences against production `0b9486150`.
+
+## 2026-12-29 — CARRY-PROM-F1 (orders/CARRY_PROM_F1_FIX.md), commit: e839cea10
+- `packed_ineligible_reason` only reports; the dense carry check runs where dense storage is chosen (explicit dense or
+  the dense fallback), so an explicit packed request on ineligible keys gets its ineligibility error (CARRY-PROM-REV1
+  F01, ruling R-F1).
+- The dense path checks `TC_APA_SP` first, then the dense carry, then the packed-table mismatch, then its existing
+  validation, as the packed path does (REV1 F02, R-F2). The `packed_prefill.cuh` header states the caller-chosen carry
+  (REV1 F03, comment only). New `test_carry_prom_f1.py` (14 cases, 7 failed on the pre-fix code). Reviewed clean by
+  CARRY-PROM-REV2 (`b4f3336fc`).
+- GPU (lead, module `4a839892`, receipts `85c2ac0b3`): 228 of 228 identity cases with the default route equal to
+  explicit partition (684 comparisons, 0 differences); APA_DS1 105/105; APA_P1_PF2 199 passed, 6 skipped by design;
+  ENG10 parity suites at ENG10's counts.
