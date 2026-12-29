@@ -1,0 +1,2363 @@
+{
+  "order": "CARRY-S0",
+  "issue": "PX1-SP-CARRY",
+  "as_of": "2026-12-26",
+  "baseline": "0e3fecfe06e9e2a770e618205f5653c16f19ee16",
+  "dispatch": "ec2fa4cfb2d6bd1f9684c0d896855133c78aa418",
+  "evidence": "source trace and static grep, no execution of engine",
+  "conventions": {
+    "P": "max over [2048 floor(j/2048), j]",
+    "R": "max over [0,j]",
+    "P*": "partition default with row selectable",
+    "G": "query heads per KV head",
+    "cap": "max(D,VD)",
+    "decision": "valid key, bulk >= inclusive prefix minus delta, per query head",
+    "activation": "TC_APA_SP=1 for experimental attention. The opt-in session has its own profile. TC_APA_PACKED build default ON, tensor_cuda/CMakeLists.txt:78–81.",
+    "aliases": "Native bindings and tests/docs anchor aliases. tensor_cuda/tests/test_apa_p1f1_cpu.py:118–177,243–271,303–304 and artifacts/apa_p1d/REPORT.md:75–82. Package initializer withheld by filter."
+  },
+  "sites": [
+    {
+      "id": "public",
+      "site": "Quantize → public SP",
+      "location": "apa_sp2.py:61,82–148 / apa_packed.py:47–55,99–131",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_sp2.py",
+          "start": 61,
+          "end": 61
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_sp2.py",
+          "start": 82,
+          "end": 148
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 47,
+          "end": 55
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 99,
+          "end": 131
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "by Kq",
+      "default_route": "SP off. Eligible 4-bit defaults packed",
+      "entry": [
+        "quantize_sp2_keys",
+        "apa_selective_attention_sp"
+      ],
+      "delta_source": "Public",
+      "consumers_reaching_it": [],
+      "note": "Argument, then TC_APA_SP_STORAGE, then packed. Registered FP32 D64/128. Explicit packed ineligible refuses. Implicit ineligible can use dense with its own margins. TC_APA_SP=1 gates attention."
+    },
+    {
+      "id": "pdec",
+      "site": "Packed L=1 → packed_run",
+      "location": "apa_packed.py:521–525,547–551",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 521,
+          "end": 525
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 547,
+          "end": 551
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "P forced",
+      "default_route": "yes, ordered r2",
+      "entry": [
+        "apa_selective_attention_sp",
+        "packed_attention"
+      ],
+      "delta_source": "packed",
+      "consumers_reaching_it": [],
+      "note": "Explicit carry and gqa_path. The backend constant also labels quantization at apa_sp2.py:95."
+    },
+    {
+      "id": "ppref",
+      "site": "Packed L>1 → packed_prefill",
+      "location": "apa_packed.py:494–502,526–546",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 494,
+          "end": 502
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+          "start": 526,
+          "end": 546
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "R",
+      "default_route": "yes, TQ4",
+      "entry": [
+        "apa_selective_attention_sp",
+        "packed_attention"
+      ],
+      "delta_source": "packed",
+      "consumers_reaching_it": [],
+      "note": "No carry argument. Native kernel owns inclusive row state. Backend text includes row."
+    },
+    {
+      "id": "ppmask",
+      "site": "PF2 prefill mask",
+      "location": "packed_prefill.cuh:55,83–85,132–133,240",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_prefill.cuh",
+          "start": 55,
+          "end": 55
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_prefill.cuh",
+          "start": 83,
+          "end": 85
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_prefill.cuh",
+          "start": 132,
+          "end": 133
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_prefill.cuh",
+          "start": 240,
+          "end": 240
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/packed_prefill.cuh:133",
+      "carry": "R",
+      "default_route": "yes via packed_prefill",
+      "entry": [
+        "_spo2.packed_prefill",
+        "apa_p1pf2_packed_prefill",
+        "apa_spq_prefill_run",
+        "spq_pf::prefill"
+      ],
+      "delta_source": "packed or direct",
+      "consumers_reaching_it": [],
+      "note": "Bottom-right causal stop S-L+i+1 or S. The raw entry also accepts L=1. Same score order as ordered packed decode. D64 sequential iff G=4 or 8 or cap<=64."
+    },
+    {
+      "id": "dense",
+      "site": "Dense SP / SP epsilon",
+      "location": "bindings.cpp:2453–2490 / apa_sp2.cuh:3–21 / kernels.cu:9835–9897",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 2453,
+          "end": 2490
+        },
+        {
+          "file": "tensor_cuda/src/apa_sp2.cuh",
+          "start": 3,
+          "end": 21
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "start": 9835,
+          "end": 9897
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "P / R",
+      "default_route": "dense only, L=1 / L>1",
+      "entry": [
+        "_C.apa_selective_attention_sp",
+        "_C.apa_selective_attention_sp_epsilon",
+        "tc::apa_selective_attention_sp",
+        "tc::apa_selective_attention_sp_epsilon"
+      ],
+      "delta_source": "dense or direct",
+      "consumers_reaching_it": [],
+      "note": "Dense Kq, direct delta or epsilon and e_q. The registered high-level dense wrapper is apa_sp2.py:136–148."
+    },
+    {
+      "id": "ddec",
+      "site": "Dense split-K mask",
+      "location": "apa_sp1_1.cuh:16,37,56–73,149–183 / kernels.cu:2618,3006–3010",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_sp1_1.cuh",
+          "start": 16,
+          "end": 16
+        },
+        {
+          "file": "tensor_cuda/src/apa_sp1_1.cuh",
+          "start": 37,
+          "end": 37
+        },
+        {
+          "file": "tensor_cuda/src/apa_sp1_1.cuh",
+          "start": 56,
+          "end": 73
+        },
+        {
+          "file": "tensor_cuda/src/apa_sp1_1.cuh",
+          "start": 149,
+          "end": 183
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "start": 2618,
+          "end": 2618
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "start": 3006,
+          "end": 3010
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_sp1_1.cuh:73",
+      "carry": "P",
+      "default_route": "dense L=1",
+      "entry": [
+        "apa_selective_attention_sp",
+        "apa_selective_sp_splitk_dispatch",
+        "apa_selective_sp_splitk_kernel"
+      ],
+      "delta_source": "dense or direct",
+      "consumers_reaching_it": [],
+      "note": "A CTA starts at the absolute partition boundary. Carries across all tiles within its partition. Sequential when cap<=64, otherwise warp."
+    },
+    {
+      "id": "dpref",
+      "site": "Dense prefill mask",
+      "location": "kernels.cu:9752–9784,9875–9884",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "start": 9752,
+          "end": 9784
+        },
+        {
+          "file": "tensor_cuda/src/kernels.cu",
+          "start": 9875,
+          "end": 9884
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/kernels.cu:9784",
+      "carry": "R",
+      "default_route": "dense L>1",
+      "entry": [
+        "apa_selective_attention_sp",
+        "apa_selective_sp_kernel"
+      ],
+      "delta_source": "dense or direct",
+      "consumers_reaching_it": [],
+      "note": "Uses warp dots even at D64. All dense rows use the same prefix convention here."
+    },
+    {
+      "id": "bindings",
+      "site": "_spo2.run / packed_run / packed_prefill",
+      "location": "bindings.cpp:3076–3083,3098–3106,3117–3125",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3076,
+          "end": 3083
+        },
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3098,
+          "end": 3106
+        },
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3117,
+          "end": 3125
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "P* / P* / R",
+      "default_route": "binding defaults",
+      "entry": [
+        "_spo2.run",
+        "_spo2.packed_run",
+        "_spo2.packed_prefill"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "D1 ordered, packed r2 by default. Packed prefill has no carry switch. Public packed uses the latter two bindings. Dump is diagnostic."
+    },
+    {
+      "id": "bridge",
+      "site": "D1 and r2 → core",
+      "location": "packed_launcher.cuh:132–134,363–373 / spq4.cuh:461–473",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+          "start": 132,
+          "end": 134
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/packed_launcher.cuh",
+          "start": 363,
+          "end": 373
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/spq4.cuh",
+          "start": 461,
+          "end": 473
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "forward",
+      "default_route": "yes for r2",
+      "entry": [
+        "apa_spo2_run",
+        "apa_spq1_run",
+        "apa_spq4_run",
+        "_C.apa_selective_attention_sp_d1",
+        "_C.apa_selective_attention_sp_d1_packed",
+        "_apa_spq4_entry",
+        "apa_spq1_dump",
+        "apa_spo2_dump"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "The native signatures take carry. Packed r2 supplies ordered dots. MHA with gqa_path=tc falls back to r2."
+    },
+    {
+      "id": "pk",
+      "site": "Core layout and dispatch",
+      "location": "launcher.cuh:150–158,213–221,253–254,282–327",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 150,
+          "end": 158
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 213,
+          "end": 221
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 253,
+          "end": 254
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 282,
+          "end": 327
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "P* or R",
+      "default_route": "r2 and raw D1",
+      "entry": [
+        "apa_spq1_core",
+        "apa_spq1_core_check"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "P uses 2048, R uses 256 ceil(S/256). Nonbaseline parts remain one per 256-key chunk. Baseline requires P ordered. FP32 always ordered."
+    },
+    {
+      "id": "par",
+      "site": "Parallel ordered mask",
+      "location": "parallel.cuh:14,90–106",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/parallel.cuh",
+          "start": 14,
+          "end": 14
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/parallel.cuh",
+          "start": 90,
+          "end": 106
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/parallel.cuh:102",
+      "carry": "P* or R",
+      "default_route": "G>1 or (cap≤64 and S>2048)",
+      "entry": [
+        "_spo2.packed_run",
+        "_spo2.run",
+        "spo4::select_kernel"
+      ],
+      "delta_source": "packed or direct",
+      "consumers_reaching_it": [],
+      "note": "All measured GQA shapes. Reads prior chunk maxima per query head from its PK-aligned start, then includes the current key."
+    },
+    {
+      "id": "d1",
+      "site": "D1 ordered mask",
+      "location": "d1.cuh:18,113–139",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/d1.cuh",
+          "start": 18,
+          "end": 18
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/d1.cuh",
+          "start": 113,
+          "end": 139
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/d1.cuh:130",
+      "carry": "P* or R",
+      "default_route": "other ordered shapes",
+      "entry": [
+        "_spo2.packed_run",
+        "_spo2.run",
+        "spo2::select_kernel"
+      ],
+      "delta_source": "packed or direct",
+      "consumers_reaching_it": [],
+      "note": "G=1 and either warp cooperative or S<=2048. Same carry law."
+    },
+    {
+      "id": "tensor",
+      "site": "D1 tensor mask",
+      "location": "tensor.cuh:14,88–100 / launcher.cuh:285–298",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/tensor.cuh",
+          "start": 14,
+          "end": 14
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/tensor.cuh",
+          "start": 88,
+          "end": 100
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 285,
+          "end": 298
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/tensor.cuh:96",
+      "carry": "P* or R",
+      "default_route": "opt-in 16-bit tensor dots",
+      "entry": [
+        "_spo2.run",
+        "spo5::select_kernel"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "Private non-packed dots=tensor only."
+    },
+    {
+      "id": "dump",
+      "site": "Baseline dump mask",
+      "location": "baseline_dump.cuh:39,60–77 / launcher.cuh:152,253–254",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/baseline_dump.cuh",
+          "start": 39,
+          "end": 39
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/baseline_dump.cuh",
+          "start": 60,
+          "end": 77
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 152,
+          "end": 152
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/launcher.cuh",
+          "start": 253,
+          "end": 254
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/baseline_dump.cuh:77",
+      "carry": "P only",
+      "default_route": "baseline=True only",
+      "entry": [
+        "_spo2.run",
+        "apa_spo2_baseline_dump_kernel",
+        "apa_spo2_dump"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "Fixed partition comparison path. Rejects row or tensor request."
+    },
+    {
+      "id": "tc",
+      "site": "SPQ4 grouped mask",
+      "location": "spq4.cuh:177–212,395–398,428 / spq6.cuh:246–247,287",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/spq4.cuh",
+          "start": 177,
+          "end": 212
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/spq4.cuh",
+          "start": 395,
+          "end": 398
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/spq4.cuh",
+          "start": 428,
+          "end": 428
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/spq6.cuh",
+          "start": 246,
+          "end": 247
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/spq6.cuh",
+          "start": 287,
+          "end": 287
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/spq4.cuh:197",
+      "carry": "P* or R",
+      "default_route": "tc opt-in, EB2b, EB3 variant 2",
+      "entry": [
+        "_spo2.packed_run",
+        "apa_spq4_tc",
+        "apa_spq6_tq4_tc",
+        "spq4::select_pv",
+        "apa_eb2b_run",
+        "apa_eb3_run"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "BF16 grouped TC path, INT4 or TQ4. Also used by EB2b and EB3 ablation variant 2. Per-query select precedes union gather."
+    },
+    {
+      "id": "eb2",
+      "site": "EB2b → SPQ4",
+      "location": "bindings.cpp:3139–3145 / eb2b.cuh:148–156,179–191,221",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3139,
+          "end": 3145
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb2b.cuh",
+          "start": 148,
+          "end": 156
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb2b.cuh",
+          "start": 179,
+          "end": 191
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb2b.cuh",
+          "start": 221,
+          "end": 221
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "explicit P or R",
+      "default_route": "opt-in, both args required",
+      "entry": [
+        "apa_eb2b",
+        "_spo2.eb2b_run",
+        "apa_eb2b_run"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "Calls mixed select_pv. No hard-wired row or 8.1 default."
+    },
+    {
+      "id": "eb3",
+      "site": "EB3 compact / pitched mask",
+      "location": "bindings.cpp:3151–3166 / eb3.cuh:454–470,901–912,993–996,1098,1124–1129",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3151,
+          "end": 3166
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 454,
+          "end": 470
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 901,
+          "end": 912
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 993,
+          "end": 996
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 1098,
+          "end": 1098
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 1124,
+          "end": 1129
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/eb3.cuh:467",
+      "carry": "P* or R",
+      "default_route": "opt-in, v0. Session R",
+      "entry": [
+        "apa_eb3",
+        "_spo2.eb3_run",
+        "_spo2.eb3_run_pitched",
+        "apa_eb3_run",
+        "apa_eb3_run_pitched",
+        "eb3::select_pv",
+        "apa_eb3_pitched"
+      ],
+      "delta_source": "direct or session",
+      "consumers_reaching_it": [],
+      "note": "Variant 0 and tuned selectors. Variant 2 with sel=0 uses SPQ4. Variant 6 uses the baseline-footprint instantiation. Pitched uses visible S."
+    },
+    {
+      "id": "eb4",
+      "site": "EB4 compact / pitched mask",
+      "location": "bindings.cpp:3197–3214 / eb4.cuh:378–390,748–751,830–831,857–864",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3197,
+          "end": 3214
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 378,
+          "end": 390
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 748,
+          "end": 751
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 830,
+          "end": 831
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 857,
+          "end": 864
+        }
+      ],
+      "kind": "decision",
+      "decision": "tensor_cuda/src/apa_spo/eb4.cuh:388",
+      "carry": "P* or R",
+      "default_route": "opt-in",
+      "entry": [
+        "apa_eb4",
+        "_spo2.eb4_run",
+        "_spo2.eb4_run_pitched",
+        "apa_eb4_run",
+        "apa_eb4_run_pitched",
+        "eb4::select_mixed",
+        "apa_eb4_pitched"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "Per-query inclusion criterion, independently of V precision."
+    },
+    {
+      "id": "vprec",
+      "site": "EB2b / EB4 V block ranks",
+      "location": "eb2b.cuh:49–92 / eb4.cuh:182–205,227–262,297–352",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/apa_spo/eb2b.cuh",
+          "start": 49,
+          "end": 92
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 182,
+          "end": 205
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 227,
+          "end": 262
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb4.cuh",
+          "start": 297,
+          "end": 352
+        }
+      ],
+      "kind": "separate",
+      "decision": null,
+      "carry": "neither",
+      "default_route": "mixed V only",
+      "entry": [
+        "eb2b::choose",
+        "eb4::select_mixed",
+        "apa_eb4_run"
+      ],
+      "delta_source": "none",
+      "consumers_reaching_it": [],
+      "note": "64-key blocks. Maximum normalized final bulk mass over query heads per KV group. Descending mass and ascending id, ceil(fraction*NB) BF16 or forced BF16, INT8 elsewhere. Outside SP model. EB4 default computes ranks inside select (CHOOSE_SITE=1), alternative in last bulk CTA."
+    },
+    {
+      "id": "session",
+      "site": "ApaDecodeSession.decode",
+      "location": "apa_decode_session.py:35–73,163–177 / bindings.cpp:3182–3190 / eb3.cuh:1173–1181",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_decode_session.py",
+          "start": 35,
+          "end": 73
+        },
+        {
+          "file": "tensor_cuda/tensor_cuda/apa_decode_session.py",
+          "start": 163,
+          "end": 177
+        },
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3182,
+          "end": 3190
+        },
+        {
+          "file": "tensor_cuda/src/apa_spo/eb3.cuh",
+          "start": 1173,
+          "end": 1181
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "R forced",
+      "default_route": "session only",
+      "entry": [
+        "ApaDecodeSession.decode",
+        "_spo2._session_decode",
+        "apa_session_decode"
+      ],
+      "delta_source": "session",
+      "consumers_reaching_it": [],
+      "note": "Pitched committed length, EB3 v0 BF16 D128. No public packed call. Session flag bypasses the experimental gate at eb3.cuh:926–928."
+    },
+    {
+      "id": "hooks",
+      "site": "_p1_test_run and pitched",
+      "location": "bindings.cpp:3035–3064",
+      "file_lines": [
+        {
+          "file": "tensor_cuda/src/bindings.cpp",
+          "start": 3035,
+          "end": 3064
+        }
+      ],
+      "kind": "dispatch",
+      "decision": null,
+      "carry": "R forced",
+      "default_route": "test hooks only",
+      "entry": [
+        "_p1_test_run",
+        "_p1_test_run_pitched"
+      ],
+      "delta_source": "direct",
+      "consumers_reaching_it": [],
+      "note": "Mixed branches to EB4, otherwise EB3. Compile-time hooks only."
+    }
+  ],
+  "n_decisions": 10,
+  "consumer_search": {
+    "method": "Static case-insensitive name search including hidden and ignored source/config. Names first. No symlink following. See ENVIRONMENT.txt and COMMANDS.jsonl batches 29–31, 52–54, 59. Live excludes artifacts and WorkTree. No conclusion about dynamic dispatch or external programs.",
+    "safety": "No body opened if file excluded or per-file filter hits. Extension supplement covers live text outside source/config globs with exclusions in command 59.",
+    "all_sites": "Consumers are live callers in these three roots. Empty lists mean none found.",
+    "per_root": [
+      {
+        "root": "/mnt/ForgeRealm/Project-Voice/engine",
+        "scope_files": 142,
+        "live_files": 142,
+        "sp_files": [],
+        "broad_false_positives": [
+          "tensor_requests/p1t_tests/adapters/mutants/t1_copy_not_alias.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t1_owner_dropped.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t1_release_without_drain.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t1_stream_ignored.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t2_dilation_ignored.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t2_fp16_accumulate_seq.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t2_fp16_partial_sums.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t3_groups_forced_1.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t3_nondeterministic_order.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t3_output_padding_dropped.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_bias_half_dropped.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_ignore_initial_states.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_known_blind_spot_fast_exp.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_nm_bf16_h.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_nm_fp16_hc.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_nm_tf32_gemm.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_reverse_not_reversed.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t4_torch_gate_order.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t5_fp16_composed_layernorm.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t5_unbiased_variance.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t5_wrong_axis.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t6_linear_upsample.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t6_replicate_pad.py",
+          "tensor_requests/p1t_tests/adapters/mutants/t6_roundf.py",
+          "tensor_requests/p1t_tests/run_m1.py"
+        ],
+        "evidence": "Unrelated test words containing spot. No live SP caller."
+      },
+      {
+        "root": "/mnt/ForgeRealm/GRAPA-Native-LLM",
+        "scope_files": 59591,
+        "live_files": 345,
+        "sp_files": [],
+        "broad_false_positives": [
+          "WorkTree/grapa_wt_cpufwd/tests/unitcensus/test_unitcensus_classify.py",
+          "WorkTree/grapa_wt_unitcensus/tests/unitcensus/test_unitcensus_classify.py",
+          "WorkTree/grapa_wt_unitprobe/tests/unitcensus/test_unitcensus_classify.py",
+          "WorkTree/grapa_wt_unitword/tests/unitcensus/test_unitcensus_classify.py"
+        ],
+        "archive_files": [
+          "WorkTree/grapa_wt_cc100/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc46/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc58/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc59/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc61/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc67/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc68/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc69/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc70/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc71/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc72/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc73/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc74/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc75/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc76/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc77/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc78/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc79/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc80/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc82/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc84/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc85/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc86/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc87/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc88/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc89/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc90/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc91/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc92/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc93/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc94/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc95/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc96/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc97/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cc99/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_corpusv4/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_cpufwd/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_dashcam/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_graft/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_nm1a/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_pa2/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_pilotv4/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_run8/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_run8cap2/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_run8turn/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_run9/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_tokv4/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_unitcensus/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_unitprobe/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_unitswap/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "WorkTree/grapa_wt_unitword/artifacts/bp_census_1/engine_patch/src/bindings.cpp",
+          "artifacts/bp_census_1/engine_patch/src/bindings.cpp"
+        ],
+        "archive_bindings": ":665–716, dense symbols :667,675,690,696. Engine adapters, no consumer.",
+        "generic": [
+          "grapa/attention.py:54,71,76,156,162",
+          "grapa/attention_mla.py:127,131",
+          "grapa/codebooks.py:80"
+        ]
+      },
+      {
+        "root": "/mnt/ForgeRealm/GraftRepository/core",
+        "scope_files": 32,
+        "live_files": 32,
+        "sp_files": [],
+        "broad_false_positives": [],
+        "generic": [
+          "deepseek_v2_lite_tc.py:474",
+          "minicpm3_tc.py:295",
+          "mistral7b_tc.py:283,298,475,485",
+          "gemma4_tc.py:591,596,609,676,682,712",
+          "gpt_oss20b_tc.py:492,744,760",
+          "qwen35_tc.py:382–386"
+        ]
+      }
+    ],
+    "partition_default_callers": [],
+    "terms": [
+      "scopes=(--hidden --no-ignore -g '!**/.git/**' -g '!**/tc_signal/**' -g '!**/tensor_cuda/tests/support/**' -g '!**/tests/support/**' -g '!**/__pycache__/**')",
+      "codefiles=(-g '*.{py,pyi,pyx,ipynb,cpp,cc,cxx,c,cu,cuh,h,hpp,sh,bash,rs,js,ts,go,java,swift,cs,zig,lua,kt,pxd,mm,m,rb,scala,clj,ps1,cmake,toml,yml,yaml}')",
+      "SPREG='apa_selective_attention_sp|quantize_sp2_keys|apa_sp([12oq]|_d)|apa_eb[234]|apa_session_decode|_spo2|_tensor_cuda_spo2|apa_packed|packed_attention|packed_prefill|packed_run|PackedSpKeys|PackedRegisteredMargins|ApaSpq1Workspace|paDecodeSession|TC_APA_SP|eb[234]b?_run|spq[146]::|apa_p1pf2_packed_prefill|_session_decode|apa_selective_sp(_kernel|_splitk)|apa_spq1_core|apa_spo2_baseline_dump_kernel'",
+      "GENREG='apa_selective_attention|apa_selective_train|apa_blend_softmax|apa_gemm_selective|apa_quant_attention|apa_int4|apa_(quantize|fused)|refine_percentile'",
+      "SPMORE='_p1_test_run|_apa_sp[qod]|_apa_eb[234]|\\bapa_decode_session|\\b_packed_(prepare|append|rotate)|\\bpacked_(prepare|append|rotate)|\\b_?packedspkeys\\b|\\b_?spq[1-6]_(run|dump|entry|core|dispatch)|\\beb[234]b?_run(_pitched)?|\\b_spo[0-9]?\\b|\\bTC_APA_(EB2B|EB3|EB4|PACKED)|([.]|::)apa_sp|\\bPackedRegisteredMargins\\b|\\bRegisteredMargins\\b|\\bbaseline_dump\\b|\\bspq_packed_prefill|spq4_packed_r2'",
+      "fixed=(-e _p1_test_run -e _apa_sp -e _apa_eb -e apa_decode_session -e packed_prepare -e packed_append -e packed_rotate -e packedspkeys -e spq1_ -e spq2_ -e spq3_ -e spq4_ -e spq5_ -e spq6_ -e eb2b_run -e eb2_run -e eb3_run -e eb4_run -e _spo -e TC_APA_EB -e TC_APA_PACKED -e .apa_sp -e ::apa_sp -e RegisteredMargins -e baseline_dump -e spq_packed_prefill -e spq4_packed_r2 -e apa_selective_attention_sp -e quantize_sp2_keys -e apa_sp -e apa_eb -e apa_session_decode -e apa_packed -e packed_attention -e packed_prefill -e packed_run -e ApaSpq1Workspace -e paDecodeSession -e TC_APA_SP -e spq1:: -e spq4:: -e spq6:: -e apa_p1pf2_packed_prefill -e _session_decode -e apa_selective_sp)"
+    ],
+    "entry_families": {
+      "SP2": "quantize_sp2_keys / apa_selective_attention_sp (including epsilon) / PackedSpKeys / RegisteredMargins",
+      "D1": "_spo2.run / apa_spo2 / apa_selective_attention_sp_d1 / dumps",
+      "packed": "packed_attention / packed_run / packed_prefill / apa_spq* / _apa_spq4_entry / packed workspace / direct C++ dispatch",
+      "EB": "apa_eb* / eb*b?_run and pitched / _p1_test_run",
+      "session": "ApaDecodeSession / apa_decode_session / _session_decode / apa_session_decode",
+      "settings": "TC_APA_SP* / TC_APA_PACKED / TC_APA_EB*"
+    }
+  },
+  "deltas": {
+    "Public": "No default epsilon. Upward float32(-ln(epsilon) + 2 e_q) evaluated in double. PF2 primary 0.01 is an example for the table and the modeled setting. scripts/apa_p1pf2_gpu.py:50, scripts/apa_p1pf2_q1.py:10–15.",
+    "packed": "4-bit registered table. apa_packed.py:64–70,136–157,440–456,521–522. Model D128 scale float32(1/sqrt(128)).",
+    "dense": "RegisteredMargins 2/4-bit, scale float32(1/sqrt(D)), table pinned at load by caller. apa_sp2.py:27–58,136–148. Dense epsilon binding also accepts explicit e_q. apa_sp2.cuh:3–21. Example table verified against artifacts/apa_sp2/e_q_table.sha256.",
+    "direct": "Finite nonnegative delta supplied by caller and used as float, no fixed value. Includes raw D1/packed/EB hooks and compact/ pitched binds. See binding locations in sites.",
+    "session": {
+      "delta": {
+        "value": 8.100000381469727,
+        "bits": "0x4101999a"
+      },
+      "scale": {
+        "value": 0.0883883461356163,
+        "bits": "0x3db504f3"
+      },
+      "source": "eb3.cuh:1173–1181"
+    },
+    "model_scale": {
+      "value": 0.0883883461356163,
+      "bits": "0x3db504f3"
+    },
+    "examples": {
+      "packed": {
+        "path": "artifacts/apa_p1d/packed_e_q_table.json",
+        "sha256": "1897fedd2a8d05945e34433c75a7afd3b33feb64e0a6b2ca410d611d18868e98",
+        "example": {
+          "4:64": {
+            "e_q": 1.010646104812622,
+            "delta_at_epsilon_0_01": {
+              "value": 6.626462459564209,
+              "bits": "0x40d40bfb"
+            }
+          },
+          "4:128": {
+            "e_q": 0.8716110587120056,
+            "delta_at_epsilon_0_01": {
+              "value": 6.348392486572266,
+              "bits": "0x40cb2608"
+            }
+          }
+        }
+      },
+      "dense": {
+        "path": "artifacts/_lead_copies/apa_sp2/e_q_table.json",
+        "sha256": "5b6f8bfb405b40c03da21ad8d50eb40c11b85ed9559ee717d2a105c90c0e618d",
+        "example": {
+          "2:64": {
+            "e_q": 2.315493583679199,
+            "delta_at_epsilon_0_01": {
+              "value": 9.236157417297363,
+              "bits": "0x4113c74d"
+            }
+          },
+          "2:128": {
+            "e_q": 1.9718847274780273,
+            "delta_at_epsilon_0_01": {
+              "value": 8.54893970489502,
+              "bits": "0x4108c875"
+            }
+          },
+          "4:64": {
+            "e_q": 1.010645866394043,
+            "delta_at_epsilon_0_01": {
+              "value": 6.626461982727051,
+              "bits": "0x40d40bfa"
+            }
+          },
+          "4:128": {
+            "e_q": 0.8716114163398743,
+            "delta_at_epsilon_0_01": {
+              "value": 6.348393440246582,
+              "bits": "0x40cb260a"
+            }
+          }
+        }
+      }
+    }
+  },
+  "captures": {
+    "index": "OPERANDS.json",
+    "index_sha256": "7e89cbd04e4c319b4612127dcb0b98e4b70fe0749d2fdf796b51ea3852bcb673",
+    "inventory_files": 270,
+    "roots": {
+      "SPQ3": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_spq3/artifacts/apa_spq3/captures",
+      "MX4CAP": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_mx4cap/artifacts/apa_mx4cap"
+    },
+    "groups": {
+      "sp17": {
+        "directory": "SPQ3/Qwen3-1.7B",
+        "model": "Qwen3-1.7B",
+        "length": 8192,
+        "layers": [
+          0,
+          5,
+          11,
+          16,
+          22,
+          27
+        ],
+        "manifested": true
+      },
+      "sp4": {
+        "directory": "SPQ3/Qwen3-4B",
+        "model": "Qwen3-4B",
+        "length": 8192,
+        "layers": [
+          0,
+          7,
+          14,
+          21,
+          28,
+          35
+        ],
+        "manifested": true
+      },
+      "mx17": {
+        "directory": "MX4CAP/gpu/G2u/Qwen3-1.7B",
+        "model": "Qwen3-1.7B",
+        "length": 32768,
+        "layers": [
+          0,
+          5,
+          11,
+          16,
+          22,
+          27
+        ],
+        "manifested": true
+      },
+      "mx4partial": {
+        "directory": "MX4CAP/gpu/G4u_S32768/Qwen3-4B",
+        "model": "Qwen3-4B",
+        "length": 32768,
+        "layers": [
+          0
+        ],
+        "manifested": false
+      },
+      "mx4short": {
+        "directory": "MX4CAP/gpu/G4u_S24576/Qwen3-4B",
+        "model": "Qwen3-4B",
+        "length": 24576,
+        "layers": [
+          0,
+          7,
+          14,
+          21,
+          28,
+          35
+        ],
+        "manifested": true
+      }
+    },
+    "selected_files": {
+      "SPQ3/Qwen3-1.7B/L00_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "1a1015083d85c9a1ee0f3de3ff373ba60ee90983a2859a766ee8ecb701aa8c59",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -374.0,
+          "max": 394.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L00_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "59cfa3765dc58c821da6b1afeb05dc79d9b303426bc3c65ccf44356a2e7cf2a1",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -24.375,
+          "max": 23.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L05_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "744cbc753deec884c30cb534270c99317b31e7fd1e43564851a5b4d60b075122",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -127.5,
+          "max": 114.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L05_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "fbcd67e76932f9ff7da79982be0d61d18cd0dc6d8cd8a2c6ba6b2822da0f7fea",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -20.5,
+          "max": 22.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L11_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "b2efc9e581dbfeb9dd747eb047e2bfbbcf315e09c805537d67548a77335eb0f3",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -28.375,
+          "max": 26.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L11_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "b0f6caa26214344dd4c5ab294dc68facf0029c3b01f5165ffd771f301a5f6827",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -12.5625,
+          "max": 13.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L16_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "64225e3412cfb2bba729ee9cb8223252b381e564ca0b38f936ca8ef4feacde0b",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -35.75,
+          "max": 23.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L16_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "a8bc8caf454fd98b6904866e8563d1083aea2d491bf80da8543ef1cab768cce1",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.625,
+          "max": 13.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L22_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "f5ac6a3a8609d530b16d79fd014d6c298ffd3b9f037705577f093404bb40e173",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -22.125,
+          "max": 22.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L22_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "56acbfd24b4be0368ced84bb525ca548bb76ba1c9d184e359487c904bc84ffa8",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -29.0,
+          "max": 29.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L27_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "9347cc6836c1b73028d980f2b9d4531bdf9addc248112d935f1efdc9f723c404",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -49.75,
+          "max": 47.75,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/L27_q.npy": {
+        "shape": [
+          16,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 33554560,
+        "sha256": "0265d9dd5e5fec878183abc0d944f314f1789916de91e58d99fe800f6296054e",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -17.875,
+          "max": 18.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-1.7B/token_ids.npy": {
+        "shape": [
+          8192
+        ],
+        "dtype": "<i8",
+        "fortran": false,
+        "bytes": 65664,
+        "sha256": "1685f7beea26f457bf0936641919ba29d232c469a9a59ebdf1e078c1c8327184",
+        "manifest_match": true,
+        "checks": {
+          "min": 12.0,
+          "max": 139330.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp17"
+      },
+      "SPQ3/Qwen3-4B/L00_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "0bb37985f5807f0d86b7d4e2fabe78215a3f4b8c424ea4bc59b90500a3121f37",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -286.0,
+          "max": 286.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L00_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "0474e2e34b63eacdb93e9c7b41e55b8dd14976172d6d21e66bfef687e175297b",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -13.875,
+          "max": 13.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L07_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "984189a6c68e0e527ac9a2fbadb98f27ca1466d3c43576b228a74fcb84de23c4",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -23.625,
+          "max": 33.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L07_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "7e740fd15b8f8e57516bd98a7a7183220169a667fa017aa96a1414ec383a6088",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.3125,
+          "max": 15.8125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L14_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "0895394d1360080c7c9a71a1967d3e7eec5dc8f7e143909206412c8a591bb1a4",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -30.625,
+          "max": 21.125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L14_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "e34fc30a1f23823d5254313de729245506d967cd01ee2b7401250fbc0afd4a53",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.125,
+          "max": 14.6875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L21_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "c676ae9776c8da323525e48040ab28584aeedc3da2d13139c35a76162b4ed865",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -21.0,
+          "max": 23.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L21_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "b82ab6014fda53b3e1610b56754ffd6d2fa03ca90ce52a6057ff1708e59539ef",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -22.375,
+          "max": 21.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L28_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "50cb7944f42d03a689f12cb417365d81a116d42deedcf9e1c95fd11ea2776aea",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -16.875,
+          "max": 19.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L28_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "6af576270c86cf7d9e26dcefc856850cc037354f3a881a8852302d36de7aa8fb",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -24.0,
+          "max": 24.125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L35_k.npy": {
+        "shape": [
+          8,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 16777344,
+        "sha256": "a05e46f2ae02f0c4765f893a99c84613e82c8a84c4230f2a2948201bf7a0cccd",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -42.75,
+          "max": 44.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/L35_q.npy": {
+        "shape": [
+          32,
+          8192,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "b8aee8ac20e393a1990eaebc7f9fff43a010c3a007221c3a0bcdb66bd7fe395e",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -19.125,
+          "max": 21.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "SPQ3/Qwen3-4B/token_ids.npy": {
+        "shape": [
+          8192
+        ],
+        "dtype": "<i8",
+        "fortran": false,
+        "bytes": 65664,
+        "sha256": "1685f7beea26f457bf0936641919ba29d232c469a9a59ebdf1e078c1c8327184",
+        "manifest_match": true,
+        "checks": {
+          "min": 12.0,
+          "max": 139330.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "sp4"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L00_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "aeff09fabfa511b1e3ac201f41f3e8f411de152213e7b9d6d8aa6016c0c33657",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -374.0,
+          "max": 394.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L00_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "fbea046639dee223b2aaa4cd6dd71b8b179b65b63504d6358b0fb7211834c5ef",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -24.375,
+          "max": 24.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L05_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "881aa37398ebb714fdddaf99c539654c11a3e9f430fd9e94fe2455afbd8ee448",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -127.5,
+          "max": 114.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L05_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "6210d9f2999985a6f16db81ae3da3ecd015cedcb277e570c0df1aece545d0b22",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -22.125,
+          "max": 22.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L11_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "6f6b1b340e3fedd6dedb5e911984cf30daa08c85665d08ffdf168019e84c329a",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -28.375,
+          "max": 26.75,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L11_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "1a29b8048875afc1f2d9eb63483cad7c8c1879e9aa7b1f2eb1ab321d3c6371a3",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.75,
+          "max": 14.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L16_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "dfe8c06e8e15d380dfb368ffee440944d36b5bca931d9bd7d8017301a8edd546",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -35.75,
+          "max": 28.625,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L16_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "121d141d9ff2245dc4046ba55016059f57b2dbb150e0cac89ce645559f019e5f",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -16.5,
+          "max": 16.125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L22_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "d318110bf25bdca077b87e05d7aa563bbfa769bbaf994ca73c6cf84a2815e153",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -22.125,
+          "max": 22.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L22_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "bcf9385a63fa67ac1c871239f4a113807a08fd60abdaafad808920b49a18029f",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -30.5,
+          "max": 29.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L27_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "30eb925c7b4ea5e25ceb2e6a8e24f197a5552e77309447f9cdc1e2471b58e342",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -49.5,
+          "max": 48.5,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/L27_q.npy": {
+        "shape": [
+          16,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 134217856,
+        "sha256": "c4b6e4e2bbb1b89bd543aec5469b0048de2941794784d8399d9056b7524ac2de",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -18.375,
+          "max": 18.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G2u/Qwen3-1.7B/token_ids.npy": {
+        "shape": [
+          32768
+        ],
+        "dtype": "<i8",
+        "fortran": false,
+        "bytes": 262272,
+        "sha256": "7c40e2bb4b3fa87044d792149e307d8b4278d2e76bf8006783e0ebf67c478a73",
+        "manifest_match": true,
+        "checks": {
+          "min": 11.0,
+          "max": 139330.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx17"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L00_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "3a309b4c63d63068c23e5bfbe7ef505f04cdc0df0611d8ee06faafd5434ac11e",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -286.0,
+          "max": 286.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L00_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "edcf07a8505fdc3b404a131b217c9f73dd58e70dec27dd7204ddb4fe199b12e4",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -13.875,
+          "max": 13.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L07_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "c84972fc3fbadd412d4ef2c033bfafb69f5e72e68244c9bb4c4e77db1df1f906",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -23.625,
+          "max": 33.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L07_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "72cf8c867b23582417cd1ab0636b33938d83d4bbeadceafb3576729d7fa20ecb",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.5,
+          "max": 15.8125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L14_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "52d0dc17051bd0b2226541288ac726b88d6f8bf1bb58b6af6f6cd4d2014853ee",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -31.0,
+          "max": 21.125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L14_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "bc1300458f00326e7c9b3ade3205b9f8555389d0721bcf63e565e521d29899ee",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -14.125,
+          "max": 14.75,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L21_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "8c912524d1e32044af547534231cf457b2ba04bd48e2cd1b7c7fdfb2737ea8bf",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -21.0,
+          "max": 23.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L21_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "55fc0ff39913c5f3b84b5ba3593898e1789d35c544871ebda10fbe4d2bafe9ae",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -22.375,
+          "max": 21.875,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L28_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "48e3daa52348c4005145fecbc4aa751cf935073321f774489676039f7555c4aa",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -16.875,
+          "max": 19.375,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L28_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "8bd6ab3733087d5205be3445687bd9045e69663c7d5ec16e461f46e3e320a762",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -24.25,
+          "max": 24.125,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L35_k.npy": {
+        "shape": [
+          8,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 50331776,
+        "sha256": "77b8110d21c2b5d224888e38a88d047e4015e8bb11819e842d572975c3f57985",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -44.25,
+          "max": 43.75,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/L35_q.npy": {
+        "shape": [
+          32,
+          24576,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 201326720,
+        "sha256": "26adc18fe137a4ca49e166b655d6ad4f3d16bc9707d963f37fc9e2288eba551c",
+        "manifest_match": true,
+        "manifest_shape_bytes": true,
+        "checks": {
+          "min": -19.25,
+          "max": 21.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S24576/Qwen3-4B/token_ids.npy": {
+        "shape": [
+          24576
+        ],
+        "dtype": "<i8",
+        "fortran": false,
+        "bytes": 196736,
+        "sha256": "5079de94c51ca5d04f5b5ea2e1cda809cbb2ecfc11d33b2eef65b2bfaffce763",
+        "manifest_match": true,
+        "checks": {
+          "min": 11.0,
+          "max": 139330.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4short"
+      },
+      "MX4CAP/gpu/G4u_S32768/Qwen3-4B/L00_k.npy": {
+        "shape": [
+          8,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 67108992,
+        "sha256": "559fa443c12f66f173b6403cb0cd68748515593bedd2c6c40e178ac2c57a23a5",
+        "manifest_match": null,
+        "checks": {
+          "min": -286.0,
+          "max": 286.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4partial"
+      },
+      "MX4CAP/gpu/G4u_S32768/Qwen3-4B/L00_q.npy": {
+        "shape": [
+          32,
+          32768,
+          128
+        ],
+        "dtype": "<u2",
+        "fortran": false,
+        "bytes": 268435584,
+        "sha256": "613a7c2a84c40eb20f22eeeb6a0271e923947f2471b742dbb69049944deee3a2",
+        "manifest_match": null,
+        "checks": {
+          "min": -15.0625,
+          "max": 13.25,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4partial"
+      },
+      "MX4CAP/gpu/G4u_S32768/Qwen3-4B/token_ids.npy": {
+        "shape": [
+          32768
+        ],
+        "dtype": "<i8",
+        "fortran": false,
+        "bytes": 262272,
+        "sha256": "7c40e2bb4b3fa87044d792149e307d8b4278d2e76bf8006783e0ebf67c478a73",
+        "manifest_match": null,
+        "checks": {
+          "min": 11.0,
+          "max": 139330.0,
+          "finite": true,
+          "nonzero": true,
+          "nonconstant": true
+        },
+        "used_by": "mx4partial"
+      }
+    },
+    "layout": "Q,K are [head,S,128] with BF16 bits stored as little-endian uint16. token_ids are prefix controls. See OPERANDS.json for unselected files too."
+  },
+  "exclusions": {
+    "not read (filter)": [
+      "**/tc_signal/**",
+      "**/tensor_cuda/tests/support/**",
+      "scripts/apa_ds1def_cpu.py",
+      "scripts/apa_ds1def_harness/apa_ab1_common.py",
+      "scripts/apa_ds1def_harness/replay.py",
+      "scripts/apa_ds1def_harness/session_gpu.py",
+      "scripts/apa_ds1def_step.py",
+      "scripts/apa_ds1port_harness/replay.py",
+      "scripts/apa_p1d_gpu.py",
+      "scripts/apa_p1f1_gpu.py",
+      "scripts/apa_p1f2_gpu.py",
+      "scripts/apa_p1f3_gpu.py",
+      "scripts/apa_p1f3_register.py",
+      "scripts/apa_p1pf2_g45.py",
+      "scripts/apa_p1pf2_g6.py",
+      "scripts/apa_pf2f1_g45.py",
+      "scripts/apa_pf2f1_gpu.py",
+      "scripts/apa_sp1_gpu.py",
+      "scripts/apa_sp3_a6_decode.py",
+      "scripts/apa_sp3_gpu.py",
+      "scripts/apa_sp3_model.py",
+      "scripts/apa_sp4g_gpu.py",
+      "scripts/apa_sp4g_model.py",
+      "scripts/apa_spd1_bench.py",
+      "scripts/eng5s_gpu_step.py",
+      "tensor_cuda/tensor_cuda/__init__.py",
+      "tensor_cuda/tests/test_apa_ds1def_host.py",
+      "tensor_cuda/tests/test_apa_sp1_1.py",
+      "tensor_cuda/tests/test_apa_sp3.py",
+      "tensor_cuda/tests/test_apa_sp3_a6.py",
+      "tensor_cuda/tests/test_apa_sp4g.py",
+      "tensor_cuda/tests/test_eng8a_stand_in.py"
+    ],
+    "other_logic": [
+      "apa_sp1_1.cuh:186–222 baseline z diagnostic",
+      "apa_sp2.cuh:24–116 bulk and baseline diagnostics",
+      "merge.cuh and launcher.cuh:320–321 reduce partials, no SP comparison",
+      "eb2b.cuh:49–92 and eb4.cuh:182–262,297–352 value ranks",
+      "d1.cuh:132–133, spq4.cuh:195 and compile-time mutants are not default expressions"
+    ],
+    "status": "No GPU, builds, quality or timing. Historical files used only as controls."
+  },
+  "source_sha256": {
+    "docs/APA.md": "2c94c8540d07fab090e89a265828a6dd04064ecca8e0a3ffc752f4b54b13e0ea",
+    "docs/APA_SP2_DELTA_DERIVATION.md": "24f64665549ee01450e14f8b9e6d7d2d31cefac1b8211340321c8d0ed4dd823a",
+    "docs/APA_SPQ3_REPORT.md": "952ad4948cd8bb9548005772357413f0de73c71e1ec068c731e027b404c06ad6",
+    "orders/CARRY_S0_DESIGN.md": "9eea8719a7332150ffbf517a12ea8640d49a75bcaff8cd9bf74707998db6c36a",
+    "scripts/carry_s0_model.py": "7a2dc3a6a4e64525d19b4563902a3d54400075af30845fc814a3e692be9f1e0e",
+    "scripts/carry_s0_verify.py": "731abd8339ee5717b7dc3b1b55cb2033bb40e9bdd492d12c56e8e09d0cf1d4e3",
+    "tensor_cuda/CMakeLists.txt": "ba1f5d40a7998e1d2c9bb83492898c1012a2328a53ac30947d40f91ff9e5a8f8",
+    "tensor_cuda/include/tc/ops.h": "63963666e4be4249442ffe535fa3ab53b6e5a65296107176bfd4169f1404f875",
+    "tensor_cuda/src/apa_sp1_1.cuh": "3c603f71460db7549c9664e0cefc275ce373263e09aff8625fae2957cd0c737d",
+    "tensor_cuda/src/apa_sp2.cuh": "fda98cdd26dff8cb5ab7d12f5a25a4f07a79e72f578d26b77cbc0247833072da",
+    "tensor_cuda/src/apa_spo/baseline_dump.cuh": "9b7859de3e472624e63dcbca5e280f6ef6488bd6810970e4604252c52357ffea",
+    "tensor_cuda/src/apa_spo/d1.cuh": "e676bfdce86479abe9c213d87886a0c229659d28e8ab287bad0ec6f1713c8dc3",
+    "tensor_cuda/src/apa_spo/eb2b.cuh": "0fcc9c259b518201739640d0bf48360e1ac7a1685f8e9e0558adb12337269930",
+    "tensor_cuda/src/apa_spo/eb3.cuh": "be8baac1ac9c96b2f380e04b17db65b2de900e28f1ddb9683b68628279fba5b7",
+    "tensor_cuda/src/apa_spo/eb4.cuh": "93a329fdaca4d18280320a1ab746531d5a075f9d99c4c91d3c13a24654aee8a1",
+    "tensor_cuda/src/apa_spo/eb4_tuning.cuh": "4f7d5554b04f5169fe6d5480c145c0aa0e2c4b843cb6f2bfb5a79b51278db766",
+    "tensor_cuda/src/apa_spo/launcher.cuh": "805cd7751a0157bc10789dd83e6d0d605e503278c7c14789896ac680aaa715ed",
+    "tensor_cuda/src/apa_spo/merge.cuh": "e940b1a71a37f30f22dd875e650962232502e307a2f85321bdb6c7b9a204471c",
+    "tensor_cuda/src/apa_spo/packed.cuh": "b34b04f51c15ca4317ffe10928c77d0d73278603400936ffe26783105b95a4bf",
+    "tensor_cuda/src/apa_spo/packed_launcher.cuh": "4b1a20230cf9c9e973fac5f8d118a5b22ae482b88ca2c40c124462eb8f2de878",
+    "tensor_cuda/src/apa_spo/packed_prefill.cuh": "c12641259d23277c2a25a77677ae25d18c6d420c8634358a81fea6754ad8925a",
+    "tensor_cuda/src/apa_spo/parallel.cuh": "a42ee95b045b8dab6361a36d4672e3594c9e61b8de818dcffb920651b4324fa8",
+    "tensor_cuda/src/apa_spo/spq4.cuh": "e99ca9af505eafef7173f513be78c1e05ba0df2e4583032431acfb3069fb4e6e",
+    "tensor_cuda/src/apa_spo/spq6.cuh": "abcab2232e3bf8361a30135cf72f77bb266638e4fbbe3d1a69b42e7071584f34",
+    "tensor_cuda/src/apa_spo/tensor.cuh": "aa1f87c2d4b4cb0a8d86201cc765afe2c9b6c61bc22719b160ddb793005cbdbc",
+    "tensor_cuda/src/bindings.cpp": "063483b1f66e5c2386a838183aad48d627563872ea9c03119913d65a898eb9c3",
+    "tensor_cuda/src/kernels.cu": "3d2e035fb3ce320e9325590c52b57c37f2fdb664213ff1d279617ca1f2da8274",
+    "tensor_cuda/tensor_cuda/apa_decode_session.py": "04b9716277fdc3a051eed49eed3bf97d5e06dee0ac307224eb60a9e47a4e25c8",
+    "tensor_cuda/tensor_cuda/apa_packed.py": "0577524ce09d4387cf6c34fc5f4e6e45cb832ef26bb1681b33613034d86ae0b7",
+    "tensor_cuda/tensor_cuda/apa_sp2.py": "965f8bdfcdfe4ae475e3746ba4cf253043ebfe7fc1e09c7a5b6cd5da1ebe83f5",
+    "tensor_cuda/tensor_cuda/quant.py": "8e8fe3070671886843c1ba5a8aa3b4c22c3fe343a3a4c173ebdc5bdd21c819aa",
+    "tensor_cuda/tests/apa_sp1_1_reference.py": "3c20289a6de0ccd96bdbc9ba1274aaac292c1c8a132e40bc2e4efb1648a45c2c",
+    "tensor_cuda/tests/apa_sp1_reference.py": "aadbaaa1ff8385a612d73fb764b72f3a13a6b06da87bcca9860219062a3964aa",
+    "scripts/apa_ds1def_harness/apa_triton/k1.py": "d5a0cda7002218371dda02fb7ff8542d99da6a46fd1f5fe3e7a7369adcd2dd5e",
+    "scripts/apa_ds1def_harness/apa_ab1_arms.py": "fe61a680b8e82673a16f0d8628d6b165e2bdedd5d5e5e3b71a2366794591840f",
+    "scripts/apa_ds1def_harness/apa_ab1_tuning.py": "2b9a5872c5aa392e78a9e651eb2c1228135b3802a68cfd3cc6af4d39a3226f54",
+    "scripts/apa_ds1port_harness/apa_triton/k1.py": "d5a0cda7002218371dda02fb7ff8542d99da6a46fd1f5fe3e7a7369adcd2dd5e",
+    "scripts/apa_ds1port_harness/apa_ab1_arms.py": "2ae376f152d6fe358181d7c66405c517e0a39c30fa39afeef1b0a05dedddb803",
+    "scripts/apa_ds1port_harness/apa_ab1_tuning.py": "2b9a5872c5aa392e78a9e651eb2c1228135b3802a68cfd3cc6af4d39a3226f54"
+  },
+  "prior_art": "Project-Tensor SP1/1.1, SP2, P1-D, P1-F1, PF2, EB, DS1 (2026) for existing routes. This survey maps entries to predicates and consumers. See DESIGN.md, Prior art.",
+  "harness_comparators": [
+    {
+      "site": "AB-1 benchmark K1 Triton mask",
+      "file": "scripts/apa_ds1def_harness/apa_triton/k1.py",
+      "lines": [
+        50,
+        73,
+        81,
+        85,
+        89,
+        90,
+        119
+      ],
+      "entry": "scripts/apa_ds1def_harness/apa_ab1_arms.py:333",
+      "paired_decode": "scripts/apa_ds1def_harness/apa_ab1_arms.py:367",
+      "delta": "scripts/apa_ds1def_harness/apa_ab1_tuning.py:18 (8.1f, ablation controls separate)",
+      "carry": "R",
+      "default_route": "SP benchmark arm only. Outside tensor_cuda engine, distinct from public packed.",
+      "consumers_reaching_it": [],
+      "source_search": "COMMANDS.jsonl batch 86, live roots"
+    },
+    {
+      "site": "AB-1 benchmark K1 Triton mask",
+      "file": "scripts/apa_ds1port_harness/apa_triton/k1.py",
+      "lines": [
+        50,
+        73,
+        81,
+        85,
+        89,
+        90,
+        119
+      ],
+      "entry": "scripts/apa_ds1port_harness/apa_ab1_arms.py:329",
+      "paired_decode": "scripts/apa_ds1port_harness/apa_ab1_arms.py:361",
+      "delta": "scripts/apa_ds1port_harness/apa_ab1_tuning.py:18 (8.1f, ablation controls separate)",
+      "carry": "R",
+      "default_route": "SP benchmark arm only. Outside tensor_cuda engine, distinct from public packed.",
+      "consumers_reaching_it": [],
+      "source_search": "COMMANDS.jsonl batch 86, live roots"
+    }
+  ]
+}

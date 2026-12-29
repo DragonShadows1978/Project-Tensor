@@ -591,10 +591,10 @@ def test_prefill_on_packed_keys_routes_to_packed_prefill(env, tmp_path, monkeypa
     assert out is prefill_out
     (_, args, kwargs), = calls(env, "packed_prefill")
     assert args[:5] == (q, k, v, p._packed_tuple(), scale)
-    assert args[6] is True and kwargs == {"fmt": "tq4"}
+    assert args[6] is True and kwargs == {"fmt": "tq4", "carry": "partition"}
     assert not any(calls(env, kind) for kind in ("packed_run", "dense_epsilon", "quantize_dense"))
     route = env.packed.last_route("attention")
     assert route["storage"] == "packed" and route["l"] == 8
-    assert route["backend"] == "spq_packed_prefill_tq4_row" and route["fallback_reason"] is None
+    assert route["backend"] == "spq_packed_prefill_tq4_partition" and route["fallback_reason"] is None
     # The object never gains a dense copy.
     assert not [t for t in _reachable_tensors(p) if t.shape[-1] == 64 and len(t.shape) == 4]

@@ -123,9 +123,15 @@ quality, peak-memory, prefill, and decode gates at its intended operating point.
   - Nothing changes 2 bits to 4.
 - **Prefill:** prefill (more than one query row) on packed keys runs the packed prefill kernel
   (`_spo2.packed_prefill`, APA-PF2).
-  - Its bulk scores and refine decisions equal packed decode's with `carry="row"`. The public decode's partition
-    carry gives the same decisions for S ≤ 2048.
-  - Its outputs match packed decode within tolerance, not bit for bit.
+  - For the same carry rule, packed prefill and decode agree on bulk scores and refine decisions.
+    Their outputs agree within tolerance and can differ in rounding.
+- **Carry** (`TC_APA_SP_CARRY`) controls the running maximum used for refinement.
+  - With packed keys, unset, empty or `partition` resets the maximum every 2,048 keys in both prefill and
+    decode. This is the default.
+  - `row` carries the maximum across the whole row in both phases. `split` restores the previous packed
+    default, with whole-row prefill and partitioned decode. The rules agree through 2,048 visible keys.
+  - Dense storage keeps whole-row prefill and partitioned decode with the selector unset, empty or
+    `split`. It rejects `row` and `partition`.
 
 **Non-finite contract.** This is what the packed and dense routes promise for non-finite values:
 1. With finite sinks (or no sink), a NaN in q, k or v gives the same set of non-finite output rows on both routes.

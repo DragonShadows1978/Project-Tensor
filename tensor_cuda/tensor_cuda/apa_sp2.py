@@ -81,7 +81,7 @@ def quantize_sp2_keys(k, bulk_bits, *, storage=None, capacity=None):
     """
     from . import quant
     from .apa_packed import (PackedSpKeys, packed_ineligible_reason, resolve_storage,
-                             _record_route, DENSE_BACKEND, PACKED_BACKEND)
+                             _check_dense_carry, _record_route, DENSE_BACKEND, PACKED_BACKEND)
     requested, source = resolve_storage(storage)
     if type(bulk_bits) is not int or bulk_bits not in (2, 4):
         raise ValueError("apa_sp2: bulk_bits must be 2 or 4")
@@ -97,6 +97,8 @@ def quantize_sp2_keys(k, bulk_bits, *, storage=None, capacity=None):
             return packed
         if source == "argument":
             raise ValueError(f"apa_sp2: storage='packed' cannot be honoured: {reason}")
+        # Project-Tensor APA-P1-D and CARRY-I1-F1 (2026), dense guard. F1 fallback placement.
+        _check_dense_carry()
     if capacity is not None:
         raise ValueError("apa_sp2: capacity reserves packed rows; it is not accepted with dense storage" +
                          (f" (packed storage fell back to dense: {reason})" if reason else ""))
@@ -118,14 +120,11 @@ def apa_selective_attention_sp(q, k, kq, v, scale, epsilon, *, bulk_bits,
     the packed margin table (apa_packed.packed_attention). A dense Tensor in kq
     keeps the dense route below unchanged; a packed table with dense kq raises.
     """
-    from .apa_packed import (PackedSpKeys, PackedRegisteredMargins, packed_attention,
-                             _record_route, DENSE_BACKEND)
+    from .apa_packed import PackedSpKeys, packed_attention, _record_route, DENSE_BACKEND
     if isinstance(kq, PackedSpKeys):
         return packed_attention(q, k, kq, v, scale, epsilon, bulk_bits=bulk_bits,
                                 margins=margins, is_causal=is_causal, sinks=sinks,
                                 diagnostics=diagnostics)
-    if isinstance(margins, PackedRegisteredMargins):
-        raise ValueError("apa_sp2: packed margin table with dense Kq; load the dense table")
     result = _dense_sp(q, k, kq, v, scale, epsilon, bulk_bits=bulk_bits, margins=margins,
                        is_causal=is_causal, sinks=sinks, diagnostics=diagnostics)
     _record_route("attention", storage="dense", backend=DENSE_BACKEND, l=q.shape[2],
@@ -135,10 +134,15 @@ def apa_selective_attention_sp(q, k, kq, v, scale, epsilon, *, bulk_bits,
 
 def _dense_sp(q, k, kq, v, scale, epsilon, *, bulk_bits,
               margins, is_causal=False, sinks=None, diagnostics=False):
-    """The dense route, unchanged from before APA-P1-D (body byte-identical)."""
+    """Run the dense SP route."""
     from . import _C
+    from .apa_packed import PackedRegisteredMargins, _check_dense_carry
     if os.environ.get("TC_APA_SP") != "1":
         raise RuntimeError("apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)")
+    # Project-Tensor CARRY-I1 (2026), packed enable precedence. F1 dense counterpart.
+    _check_dense_carry()
+    if isinstance(margins, PackedRegisteredMargins):
+        raise ValueError("apa_sp2: packed margin table with dense Kq; load the dense table")
     if not isinstance(margins, RegisteredMargins):
         raise ValueError("apa_sp2: load a registered margin table before launching")
     if q.ndim != 4:

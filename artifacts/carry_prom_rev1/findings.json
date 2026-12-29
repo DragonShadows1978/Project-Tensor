@@ -1,0 +1,29 @@
+[
+  {
+    "id": "CARRY-PROM-REV1-F01",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tensor_cuda/apa_packed.py",
+    "line": 144,
+    "summary": "packed_ineligible_reason() calls _check_dense_carry() before returning the reason string, hijacking explicit storage='packed' ineligibility errors when TC_APA_SP_CARRY is 'partition' or 'row' and violating packed_ineligible_reason()'s pure query contract.",
+    "producing_path": "Set TC_APA_SP_CARRY='partition' (or 'row') and call tensor_cuda.quantize_sp2_keys(k, 2, storage='packed') (or any ineligible k with storage='packed'), or call tensor_cuda.apa_packed.packed_ineligible_reason(k, 2) directly.",
+    "evidence": "apa_packed.py:130-145 runs _check_dense_carry() whenever packed_ineligible_reason() does not return None, before apa_sp2.py:92,101-102 can check `if source == 'argument': raise ValueError(\"apa_sp2: storage='packed' cannot be honoured: ...\")`. Probe output: with TC_APA_SP_CARRY unset, quantize_sp2_keys(k, 2, storage='packed') raises ValueError(\"apa_sp2: storage='packed' cannot be honoured: bulk_bits=2: packed storage covers 4-bit bulk only\"); with TC_APA_SP_CARRY='partition' (the new packed default, expected to behave identically to unset on packed requests), both quantize_sp2_keys(k, 2, storage='packed') and packed_ineligible_reason(k, 2) instead raise ValueError(\"TC_APA_SP_CARRY must be 'split' for dense storage ('row' and 'partition' require packed keys)\"), even though dense storage is never selected for storage='packed'."
+  },
+  {
+    "id": "CARRY-PROM-REV1-F02",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tensor_cuda/apa_sp2.py",
+    "line": 126,
+    "summary": "apa_selective_attention_sp() checks _check_dense_carry() on dense keys before _dense_sp() checks TC_APA_SP == '1', inverting enable-gate precedence relative to packed keys.",
+    "producing_path": "With TC_APA_SP unset or '0' (default OFF) and TC_APA_SP_CARRY='partition' (or 'row' or 'invalid'), call tensor_cuda.apa_selective_attention_sp(q, k, dense_kq, v, scale, epsilon, bulk_bits=4, margins=dense_margins).",
+    "evidence": "On packed keys, packed_attention() (apa_packed.py:505-511) checks `os.environ.get('TC_APA_SP') != '1'` first and raises RuntimeError(\"apa_sp: experimental entry requires TC_APA_SP=1 (default OFF)\"), a precedence pinned by test_carry_i1_dispatch.py:121-126 (test_each_call_and_enable_precedence). On dense keys, apa_sp2.py:126 runs _check_dense_carry() ahead of _dense_sp() (apa_sp2.py:139-140), raising ValueError(\"TC_APA_SP_CARRY must be 'split' for dense storage ('row' and 'partition' require packed keys)\") when TC_APA_SP is OFF and TC_APA_SP_CARRY='partition'. Both paths still refuse on the host before any device work."
+  },
+  {
+    "id": "CARRY-PROM-REV1-F03",
+    "severity": "NIT",
+    "file": "tensor_cuda/src/apa_spo/packed_prefill.cuh",
+    "line": 5,
+    "summary": "Stale top-of-file comment in packed_prefill.cuh still states `carry = the whole-row running maximum (the dense prefill rule)` after spq_pf::prefill gained `bool partition` and partition carry became the public default.",
+    "producing_path": "Source inspection or comment-claim audit (HOUSE_RULES.md sections 3 and 8) of tensor_cuda/src/apa_spo/packed_prefill.cuh:1-7.",
+    "evidence": "packed_prefill.cuh:5-6 states `carry = the whole-row running maximum (the dense prefill rule, kernels.cu apa_selective_sp_kernel)`, contradicting packed_prefill.cuh:49,88,202 (`bool partition`, `carry` in {'row', 'partition'}) and apa_packed.py:509,531 (public prefill default `carry='partition'`)."
+  }
+]
