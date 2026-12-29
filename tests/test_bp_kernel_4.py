@@ -86,15 +86,26 @@ def test_forward_gate_and_flip_exact_boundaries():
     with pytest.raises(ValueError):k.flips(np.ones(2,bool),np.ones(2,bool),np.zeros(2,bool))
 
 
-def test_downstream_red_stops_timing():
-    b=k.CPU();b.downstream=lambda v:tuple(np.full_like(b.backref[n],1e10) for n in k.parent.NAMES)
+# BP-KERNEL-4 CPU adapter (2026), pytest tmp_path and BP-KERNEL-2 FP64 VJP.
+def _dry_backend(tmp_path,monkeypatch):
+    b=k.CPU()
+    monkeypatch.setattr(k,'REFERENCE',tmp_path/'forward.npz')
+    monkeypatch.setattr(k,'BACK_REFERENCE',tmp_path/'backward.npz')
+    k.parent.save_npz(k.REFERENCE,b.ref)
+    k.parent.save_npz(k.BACK_REFERENCE,k.parent.reference(b.x,b.snapshot('a'),b.s))
+    return b
+
+
+def test_downstream_red_stops_timing(tmp_path,monkeypatch):
+    b=_dry_backend(tmp_path,monkeypatch);b.downstream=lambda v:tuple(np.full_like(b.backref[n],1e10) for n in k.parent.NAMES)
     r=k.empty_receipt(True);k.experiment(b,r,lambda e:None)
     assert not r['correctness']['green'] and r['timings']=={} and r['phase_diagnostics'] is None
     k.validate_receipt(r)
 
 
-def test_receipt_adversarial_schema():
-    r=k.empty_receipt(True);k.experiment(k.CPU(),r,lambda e:None);k.validate_receipt(r)
+def test_receipt_adversarial_schema(tmp_path,monkeypatch):
+    b=_dry_backend(tmp_path,monkeypatch)
+    r=k.empty_receipt(True);k.experiment(b,r,lambda e:None);k.validate_receipt(r)
     assert r['correctness']['green']
     for mutate in (lambda x:x.update(extra=1),lambda x:x['launch_order'].pop(),lambda x:x['timings']['h'].update(timing_counts=True),lambda x:x.update(verdict='CONFIRMED'),lambda x:x['timings']['a']['samples_ms'].pop()):
         bad=copy.deepcopy(r);mutate(bad)
@@ -102,12 +113,16 @@ def test_receipt_adversarial_schema():
 
 
 def test_original_regions_and_backward_switch():
-    reg=json.loads(k.REG.read_text());data=(k.ROOT/'tensor_cuda/src/kernels.cu').read_bytes()
+    # BP-KERNEL-3/4 (2026) registered baseline regions.
+    reg=json.loads(k.REG.read_text());data=(k.ART/'baseline/kernels.cu').read_bytes()
     for name,p in reg['regions'].items():assert hashlib.sha256(data[p['start_byte']:p['end_byte_exclusive']]).hexdigest()==p['sha256'],name
     baseline=(k.ART/'baseline/ops.cpp').read_text();current=(k.ROOT/'tensor_cuda/src/ops.cpp').read_text()
     start=baseline.index('static thread_local std::string bk2_variant')
     end=baseline.index('namespace ops {',start)
     assert baseline[start:end] in current
+    bp3=k.ROOT/'artifacts/bp_kernel_3'
+    current=(bp3/'baseline/ops.cpp').read_text()
+    assert hashlib.sha256(current.encode()).hexdigest()==json.loads((bp3/'registration.json').read_text())['sources']['tensor_cuda/src/ops.cpp']['before_sha256']
     start=baseline.index('  if (tc::bp_kernel_2_get_variant() != "a")')
     end=baseline.index('// ------------------------------------------------------------- reductions',start)
     assert baseline[start:end] in current

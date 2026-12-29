@@ -1,0 +1,52 @@
+#!/bin/bash
+# ENG10 A1 (registered in the lead ledger 6970351f0 before any re-run): the three G7 unexpected IDs re-run alone,
+# B then E, up to three pairs, through the sealed suite route; accept the first pair whose outcomes agree.
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_eng10
+O=$W/artifacts/eng10/lead_run/a1
+mkdir -p "$O"
+cd "$W" || exit 1
+export CUDA_VISIBLE_DEVICES=0
+NODES=(
+"tc_signal/tests/test_fix7_findings.py::test_fix7_sweep_i_exit_close_step_raising_after_the_close_is_logged_and_skips_nothing[gpu]"
+"tc_signal/tests/test_fix7_findings.py::test_fix7_v701_exit_hook_closes_and_waits_whatever_the_knob_holds[zero]"
+"tc_signal/tests/test_fix7_findings.py::test_fix7_v701_exit_hook_closes_and_waits_without_a_visible_gpu[default]"
+)
+log() { echo "$* $(date '+%F %T') load $(cut -d' ' -f1 /proc/loadavg)" >> "$O/A1_RUNNER.txt"; }
+outcome() {
+  python3 -B -c 'import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+    print(d["ids"].get(sys.argv[2],"missing"), d["modules"].get(sys.argv[3],"?")[:8], d["modules"].get("S","?")[:8], d["complete"])
+except Exception as e:
+    print("noresult", type(e).__name__)' "$1" "$2" "$3"
+}
+log "A1 start"
+k=0
+for node in "${NODES[@]}"; do
+  k=$((k+1))
+  for n in 1 2 3; do
+    for arm in B E; do
+      [ -e "$O/STOP" ] && { log "STOP seen"; exit 0; }
+      dest=$O/n${k}_p${n}_${arm}.json
+      for attempt in $(seq 1 10); do
+        log "start n$k p$n $arm attempt $attempt"
+        forge-gpu-run --min 180 --max 540 --margin 60 --label "eng10-a1-n${k}p${n}${arm}" -- \
+          timeout 160s nice -n 19 bash -c 'forge-gpu-lease-check --require-held || exit 3
+            OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 exec python3 -B -P scripts/eng10_suite.py gpu "$1" signal3 --out "$2" --only "$3"' \
+          _ "$arm" "$dest" "$node" > "$O/n${k}_p${n}_${arm}.attempt${attempt}.txt" 2>&1
+        rc=$?
+        if [ "$rc" = 75 ] && [ ! -e "$dest" ]; then log "rc 75, retry in 60 s"; sleep 60; continue; fi
+        break
+      done
+      printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$n" "$arm" "$rc" "$(outcome "$dest" "$node" "$arm")" >> "$O/A1.tsv"
+    done
+    b=$(awk -F'\t' -v k="$k" -v n="$n" '$1==k && $2==n && $3=="B"{split($5,a," "); print a[1]}' "$O/A1.tsv")
+    e=$(awk -F'\t' -v k="$k" -v n="$n" '$1==k && $2==n && $3=="E"{split($5,a," "); print a[1]}' "$O/A1.tsv")
+    if [ -n "$b" ] && [ "$b" = "$e" ] && [ "$b" != missing ] && [ "$b" != noresult ]; then
+      log "n$k agree at pair $n: $b"; echo -e "$k\tAGREE\t$n\t$b" >> "$O/A1_VERDICT.tsv"; break
+    fi
+    [ "$n" = 3 ] && { log "n$k no agreeing pair"; echo -e "$k\tNO_AGREEMENT\t3\t$b/$e" >> "$O/A1_VERDICT.tsv"; }
+  done
+done
+log "A1 done"
+touch "$O/A1_DONE"

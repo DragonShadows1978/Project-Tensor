@@ -1,0 +1,38 @@
+{
+ "utc": "2026-12-26T08:44:48.384066+00:00",
+ "status": "Supporting evidence, not a gate and not GPU evidence",
+ "method": "The real E and S modules run on the CPU with a preloaded stand-in CUDA runtime (fake.c: host memory, kernels do nothing) and, for tc_signal, a stand-in torch and libcuda.so.1. The four changed files run whole, before (de68e1236) and after the edit.",
+ "modules": [
+  {
+   "E": "faafc5fc28bf94723e45ab55237987332d000418e724d6fe10e04537b0899918",
+   "S": "b86f2807f3bf92b31d1afe61e77f316df3dc0d811ccf35d34f1f422f454d4ad2"
+  },
+  {
+   "E": "faafc5fc28bf94723e45ab55237987332d000418e724d6fe10e04537b0899918",
+   "S": "b86f2807f3bf92b31d1afe61e77f316df3dc0d811ccf35d34f1f422f454d4ad2"
+  }
+ ],
+ "ids": 422,
+ "same_ids": true,
+ "before": {
+  "passed": 221,
+  "failed": 201
+ },
+ "after": {
+  "passed": 221,
+  "failed": 201
+ },
+ "outcome_differences": [],
+ "changed_ids_that_need_a_device": {
+  "count": 65,
+  "passed": 61,
+  "not_passed": [
+   "tc_signal/tests/test_fix5_findings.py::test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once[one_pending-1]",
+   "tc_signal/tests/test_fix5_findings.py::test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once[one_pending_then_drained-1]",
+   "tc_signal/tests/test_fix5_findings.py::test_fix5_v502_one_shot_query_failure_is_recorded_and_reported_once[completed_pending-3]",
+   "tc_signal/tests/test_fix5_findings.py::test_fix5_sweep_d_failed_event_record_is_recorded_and_reported_once"
+  ]
+ },
+ "not_passed_note": "The four V5-02 / record_fail rows preload a shim that forwards to the real libcudart, which bypasses the stand-in. V502.txt runs their script with the stand-in in the shim's place: rc 0, entries_after_staging 3 with the held stream, one report, none pending after. correct is False there because stand-in kernels write nothing.",
+ "other_failures": "IDs outside the changed family that need a real device in the pytest process or real kernel output. Same outcome before and after."
+}

@@ -1,0 +1,48 @@
+{
+ "mutant": "mG4",
+ "record": {
+  "file": "/tmp/eng10f2_mutants/mG4/scripts/eng10_gpu_verdict.py",
+  "before_sha256": "5ba277b121ee8391008cd4790bd055f97cf322ecfb518b0c17afbee6f76d3092",
+  "after_sha256": "01dac51567f2177a5b333cea42b16445ef49f833b82aa8fd2f7ea96088c4eac1",
+  "changes": [
+   {
+    "line": 318,
+    "old": "        try:\n            data = ec.read(path) if path.is_file() else None\n            row = evaluate(name, line, data, hashes, seal)\n        except (AttributeError, OSError, ValueError) as exc:\n            row = dict(verdict=\"INVALID\", why=type(exc).__name__ + \" \" + str(exc))\n        checked[name] = row\n",
+    "new": "        print(\"ENG10F2_MUTANT_LINE mG4\", file=sys.stderr)\n        data = ec.read(path) if path.is_file() else None\n        row = checked[name] = evaluate(name, line, data, hashes, seal)\n"
+   }
+  ]
+ },
+ "argv": [
+  "/usr/bin/python3",
+  "-B",
+  "-P",
+  "-m",
+  "pytest",
+  "-q",
+  "-p",
+  "no:cacheprovider",
+  "--rootdir",
+  "/tmp/eng10f2_mutants/mG4",
+  "--basetemp",
+  "/tmp/eng10f2_mutants/mG4/pt",
+  "--tb=short",
+  "-rA",
+  "-k",
+  "malformed",
+  "/tmp/eng10f2_mutants/mG4/tensor_cuda/tests/test_eng10f2_tools.py"
+ ],
+ "rc": 1,
+ "killing_row": "test_round_verdict_records_a_malformed_receipt[f2-truncated]",
+ "failed": [
+  "test_round_verdict_records_a_malformed_receipt[f1-bytes]",
+  "test_round_verdict_records_a_malformed_receipt[f1-empty]",
+  "test_round_verdict_records_a_malformed_receipt[f1-truncated]",
+  "test_round_verdict_records_a_malformed_receipt[f2-bytes]",
+  "test_round_verdict_records_a_malformed_receipt[f2-empty]",
+  "test_round_verdict_records_a_malformed_receipt[f2-truncated]"
+ ],
+ "assertion": "JSONDecodeError",
+ "marker": true,
+ "summary": "6 failed, 2 passed, 11 deselected in 0.28s",
+ "verdict": "KILLED"
+}

@@ -1,0 +1,224 @@
+{
+  "base": "0e3fecfe06e9e2a770e618205f5653c16f19ee16",
+  "entries": [
+    {
+      "bindings_cpp": 3151,
+      "entry": "eb3_run",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": false,
+      "pitched": false,
+      "public_wrapper": "apa_eb3:1873",
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "SPQ6": [
+          1,
+          2,
+          3
+        ],
+        "bulk_copy": [
+          6
+        ],
+        "bulk_swap": [
+          0,
+          4,
+          5,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "bindings_cpp": 3159,
+      "entry": "eb3_run_pitched",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": false,
+      "pitched": true,
+      "public_wrapper": "apa_eb3_pitched:1879",
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "SPQ6": [
+          1,
+          2,
+          3
+        ],
+        "bulk_copy": [
+          6
+        ],
+        "bulk_swap": [
+          0,
+          4,
+          5,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "bindings_cpp": 3197,
+      "entry": "eb4_run",
+      "gqa": "2,4,8",
+      "hook_build": false,
+      "pitched": false,
+      "public_wrapper": "apa_eb4:1896",
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "bulk_stats": null
+      }
+    },
+    {
+      "bindings_cpp": 3206,
+      "entry": "eb4_run_pitched",
+      "gqa": "2,4,8",
+      "hook_build": false,
+      "pitched": true,
+      "public_wrapper": "apa_eb4_pitched:1902",
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "bulk_stats": null
+      }
+    },
+    {
+      "bindings_cpp": 3048,
+      "entry": "_p1_test_run.eb",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": true,
+      "pitched": false,
+      "public_wrapper": null,
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "SPQ6": [
+          1,
+          2,
+          3
+        ],
+        "bulk_copy": [
+          6
+        ],
+        "bulk_swap": [
+          0,
+          4,
+          5,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "bindings_cpp": 3047,
+      "entry": "_p1_test_run.mixed",
+      "gqa": "2,4,8",
+      "hook_build": true,
+      "pitched": false,
+      "public_wrapper": null,
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "bulk_stats": null
+      }
+    },
+    {
+      "bindings_cpp": 3064,
+      "entry": "_p1_test_run_pitched.eb",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": true,
+      "pitched": true,
+      "public_wrapper": null,
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "SPQ6": [
+          1,
+          2,
+          3
+        ],
+        "bulk_copy": [
+          6
+        ],
+        "bulk_swap": [
+          0,
+          4,
+          5,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "bindings_cpp": 3063,
+      "entry": "_p1_test_run_pitched.mixed",
+      "gqa": "2,4,8",
+      "hook_build": true,
+      "pitched": true,
+      "public_wrapper": null,
+      "raw": true,
+      "source": "packed[1] forwarded unchanged, caller or engine results",
+      "variants": {
+        "bulk_stats": null
+      }
+    },
+    {
+      "bindings_cpp": 3182,
+      "entry": "_session_decode",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": false,
+      "pitched": true,
+      "public_wrapper": null,
+      "raw": true,
+      "source": "caller scales argument or engine results",
+      "variants": {
+        "bulk_swap": [
+          0
+        ]
+      }
+    },
+    {
+      "bindings_cpp": 3182,
+      "entry": "ApaDecodeSession.decode",
+      "gqa": "2..8 for variant 0, 2 or 4 for ablations and timeline",
+      "hook_build": false,
+      "pitched": true,
+      "public_wrapper": "apa_decode_session.py:152-177",
+      "raw": false,
+      "source": "owned workspace after _session_append and revision check",
+      "variants": {
+        "bulk_swap": [
+          0
+        ]
+      }
+    }
+  ],
+  "exclusions": [
+    "bindings.cpp:3098-3106 packed_run dispatches SPQ4, no EB branch. packed_prefill is a separate L>1 kernel.",
+    "L2 prefetch and *_resources inspect no norm values. EB4 vs is a V dequantization scale, not a key norm."
+  ],
+  "gate": "G2 B=1 KVH=2 G=2 D=VD=128. One query per head, a non-reader KV group, visible S=273, compact or nontrivial pitch. Both j0 and j1 lanes. All EB3 variants including SPQ6 controls. Poison raw +Inf,-Inf,NaN where caller supplies scales and non-finite K via prepare or session. G9 B=1 H=16 KVH=8 S=4096,32768.",
+  "producing_path": [
+    "packed.cuh:124 prepare writes quiet NaN for a non-finite K element or norm. pack_tq:22 copies its norms argument unchanged. INT4:73-75 computes its own scale.",
+    "packed_launcher.cuh:170-192,196-224,230-265,333-344. Compact TQ also accepts caller-supplied raw norms. Pitched and session append prepare the appended rows internally, leaving any older scales untouched.",
+    "bindings.cpp:3035-3069 are hooks only. Public wrappers in __init__.py forward the tuple. _session_decode accepts separate untrusted tensors. The public session owns the packed buffers and publishes their revisions after append."
+  ],
+  "production_shape": "BF16 q[B,H,1,128], K/V[B,KVH,S or capacity,128], codes uint8[B,KVH,C,64], fp32 scales[B,KVH,C]. EB4 also uint8 vi and fp32 vs. L=1 enforced at eb3:941 and eb4:705. No EB multi-query route. Session row carry, variant 0. Other public entries support partition and row. Hook branches use row.",
+  "propagation": "Source reasoning only. fmaxf can drop NaN in the prefix but x>=p-delta is false for NaN. S1 retains x and S2 cannot overwrite it (eb3:463-469,514; eb4:384-390,432; spq4:197-200,249). EB4 flags choose V precision only. S3 exponentiates every real score (eb3:526, eb4:444, spq4:264). Sum stays NaN through both merge lengths and denom!=0 (eb3:644-668,733-744,804-807, eb4:556-566,612-643,658-661, merge.cuh:17,38). No further change or mE5 indicated. G2 remains the device bar.",
+  "sites": {
+    "SPQ6": "spq6.cuh:144-147 already guarded",
+    "bulk_copy": "eb3.cuh:294,315-316,1066-1069",
+    "bulk_stats": "eb4.cuh:151-152,174-175,810-812",
+    "bulk_swap": "eb3.cuh:381-382,404-405,1070-1082, eb3_tuning.cuh REG_BULK=2. case 3 is not selected by the variant table"
+  },
+  "stored_norm_loads": {
+    "tensor_cuda/src/apa_spo/eb3.cuh": [
+      294,
+      381,
+      382
+    ],
+    "tensor_cuda/src/apa_spo/eb4.cuh": [
+      151,
+      152
+    ]
+  }
+}

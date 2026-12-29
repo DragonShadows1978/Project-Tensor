@@ -1,0 +1,76 @@
+{
+  "base": "0e3fecfe06e9e2a770e618205f5653c16f19ee16",
+  "entries": [
+    {
+      "B": [],
+      "binding": 3097,
+      "caller": "ApaSpq1Workspace.append __init__.py:1749",
+      "entry": "packed_append",
+      "launcher": "packed_launcher.cuh:230-265",
+      "no_op": "N=0 returns at 246 without writing",
+      "reads": [
+        "k",
+        "rotated, norms, boundaries (TQ only)"
+      ],
+      "writes": {
+        "codes": "N>0 TQ or INT4",
+        "scales": "N>0 TQ or INT4"
+      }
+    },
+    {
+      "B": [
+        "k",
+        "v if present and N>0"
+      ],
+      "binding": 3089,
+      "caller": "ApaSpq1Workspace.append_pitched __init__.py:1802",
+      "entry": "packed_append_pitched",
+      "launcher": "packed_launcher.cuh:267-350 <false>",
+      "no_op": "N=0 without prefill writes nothing, prefill only writes k",
+      "reads": [
+        "rows",
+        "rotation",
+        "boundaries",
+        "optional prefill",
+        "optional v_rows",
+        "k for prepare"
+      ],
+      "writes": {
+        "codes": "N>0",
+        "k": "N>0 or non-empty prefill, once even if both",
+        "scales": "N>0",
+        "v": "N>0 and v supplied"
+      }
+    },
+    {
+      "B": [
+        "k",
+        "v"
+      ],
+      "binding": 3177,
+      "caller": "ApaDecodeSession.seed_prefill/append via apa_decode_session.py:152",
+      "entry": "_session_append",
+      "launcher": "packed_launcher.cuh:353-360 via 267-345 <true>",
+      "reads": [
+        "k_rows",
+        "v_rows",
+        "rotation",
+        "boundaries",
+        "k for prepare"
+      ],
+      "writes": {
+        "codes": "N>0 required",
+        "k": "N>0 required",
+        "scales": "N>0 required",
+        "v": "N>0 required"
+      }
+    }
+  ],
+  "readers": [
+    "bindings.cpp:180-205 checkpoint (every explicit slot even if non-differentiable)",
+    "autograd.cpp:163-171,223 saved slots and 252-274 attach_vjp",
+    "apa_decode_session.py:100-114,153 re-publish and check"
+  ],
+  "validation": "packed_launcher.cuh:234-252,270-323,355-357 before copy and launch. k/v destination sharing refused. Dtypes separate codes uint8, scales float32 and pitched k/v bfloat16. Private prepare temporaries are not caller buffers.",
+  "writes": "packed.cuh:22 and :73-75, packed_launcher.cuh:326-340. Storage counters shared by aliases, core.h:133-136. No revisions on validation refusal or an unwritten operand."
+}

@@ -262,6 +262,9 @@ void apa_spq1_pack(const NDArray& k,NDArray& codes,NDArray& sc,const NDArray& ro
    cuda_check_last("apa_spq1_pack_rows");
    device.restore();
  }
+ // BWD-R4 (2026), per-Storage revisions.
+ codes.mark_modified();
+ sc.mark_modified();
 }
 template<bool Session>
 static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
@@ -342,6 +345,11 @@ static void apa_spq1_pack_pitched_impl(NDArray& k,NDArray& codes,NDArray& sc,con
  device.restore();
  if(N || prefill)k.mark_modified();
  if(N && v)v->mark_modified();
+ // BWD-R4 (2026), per-Storage revisions.
+ if(N){
+   codes.mark_modified();
+   sc.mark_modified();
+ }
 }
 void apa_spq1_pack_pitched(NDArray& k,NDArray& codes,NDArray& sc,const NDArray& rotated,
  const NDArray& bnd,int start,bool tq,int64_t requested,int64_t pitch,

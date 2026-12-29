@@ -34,3 +34,21 @@
 - Measured (CPU): GBF1 17, GBF2 8, GBF3 84 (28 route rows) and GBF5 6 checks pass; the route census has 36 bindings, 26 of
   them device routes; lane 99 gives 3,461 to 3,504 IDs, 43 differences, all registered, 0 unexpected; mutants mBF1 to
   mBF3 killed. GBF8 (3 GPU lines, including the six exit-message tests) was staged, not run.
+
+## 2026-12-26 — ENG10-F1 (orders/ENG10_F1_FIX_ROUND.md), commit: 745134a55
+- Exit-hook tests (`test_fix5`, `test_fix6`, `test_fix7`) hold the producer callback until the hook has closed admission
+  and waits, in place of fixed sleeps a loaded machine could outlast (FIX7-EXIT-WINDOW, seen on both arms). A 60 s limit
+  fails the test with its own message. Exit results travel on their own descriptor. Two device-work windows are held by
+  a host function. No assertion weakened; no tc_signal source change.
+
+## 2026-12-26 — ENG10-F3 (orders/ENG10_F3_FIX_ROUND.md), commit: f8e6cf65d
+- The exit-wait diagnostic check in `test_fix5_findings.py` tests the documented schedule: first line due at 5.0 s,
+  each later line due at twice the printed time of the line before, each less than 0.5 s after its due time, and as
+  many lines as due times before the callback ends. It replaces the fixed instants 5.0 and 10.0 s. Ruling: the
+  documented schedule is the specification and the engine does not change. No case length moved.
+
+## 2026-12-26 — ENG10-F4 (orders/ENG10_F4_FIX_ROUND.md), commit: 333563221
+- The diagnostic check in `test_fix5_findings.py` compares due times with the callback length in decimal. One rule,
+  `_diag_count`, gives the expected line count for the held script and the choice of the no-line branch: the nominal due
+  times (5.0 s, then doubling, no cap) strictly before the callback length. Ruling: ENG10-F4 R-I1 and R-I2, from
+  ENG10-REV3 F1 and F2. No case length moved.

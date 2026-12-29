@@ -9,6 +9,13 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
 
 ## 2026-12
 
+- **Packed APA non-finite norms and append revisions (ENG10; `8c539cb5`).** On every packed APA route (EB3 and EB4
+  decode, compact and pitched, and `ApaDecodeSession`), a key whose stored norm is non-finite now makes every output
+  row that reads it non-finite, as [docs/APA.md](docs/APA.md) non-finite clause 3 says. Rows that do not read that key,
+  and clean runs, stay bit for bit equal to the previous build. `packed_append`, `packed_append_pitched` and the session
+  append update the revision of each codes and scales buffer they write, so the saved-storage check from ENG9 sees those
+  writes. Exit-hook tests wait on conditions and the documented schedule instead of fixed sleeps. No signature or
+  default changes.
 - **Autograd and engine backlog fixes (ENG9-A, ENG9-B, ENG9-C; `5a1d4859`).** An operand receives a gradient only when
   its edge was active at the forward and it still requires grad when that backward starts, so frozen tensors no longer
   get `.grad`. Grad mode (`no_grad`, `set_grad_enabled`) is per thread. A backward refuses, naming the op, slot and

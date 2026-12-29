@@ -1,0 +1,38 @@
+[
+  {
+    "id": "F1",
+    "severity": "MINOR",
+    "file": "scripts/eng10_gpu_step.py",
+    "line": 68,
+    "summary": "lead_ticket() and main() do not verify that a ticket directory has no launch.json or lease_started.json, allowing a stale preflight.json from an earlier pre-lease (rc 75) launch to pass and causing a stale mid-lease/completed ticket to fail with an unhandled exception traceback instead of R-F2's one-line refusal.",
+    "producing_path": "Running `forge-gpu-run ... python3 -B -P scripts/eng10_gpu_step.py <name>` (or `scripts/eng10_gpu_step.py <name>` inside a lease) with `ENG10_PREFLIGHT=/tmp/eng10_run/lead_<name>_<old>/preflight.json` pointing to a leftover scratch directory from an earlier `scripts/eng10_gpu_line.py run <name>` invocation.",
+    "evidence": "In scripts/eng10_gpu_line.py:210-228, `run(name)` writes `home / 'preflight.json'`, invokes `forge-gpu-run`, and on return writes `home / 'launch.json'`. Under the standing no-deletes policy, `home / 'preflight.json'` remains under `/tmp/eng10_run/` after `run(name)` exits. In scripts/eng10_gpu_step.py:68-89, `lead_ticket(name)` checks only `is_relative_to(ec.TMP)`, `path.name == 'preflight.json'`, JSON readability, and `ticket.get('line') == name`; `main(name)` compares only `pre.items()` excluding `'utc'` (ignoring extra keys in `ticket`). (1) If the earlier launch exited 75 before acquiring a lease (`launch.json` exists, neither `lease_started.json` nor `RESULT.json` exists), the stale ticket passes completely (confirmed empirically by scratch Probe 2a: `step.main` returned `0` and wrote `RESULT.json` despite `launch.json` already existing in `home`), bypassing `run(name)`'s live `ec.floor(name)` / `quiet_gate()` checks and recording stale `preflight` timestamps/resources in `RESULT.json`. (2) If the earlier launch already wrote `lease_started.json` (e.g., timed out mid-lease) or `RESULT.json`, `lead_ticket(name)` passes and `main(name)` raises an unhandled multi-line traceback (`FileExistsError` at scripts/eng10_gpu_step.py:89, confirmed by scratch Probe 2b, or `ValueError: cwd or existing result` in `lines.preflight(name)` at :85) instead of `refuse()`'s one-line message. Reach is limited because `eng10_gpu_line.py run` always creates a fresh `mkdtemp` directory and direct invocation without `ENG10_PREFLIGHT` is refused at :69-70."
+  },
+  {
+    "id": "F2",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_dlpack.py",
+    "line": 596,
+    "summary": "HOLD_LIMIT_S = 60 equals _SUBPROC_TIMEOUT = 60 in tensor_cuda/tests/test_dlpack.py, so subprocess.run kills the child with TimeoutExpired before hold()'s 60 s safety limit can expire and report its own HOLD LIMIT message.",
+    "producing_path": "Any held exit test in tensor_cuda/tests/test_dlpack.py (`_run_n5` at :1229-1235, `test_fix5_sweep_c_core_exit_wait_on_a_non_main_thread_never_aborts` at :2097-2099, or `_run_fix7_core_exit` at :2643-2648) when a condition passed to `hold(*conditions)` never becomes true.",
+    "evidence": "orders/ENG10_F1_FIX_ROUND.md:39-41 (R-X1) specifies: 'A bounded safety timeout (far above any step-1 time you measure) ends the hold and makes the test fail loudly with its own message.' In tc_signal/tests/test_fix5_findings.py:64,70, test_fix6_findings.py:49,56, and test_fix7_findings.py:57,64, `HOLD_LIMIT_S = 60` is paired with `SUBPROC_TIMEOUT = 120`, and artifacts/eng10_f1/mutants/RUNS_mX2_wait_kept.json shows that tripping `HOLD_LIMIT_S = 60` takes 61.701-61.775 s of child wall time. In tensor_cuda/tests/test_dlpack.py:585,596, `_SUBPROC_TIMEOUT = 60` was left equal to `HOLD_LIMIT_S = 60`. Because the parent's `subprocess.run(..., timeout=60)` clock starts before child spawn, module import, CUDA initialization, and `atexit` entry while `hold()`'s `end = time.monotonic() + 60` starts inside the child's callback, the parent always kills the child with `subprocess.TimeoutExpired` at 60.0 s before `hold()` can print `HOLD LIMIT: <cond> was not met within 60 s` (confirmed with a scaled T=1 s equal-timeout witness: `TimeoutExpired before HOLD LIMIT; stderr=''`). The test still fails loudly (never a silent pass), so no broken hook can pass, but the `assert \"HOLD LIMIT\" not in r.stderr` checks at tensor_cuda/tests/test_dlpack.py:1235,2099,2648 are unreachable on a hold timeout."
+  },
+  {
+    "id": "F3",
+    "severity": "MINOR",
+    "file": "tensor_cuda/tests/test_eng1.py",
+    "line": 844,
+    "summary": "_e6_files() checks `if target.is_dir():` (following symlinks) and passes `target` to `os.walk(target)` without checking `os.lstat(target)`, so if a snapshot root `target` itself is a symlink it either follows the symlink out of the snapshot root or omits it.",
+    "producing_path": "Calling `e6_snapshot(target)` (or `_e6_files(target, ...)`) when `target` itself is created as a symlink, e.g. `target = <repo>/artifacts/eng1/<subpath>` exercising `e6_snapshot`'s `outer != target` branch at tensor_cuda/tests/test_eng1.py:864-866.",
+    "evidence": "At tensor_cuda/tests/test_eng1.py:844-845, `target.is_dir()` calls `stat()` (dereferencing `target`) and `os.walk(target)` calls `os.scandir(target)`, which dereferences a top-level symlink (`followlinks=False` only prevents descending into symlinked subdirectories discovered inside `target`). Confirmed empirically by scratch Probe 3 on `e6_snapshot(repo / 'artifacts/eng1/sub')`: (a) when `sub` is created as a symlink to an external directory containing `outside.bin`, `_e6_files(sub, False)` walks the external directory and returns `{'outside.bin': [6, '2bb80d53...']}` without any `['link', ...]` entry; (b) when `sub` is created as a symlink to an empty external directory, `before == after` is `True` (`{}` == `{}`); (c) when `sub` is created as a dangling symlink, `target.is_dir()` is `False` and `before == after` is `True` (`{}` == `{}`). Reach is limited because the suite's active caller `test_e6_terrain_writes_nothing` (:923) passes `<repo>/artifacts`, which is a tracked real directory, and every symlink created *inside* `<repo>/artifacts` is handled by `os.lstat` and `os.readlink` without following it."
+  },
+  {
+    "id": "F4",
+    "severity": "NIT",
+    "file": "scripts/eng10_gpu_verdict.py",
+    "line": 300,
+    "summary": "f1_main() omits main()'s try/except around ec.read(path) and main()'s consistency check when the verdict target file already exists.",
+    "producing_path": "Running `python3 -B -P scripts/eng10_gpu_verdict.py f1` when one of `artifacts/eng10_f1/gpu/<line>/RESULT.json` contains malformed JSON, or re-running `eng10_gpu_verdict.py f1` when `artifacts/eng10_f1/GPU_VERDICT.json` already exists.",
+    "evidence": "In scripts/eng10_gpu_verdict.py:325-329, `main()` wraps `ec.read(path)` in `try ... except (OSError, ValueError)` so a corrupt receipt records `verdict='INVALID'` and writes `GPU_CHECK_<digest>.json`, and at :352-354 `main()` verifies that an existing `GPU_VERDICT.json` matches the recomputed verdict dict (`all(previous[k] == v for k, v in out.items() if k != 'utc')`). In `f1_main()` (:300, :309-310), `ec.read(path)` is unguarded (raising `JSONDecodeError` before writing `GPU_CHECK_*.json`) and `if not target.exists(): ec.write(target, out)` has no `else` consistency check. Both paths still exit 1 on any invalid or failing receipt (`ok` is computed from live receipts before `:309`), so neither can produce a false pass."
+  }
+]

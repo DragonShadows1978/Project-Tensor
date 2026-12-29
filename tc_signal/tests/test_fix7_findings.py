@@ -39,6 +39,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,26 @@ PYBIND11_INCLUDE = os.environ.get('TC_SIGNAL_PYBIND11_INCLUDE',
 INJECTED_ERROR = 'cudaErrorLaunchFailure'   # dlpack_operand.cpp kTestInjectedCudaError
 _ABORT_MARKERS = ('FATAL', 'terminate called', 'exception not rethrown', 'Aborted', 'core dumped')
 
+HOLD_LIMIT_S = 60
+# ENG10-F1. State and voluntary_ctxt_switches: proc_pid_status(5), Linux. No prior art known to me for the pairing.
+_HOLD = r'''
+import os, sys, time
+def main_waits(last=[None]):
+    with open('/proc/self/task/%d/status' % os.getpid()) as f:
+        s = dict(ln.split(':', 1) for ln in f)
+    now = s['voluntary_ctxt_switches'] if s['State'].split()[0] == 'S' else None
+    same, last[0] = now is not None and now == last[0], now
+    return same
+def hold(*conditions):
+    end = time.monotonic() + SECONDS
+    for met in conditions:
+        while not met():
+            if time.monotonic() > end:
+                print('HOLD LIMIT: %s was not met within SECONDS s' % met.__name__, file=sys.__stderr__, flush=True)
+                raise RuntimeError('hold limit')
+            time.sleep(0.005)
+'''.replace('SECONDS', str(HOLD_LIMIT_S))
+
 
 def _env(**extra):
     env = os.environ.copy()
@@ -69,9 +90,15 @@ def _env(**extra):
 
 
 def _run(script, *args, env=None, timeout=SUBPROC_TIMEOUT):
-    r = subprocess.run([sys.executable, '-c', script, *args], capture_output=True, text=True, timeout=timeout,
-                       env=env or _env())
-    lines = [ln[ln.index('RESULT {'):] for ln in r.stdout.splitlines() if 'RESULT {' in ln]
+    with tempfile.TemporaryFile('w+') as own, tempfile.TemporaryFile('w+') as err:
+        r = subprocess.run([sys.executable, '-c', script, *args], stdout=subprocess.PIPE, stderr=err, text=True,
+                           timeout=timeout, pass_fds=[own.fileno()],
+                           env=dict(env or _env(), RESULT_FD=str(own.fileno())))
+        own.seek(0)
+        err.seek(0)
+        result, r.stderr = own.read() or r.stdout, err.read()
+    assert 'HOLD LIMIT' not in r.stderr, r.stderr
+    lines = [ln[ln.index('RESULT {'):] for ln in result.splitlines() if 'RESULT {' in ln]
     res = json.loads(lines[-1][len('RESULT '):]) if lines else None
     return r, res
 
@@ -95,10 +122,10 @@ def _quiescent_exit(r):
 # ================================================================================================== V7-01, exit staging
 # atexit runs last-registered-first: `_report` (registered BEFORE tc_signal is imported) runs after the hook and its
 # runner; `start` (registered last) runs first: it starts a daemon thread whose call refuses a versioned read-only
-# output, so the producer's finite deleter (0.6 s, GIL released) is running when the hook closes admission. A finalizer
+# output, so the producer's finite deleter runs until the hook has closed admission and waits (ENG10-F1). A finalizer
 # then sleeps during finalization: a deleter the hook did not wait for wakes there, re-takes the GIL and CPython 3.12
 # aborts the process (429446d with a knob of 1 << 4096: rc 134).
-_EXIT_SCRIPT = r'''
+_EXIT_SCRIPT = _HOLD + r'''
 import atexit, ctypes, json, resource, sys, threading, time, types, _thread
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 RESULTS = {}
@@ -113,7 +140,7 @@ def _report():
     if LOCK is not None:
         RESULTS['lock'] = {'failed': LOCK.shim_lock_failed(), 'left': LOCK.shim_lock_left()}
     RESULTS['calls'] = CALLS
-    print('RESULT ' + json.dumps(RESULTS), flush=True)
+    os.write(int(os.environ['RESULT_FD']), ('RESULT ' + json.dumps(RESULTS) + '\n').encode())
 atexit.register(_report)
 sys.path.insert(0, TESTS_DIR)
 import tcs_producer as P
@@ -155,11 +182,15 @@ new = ctypes.pythonapi['PyCapsule_New']
 new.restype = ctypes.py_object
 new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
 started = threading.Event()
+def closed():
+    return _C.pending_stats()['release_admission_closed']
+def polled():
+    return _C.pending_stats()['exit_wait_poll_diagnostics'] >= 1
 @P.DELETER
 def slow(_p):
     print('DELETER started', flush=True)
     started.set()
-    time.sleep(0.6)
+    hold(closed, polled if MODE == 'lock_fail' else main_waits)
     print('DELETER finished', flush=True)
 SH = (ctypes.c_int64 * 1)(1)
 KEEP = []
@@ -184,7 +215,7 @@ def worker():
     try:
         RUN(x, out)
     except ValueError:
-        print('REFUSED', flush=True)
+        os.write(1, b'REFUSED\n')
 if MODE == 'knob':
     if ARG == 'deleted':
         del ts._RELEASE_EXIT_DIAG_S
@@ -362,10 +393,11 @@ def test_fix7_sweep_i_exit_close_step_raising_after_the_close_is_logged_and_skip
 #  * The exit wait's fallback when the lifecycle mutex / condition variable fails (FIX5: poll until quiet) was silent.
 #    An LD_PRELOAD interposer of pthread_mutex_lock (the add-on imports it from glibc) fails the next lock the main
 #    thread makes from _tc_signal*.so, armed by a proxy `_C` right before the hook's real close: the wait falls back to
-#    polling while a finite deleter runs on a daemon thread; with a 0.05 s delay the polling lines must appear.
-#  * The device syncs of exit (the hook's synchronize()) waited silently in cudaStreamSynchronize: ~0.6 s of GPU work
-#    (torch.cuda._sleep on the legacy default stream) queued right before the runner must produce the device-wait
-#    lines with a 0.05 s delay, none with the default 5 s, and none for an ordinary synchronize() during the run.
+#    polling while a finite deleter runs on a daemon thread, held until the first polling line (0.05 s delay).
+#  * The device syncs of exit (the hook's synchronize()) waited silently in cudaStreamSynchronize: work queued on the
+#    legacy default stream right before the runner must produce the device-wait lines with a 0.05 s delay (a host
+#    function holds the stream until the first line, ENG10-F1), none with the default 5 s (~0.6 s of
+#    torch.cuda._sleep), and none for an ordinary synchronize() during the run.
 # Prior art: LD_PRELOAD interposition with dlsym(RTLD_NEXT) and caller filtering by return address + dladdr (see
 # tensor_cuda/tests/test_dlpack.py _FIX7_LOCK_SHIM_C, same shim with another target); FIX3 V3-01's schedule. Ours: the
 # staging.
@@ -433,8 +465,43 @@ def test_fix7_l1_exit_wait_polling_fallback_is_diagnosed(addon_lock_shim):
     assert a['exit_wait_diagnostics'] >= len(lines) and a['exit_wait_overruns'] == 1, res
 
 
+# cuLaunchHostFunc (CUDA driver API). ENG10-F1: a host function that ends on its text appearing on stderr.
+_DEVICE_HOLD_C = r'''
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+void device_hold(void* text) {
+  static char seen[1 << 16];
+  for (int ms = 0; ms < SECONDS * 1000; ++ms) {
+    const int fd = open("/proc/self/fd/2", O_RDONLY);
+    const ssize_t n = fd < 0 ? -1 : read(fd, seen, sizeof seen - 1);
+    if (fd >= 0) close(fd);
+    if (n > 0) {
+      seen[n] = 0;
+      if (strstr(seen, (const char*)text)) return;
+    }
+    usleep(1000);
+  }
+  fprintf(stderr, "HOLD LIMIT: no device-wait line within SECONDS s\n");
+  fflush(stderr);
+}
+'''.replace('SECONDS', str(HOLD_LIMIT_S))
+
+
+@pytest.fixture(scope='module')
+def device_hold(tmp_path_factory):
+    d = tmp_path_factory.mktemp('l1_device_hold')
+    src, so = d / 'device_hold.c', d / 'device_hold.so'
+    src.write_text(_DEVICE_HOLD_C)
+    r = subprocess.run(['gcc', '-shared', '-fPIC', '-O1', '-o', str(so), str(src)], capture_output=True, text=True,
+                       timeout=SUBPROC_TIMEOUT)
+    assert r.returncode == 0, r.stderr
+    return str(so)
+
+
 _DEVICE_WAIT_SCRIPT = r'''
-import atexit, json, sys, time
+import atexit, ctypes, json, sys, time
 RES = {}
 def _report():                               # registered before tc_signal: runs after its runner
     st = _C.pending_stats()
@@ -456,20 +523,28 @@ if MODE != 'default':
 torch.cuda._sleep(int(RATE * 0.3))           # an ORDINARY synchronize() waiting for device work: never diagnosed
 ts.synchronize()
 RES['during_run'] = _C.pending_stats()['exit_device_wait_diagnostics']
+LINE = ctypes.create_string_buffer(b'interpreter exit is waiting for the work queued on the legacy stream')
+HELD = ctypes.CDLL(sys.argv[2])
+LAUNCH = ctypes.CDLL('libcuda.so.1').cuLaunchHostFunc
+LAUNCH.argtypes = [ctypes.c_void_p] * 3
+LEGACY_STREAM = 1                            # CU_STREAM_LEGACY
 def queue():                                 # registered after tc_signal: runs right before its runner
-    torch.cuda._sleep(int(RATE * 0.6))       # ~0.6 s of GPU work on the legacy default stream, queued at exit
+    if MODE == 'default':
+        torch.cuda._sleep(int(RATE * 0.6))   # ~0.6 s of GPU work on the legacy default stream, queued at exit
+    else:
+        assert LAUNCH(LEGACY_STREAM, ctypes.cast(HELD.device_hold, ctypes.c_void_p), ctypes.addressof(LINE)) == 0
 atexit.register(queue)
 print('ARMED %s rate=%.3g' % (MODE, RATE), flush=True)
 '''
 
 
 @pytest.mark.parametrize('mode', ['diag', 'default'])
-def test_fix7_l1_device_wait_of_exit_is_diagnosed(mode):
+def test_fix7_l1_device_wait_of_exit_is_diagnosed(device_hold, mode):
     try:
         import torch
     except ImportError as e:  # pragma: no cover  (the gates run with torch installed: zero skips)
         raise AssertionError(f'torch is required for this staging: {e}')
-    r, res = _run(_DEVICE_WAIT_SCRIPT, mode)
+    r, res = _run(_DEVICE_WAIT_SCRIPT, mode, device_hold)
     _ok(r, res)
     _no_abort(r)
     a = res['after']
