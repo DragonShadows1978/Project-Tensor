@@ -9,6 +9,15 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
 
 ## 2026-12
 
+- **Partition carry is the packed SP default (CARRY-PROM; `bcbd3241`).** With `TC_APA_SP=1` and packed keys, packed
+  prefill over more than 2,048 keys now resets the refinement running maximum every 2,048 keys, as packed decode
+  already did. The refined set at a query therefore no longer depends on how a prompt is split into calls. Chosen by the
+  sealed A/B CARRY-AB2: KL at 0.996 to 1.234 times the flash noise floor in four cells (Qwen3-1.7B and Qwen3-4B,
+  prefill and decode; bar 1.5; the old rule scored 1.752 in 1.7B prefill), and a worst upper 95% time bound of 1.046
+  against the old rule over 12 cells (bar 1.05). At 2,048 keys or fewer, and on decode, results are unchanged.
+  `TC_APA_SP_CARRY=split` gives the previous behaviour; `row` and `partition` select a rule explicitly, and dense
+  storage refuses them. `_spo2.packed_prefill` takes a new `carry` keyword whose default keeps the old behaviour. See
+  [docs/APA.md](docs/APA.md). Record: `artifacts/carry_prom_promotion/PROMOTION.md`.
 - **Packed APA non-finite norms and append revisions (ENG10; `8c539cb5`).** On every packed APA route (EB3 and EB4
   decode, compact and pitched, and `ApaDecodeSession`), a key whose stored norm is non-finite now makes every output
   row that reads it non-finite, as [docs/APA.md](docs/APA.md) non-finite clause 3 says. Rows that do not read that key,
