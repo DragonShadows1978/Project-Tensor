@@ -112,8 +112,9 @@ A failed gate is a result. Report it with its receipt.
 - **P3 (GPU, staged), the contract.**
   - Every input buffer, the state included, is byte-equal before and after each P1 call.
   - `out` and `new_state` do not alias any input. Compare data pointers.
-  - Every R1 refusal raises with the op's name, before any launch. Count kernel launches with the house's
-    `forge-gpu-run`-safe method used by the base's tests. If there is none, assert that no result buffer exists.
+  - Every R1 refusal raises a `RuntimeError` naming the op, the way `tensor_cuda/tests/test_gated_delta_step.py:67-74`
+    tests the step's dtype refusal, and the next valid call after it succeeds. Never count launches with a preload or
+    ctypes shim.
 - **P4 (GPU, staged), accuracy.**
   - Write a float64 NumPy reference of the decay-first delta rule from the math in `kernels.cu:9625-9642`, never from
     GRM's code. Put it in `tensor_cuda/tests/dnpf1_reference.py`.
@@ -358,7 +359,7 @@ AUTHORIZED in:
 - **L04:** n/a (no builder rungs; the only fallback is the port's loop when the op is absent, which is GRM's gate).
 - **L06:** n/a (the only fixed numbers are host-memory and disk floors, not count thresholds).
 - **L09:** line 113: each input buffer's `numpy.ndarray.tobytes()` read back before and after the call, compared
-  exactly, no mask. Line 188: the copies are compared to their sources with `cmp`, byte for byte, before any edit.
+  exactly, no mask. Line 189: the copies are compared to their sources with `cmp`, byte for byte, before any edit.
   Lines 56-60, 99-112, 133-135 and 141-143: arrays are compared by equality of `numpy.ndarray.tobytes()` of the
   float32 results, with no mask; Q1 compares `struct.pack('<d', x)`; S1 and S2 compare the map from test ID to outcome
   taken from each run's pytest junit XML.
