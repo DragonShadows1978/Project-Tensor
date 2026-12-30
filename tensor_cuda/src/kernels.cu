@@ -9642,7 +9642,7 @@ arena_row_pair_transaction(
 // COLUMN j; lane l holds rows l, l+32, ... in registers (Dk<=256).
 // Yang, Kautz and Hatamizadeh (2024), Gated Delta Networks: serial recurrence.
 // Project-Tensor gated_delta_step_kernel (2026): warp column. Local: retain across tokens.
-// Unverified — lead to check.
+// Yang, Kautz and Hatamizadeh, "Gated Delta Networks: Improving Mamba2 with Delta Rule", arXiv 2412.06464 (ICLR 2025).
 __device__ __forceinline__ void gated_delta_token(
     const float* qr, const float* kr, const float* v, const float* a,
     const float* b, const float* A_neg, const float* dtb, float* out,
@@ -9759,11 +9759,21 @@ static void launch_gated_delta(
   cuda_check_last(op);
 }
 
+static constexpr const char* gated_delta_names[] = {"q", "k", "v", "a", "b", "A_neg", "dt_bias", "state"};
+
+static void check_gated_delta_devices(const char* op, const NDArray* const (&ins)[8]) {
+  const auto& device = ins[0]->device;
+  for (int i = 1; i < 8; ++i)
+    if (device.type != ins[i]->device.type || device.index != ins[i]->device.index)
+      throw std::runtime_error(std::string(op) + ": device mismatch between q and " + gated_delta_names[i]);
+}
+
 std::pair<NDArray, NDArray> gated_delta_step(
     const NDArray& q, const NDArray& k, const NDArray& v,
     const NDArray& a, const NDArray& b, const NDArray& A_neg,
     const NDArray& dt_bias, const NDArray& state) {
   const NDArray* ins[8] = {&q, &k, &v, &a, &b, &A_neg, &dt_bias, &state};
+  check_gated_delta_devices("gated_delta_step", ins);
   for (int t = 0; t < 8; ++t)
     if (ins[t]->dtype != DType::Float32)
       throw std::runtime_error("gated_delta_step: all inputs must be fp32");
@@ -9796,6 +9806,7 @@ std::pair<NDArray, NDArray> gated_delta_prefill(
     const NDArray& a, const NDArray& b, const NDArray& A_neg,
     const NDArray& dt_bias, const NDArray& state) {
   const NDArray* ins[8] = {&q, &k, &v, &a, &b, &A_neg, &dt_bias, &state};
+  check_gated_delta_devices("gated_delta_prefill", ins);
   for (int t = 0; t < 8; ++t)
     if (ins[t]->dtype != DType::Float32)
       throw std::runtime_error("gated_delta_prefill: all inputs must be fp32");
@@ -9803,21 +9814,31 @@ std::pair<NDArray, NDArray> gated_delta_prefill(
   if (state.ndim() != 4 || q.ndim() != 4 || k.ndim() != 4 || v.ndim() != 4 ||
       a.ndim() != 3 || b.ndim() != 3)
     throw std::runtime_error("gated_delta_prefill: bad ranks");
-  for (auto x : {&state, &q, &k, &v, &a, &b})
-    for (int d = 0; d < x->ndim(); ++d)
-      check_int_extent(op, "operand", x->shape, d);
+  for (int i : {7, 0, 1, 2, 3, 4})
+    for (int d = 0; d < ins[i]->ndim(); ++d)
+      check_int_extent(op, gated_delta_names[i], ins[i]->shape, d);
   const int B = state.shape[0], H = state.shape[1], Dk = state.shape[2], Dv = state.shape[3];
   const int L = q.shape[1], Hk = q.shape[2];
-  if (!L || !B || !H || !Dk || !Dv || B > 65535 || H > 65535)
-    throw std::runtime_error("gated_delta_prefill: invalid batch, length or state extent");
+  if (!L)
+    throw std::runtime_error("gated_delta_prefill: q.shape[1] must be positive");
+  if (!B || !H || !Dk || !Dv || B > 65535 || H > 65535)
+    throw std::runtime_error("gated_delta_prefill: state extents must be positive with B,H <= 65535");
   if (!Hk || H % Hk)
-    throw std::runtime_error("gated_delta_prefill: invalid key head count");
+    throw std::runtime_error("gated_delta_prefill: q.shape[2] must be positive and divide state.shape[1]");
   if (Dk % 32 || Dk > 256 || Dv % 4)
-    throw std::runtime_error("gated_delta_prefill: Dk%32==0<=256, Dv%4==0");
-  if (q.shape != Shape{B, L, Hk, Dk} || k.shape != q.shape ||
-      v.shape != Shape{B, L, H, Dv} || a.shape != Shape{B, L, H} ||
-      b.shape != a.shape || A_neg.numel() != H || dt_bias.numel() != H)
-    throw std::runtime_error("gated_delta_prefill: operand shape mismatch");
+    throw std::runtime_error("gated_delta_prefill: state requires Dk%32==0<=256, Dv%4==0");
+  auto mismatch = [op](const char* name, const Shape& actual, const Shape& expected, const char* suffix = "") {
+    throw std::runtime_error(std::string(op) + ": " + name + " shape " + bcast_shape_text(actual) +
+                             ", expected " + bcast_shape_text(expected) + suffix);
+  };
+  const Shape q_shape{B, L, Hk, Dk}, v_shape{B, L, H, Dv}, gate_shape{B, L, H};
+  if (q.shape != q_shape) mismatch("q", q.shape, q_shape);
+  if (k.shape != q_shape) mismatch("k", k.shape, q_shape);
+  if (v.shape != v_shape) mismatch("v", v.shape, v_shape);
+  if (a.shape != gate_shape) mismatch("a", a.shape, gate_shape);
+  if (b.shape != gate_shape) mismatch("b", b.shape, gate_shape);
+  if (A_neg.numel() != H) mismatch("A_neg", A_neg.shape, {H}, " after flattening");
+  if (dt_bias.numel() != H) mismatch("dt_bias", dt_bias.shape, {H}, " after flattening");
   require_cuda_storage(op, {{"q", &q}, {"k", &k}, {"v", &v}, {"a", &a},
                             {"b", &b}, {"A_neg", &A_neg}, {"dt_bias", &dt_bias}, {"state", &state}});
   NDArray out(v.shape, DType::Float32, state.device);

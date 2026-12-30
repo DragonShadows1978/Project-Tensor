@@ -1206,7 +1206,7 @@ def gated_delta_step(q, k, v, a, b, A_neg, dt_bias, state):
 
 
 def gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state):
-    """Return fp32 Gated DeltaNet readouts and a fresh final state for inference."""
+    """fp32 inference: q,k (B,L,Hk,Dk), v (B,L,H,Dv), a,b (B,L,H), A_neg,dt_bias H elements, state (B,H,Dk,Dv) -> out (B,L,H,Dv), new_state (B,H,Dk,Dv)."""
     return _C.gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state)
 
 
