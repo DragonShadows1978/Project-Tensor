@@ -1,0 +1,25 @@
+#!/bin/bash
+# Lead runner for the 9 staged ENG-DNPF1 GPU lines (GPU_LINES.json lead/verdict commands, in order).
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1
+R=/mnt/ForgeRealm/tmp/dnpf1/lead_run
+mkdir -p "$R"
+cd "$W" || exit 90
+log() { echo "$(date -Is) $*" >> "$R/RUNNER.log"; }
+log "START runner pid $$ load $(cut -d' ' -f1-3 /proc/loadavg)"
+forge-gpu-run --status >> "$R/RUNNER.log" 2>&1
+END=$(date -d '2026-12-30 03:00:00' +%s)
+for L in P13 P2 P4 M S2_1 S2_2 S2_3 P5_0 P5_1; do
+  case $L in P5_*) EST=420;; *) EST=180;; esac
+  if [ $(( $(date +%s) + EST )) -gt "$END" ]; then log "DEFERRED $L (block T51 ends before its estimate of $EST s)"; continue; fi
+  N=$(python3 -c "import json;print(json.load(open('artifacts/dnpf1/GPU_LINES.json'))['lines']['$L']['nice'])")
+  log "LINE $L nice $N load $(cut -d' ' -f1-3 /proc/loadavg)"
+  timeout 1050s nice -n "$N" python3 -B -P scripts/dnpf1_gpu_line.py run "$L" > "$R/${L}_run.txt" 2>&1 < /dev/null
+  rc=$?
+  log "END $L rc=$rc"
+  timeout 90s nice -n 19 python3 -B -P scripts/dnpf1_gpu_verdict.py check "$L" > "$R/${L}_verdict.txt" 2>&1 < /dev/null
+  log "VERDICT $L rc=$? $(tail -c 300 "$R/${L}_verdict.txt" | tr '\n' ' ')"
+done
+timeout 90s nice -n 19 python3 -B -P scripts/dnpf1_gpu_verdict.py all > "$R/ALL_verdict.txt" 2>&1 < /dev/null
+log "ALL rc=$?"
+log "DONE"
