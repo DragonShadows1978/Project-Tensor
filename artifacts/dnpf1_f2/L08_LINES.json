@@ -1,0 +1,2019 @@
+{
+ "copies": [
+  {
+   "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1_gpu_line.py",
+   "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f2_gpu_line.py",
+   "cmp_before_edits": 0,
+   "changes": [
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 4,
+       "text": "import importlib"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 13,
+       "text": "from dnpf1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT"
+      },
+      {
+       "line": 14,
+       "text": "from dnpf1_suite import REG, checked_tree, read"
+      }
+     ],
+     "after": [
+      {
+       "line": 14,
+       "text": "import dnpf1_build"
+      },
+      {
+       "line": 15,
+       "text": "from dnpf1_build import ART as BASE_ART, ROOT, TMP as BASE_TMP, now, save, sha"
+      },
+      {
+       "line": 16,
+       "text": "from dnpf1_suite import read"
+      }
+     ]
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 18,
+       "text": "NAME = \"P5_1F\""
+      },
+      {
+       "line": 19,
+       "text": "BASE_NAME = \"P5_1\""
+      },
+      {
+       "line": 20,
+       "text": "ART = ROOT / \"artifacts/dnpf1_f2\""
+      },
+      {
+       "line": 21,
+       "text": "TMP = BASE_TMP.parent / \"dnpf1_f2\""
+      },
+      {
+       "line": 22,
+       "text": "BASE_MANIFEST = BASE_ART / \"GPU_LINES.json\""
+      },
+      {
+       "line": 23,
+       "text": "REG = ROOT / \"orders/ENG_DNPF1_F2.md\""
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 17,
+       "text": "STEP = \"scripts/dnpf1_gpu_step.py\""
+      },
+      {
+       "line": 18,
+       "text": "SCRIPT = \"scripts/dnpf1_gpu_line.py\""
+      },
+      {
+       "line": 19,
+       "text": "VERDICT = \"scripts/dnpf1_gpu_verdict.py\""
+      }
+     ],
+     "after": [
+      {
+       "line": 25,
+       "text": "STEP = \"scripts/dnpf1f2_gpu_step.py\""
+      },
+      {
+       "line": 26,
+       "text": "SCRIPT = \"scripts/dnpf1f2_gpu_line.py\""
+      },
+      {
+       "line": 27,
+       "text": "VERDICT = \"scripts/dnpf1f2_gpu_verdict.py\""
+      }
+     ]
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 29,
+       "text": "SOURCE = BASE_TMP / \"dnpf1_E_third/source\""
+      },
+      {
+       "line": 30,
+       "text": "MODULE = SOURCE / \"tensor_cuda/tensor_cuda/_tensor_cuda.cpython-312-x86_64-linux-gnu.so\""
+      },
+      {
+       "line": 31,
+       "text": "REFERENCE = \"tensor_cuda/tests/dnpf1_reference.py\""
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 23,
+       "text": "def suite_parts():"
+      },
+      {
+       "line": 24,
+       "text": "    census = read(ART / \"P0_CENSUS.json\")"
+      },
+      {
+       "line": 25,
+       "text": "    tests = sorted({p for k in (\"ppf\",\"route\") for p in census[k][\"hits\"] if p.startswith(\"tensor_cuda/tests/test_\")})"
+      },
+      {
+       "line": 26,
+       "text": "    extra = [\"tensor_cuda/tests/test_gated_delta_step.py\", \"tensor_cuda/tests/test_eng6_operand_contracts.py\"]"
+      },
+      {
+       "line": 27,
+       "text": "    return {\"S2_1\":extra+tests[:5], \"S2_2\":tests[5:9], \"S2_3\":tests[9:]}"
+      }
+     ],
+     "after": [
+      {
+       "line": 34,
+       "text": "def build(arm):"
+      },
+      {
+       "line": 35,
+       "text": "    base = read(BASE_MANIFEST)"
+      },
+      {
+       "line": 36,
+       "text": "    pin = base[\"lines\"][BASE_NAME][\"module_sha256\"][arm]"
+      },
+      {
+       "line": 37,
+       "text": "    if arm != \"E\" or sha(MODULE) != pin or sha(SOURCE / REFERENCE) != base[\"script_sha256\"][REFERENCE]:"
+      },
+      {
+       "line": 38,
+       "text": "        raise ValueError(f\"build or reference pin {MODULE}\")"
+      },
+      {
+       "line": 39,
+       "text": "    return dict(source=str(SOURCE), module=str(MODULE), module_sha256=pin)"
+      },
+      {
+       "line": 40,
+       "text": ""
+      },
+      {
+       "line": 41,
+       "text": ""
+      },
+      {
+       "line": 42,
+       "text": "# ENG-DNPF1 (2026) timing rows. F2 uses the original manifest's build pin."
+      },
+      {
+       "line": 43,
+       "text": "def load_rows():"
+      },
+      {
+       "line": 44,
+       "text": "    prior = dnpf1_build.check"
+      },
+      {
+       "line": 45,
+       "text": "    dnpf1_build.check = build"
+      },
+      {
+       "line": 46,
+       "text": "    try:"
+      },
+      {
+       "line": 47,
+       "text": "        return importlib.import_module(\"dnpf1_gpu_rows\")"
+      },
+      {
+       "line": 48,
+       "text": "    finally:"
+      },
+      {
+       "line": 49,
+       "text": "        dnpf1_build.check = prior"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 31,
+       "text": "    lines = {}"
+      },
+      {
+       "line": 32,
+       "text": "    suites = suite_parts()"
+      },
+      {
+       "line": 33,
+       "text": "    for name in (\"P13\",\"P2\",\"P4\",\"P5_0\",\"P5_1\",\"M\",*suites):"
+      },
+      {
+       "line": 34,
+       "text": "        builds = [\"B\",\"E\"] if name==\"P2\" or name in suites else [\"E\",\"M\"] if name==\"M\" else [\"E\"]"
+      },
+      {
+       "line": 35,
+       "text": "        spec = dict(builds=builds, min=120, max=600, margin=120, timeout=110,"
+      },
+      {
+       "line": 36,
+       "text": "                    nice=0 if name.startswith((\"P5\",\"S2\")) else 19,"
+      },
+      {
+       "line": 37,
+       "text": "                    module_sha256={a:check(a)[\"module_sha256\"] for a in builds})"
+      },
+      {
+       "line": 38,
+       "text": "        if name in suites:"
+      },
+      {
+       "line": 39,
+       "text": "            spec[\"files\"] = {\"B\":suites[name],\"E\":suites[name]+(read(REG)[\"new_files\"] if name==\"S2_1\" else [])}"
+      },
+      {
+       "line": 40,
+       "text": "        spec[\"argv\"] = [\"forge-gpu-run\",\"--min\",\"120\",\"--max\",\"600\",\"--label\",\"dnpf1-\"+name,\"--\","
+      },
+      {
+       "line": 41,
+       "text": "                        \"timeout\",\"110s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",STEP,name,str(GPU/name)]"
+      },
+      {
+       "line": 42,
+       "text": "        spec[\"command\"] = shlex.join(spec[\"argv\"])"
+      },
+      {
+       "line": 43,
+       "text": "        spec[\"lead\"] = f\"timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {name}\""
+      },
+      {
+       "line": 44,
+       "text": "        spec[\"verdict\"] = f\"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}\""
+      },
+      {
+       "line": 45,
+       "text": "        lines[name] = spec"
+      },
+      {
+       "line": 46,
+       "text": "    return lines"
+      }
+     ],
+     "after": [
+      {
+       "line": 53,
+       "text": "    spec = read(BASE_MANIFEST)[\"lines\"][BASE_NAME]"
+      },
+      {
+       "line": 54,
+       "text": "    spec.update(min=420, timeout=330, worker_timeout=300,"
+      },
+      {
+       "line": 55,
+       "text": "                module_sha256={\"E\": build(\"E\")[\"module_sha256\"]})"
+      },
+      {
+       "line": 56,
+       "text": "    spec[\"argv\"] = [\"forge-gpu-run\", \"--min\", str(spec[\"min\"]), \"--max\", str(spec[\"max\"]),"
+      },
+      {
+       "line": 57,
+       "text": "                    \"--margin\", str(spec[\"margin\"]), \"--label\", \"dnpf1f2-\"+NAME, \"--\","
+      },
+      {
+       "line": 58,
+       "text": "                    \"timeout\", f\"{spec['timeout']}s\", \"nice\", \"-n\", str(spec[\"nice\"]),"
+      },
+      {
+       "line": 59,
+       "text": "                    \"python3\", \"-B\", \"-P\", STEP, NAME, str(GPU/NAME)]"
+      },
+      {
+       "line": 60,
+       "text": "    spec[\"command\"] = shlex.join(spec[\"argv\"])"
+      },
+      {
+       "line": 61,
+       "text": "    spec[\"lead\"] = f\"timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {NAME}\""
+      },
+      {
+       "line": 62,
+       "text": "    spec[\"verdict\"] = f\"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {NAME}\""
+      },
+      {
+       "line": 63,
+       "text": "    return {NAME: spec}"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 50,
+       "text": "    return {p:sha(ROOT/p) for p in [*new_files(),*PRODUCT,"
+      },
+      {
+       "line": 51,
+       "text": "            *(str((ART / f\"TREE_{a}g.json\").relative_to(ROOT)) for a in \"BE\")]}"
+      }
+     ],
+     "after": [
+      {
+       "line": 67,
+       "text": "    originals = (\"scripts/dnpf1_build.py\", \"scripts/dnpf1_gpu_rows.py\", \"scripts/dnpf1_suite.py\")"
+      },
+      {
+       "line": 68,
+       "text": "    base_pins = read(BASE_MANIFEST)[\"script_sha256\"]"
+      },
+      {
+       "line": 69,
+       "text": "    paths = [BASE_MANIFEST, ROOT/\"artifacts/dnpf1_f1/GPU_LINES.json\","
+      },
+      {
+       "line": 70,
+       "text": "             *(ROOT/p for p in (SCRIPT, STEP, VERDICT, *originals))]"
+      },
+      {
+       "line": 71,
+       "text": "    hashes = {str(p): sha(p) for p in paths}"
+      },
+      {
+       "line": 72,
+       "text": "    if any(hashes[str(ROOT/p)]!=base_pins[p] for p in originals):"
+      },
+      {
+       "line": 73,
+       "text": "        raise ValueError(\"changed P5 implementation\")"
+      },
+      {
+       "line": 74,
+       "text": "    return hashes"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 58,
+       "text": "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict. P13 must pass before M.\","
+      },
+      {
+       "line": 59,
+       "text": "                after_all=f\"timeout 90s nice -n 19 python3 -B -P {VERDICT} all\","
+      }
+     ],
+     "after": [
+      {
+       "line": 81,
+       "text": "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict.\","
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 71,
+       "text": "    if \"files\" in spec:"
+      },
+      {
+       "line": 72,
+       "text": "        for arm,paths in spec[\"files\"].items():"
+      },
+      {
+       "line": 73,
+       "text": "            root = checked_tree(arm+\"g\")"
+      },
+      {
+       "line": 74,
+       "text": "            if not all((root/p).is_file() for p in paths):"
+      },
+      {
+       "line": 75,
+       "text": "                raise FileNotFoundError(paths)"
+      },
+      {
+       "line": 76,
+       "text": "    if not spec[\"timeout\"] < spec[\"min\"] <= spec[\"max\"]-spec[\"margin\"]:"
+      }
+     ],
+     "after": [
+      {
+       "line": 93,
+       "text": "    if not spec[\"worker_timeout\"] < spec[\"timeout\"] < spec[\"min\"] <= spec[\"max\"]-spec[\"margin\"]:"
+      }
+     ]
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 100,
+       "text": "    if os.environ.get(\"CUDA_VISIBLE_DEVICES\")!=\"99\" or Path(os.environ[\"TMPDIR\"])!=TMP:"
+      },
+      {
+       "line": 101,
+       "text": "        raise ValueError(\"dry run requires CPU scratch\")"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 89,
+       "text": "          and dry_data.get(\"max\")==600 and dry_data.get(\"argv\")==spec[\"argv\"][spec[\"argv\"].index(\"--\")+1:]"
+      }
+     ],
+     "after": [
+      {
+       "line": 108,
+       "text": "          and dry_data.get(\"max\")==spec[\"max\"] and dry_data.get(\"margin\")==spec[\"margin\"]"
+      },
+      {
+       "line": 109,
+       "text": "          and dry_data.get(\"argv\")==spec[\"argv\"][spec[\"argv\"].index(\"--\")+1:]"
+      }
+     ]
+    },
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 94,
+       "text": "    folder = ART / \"gpu_dry\""
+      },
+      {
+       "line": 95,
+       "text": "    folder.mkdir(exist_ok=True)"
+      },
+      {
+       "line": 96,
+       "text": "    save(folder / (name+\".json\"), row)"
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 119,
+       "text": "    if name==\"M\":"
+      },
+      {
+       "line": 120,
+       "text": "        from dnpf1_gpu_verdict import live"
+      },
+      {
+       "line": 121,
+       "text": "        live(\"P13\")"
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 130,
+       "text": "        if name.startswith(\"P5\"):"
+      },
+      {
+       "line": 131,
+       "text": "            for tick in range(11):"
+      },
+      {
+       "line": 132,
+       "text": "                samples.append(sample())"
+      },
+      {
+       "line": 133,
+       "text": "                if samples[-1][\"quiet\"] or tick==10:"
+      },
+      {
+       "line": 134,
+       "text": "                    break"
+      },
+      {
+       "line": 135,
+       "text": "                time.sleep(30)"
+      }
+     ],
+     "after": [
+      {
+       "line": 144,
+       "text": "        for tick in range(11):"
+      },
+      {
+       "line": 145,
+       "text": "            samples.append(sample())"
+      },
+      {
+       "line": 146,
+       "text": "            if samples[-1][\"quiet\"] or tick==10:"
+      },
+      {
+       "line": 147,
+       "text": "                break"
+      },
+      {
+       "line": 148,
+       "text": "            time.sleep(30)"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 149,
+       "text": "        save(ART/\"DRY_RUNS.json\",{r[\"line\"]:dict(exit=r[\"exit\"],verdict=r[\"verdict\"]) for r in rows})"
+      }
+     ],
+     "after": [
+      {
+       "line": 162,
+       "text": "        save(ART/\"DRY_RUNS.json\",{r[\"line\"]:r for r in rows})"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1_gpu_step.py",
+   "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f2_gpu_step.py",
+   "cmp_before_edits": 0,
+   "changes": [
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 13,
+       "text": "from dnpf1_build import ART, ROOT, TMP, check, now, save, sha, floors"
+      },
+      {
+       "line": 14,
+       "text": "from dnpf1_suite import read, checked_tree, comparisons, run"
+      },
+      {
+       "line": 15,
+       "text": "from dnpf1_gpu_line import GPU, preflight, sample"
+      }
+     ],
+     "after": [
+      {
+       "line": 13,
+       "text": "from dnpf1_build import ROOT, save, sha"
+      },
+      {
+       "line": 14,
+       "text": "from dnpf1_suite import read"
+      },
+      {
+       "line": 15,
+       "text": "from dnpf1f2_gpu_line import BASE_NAME, GPU, NAME, TMP, build, load_rows, preflight, sample"
+      }
+     ]
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 28,
+       "text": "# ENG-DNPF1-F1 (2026) native CPU preparation without the Python package."
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 29,
+       "text": "    rec = check(arm)"
+      }
+     ],
+     "after": [
+      {
+       "line": 30,
+       "text": "    rec = build(arm)"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 31,
+       "text": "    sys.path.insert(0, str(root / \"tensor_cuda\"))"
+      },
+      {
+       "line": 32,
+       "text": "    import tensor_cuda as tc"
+      },
+      {
+       "line": 33,
+       "text": "    module = Path(tc._C.__file__).resolve()"
+      },
+      {
+       "line": 34,
+       "text": "    if module != root / rec[\"module_rel\"] or sha(module) != rec[\"module_sha256\"]:"
+      }
+     ],
+     "after": [
+      {
+       "line": 32,
+       "text": "    if HOST:"
+      },
+      {
+       "line": 33,
+       "text": "        sys.path.insert(0, str(root / \"tensor_cuda/tensor_cuda\"))"
+      },
+      {
+       "line": 34,
+       "text": "        import _tensor_cuda as tc"
+      },
+      {
+       "line": 35,
+       "text": "        module = Path(tc.__file__).resolve()"
+      },
+      {
+       "line": 36,
+       "text": "        tc.set_grad_enabled(False)"
+      },
+      {
+       "line": 37,
+       "text": "    else:"
+      },
+      {
+       "line": 38,
+       "text": "        sys.path.insert(0, str(root / \"tensor_cuda\"))"
+      },
+      {
+       "line": 39,
+       "text": "        import tensor_cuda as tc"
+      },
+      {
+       "line": 40,
+       "text": "        module = Path(tc._C.__file__).resolve()"
+      },
+      {
+       "line": 41,
+       "text": "    if module != Path(rec[\"module\"]) or sha(module) != rec[\"module_sha256\"]:"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 36,
+       "text": "    return tc"
+      }
+     ],
+     "after": [
+      {
+       "line": 43,
+       "text": "    return tc, module"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 40,
+       "text": "    from dnpf1_gpu_rows import compute, FAULTS"
+      }
+     ],
+     "after": [
+      {
+       "line": 47,
+       "text": "    if name!=NAME or arm!=\"E\" or label!=(\"prepare\" if HOST else \"E\"):"
+      },
+      {
+       "line": 48,
+       "text": "        raise ValueError(\"invalid worker\")"
+      },
+      {
+       "line": 49,
+       "text": "    rows = load_rows()"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 42,
+       "text": "    fault = label if label in FAULTS else None"
+      },
+      {
+       "line": 43,
+       "text": "    if fault:"
+      },
+      {
+       "line": 44,
+       "text": "        if arm!=\"M\" or name!=\"M\":"
+      },
+      {
+       "line": 45,
+       "text": "            raise ValueError(label)"
+      },
+      {
+       "line": 46,
+       "text": "        os.environ[\"DNPF1_MUTANT\"] = fault"
+      },
+      {
+       "line": 47,
+       "text": "    tc = engine(arm)"
+      },
+      {
+       "line": 48,
+       "text": "    with tc.no_grad():"
+      },
+      {
+       "line": 49,
+       "text": "        data = compute(tc,name,arm,folder,HOST,fault)"
+      },
+      {
+       "line": 50,
+       "text": "    save(folder/(label+\".json\"),dict(module=sha(tc._C.__file__),host=HOST,**data))"
+      }
+     ],
+     "after": [
+      {
+       "line": 51,
+       "text": "    tc, module = engine(arm)"
+      },
+      {
+       "line": 52,
+       "text": "    if HOST:"
+      },
+      {
+       "line": 53,
+       "text": "        prepared = {}"
+      },
+      {
+       "line": 54,
+       "text": "        for c in rows.selected(BASE_NAME):"
+      },
+      {
+       "line": 55,
+       "text": "            xs = rows.draws(*c)"
+      },
+      {
+       "line": 56,
+       "text": "            args = rows.tensors(tc,xs,\"cpu\")"
+      },
+      {
+       "line": 57,
+       "text": "            rows.require(all(rows.same(rows.readback(x),v) for x,v in zip(args,xs)), \"CPU prep\")"
+      },
+      {
+       "line": 58,
+       "text": "            rows.require(\"CUDA tensor\" in rows.refuse(tc,args), \"unexpected boundary\")"
+      },
+      {
+       "line": 59,
+       "text": "            prepared[rows.key(c)] = [list(x.shape) for x in args]"
+      },
+      {
+       "line": 60,
+       "text": "        data = dict(rows=prepared,refusals={})"
+      },
+      {
+       "line": 61,
+       "text": "    else:"
+      },
+      {
+       "line": 62,
+       "text": "        with tc.no_grad():"
+      },
+      {
+       "line": 63,
+       "text": "            data = rows.compute(tc,BASE_NAME,arm,folder)"
+      },
+      {
+       "line": 64,
+       "text": "    save(folder/(label+\".json\"),dict(module=sha(module),host=HOST,**data))"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 54,
+       "text": "    cmd = [\"timeout\",\"105s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),"
+      }
+     ],
+     "after": [
+      {
+       "line": 68,
+       "text": "    cmd = [\"timeout\",f\"{spec['worker_timeout']}s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),"
+      }
+     ]
+    },
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 72,
+       "text": "    from dnpf1_gpu_rows import FAULTS"
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 75,
+       "text": "    if name.startswith(\"S2\"):"
+      },
+      {
+       "line": 76,
+       "text": "        reports = []"
+      },
+      {
+       "line": 77,
+       "text": "        for arm in \"BE\":"
+      },
+      {
+       "line": 78,
+       "text": "            root = checked_tree(arm+\"g\")"
+      },
+      {
+       "line": 79,
+       "text": "            paths = spec[\"files\"][arm]"
+      },
+      {
+       "line": 80,
+       "text": "            if HOST:"
+      },
+      {
+       "line": 81,
+       "text": "                rec = run(arm+\"g\",folder/arm,paths,True)"
+      },
+      {
+       "line": 82,
+       "text": "                prepared = read(folder/arm/\"dispatch.json\")"
+      },
+      {
+       "line": 83,
+       "text": "                if rec[\"pytest_exit\"] or prepared[\"args\"][-len(paths):]!=paths:"
+      },
+      {
+       "line": 84,
+       "text": "                    raise ValueError(\"S2 dispatch mismatch\")"
+      },
+      {
+       "line": 85,
+       "text": "                reports.append(prepared)"
+      },
+      {
+       "line": 86,
+       "text": "            else:"
+      },
+      {
+       "line": 87,
+       "text": "                reports.append(run(arm+\"g\",folder/arm,paths,True))"
+      },
+      {
+       "line": 88,
+       "text": "        result[\"suites\"] = reports"
+      },
+      {
+       "line": 89,
+       "text": "        if not HOST:"
+      },
+      {
+       "line": 90,
+       "text": "            result[\"comparison\"] = comparisons(*reports,folder,gpu=True)"
+      },
+      {
+       "line": 91,
+       "text": "        return"
+      },
+      {
+       "line": 92,
+       "text": "    for arm in spec[\"builds\"]:"
+      },
+      {
+       "line": 93,
+       "text": "        if HOST and arm==\"E\":"
+      },
+      {
+       "line": 94,
+       "text": "            continue"
+      },
+      {
+       "line": 95,
+       "text": "        result[arm] = child(name,folder,spec,arm,arm)"
+      },
+      {
+       "line": 96,
+       "text": "    if name==\"M\":"
+      },
+      {
+       "line": 97,
+       "text": "        if not HOST:"
+      },
+      {
+       "line": 98,
+       "text": "            if any(result[\"M\"][\"rows\"].values()) or result[\"M\"][\"markers\"]:"
+      },
+      {
+       "line": 99,
+       "text": "                raise ValueError(\"mutant control failed\")"
+      },
+      {
+       "line": 100,
+       "text": "        for fault in FAULTS:"
+      },
+      {
+       "line": 101,
+       "text": "            result[fault] = child(name,folder,spec,\"M\",fault)"
+      }
+     ],
+     "after": [
+      {
+       "line": 88,
+       "text": "    else:"
+      },
+      {
+       "line": 89,
+       "text": "        result[\"E\"] = child(name,folder,spec,\"E\",\"E\")"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 116,
+       "text": "        if not HOST and name.startswith((\"P5\",\"S2\")) and os.nice(0)!=0:"
+      }
+     ],
+     "after": [
+      {
+       "line": 104,
+       "text": "        if not HOST and os.nice(0)!=0:"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 118,
+       "text": "        if not HOST and name.startswith(\"P5\") and first[\"load\"]>=24:"
+      }
+     ],
+     "after": [
+      {
+       "line": 106,
+       "text": "        if not HOST and first[\"load\"]>=24:"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1_gpu_verdict.py",
+   "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f2_gpu_verdict.py",
+   "cmp_before_edits": 0,
+   "changes": [
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 5,
+       "text": "import io"
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 6,
+       "text": "import os"
+      }
+     ]
+    },
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 8,
+       "text": "import numpy as np"
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 11,
+       "text": "from dnpf1_build import ART, save"
+      },
+      {
+       "line": 12,
+       "text": "from dnpf1_gpu_line import GPU, MANIFEST, preflight"
+      },
+      {
+       "line": 13,
+       "text": "from dnpf1_suite import read, comparisons"
+      },
+      {
+       "line": 14,
+       "text": "from dnpf1_gpu_rows import (require, key, selected, invalid, FAULTS, SHAPES, speeds, errors, same,"
+      },
+      {
+       "line": 15,
+       "text": "                             contract, snapshot, compare_fault, draws, exact_pair)"
+      }
+     ],
+     "after": [
+      {
+       "line": 10,
+       "text": "from dnpf1_build import save"
+      },
+      {
+       "line": 11,
+       "text": "from dnpf1f2_gpu_line import ART, BASE_NAME, GPU, MANIFEST, TMP, load_rows, preflight"
+      },
+      {
+       "line": 12,
+       "text": "from dnpf1_suite import read"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 17,
+       "text": "METRICS = {\"out_abs\",\"out_rel\",\"state_abs\",\"state_rel\"}"
+      }
+     ],
+     "after": [
+      {
+       "line": 14,
+       "text": "rows_impl = load_rows()"
+      },
+      {
+       "line": 15,
+       "text": "require, key, selected, speeds = rows_impl.require, rows_impl.key, rows_impl.selected, rows_impl.speeds"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 20,
+       "text": "def verify(name,spec,result,fixture=None):"
+      }
+     ],
+     "after": [
+      {
+       "line": 18,
+       "text": "def verify(name,spec,result):"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 23,
+       "text": "    if name.startswith((\"S2\",\"P5\")):"
+      },
+      {
+       "line": 24,
+       "text": "        require(result[\"nice\"]==0,\"nice\")"
+      },
+      {
+       "line": 25,
+       "text": "    if name.startswith(\"S2\"):"
+      },
+      {
+       "line": 26,
+       "text": "        a,b = result[\"suites\"]"
+      },
+      {
+       "line": 27,
+       "text": "        require(a[\"arm\"]==\"Bg\" and b[\"arm\"]==\"Eg\",\"suite arms\")"
+      },
+      {
+       "line": 28,
+       "text": "        for arm,row in zip(\"BE\",(a,b)):"
+      },
+      {
+       "line": 29,
+       "text": "            require(row[\"complete\"] and row[\"outcomes\"],\"missing outcomes\")"
+      },
+      {
+       "line": 30,
+       "text": "            for p in spec[\"files\"][arm]:"
+      },
+      {
+       "line": 31,
+       "text": "                if \"/test_\" in p:"
+      },
+      {
+       "line": 32,
+       "text": "                    require(any(k.startswith(p+\"::\") for k in row[\"outcomes\"]),p)"
+      },
+      {
+       "line": 33,
+       "text": "        comp = result[\"comparison\"]"
+      },
+      {
+       "line": 34,
+       "text": "        diffs = {k:[v,b[\"outcomes\"].get(k)] for k,v in a[\"outcomes\"].items() if b[\"outcomes\"].get(k)!=v}"
+      },
+      {
+       "line": 35,
+       "text": "        require(comp[\"verdict\"]==\"PASS\" and comp[\"differences\"]==diffs and not comp[\"unexpected\"],\"suite delta\")"
+      },
+      {
+       "line": 36,
+       "text": "        for k in diffs:"
+      },
+      {
+       "line": 37,
+       "text": "            require(any(r[\"complete\"] and r[\"outcomes\"]=={k:\"passed\"} for r in comp[\"retries\"][k]),\"bad retry\")"
+      },
+      {
+       "line": 38,
+       "text": "        for k in comp[\"additional_ids\"]:"
+      },
+      {
+       "line": 39,
+       "text": "            require(b[\"outcomes\"][k]==\"passed\",\"new test failed\")"
+      },
+      {
+       "line": 40,
+       "text": "        return"
+      },
+      {
+       "line": 41,
+       "text": "    todo = [fixture] if fixture else selected(name)"
+      },
+      {
+       "line": 42,
+       "text": "    for arm in spec[\"builds\"]:"
+      },
+      {
+       "line": 43,
+       "text": "        data = result[arm]"
+      },
+      {
+       "line": 44,
+       "text": "        require(data[\"module\"]==spec[\"module_sha256\"][arm] and not data[\"markers\"],\"pin or marker\")"
+      },
+      {
+       "line": 45,
+       "text": "        require(set(data[\"rows\"])=={key(c) for c in todo},\"coverage\")"
+      },
+      {
+       "line": 46,
+       "text": "    if name==\"P13\":"
+      },
+      {
+       "line": 47,
+       "text": "        refusals = result[\"E\"][\"refusals\"]"
+      },
+      {
+       "line": 48,
+       "text": "        require(set(refusals)=={x[0] for x in invalid()} and all(\"gated_delta_prefill\" in s for s in refusals.values()),\"P3\")"
+      },
+      {
+       "line": 49,
+       "text": "    if name==\"M\":"
+      },
+      {
+       "line": 50,
+       "text": "        for f,desc in FAULTS.items():"
+      },
+      {
+       "line": 51,
+       "text": "            hit = result[f]"
+      },
+      {
+       "line": 52,
+       "text": "            require(hit[\"module\"]==spec[\"module_sha256\"][\"M\"] and hit[\"markers\"]==[\"DNPF1_MUTANT_LINE \"+f],\"marker\")"
+      },
+      {
+       "line": 53,
+       "text": "            require(list(hit[\"rows\"])==[key(desc[:3])] and desc[3] in hit[\"rows\"][key(desc[:3])],\"wrong kill\")"
+      }
+     ],
+     "after": [
+      {
+       "line": 21,
+       "text": "    require(result[\"nice\"]==0,\"nice\")"
+      },
+      {
+       "line": 22,
+       "text": "    require(result[\"start\"][\"load\"]<24,\"start load\")"
+      },
+      {
+       "line": 23,
+       "text": "    data = result[\"E\"]"
+      },
+      {
+       "line": 24,
+       "text": "    require(data[\"module\"]==spec[\"module_sha256\"][\"E\"] and not data[\"markers\"],\"pin or marker\")"
+      },
+      {
+       "line": 25,
+       "text": "    todo = selected(BASE_NAME)"
+      },
+      {
+       "line": 26,
+       "text": "    require(set(data[\"rows\"])=={key(c) for c in todo},\"coverage\")"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 55,
+       "text": "        i,n,z = c"
+      },
+      {
+       "line": 56,
+       "text": "        row = result[\"E\"][\"rows\"][key(c)]"
+      },
+      {
+       "line": 57,
+       "text": "        if name==\"P13\":"
+      },
+      {
+       "line": 58,
+       "text": "            require(row==dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True),\"P1\")"
+      },
+      {
+       "line": 59,
+       "text": "        elif name==\"P2\":"
+      },
+      {
+       "line": 60,
+       "text": "            for arm in \"BE\":"
+      },
+      {
+       "line": 61,
+       "text": "                require(result[arm][\"rows\"][key(c)]==dict(steps=n,compared=arm==\"E\"),\"P2\")"
+      },
+      {
+       "line": 62,
+       "text": "        elif name==\"M\":"
+      },
+      {
+       "line": 63,
+       "text": "            require(row==result[\"M\"][\"rows\"][key(c)]==[],\"unset\")"
+      },
+      {
+       "line": 64,
+       "text": "        elif name==\"P4\":"
+      },
+      {
+       "line": 65,
+       "text": "            require(all(set(row[k])==METRICS for k in (\"op\",\"composed\")),\"metrics\")"
+      },
+      {
+       "line": 66,
+       "text": "            for k in METRICS:"
+      },
+      {
+       "line": 67,
+       "text": "                x,y = row[\"op\"][k],row[\"composed\"][k]"
+      },
+      {
+       "line": 68,
+       "text": "                require(math.isfinite(x) and math.isfinite(y) and 0<=x<=2*y+1e-6 and y>=0,f\"P4 {c} {k}: {x} vs {y}\")"
+      },
+      {
+       "line": 69,
+       "text": "        elif name.startswith(\"P5\"):"
+      },
+      {
+       "line": 70,
+       "text": "            require(result[\"start\"][\"load\"]<24,\"start load\")"
+      },
+      {
+       "line": 71,
+       "text": "            samples = row[\"samples_ms\"]"
+      },
+      {
+       "line": 72,
+       "text": "            require(list(samples)==[\"op\",\"chained\",\"composed\",\"op2\"] and"
+      },
+      {
+       "line": 73,
+       "text": "                    all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),\"samples\")"
+      },
+      {
+       "line": 74,
+       "text": "            require(row==speeds(samples,i),\"median or projection\")"
+      },
+      {
+       "line": 75,
+       "text": "            if i==0 and n==207:"
+      },
+      {
+       "line": 76,
+       "text": "                m = row[\"median_ms\"]"
+      },
+      {
+       "line": 77,
+       "text": "                require(m[\"op\"]<=.1*m[\"composed\"] and m[\"op\"]<=.5*m[\"chained\"],\"speed bar\")"
+      },
+      {
+       "line": 78,
+       "text": "        else:"
+      },
+      {
+       "line": 79,
+       "text": "            raise ValueError(name)"
+      }
+     ],
+     "after": [
+      {
+       "line": 28,
+       "text": "        i,n,_ = c"
+      },
+      {
+       "line": 29,
+       "text": "        row = data[\"rows\"][key(c)]"
+      },
+      {
+       "line": 30,
+       "text": "        samples = row[\"samples_ms\"]"
+      },
+      {
+       "line": 31,
+       "text": "        require(list(samples)==[\"op\",\"chained\",\"composed\",\"op2\"] and"
+      },
+      {
+       "line": 32,
+       "text": "                all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),\"samples\")"
+      },
+      {
+       "line": 33,
+       "text": "        require(row==speeds(samples,i),\"median or projection\")"
+      },
+      {
+       "line": 34,
+       "text": "        if n==207:"
+      },
+      {
+       "line": 35,
+       "text": "            m = row[\"median_ms\"]"
+      },
+      {
+       "line": 36,
+       "text": "            require(m[\"op\"]<=.1*m[\"composed\"] and m[\"op\"]<=.5*m[\"chained\"],\"speed bar\")"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 82,
+       "text": "def live(name):"
+      }
+     ],
+     "after": [
+      {
+       "line": 39,
+       "text": "def live(name,gpu=GPU):"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 84,
+       "text": "    first = read(GPU/(name+\".json\"))"
+      },
+      {
+       "line": 85,
+       "text": "    path = GPU/(name+\"_r2\" if first[\"forge_exit\"]==75 else name)"
+      },
+      {
+       "line": 86,
+       "text": "    line = read(GPU/(path.name+\".json\"))"
+      },
+      {
+       "line": 87,
+       "text": "    require(line[\"forge_exit\"]==0 and line[\"argv\"]==[*spec[\"argv\"][:-1],str(path)],\"forge exit or argv\")"
+      }
+     ],
+     "after": [
+      {
+       "line": 41,
+       "text": "    first = read(gpu/(name+\".json\"))"
+      },
+      {
+       "line": 42,
+       "text": "    path = gpu/(name+\"_r2\" if first[\"forge_exit\"]==75 else name)"
+      },
+      {
+       "line": 43,
+       "text": "    line = read(gpu/(path.name+\".json\"))"
+      },
+      {
+       "line": 44,
+       "text": "    require(line[\"forge_exit\"]==0 and line[\"argv\"]==[*spec[\"argv\"][:-1],str(GPU/path.name)],"
+      },
+      {
+       "line": 45,
+       "text": "            \"forge exit or argv\")"
+      }
+     ]
+    },
+    {
+     "op": "delete",
+     "before": [
+      {
+       "line": 94,
+       "text": "class Array:"
+      },
+      {
+       "line": 95,
+       "text": "    def __init__(self,x):"
+      },
+      {
+       "line": 96,
+       "text": "        self.x = x"
+      },
+      {
+       "line": 97,
+       "text": "        self.shape = x.shape"
+      },
+      {
+       "line": 98,
+       "text": ""
+      },
+      {
+       "line": 99,
+       "text": "    def data_ptr(self):"
+      },
+      {
+       "line": 100,
+       "text": "        return self.x.__array_interface__[\"data\"][0]"
+      },
+      {
+       "line": 101,
+       "text": ""
+      },
+      {
+       "line": 102,
+       "text": "    def numpy(self):"
+      },
+      {
+       "line": 103,
+       "text": "        return self.x"
+      },
+      {
+       "line": 104,
+       "text": ""
+      },
+      {
+       "line": 105,
+       "text": ""
+      },
+      {
+       "line": 106,
+       "text": "def fixture(name,spec,c,out,state):"
+      },
+      {
+       "line": 107,
+       "text": "    i,n,z = c"
+      },
+      {
+       "line": 108,
+       "text": "    data = dict(line=name,modules=spec[\"module_sha256\"],nice=0,host=False,start=dict(load=1),status=\"COMPLETE\")"
+      },
+      {
+       "line": 109,
+       "text": "    if name.startswith(\"S2\"):"
+      },
+      {
+       "line": 110,
+       "text": "        reports = []"
+      },
+      {
+       "line": 111,
+       "text": "        for arm in \"BE\":"
+      },
+      {
+       "line": 112,
+       "text": "            ids = {p+\"::fixture\":\"passed\" for p in spec[\"files\"][arm] if \"/test_\" in p}"
+      },
+      {
+       "line": 113,
+       "text": "            reports.append(dict(arm=arm+\"g\",outcomes=ids,complete=True))"
+      },
+      {
+       "line": 114,
+       "text": "        data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))"
+      },
+      {
+       "line": 115,
+       "text": "        return data"
+      },
+      {
+       "line": 116,
+       "text": "    for arm in spec[\"builds\"]:"
+      },
+      {
+       "line": 117,
+       "text": "        row = []"
+      },
+      {
+       "line": 118,
+       "text": "        if name==\"P13\":"
+      },
+      {
+       "line": 119,
+       "text": "            row = dict(tokens=n,chunks=[512,512,493] if n==1517 else [],bitwise=True,contract=True)"
+      },
+      {
+       "line": 120,
+       "text": "        elif name==\"P2\":"
+      },
+      {
+       "line": 121,
+       "text": "            row = dict(steps=n,compared=arm==\"E\")"
+      },
+      {
+       "line": 122,
+       "text": "        elif name==\"P4\":"
+      },
+      {
+       "line": 123,
+       "text": "            vals = errors((out,state),(out.astype(float),state.astype(float)))"
+      },
+      {
+       "line": 124,
+       "text": "            row = dict(op=vals.copy(),composed=vals.copy())"
+      },
+      {
+       "line": 125,
+       "text": "        elif name.startswith(\"P5\"):"
+      },
+      {
+       "line": 126,
+       "text": "            row = speeds({k:[v]*31 for k,v in zip((\"op\",\"chained\",\"composed\",\"op2\"),(1,3,11,1))},i)"
+      },
+      {
+       "line": 127,
+       "text": "        data[arm] = dict(rows={key(c):row},markers=[],module=spec[\"module_sha256\"][arm],"
+      },
+      {
+       "line": 128,
+       "text": "                         refusals={label:\"gated_delta_prefill\" for label,_,_ in invalid()})"
+      },
+      {
+       "line": 129,
+       "text": "    if name==\"M\":"
+      },
+      {
+       "line": 130,
+       "text": "        for f,desc in FAULTS.items():"
+      },
+      {
+       "line": 131,
+       "text": "            changed = desc[3]"
+      },
+      {
+       "line": 132,
+       "text": "            old = (out+1 if changed==\"out\" else out,state+1 if changed==\"state\" else state)"
+      },
+      {
+       "line": 133,
+       "text": "            bad = compare_fault(f,out,state,[\"state\"] if changed==\"input_state\" else [],old)"
+      },
+      {
+       "line": 134,
+       "text": "            data[f] = dict(rows={key(desc[:3]):bad},markers=[\"DNPF1_MUTANT_LINE \"+f],module=spec[\"module_sha256\"][\"M\"])"
+      },
+      {
+       "line": 135,
+       "text": "    return data"
+      },
+      {
+       "line": 136,
+       "text": ""
+      },
+      {
+       "line": 137,
+       "text": ""
+      },
+      {
+       "line": 138,
+       "text": "def rejected(fn):"
+      },
+      {
+       "line": 139,
+       "text": "    try:"
+      },
+      {
+       "line": 140,
+       "text": "        fn()"
+      },
+      {
+       "line": 141,
+       "text": "    except ValueError:"
+      },
+      {
+       "line": 142,
+       "text": "        return True"
+      },
+      {
+       "line": 143,
+       "text": "    raise AssertionError(\"negative control accepted\")"
+      },
+      {
+       "line": 144,
+       "text": ""
+      },
+      {
+       "line": 145,
+       "text": ""
+      }
+     ],
+     "after": []
+    },
+    {
+     "op": "insert",
+     "before": [],
+     "after": [
+      {
+       "line": 53,
+       "text": "    require(os.environ.get(\"CUDA_VISIBLE_DEVICES\")==\"99\",\"CPU fixtures only\")"
+      },
+      {
+       "line": 54,
+       "text": "    name, = lines"
+      },
+      {
+       "line": 55,
+       "text": "    spec = lines[name]"
+      },
+      {
+       "line": 56,
+       "text": "    folder = TMP / \"verdict_fixtures\""
+      },
+      {
+       "line": 57,
+       "text": "    folder.mkdir()"
+      },
+      {
+       "line": 58,
+       "text": "    cases = ["
+      },
+      {
+       "line": 59,
+       "text": "        (\"under_both\",3,11,0,\"PASS\",None),"
+      },
+      {
+       "line": 60,
+       "text": "        (\"at_both\",2,10,0,\"PASS\",None),"
+      },
+      {
+       "line": 61,
+       "text": "        (\"over_composed\",3,9,0,\"RED\",\"speed bar\"),"
+      },
+      {
+       "line": 62,
+       "text": "        (\"over_chained\",1.9,11,0,\"RED\",\"speed bar\"),"
+      },
+      {
+       "line": 63,
+       "text": "        (\"reported_pass_exit_124\",3,11,124,\"RED\",\"forge exit or argv\"),"
+      },
+      {
+       "line": 64,
+       "text": "    ]"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 148,
+       "text": "    for i,n in [(3,1),(3,1517),(1,1),(1,1517),(0,207)]:"
+      },
+      {
+       "line": 149,
+       "text": "        c = (i,n,1)"
+      },
+      {
+       "line": 150,
+       "text": "        args = list(map(Array,draws(*c)))"
+      },
+      {
+       "line": 151,
+       "text": "        result = [Array(np.ones_like(args[j].x)) for j in (2,7)]"
+      },
+      {
+       "line": 152,
+       "text": "        before = snapshot(args)"
+      },
+      {
+       "line": 153,
+       "text": "        out,state,changes = contract(args,before,result)"
+      },
+      {
+       "line": 154,
+       "text": "        require(not changes and same(out,out.copy()) and same(state,state.copy()),\"fixture readback\")"
+      },
+      {
+       "line": 155,
+       "text": "        rejected(lambda:contract(args,before,(args[2],result[1])))"
+      },
+      {
+       "line": 156,
+       "text": "        pair = (out,state)"
+      },
+      {
+       "line": 157,
+       "text": "        exact_pair(pair,(np.concatenate(np.split(out,[512,1024],axis=1),axis=1),state.copy()),\"P1\")"
+      },
+      {
+       "line": 158,
+       "text": "        stream = io.BytesIO()"
+      },
+      {
+       "line": 159,
+       "text": "        for x in pair:"
+      },
+      {
+       "line": 160,
+       "text": "            np.save(stream,x,allow_pickle=False)"
+      },
+      {
+       "line": 161,
+       "text": "        stream.seek(0)"
+      },
+      {
+       "line": 162,
+       "text": "        exact_pair(pair,(np.load(stream,allow_pickle=False) for _ in pair),\"P2\")"
+      },
+      {
+       "line": 163,
+       "text": "        rejected(lambda:exact_pair(pair,(out+1,state),\"P1\"))"
+      },
+      {
+       "line": 164,
+       "text": "        rejected(lambda:exact_pair(pair,(out,state+1),\"P2\"))"
+      },
+      {
+       "line": 165,
+       "text": "        for name,spec in lines.items():"
+      },
+      {
+       "line": 166,
+       "text": "            data = fixture(name,spec,c,out,state)"
+      },
+      {
+       "line": 167,
+       "text": "            verify(name,spec,data,c)"
+      },
+      {
+       "line": 168,
+       "text": "            if name.startswith(\"S2\"):"
+      },
+      {
+       "line": 169,
+       "text": "                data[\"suites\"][0][\"complete\"] = False"
+      },
+      {
+       "line": 170,
+       "text": "            elif name==\"M\":"
+      },
+      {
+       "line": 171,
+       "text": "                data[\"mP3\"][\"markers\"] = []"
+      },
+      {
+       "line": 172,
+       "text": "            elif name==\"P4\":"
+      },
+      {
+       "line": 173,
+       "text": "                data[\"E\"][\"rows\"][key(c)][\"op\"][\"out_abs\"] = 2e-6"
+      },
+      {
+       "line": 174,
+       "text": "            elif name.startswith(\"P5\") and c==(0,207,1):"
+      },
+      {
+       "line": 175,
+       "text": "                data[\"E\"][\"rows\"][key(c)] = speeds(dict(op=[2]*31,chained=[3]*31,composed=[11]*31,op2=[2]*31),i)"
+      },
+      {
+       "line": 176,
+       "text": "            elif name==\"P13\":"
+      },
+      {
+       "line": 177,
+       "text": "                data[\"E\"][\"refusals\"] = {}"
+      },
+      {
+       "line": 178,
+       "text": "            else:"
+      },
+      {
+       "line": 179,
+       "text": "                data[\"E\"][\"rows\"] = {}"
+      },
+      {
+       "line": 180,
+       "text": "            rejected(lambda:verify(name,spec,data,c))"
+      },
+      {
+       "line": 181,
+       "text": "            receipt.append(dict(line=name,shape=SHAPES[i],length=n,readback=True,alias_refused=True,"
+      },
+      {
+       "line": 182,
+       "text": "                                verdict=\"ACCEPT\",negative=\"REJECT\",terminal=\"PASS\"))"
+      },
+      {
+       "line": 183,
+       "text": "    save(ART/\"VERDICT_FIXTURES.json\",receipt)"
+      },
+      {
+       "line": 184,
+       "text": "    print(\"fixture checks\",len(receipt))"
+      }
+     ],
+     "after": [
+      {
+       "line": 66,
+       "text": "    for label,chained,composed,exit_code,expected,reason in cases:"
+      },
+      {
+       "line": 67,
+       "text": "        gpu = folder/label"
+      },
+      {
+       "line": 68,
+       "text": "        out = gpu/name"
+      },
+      {
+       "line": 69,
+       "text": "        out.mkdir(parents=True)"
+      },
+      {
+       "line": 70,
+       "text": "        rows = {}"
+      },
+      {
+       "line": 71,
+       "text": "        for i,n,z in selected(BASE_NAME):"
+      },
+      {
+       "line": 72,
+       "text": "            medians = (1,chained,composed,1) if n==207 else (1,3,11,1)"
+      },
+      {
+       "line": 73,
+       "text": "            samples = {k:[v]*31 for k,v in zip((\"op\",\"chained\",\"composed\",\"op2\"),medians)}"
+      },
+      {
+       "line": 74,
+       "text": "            rows[key((i,n,z))] = speeds(samples,i)"
+      },
+      {
+       "line": 75,
+       "text": "        save(out/\"RESULT.json\",dict(line=name,modules=spec[\"module_sha256\"],nice=0,host=False,"
+      },
+      {
+       "line": 76,
+       "text": "             start=dict(load=1),status=\"COMPLETE\",verdict=\"PASS\",quiet=True,"
+      },
+      {
+       "line": 77,
+       "text": "             E=dict(rows=rows,markers=[],module=spec[\"module_sha256\"][\"E\"])))"
+      },
+      {
+       "line": 78,
+       "text": "        save(gpu/(name+\".json\"),dict(forge_exit=exit_code,argv=spec[\"argv\"],samples=[],end=dict(quiet=True)))"
+      },
+      {
+       "line": 79,
+       "text": "        try:"
+      },
+      {
+       "line": 80,
+       "text": "            actual = live(name,gpu)"
+      },
+      {
+       "line": 81,
+       "text": "        except ValueError as exc:"
+      },
+      {
+       "line": 82,
+       "text": "            actual = dict(verdict=\"RED\",reason=str(exc))"
+      },
+      {
+       "line": 83,
+       "text": "        ok = actual[\"verdict\"]==expected and actual.get(\"reason\")==reason"
+      },
+      {
+       "line": 84,
+       "text": "        receipt.append(dict(case=label,forge_exit=exit_code,expected=expected,observed=actual,"
+      },
+      {
+       "line": 85,
+       "text": "                            ratios=dict(op_composed=1/composed,op_chained=1/chained),"
+      },
+      {
+       "line": 86,
+       "text": "                            result=str(out/\"RESULT.json\"),line_result=str(gpu/(name+\".json\")),"
+      },
+      {
+       "line": 87,
+       "text": "                            gate=\"PASS\" if ok else \"RED\"))"
+      },
+      {
+       "line": 88,
+       "text": "    passed = all(r[\"gate\"]==\"PASS\" for r in receipt)"
+      },
+      {
+       "line": 89,
+       "text": "    save(ART/\"VERDICT_FIXTURES.json\",dict(line=name,anchor=\"1_207_1\","
+      },
+      {
+       "line": 90,
+       "text": "         bars=dict(op_composed=.1,op_chained=.5),cases=receipt,verdict=\"PASS\" if passed else \"RED\"))"
+      },
+      {
+       "line": 91,
+       "text": "    return int(not passed)"
+      }
+     ]
+    },
+    {
+     "op": "replace",
+     "before": [
+      {
+       "line": 191,
+       "text": "        fixtures(lines)"
+      }
+     ],
+     "after": [
+      {
+       "line": 98,
+       "text": "        raise SystemExit(fixtures(lines))"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "verdict": "PASS"
+}
