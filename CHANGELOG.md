@@ -9,6 +9,13 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
 
 ## 2026-12
 
+- **Fused Gated DeltaNet prefill (ENG-DNPF1; `8d878c10`).** New inference-only op `gated_delta_prefill` runs the
+  gated delta recurrence over a whole prompt in one launch, with the state in registers, instead of one engine call per
+  token. Its outputs and final state are bit for bit those of chained `gated_delta_step` calls, which share its
+  per-token routine. On the 4B's layer shape at 207 tokens it takes 1.03 ms against 36.3 ms for chained steps. In the
+  talk, with GRM's change that calls it, the 4B's first word went from 1.13 s to 0.24 s over 29 turns, and Frontier's
+  behaviour test passed. Both gated-delta entries now refuse operands on different CUDA devices before any allocation.
+  `_norm_ppf` is memoized. No default or signature changes. Record: `artifacts/dnpf1_promotion/PROMOTION.md`.
 - **Partition carry is the packed SP default (CARRY-PROM; `bcbd3241`).** With `TC_APA_SP=1` and packed keys, packed
   prefill over more than 2,048 keys now resets the refinement running maximum every 2,048 keys, as packed decode
   already did. The refined set at a query therefore no longer depends on how a prompt is split into calls. Chosen by the
