@@ -1,0 +1,31 @@
+#!/bin/bash
+# Lead runner for ENG-DNPF1's two staged timing lines (P5_0, P5_1; artifacts/dnpf1/GPU_LINES.json lead/verdict commands).
+# Gate per SC 12-30: start a line only when the 1-minute load has stayed under 18 for two minutes, and the talk-room lock is free.
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1
+R=${P5_RUN_DIR:-/mnt/ForgeRealm/tmp/dnpf1/lead_run_p5}
+LOCK=$TALK_ROOM_LOCK
+mkdir -p "$R"
+cd "$W" || exit 90
+log() { echo "$(date -Is) $*" >> "$R/RUNNER.log"; }
+load1() { cut -d' ' -f1 /proc/loadavg; }
+gate() {
+  local ok=0
+  while [ $ok -lt 12 ]; do
+    if ! flock -n -x "$LOCK" true; then log "WAIT $1: the owner is in the talk room (lock held)"; ok=0; sleep 30; continue; fi
+    if awk -v l="$(load1)" 'BEGIN{exit !(l<18)}'; then ok=$((ok+1)); else ok=0; fi
+    sleep 10
+  done
+}
+log "START runner pid $$ load $(cut -d' ' -f1-3 /proc/loadavg)"
+forge-gpu-run --status >> "$R/RUNNER.log" 2>&1
+for L in ${P5_LINES:-P5_0 P5_1}; do
+  gate "$L"
+  log "LINE $L load-before $(cut -d' ' -f1-3 /proc/loadavg)"
+  timeout 1050s nice -n 0 python3 -B -P scripts/dnpf1_gpu_line.py run "$L" > "$R/${L}_run.txt" 2>&1 < /dev/null
+  rc=$?
+  log "END $L rc=$rc load-after $(cut -d' ' -f1-3 /proc/loadavg)"
+  timeout 90s nice -n 19 python3 -B -P scripts/dnpf1_gpu_verdict.py check "$L" > "$R/${L}_verdict.txt" 2>&1 < /dev/null
+  log "VERDICT $L rc=$? $(tail -c 400 "$R/${L}_verdict.txt" | tr '\n' ' ')"
+done
+log "DONE"

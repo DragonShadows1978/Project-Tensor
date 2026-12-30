@@ -520,6 +520,11 @@ std::pair<NDArray, NDArray> gated_delta_step(
     const NDArray& a, const NDArray& b, const NDArray& A_neg,
     const NDArray& dt_bias, const NDArray& state);
 
+std::pair<NDArray, NDArray> gated_delta_prefill(
+    const NDArray& q, const NDArray& k, const NDArray& v,
+    const NDArray& a, const NDArray& b, const NDArray& A_neg,
+    const NDArray& dt_bias, const NDArray& state);
+
 // Fused sparse APA-Quant attention. q,k,kq,v: (B,H,L,D)/(B,H,S,D). For each
 // query row, the refine threshold is built from the quantized (bulk) scores;
 // the full-precision dot is computed ONLY for keys whose |bulk| >= threshold

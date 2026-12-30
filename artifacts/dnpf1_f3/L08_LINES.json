@@ -1,0 +1,935 @@
+{
+ "numbering": "One-based start per side, consecutive lines including terminators",
+ "files": [
+  {
+   "source": "scripts/dnpf1_gpu_line.py",
+   "copy": "scripts/dnpf1f3_gpu_line.py",
+   "cmp": 0,
+   "sha256": "82b7c91595f3bc491336377a03e9a700dd98ec6ad2184c21e582ca799d915117",
+   "copy_after": "49111090c388a45e776253f0ec756a881b28c8e4c7302474ff8920ceacad48ce",
+   "changes": [
+    {
+     "source_start": 1,
+     "copy_start": 1,
+     "removed": [
+      "\"\"\"Seal, dry-run and dispatch DNPF1 lines.\"\"\"\n",
+      "# Project-Tensor CARRY-I1 (2026) argv and receipt pins. FIPS 180-4 (2015).\n",
+      "# Local L79 host boundary and L170 sampling. Unverified — lead to check.\n"
+     ],
+     "added": [
+      "\"\"\"Seal, dry-run and dispatch DNPF1-F3 lines.\"\"\"\n",
+      "# Project-Tensor ENG-DNPF1 (2026) isolated rows, exact bytes, lease and verdicts.\n",
+      "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     ]
+    },
+    {
+     "source_start": 10,
+     "copy_start": 10,
+     "removed": [
+      "import time\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 13,
+     "copy_start": 12,
+     "removed": [
+      "from dnpf1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT\n",
+      "from dnpf1_suite import REG, checked_tree, read\n"
+     ],
+     "added": [
+      "from dnpf1f3_build import ART, ROOT, TMP, check, now, save, sha, PRODUCT, read, ORDER as REG\n",
+      "import shutil\n"
+     ]
+    },
+    {
+     "source_start": 17,
+     "copy_start": 16,
+     "removed": [
+      "STEP = \"scripts/dnpf1_gpu_step.py\"\n",
+      "SCRIPT = \"scripts/dnpf1_gpu_line.py\"\n",
+      "VERDICT = \"scripts/dnpf1_gpu_verdict.py\"\n"
+     ],
+     "added": [
+      "STEP = \"scripts/dnpf1f3_gpu_step.py\"\n",
+      "SCRIPT = \"scripts/dnpf1f3_gpu_line.py\"\n",
+      "VERDICT = \"scripts/dnpf1f3_gpu_verdict.py\"\n"
+     ]
+    },
+    {
+     "source_start": 21,
+     "copy_start": 20,
+     "removed": [
+      "\n",
+      "\n",
+      "def suite_parts():\n",
+      "    census = read(ART / \"P0_CENSUS.json\")\n",
+      "    tests = sorted({p for k in (\"ppf\",\"route\") for p in census[k][\"hits\"] if p.startswith(\"tensor_cuda/tests/test_\")})\n",
+      "    extra = [\"tensor_cuda/tests/test_gated_delta_step.py\", \"tensor_cuda/tests/test_eng6_operand_contracts.py\"]\n",
+      "    return {\"S2_1\":extra+tests[:5], \"S2_2\":tests[5:9], \"S2_3\":tests[9:]}\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 32,
+     "copy_start": 24,
+     "removed": [
+      "    suites = suite_parts()\n",
+      "    for name in (\"P13\",\"P2\",\"P4\",\"P5_0\",\"P5_1\",\"M\",*suites):\n",
+      "        builds = [\"B\",\"E\"] if name==\"P2\" or name in suites else [\"E\",\"M\"] if name==\"M\" else [\"E\"]\n",
+      "        spec = dict(builds=builds, min=120, max=600, margin=120, timeout=110,\n",
+      "                    nice=0 if name.startswith((\"P5\",\"S2\")) else 19,\n"
+     ],
+     "added": [
+      "    for name,builds in ((\"G1\",[\"E\",\"Ep\"]),(\"G2\",[\"B\",\"Ep\"]),(\"G3\",[\"Ep\"])):\n",
+      "        spec = dict(builds=builds, min=360, max=600, margin=120, timeout=300, nice=19,\n"
+     ]
+    },
+    {
+     "source_start": 38,
+     "copy_start": 27,
+     "removed": [
+      "        if name in suites:\n",
+      "            spec[\"files\"] = {\"B\":suites[name],\"E\":suites[name]+(read(REG)[\"new_files\"] if name==\"S2_1\" else [])}\n",
+      "        spec[\"argv\"] = [\"forge-gpu-run\",\"--min\",\"120\",\"--max\",\"600\",\"--label\",\"dnpf1-\"+name,\"--\",\n",
+      "                        \"timeout\",\"110s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",STEP,name,str(GPU/name)]\n"
+     ],
+     "added": [
+      "        spec[\"argv\"] = [\"forge-gpu-run\",\"--min\",\"360\",\"--max\",\"600\",\"--label\",\"dnpf1f3-\"+name,\"--\",\n",
+      "                        \"timeout\",\"300s\",\"nice\",\"-n\",\"19\",\"python3\",\"-B\",\"-P\",STEP,name,str(GPU/name)]\n"
+     ]
+    },
+    {
+     "source_start": 50,
+     "copy_start": 37,
+     "removed": [
+      "    return {p:sha(ROOT/p) for p in [*new_files(),*PRODUCT,\n",
+      "            *(str((ART / f\"TREE_{a}g.json\").relative_to(ROOT)) for a in \"BE\")]}\n"
+     ],
+     "added": [
+      "    paths = [*sorted((ROOT/\"scripts\").glob(\"dnpf1f3_gpu_*.py\")),ROOT/\"scripts/dnpf1f3_build.py\",\n",
+      "             ROOT/\"scripts/dnpf1_build.py\", ROOT/\"tensor_cuda/tests/dnpf1_reference.py\",\n",
+      "             ART/\"BUILD_Ep.json\", ART/\"K1.json\", *(ROOT/p for p in PRODUCT)]\n",
+      "    return {str(p):sha(p) for p in paths}\n"
+     ]
+    },
+    {
+     "source_start": 57,
+     "copy_start": 46,
+     "removed": [
+      "                expected_changes_sha256=sha(REG),script_sha256=pins(),\n",
+      "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict. P13 must pass before M.\",\n"
+     ],
+     "added": [
+      "                order_sha256=sha(REG),script_sha256=pins(),\n",
+      "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict.\",\n"
+     ]
+    },
+    {
+     "source_start": 61,
+     "copy_start": 50,
+     "removed": [],
+     "added": [
+      "                basis=\"artifacts/dnpf1/gpu_run1/P13/RESULT.json:609, 26.140183008974418 s\",\n"
+     ]
+    },
+    {
+     "source_start": 69,
+     "copy_start": 59,
+     "removed": [
+      "    if definitions()[name]!=spec or registered[\"expected_changes_sha256\"]!=sha(REG) or pins()!=registered[\"script_sha256\"]:\n"
+     ],
+     "added": [
+      "    if definitions()[name]!=spec or registered[\"order_sha256\"]!=sha(REG) or pins()!=registered[\"script_sha256\"]:\n"
+     ]
+    },
+    {
+     "source_start": 71,
+     "copy_start": 61,
+     "removed": [
+      "    if \"files\" in spec:\n",
+      "        for arm,paths in spec[\"files\"].items():\n",
+      "            root = checked_tree(arm+\"g\")\n",
+      "            if not all((root/p).is_file() for p in paths):\n",
+      "                raise FileNotFoundError(paths)\n"
+     ],
+     "added": [
+      "    if shutil.disk_usage(TMP).free < 5 * 1024**3:\n",
+      "        raise ValueError(\"scratch floor\")\n"
+     ]
+    },
+    {
+     "source_start": 82,
+     "copy_start": 69,
+     "removed": [],
+     "added": [
+      "    assert os.environ[\"CUDA_VISIBLE_DEVICES\"] == \"99\"\n"
+     ]
+    },
+    {
+     "source_start": 102,
+     "copy_start": 90,
+     "removed": [
+      "    seats = {}\n",
+      "    for path in Path(\"/proc\").glob(\"[0-9]*/cmdline\"):\n",
+      "        try:\n",
+      "            cmd = path.read_bytes()\n",
+      "        except OSError:\n",
+      "            continue\n",
+      "        for label in (\"codex-shim.sh\",\"agy-shim.sh\"):\n",
+      "            if label.encode() in cmd:\n",
+      "                seats[path.parent.name] = label\n",
+      "    load = os.getloadavg()[0]\n",
+      "    return dict(time=now(), load=load, seats=seats, quiet=not seats and load<=8)\n"
+     ],
+     "added": [
+      "    return dict(time=now(),load=os.getloadavg()[0])\n"
+     ]
+    },
+    {
+     "source_start": 119,
+     "copy_start": 97,
+     "removed": [
+      "    if name==\"M\":\n",
+      "        from dnpf1_gpu_verdict import live\n",
+      "        live(\"P13\")\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 130,
+     "copy_start": 105,
+     "removed": [
+      "        if name.startswith(\"P5\"):\n",
+      "            for tick in range(11):\n",
+      "                samples.append(sample())\n",
+      "                if samples[-1][\"quiet\"] or tick==10:\n",
+      "                    break\n",
+      "                time.sleep(30)\n",
+      "        proc = subprocess.run(argv,cwd=ROOT,env=dict(os.environ,FORGE_GPU_RUN_LOG=str(GPU/(out.name+\".log\"))))\n"
+     ],
+     "added": [
+      "        proc = subprocess.run(argv,cwd=ROOT,env=dict(os.environ,TMPDIR=str(TMP),FORGE_GPU_RUN_LOG=str(GPU/(out.name+\".log\"))))\n"
+     ]
+    }
+   ],
+   "round_trip": true
+  },
+  {
+   "source": "scripts/dnpf1_gpu_rows.py",
+   "copy": "scripts/dnpf1f3_gpu_rows.py",
+   "cmp": 0,
+   "sha256": "1caf5f77f1005a2d8e6d63d4128bcbaf4efeb72fc68dba7314502245a1a339dc",
+   "copy_after": "d976777bf071c15ff1f8a9516c99259b6fe859ce4402f74ca2042d055081a4a9",
+   "changes": [
+    {
+     "source_start": 2,
+     "copy_start": 2,
+     "removed": [
+      "# Project-Tensor CARRY-I1 (2026) isolated comparisons, GDN step tests (2026).\n",
+      "# Yang, Kautz and Hatamizadeh (2024) recurrence. Local DNPF1 checks and timing.\n",
+      "# Unverified — lead to check.\n"
+     ],
+     "added": [
+      "# Project-Tensor ENG-DNPF1 (2026) isolated rows, exact bytes, lease and verdicts.\n",
+      "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     ]
+    },
+    {
+     "source_start": 6,
+     "copy_start": 5,
+     "removed": [
+      "import os\n",
+      "from statistics import median\n",
+      "import time\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 10,
+     "copy_start": 6,
+     "removed": [],
+     "added": [
+      "import sys\n",
+      "from dnpf1f3_build import ROOT\n",
+      "sys.path.insert(0, str(ROOT / \"tensor_cuda/tests\"))\n",
+      "from dnpf1_reference import SHAPES, cases, draws\n"
+     ]
+    },
+    {
+     "source_start": 11,
+     "copy_start": 11,
+     "removed": [
+      "from dnpf1_build import check\n",
+      "import sys\n",
+      "sys.path.insert(0, str(Path(check(\"E\")[\"source\"]) / \"tensor_cuda/tests\"))\n",
+      "from dnpf1_reference import SHAPES, cases, draws, reference, composed\n",
+      "\n",
+      "FAULTS = {\"mP1\":(0,2,1,\"out\"), \"mP2\":(0,3,1,\"state\"), \"mP3\":(0,2,1,\"input_state\"),\n",
+      "          \"mP4\":(1,1,1,\"out\"), \"mP5\":(0,2,1,\"out\")}\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 22,
+     "copy_start": 15,
+     "removed": [
+      "    if name == \"P2\":\n"
+     ],
+     "added": [
+      "    if name == \"G2\":\n"
+     ]
+    },
+    {
+     "source_start": 24,
+     "copy_start": 17,
+     "removed": [
+      "    if name == \"P4\":\n",
+      "        return [c for c in cases() if c[1] <= 512]\n",
+      "    if name.startswith(\"P5\"):\n",
+      "        return [(int(name[-1]), n, 1) for n in (207,512,1517)]\n"
+     ],
+     "added": [
+      "    if name == \"G3\":\n",
+      "        return []\n"
+     ]
+    },
+    {
+     "source_start": 108,
+     "copy_start": 99,
+     "removed": [
+      "def identity(tc, args, n):\n"
+     ],
+     "added": [
+      "def identity(tc, args, n, path, arm):\n"
+     ]
+    },
+    {
+     "source_start": 111,
+     "copy_start": 102,
+     "removed": [],
+     "added": [
+      "    if arm == \"E\":\n",
+      "        with path.open(\"xb\") as f:\n",
+      "            for value in (out,state):\n",
+      "                np.save(f,value,allow_pickle=False)\n",
+      "    else:\n",
+      "        with path.open(\"rb\") as f:\n",
+      "            exact_pair((out,state),(np.load(f,allow_pickle=False) for _ in range(2)),\"E vs Ep\")\n",
+      "            require(f.read(1)==b\"\", \"extra G1 records\")\n"
+     ]
+    },
+    {
+     "source_start": 122,
+     "copy_start": 121,
+     "removed": [
+      "    return dict(tokens=n, chunks=[x.shape[1] for x in chunks], contract=True, bitwise=True)\n"
+     ],
+     "added": [
+      "    return dict(tokens=n, chunks=[x.shape[1] for x in chunks], contract=True, bitwise=True, compared=arm==\"Ep\")\n"
+     ]
+    },
+    {
+     "source_start": 159,
+     "copy_start": 158,
+     "removed": [],
+     "added": [
+      "def expected(label, i, host):\n",
+      "    prefix = \"gated_delta_prefill: \"\n",
+      "    if label.endswith(\".dtype\"):\n",
+      "        return prefix+\"all inputs must be fp32\"\n",
+      "    if label.endswith(\".host\"):\n",
+      "        if host:\n",
+      "            return prefix+\"q must be a CUDA tensor (got host storage)\"\n",
+      "        return prefix+\"device mismatch between q and \"+NAMES[i or 1]\n",
+      "    if label.endswith(\".rank\"):\n",
+      "        return prefix+\"bad ranks\"\n",
+      "    if label.startswith(\"overflow.\"):\n",
+      "        return (prefix+NAMES[i]+\".shape[\"+label.split(\".\")[-1]+\"] = 2147483648 \"\n",
+      "                \"is outside [0, 2147483647], the range this entry computes in int; refused\")\n",
+      "    if label==\"empty\":\n",
+      "        return prefix+\"q.shape[1] must be positive\"\n",
+      "    if label in (\"groups\",\"zero_keys\"):\n",
+      "        return prefix+\"q.shape[2] must be positive and divide state.shape[1]\"\n",
+      "    if label in (\"dk32\",\"dk256\",\"dv4\"):\n",
+      "        return prefix+\"state requires Dk%32==0<=256, Dv%4==0\"\n",
+      "    if i==7:\n",
+      "        return prefix+\"state extents must be positive with B,H <= 65535\"\n",
+      "    normal = [[1,2,2,32],[1,2,2,32],[1,2,4,4],[1,2,4],[1,2,4],[4],[4]]\n",
+      "    want = normal[i].copy()\n",
+      "    if label==\"q.L\":\n",
+      "        i = 1\n",
+      "        want[1] = 3\n",
+      "        got = normal[i]\n",
+      "    elif label.endswith((\".B\",\".L\")):\n",
+      "        got = want.copy()\n",
+      "        got[int(label.endswith(\".L\"))] += 1\n",
+      "    else:\n",
+      "        got = dict(q_width=[1,2,2,33],key_heads=[1,2,3,32],k_width=[1,2,2,31],heads=[1,2,3,4],\n",
+      "                   cols=[1,2,4,8],a_heads=[1,2,3],b_heads=[1,2,5],rate=[3],bias=[5])[label]\n",
+      "    return prefix+f\"{NAMES[i]} shape {got}, expected {want}\"+(\" after flattening\" if i in (5,6) else \"\")\n",
+      "\n",
+      "\n"
+     ]
+    },
+    {
+     "source_start": 180,
+     "copy_start": 215,
+     "removed": [],
+     "added": [
+      "        require(msg == expected(label,i,host),f\"{label}: {msg}\")\n"
+     ]
+    },
+    {
+     "source_start": 188,
+     "copy_start": 224,
+     "removed": [
+      "def errors(got, oracle):\n",
+      "    result = {}\n",
+      "    for name, x, y in zip((\"out\",\"state\"),got,oracle):\n",
+      "        require(x.shape==y.shape and np.isfinite(x).all() and np.isfinite(y).all(), \"nonfinite P4 or shape\")\n",
+      "        d = np.abs(x-y)\n",
+      "        result[name+\"_abs\"] = float(d.max())\n",
+      "        result[name+\"_rel\"] = float(np.max(d/np.maximum(np.abs(y),np.finfo(np.float64).tiny)))\n",
+      "    return result\n",
+      "\n",
+      "\n",
+      "def accuracy(tc,args,xs):\n",
+      "    oracle = reference(xs)\n",
+      "    a = errors(list(map(readback,tc.gated_delta_prefill(*args))),oracle)\n",
+      "    b = errors(list(map(readback,composed(tc,args))),oracle)\n",
+      "    return dict(op=a,composed=b)\n",
+      "\n",
+      "\n",
+      "def measure(tc, fn):\n",
+      "    for _ in range(5):\n",
+      "        y = fn()\n",
+      "        tc.synchronize()\n",
+      "    values = []\n",
+      "    for _ in range(31):\n",
+      "        start = time.perf_counter_ns()\n",
+      "        y = fn()\n",
+      "        tc.synchronize()\n",
+      "        values.append((time.perf_counter_ns()-start)/1e6)\n",
+      "    return values\n",
+      "\n",
+      "\n",
+      "def timing(tc,args,i):\n",
+      "    parts = list(tokens(args))\n",
+      "    def steps():\n",
+      "        state = args[-1]\n",
+      "        rows = []\n",
+      "        for token in parts:\n",
+      "            o,state = tc.gated_delta_step(*token,*args[5:7],state)\n",
+      "            rows.append(o)\n",
+      "        return rows,state\n",
+      "    def op():\n",
+      "        return tc.gated_delta_prefill(*args)\n",
+      "    end = time.monotonic()+2\n",
+      "    while time.monotonic()<end:\n",
+      "        op()\n",
+      "        tc.synchronize()\n",
+      "    samples = {k:measure(tc,fn) for k,fn in\n",
+      "               ((\"op\",op),(\"chained\",steps),(\"composed\",lambda:composed(tc,args)),(\"op2\",op))}\n",
+      "    return speeds(samples,i)\n",
+      "\n",
+      "\n",
+      "def speeds(samples,i):\n",
+      "    med = {k:median(v) for k,v in samples.items()}\n",
+      "    return dict(samples_ms=samples,median_ms=med,aa=med[\"op2\"]/med[\"op\"],\n",
+      "                projected_saving_ms=(18 if i==0 else 24)*(med[\"composed\"]-med[\"op\"]))\n",
+      "\n",
+      "\n",
+      "def compare_fault(fault,out,state,changes,old):\n",
+      "    bad = [k for k,x,y in zip((\"out\",\"state\"),(out,state),old) if not same(x,y)]\n",
+      "    if changes == [\"state\"]:\n",
+      "        bad.append(\"input_state\")\n",
+      "    if fault:\n",
+      "        require(FAULTS[fault][-1] in bad, \"survived \"+fault)\n",
+      "    else:\n",
+      "        require(not bad and not changes, \"unset M differs\")\n",
+      "    return bad\n",
+      "\n",
+      "\n",
+      "def mutate(tc, args, xs, folder, c, arm, fault):\n",
+      "    path = folder / (key(c)+\".npz\")\n",
+      "    if fault==\"mP5\":\n",
+      "        require(all(not same(x[:,0],x[:,1]) for x in xs[3:5]), \"identical gates\")\n",
+      "    out,state,changes,_ = prefill(tc,args)\n",
+      "    if arm==\"E\":\n",
+      "        require(not changes,\"E changed inputs\")\n",
+      "        np.savez(path,out,state)\n",
+      "        return []\n",
+      "    with np.load(path,allow_pickle=False) as old:\n",
+      "        return compare_fault(fault,out,state,changes,(old[\"arr_0\"],old[\"arr_1\"]))\n",
+      "\n",
+      "\n",
+      "def compute(tc, name, arm, folder, host=False, fault=None):\n"
+     ],
+     "added": [
+      "def compute(tc, name, arm, folder, host=False):\n"
+     ]
+    },
+    {
+     "source_start": 270,
+     "copy_start": 226,
+     "removed": [
+      "    todo = cases() if host else ([FAULTS[fault][:3]] if fault else selected(name))\n"
+     ],
+     "added": [
+      "    todo = selected(name)\n"
+     ]
+    },
+    {
+     "source_start": 279,
+     "copy_start": 235,
+     "removed": [
+      "            if name==\"P2\":\n"
+     ],
+     "added": [
+      "            if name==\"G2\":\n"
+     ]
+    },
+    {
+     "source_start": 287,
+     "copy_start": 243,
+     "removed": [
+      "            if name==\"P4\" and n<=512:\n",
+      "                reference(xs)\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 290,
+     "copy_start": 244,
+     "removed": [
+      "        elif name==\"P13\":\n",
+      "            row = identity(tc,args,n)\n",
+      "        elif name==\"P2\":\n"
+     ],
+     "added": [
+      "        elif name==\"G1\":\n",
+      "            row = identity(tc,args,n,folder/(key(c)+\".npy\"),arm)\n",
+      "        elif name==\"G2\":\n"
+     ]
+    },
+    {
+     "source_start": 294,
+     "copy_start": 248,
+     "removed": [
+      "                chain(tc,args,f,arm==\"E\")\n",
+      "            row = dict(steps=n,compared=arm==\"E\")\n",
+      "        elif name==\"P4\":\n",
+      "            row = accuracy(tc,args,xs)\n",
+      "        elif name.startswith(\"P5\"):\n",
+      "            row = timing(tc,args,i)\n",
+      "        elif name==\"M\":\n",
+      "            row = mutate(tc,args,xs,folder,c,arm,fault)\n"
+     ],
+     "added": [
+      "                chain(tc,args,f,arm==\"Ep\")\n",
+      "            row = dict(steps=n,compared=arm==\"Ep\")\n"
+     ]
+    },
+    {
+     "source_start": 305,
+     "copy_start": 253,
+     "removed": [
+      "    return dict(rows=rows, refusals=refusals(tc,host) if name==\"P13\" else {})\n"
+     ],
+     "added": [
+      "    return dict(rows=rows, refusals=refusals(tc,host) if name==\"G3\" else {})\n"
+     ]
+    }
+   ],
+   "round_trip": true
+  },
+  {
+   "source": "scripts/dnpf1_gpu_step.py",
+   "copy": "scripts/dnpf1f3_gpu_step.py",
+   "cmp": 0,
+   "sha256": "12c011381855019310e440e193efd89020279a706804070ea25ff2378ec38d34",
+   "copy_after": "119e396909dae41ed0d733977f837223982382efede84c7b94f812d21569ed9d",
+   "changes": [
+    {
+     "source_start": 2,
+     "copy_start": 2,
+     "removed": [
+      "# Project-Tensor CARRY-I1 (2026) isolated workers. Mutation testing (1978).\n",
+      "# Local lease-side CPU preparation, markers and pinned rows. Unverified — lead to check.\n"
+     ],
+     "added": [
+      "# Project-Tensor ENG-DNPF1 (2026) isolated rows, exact bytes, lease and verdicts.\n",
+      "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     ]
+    },
+    {
+     "source_start": 13,
+     "copy_start": 13,
+     "removed": [
+      "from dnpf1_build import ART, ROOT, TMP, check, now, save, sha, floors\n",
+      "from dnpf1_suite import read, checked_tree, comparisons, run\n",
+      "from dnpf1_gpu_line import GPU, preflight, sample\n"
+     ],
+     "added": [
+      "from dnpf1f3_build import ART, ROOT, TMP, check, now, save, sha, floors\n",
+      "from dnpf1f3_build import read\n",
+      "from dnpf1f3_gpu_line import GPU, preflight, sample\n"
+     ]
+    },
+    {
+     "source_start": 40,
+     "copy_start": 40,
+     "removed": [
+      "    from dnpf1_gpu_rows import compute, FAULTS\n"
+     ],
+     "added": [
+      "    from dnpf1f3_gpu_rows import compute\n"
+     ]
+    },
+    {
+     "source_start": 42,
+     "copy_start": 42,
+     "removed": [
+      "    fault = label if label in FAULTS else None\n",
+      "    if fault:\n",
+      "        if arm!=\"M\" or name!=\"M\":\n",
+      "            raise ValueError(label)\n",
+      "        os.environ[\"DNPF1_MUTANT\"] = fault\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 49,
+     "copy_start": 44,
+     "removed": [
+      "        data = compute(tc,name,arm,folder,HOST,fault)\n"
+     ],
+     "added": [
+      "        data = compute(tc,name,arm,folder,HOST)\n"
+     ]
+    },
+    {
+     "source_start": 54,
+     "copy_start": 49,
+     "removed": [
+      "    cmd = [\"timeout\",\"105s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),\n"
+     ],
+     "added": [
+      "    cmd = [\"timeout\",\"300s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),\n"
+     ]
+    },
+    {
+     "source_start": 72,
+     "copy_start": 67,
+     "removed": [
+      "    from dnpf1_gpu_rows import FAULTS\n",
+      "    if HOST:\n",
+      "        result[\"geometry\"] = child(name,folder,spec,\"E\",\"prepare\")\n",
+      "    if name.startswith(\"S2\"):\n",
+      "        reports = []\n",
+      "        for arm in \"BE\":\n",
+      "            root = checked_tree(arm+\"g\")\n",
+      "            paths = spec[\"files\"][arm]\n",
+      "            if HOST:\n",
+      "                rec = run(arm+\"g\",folder/arm,paths,True)\n",
+      "                prepared = read(folder/arm/\"dispatch.json\")\n",
+      "                if rec[\"pytest_exit\"] or prepared[\"args\"][-len(paths):]!=paths:\n",
+      "                    raise ValueError(\"S2 dispatch mismatch\")\n",
+      "                reports.append(prepared)\n",
+      "            else:\n",
+      "                reports.append(run(arm+\"g\",folder/arm,paths,True))\n",
+      "        result[\"suites\"] = reports\n",
+      "        if not HOST:\n",
+      "            result[\"comparison\"] = comparisons(*reports,folder,gpu=True)\n",
+      "        return\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 93,
+     "copy_start": 68,
+     "removed": [
+      "        if HOST and arm==\"E\":\n",
+      "            continue\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 96,
+     "copy_start": 69,
+     "removed": [
+      "    if name==\"M\":\n",
+      "        if not HOST:\n",
+      "            if any(result[\"M\"][\"rows\"].values()) or result[\"M\"][\"markers\"]:\n",
+      "                raise ValueError(\"mutant control failed\")\n",
+      "        for fault in FAULTS:\n",
+      "            result[fault] = child(name,folder,spec,\"M\",fault)\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 116,
+     "copy_start": 83,
+     "removed": [
+      "        if not HOST and name.startswith((\"P5\",\"S2\")) and os.nice(0)!=0:\n",
+      "            raise ValueError(\"nice 0 required\")\n",
+      "        if not HOST and name.startswith(\"P5\") and first[\"load\"]>=24:\n",
+      "            raise ValueError(\"load >= 24\")\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 127,
+     "copy_start": 90,
+     "removed": [
+      "        result.update(end=end,quiet=first[\"quiet\"] and end[\"quiet\"],seconds=time.monotonic()-start,\n"
+     ],
+     "added": [
+      "        result.update(end=end,seconds=time.monotonic()-start,\n"
+     ]
+    }
+   ],
+   "round_trip": true
+  },
+  {
+   "source": "scripts/dnpf1_gpu_verdict.py",
+   "copy": "scripts/dnpf1f3_gpu_verdict.py",
+   "cmp": 0,
+   "sha256": "f2138d3adaad60ee404ad6ee14c6e301453db924862e423ce2af8c09948cf74e",
+   "copy_after": "b24917bb9ba60ac250eec8c299b114c45e4ad3e410961327e10c31de6d415487",
+   "changes": [
+    {
+     "source_start": 2,
+     "copy_start": 2,
+     "removed": [
+      "# Project-Tensor CARRY-I1 (2026) coverage and verdict fixtures. Mutation testing\n",
+      "# (1978). Local DNPF1 comparators and negative fixtures. Unverified — lead to check.\n"
+     ],
+     "added": [
+      "# Project-Tensor ENG-DNPF1 (2026) isolated rows, exact bytes, lease and verdicts.\n",
+      "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     ]
+    },
+    {
+     "source_start": 6,
+     "copy_start": 6,
+     "removed": [
+      "import math\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 11,
+     "copy_start": 10,
+     "removed": [
+      "from dnpf1_build import ART, save\n",
+      "from dnpf1_gpu_line import GPU, MANIFEST, preflight\n",
+      "from dnpf1_suite import read, comparisons\n",
+      "from dnpf1_gpu_rows import (require, key, selected, invalid, FAULTS, SHAPES, speeds, errors, same,\n",
+      "                             contract, snapshot, compare_fault, draws, exact_pair)\n"
+     ],
+     "added": [
+      "from dnpf1f3_build import ART, save, read\n",
+      "from dnpf1f3_gpu_line import GPU, MANIFEST, preflight\n",
+      "from dnpf1f3_gpu_rows import (require, key, selected, invalid, expected, SHAPES, same,\n",
+      "                               contract, snapshot, draws, exact_pair)\n"
+     ]
+    },
+    {
+     "source_start": 17,
+     "copy_start": 15,
+     "removed": [
+      "METRICS = {\"out_abs\",\"out_rel\",\"state_abs\",\"state_rel\"}\n"
+     ],
+     "added": [
+      "\n",
+      "def target(name, arm, n):\n",
+      "    if name==\"G1\":\n",
+      "        return dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True,compared=arm==\"Ep\")\n",
+      "    if name==\"G2\":\n",
+      "        return dict(steps=n,compared=arm==\"Ep\")\n",
+      "    raise ValueError(name)\n"
+     ]
+    },
+    {
+     "source_start": 23,
+     "copy_start": 27,
+     "removed": [
+      "    if name.startswith((\"S2\",\"P5\")):\n",
+      "        require(result[\"nice\"]==0,\"nice\")\n",
+      "    if name.startswith(\"S2\"):\n",
+      "        a,b = result[\"suites\"]\n",
+      "        require(a[\"arm\"]==\"Bg\" and b[\"arm\"]==\"Eg\",\"suite arms\")\n",
+      "        for arm,row in zip(\"BE\",(a,b)):\n",
+      "            require(row[\"complete\"] and row[\"outcomes\"],\"missing outcomes\")\n",
+      "            for p in spec[\"files\"][arm]:\n",
+      "                if \"/test_\" in p:\n",
+      "                    require(any(k.startswith(p+\"::\") for k in row[\"outcomes\"]),p)\n",
+      "        comp = result[\"comparison\"]\n",
+      "        diffs = {k:[v,b[\"outcomes\"].get(k)] for k,v in a[\"outcomes\"].items() if b[\"outcomes\"].get(k)!=v}\n",
+      "        require(comp[\"verdict\"]==\"PASS\" and comp[\"differences\"]==diffs and not comp[\"unexpected\"],\"suite delta\")\n",
+      "        for k in diffs:\n",
+      "            require(any(r[\"complete\"] and r[\"outcomes\"]=={k:\"passed\"} for r in comp[\"retries\"][k]),\"bad retry\")\n",
+      "        for k in comp[\"additional_ids\"]:\n",
+      "            require(b[\"outcomes\"][k]==\"passed\",\"new test failed\")\n",
+      "        return\n",
+      "    todo = [fixture] if fixture else selected(name)\n"
+     ],
+     "added": [
+      "    todo = [fixture] if fixture and name!=\"G3\" else selected(name)\n"
+     ]
+    },
+    {
+     "source_start": 44,
+     "copy_start": 30,
+     "removed": [
+      "        require(data[\"module\"]==spec[\"module_sha256\"][arm] and not data[\"markers\"],\"pin or marker\")\n"
+     ],
+     "added": [
+      "        require(data[\"module\"]==spec[\"module_sha256\"][arm] and not data[\"markers\"] and not data[\"host\"],\"pin or marker\")\n"
+     ]
+    },
+    {
+     "source_start": 46,
+     "copy_start": 32,
+     "removed": [
+      "    if name==\"P13\":\n",
+      "        refusals = result[\"E\"][\"refusals\"]\n"
+     ],
+     "added": [
+      "        for c in todo:\n",
+      "            require(data[\"rows\"][key(c)]==target(name,arm,c[1]),f\"{name} {arm} {key(c)}\")\n",
+      "    if name==\"G3\":\n",
+      "        refusals = result[\"Ep\"][\"refusals\"]\n"
+     ]
+    },
+    {
+     "source_start": 49,
+     "copy_start": 37,
+     "removed": [
+      "    if name==\"M\":\n",
+      "        for f,desc in FAULTS.items():\n",
+      "            hit = result[f]\n",
+      "            require(hit[\"module\"]==spec[\"module_sha256\"][\"M\"] and hit[\"markers\"]==[\"DNPF1_MUTANT_LINE \"+f],\"marker\")\n",
+      "            require(list(hit[\"rows\"])==[key(desc[:3])] and desc[3] in hit[\"rows\"][key(desc[:3])],\"wrong kill\")\n",
+      "    for c in todo:\n",
+      "        i,n,z = c\n",
+      "        row = result[\"E\"][\"rows\"][key(c)]\n",
+      "        if name==\"P13\":\n",
+      "            require(row==dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True),\"P1\")\n",
+      "        elif name==\"P2\":\n",
+      "            for arm in \"BE\":\n",
+      "                require(result[arm][\"rows\"][key(c)]==dict(steps=n,compared=arm==\"E\"),\"P2\")\n",
+      "        elif name==\"M\":\n",
+      "            require(row==result[\"M\"][\"rows\"][key(c)]==[],\"unset\")\n",
+      "        elif name==\"P4\":\n",
+      "            require(all(set(row[k])==METRICS for k in (\"op\",\"composed\")),\"metrics\")\n",
+      "            for k in METRICS:\n",
+      "                x,y = row[\"op\"][k],row[\"composed\"][k]\n",
+      "                require(math.isfinite(x) and math.isfinite(y) and 0<=x<=2*y+1e-6 and y>=0,f\"P4 {c} {k}: {x} vs {y}\")\n",
+      "        elif name.startswith(\"P5\"):\n",
+      "            require(result[\"start\"][\"load\"]<24,\"start load\")\n",
+      "            samples = row[\"samples_ms\"]\n",
+      "            require(list(samples)==[\"op\",\"chained\",\"composed\",\"op2\"] and\n",
+      "                    all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),\"samples\")\n",
+      "            require(row==speeds(samples,i),\"median or projection\")\n",
+      "            if i==0 and n==207:\n",
+      "                m = row[\"median_ms\"]\n",
+      "                require(m[\"op\"]<=.1*m[\"composed\"] and m[\"op\"]<=.5*m[\"chained\"],\"speed bar\")\n",
+      "        else:\n",
+      "            raise ValueError(name)\n"
+     ],
+     "added": [
+      "        require(refusals=={label:expected(label,i,False) for label,i,_ in invalid()},\"G3 messages\")\n"
+     ]
+    },
+    {
+     "source_start": 90,
+     "copy_start": 48,
+     "removed": [
+      "    quiet = result[\"quiet\"] and (not line[\"samples\"] or line[\"samples\"][-1][\"quiet\"]) and line[\"end\"][\"quiet\"]\n",
+      "    return dict(line=name,verdict=\"PASS\",quiet=quiet,receipt=str(path/\"RESULT.json\"))\n"
+     ],
+     "added": [
+      "    return dict(line=name,verdict=\"PASS\",receipt=str(path/\"RESULT.json\"))\n"
+     ]
+    },
+    {
+     "source_start": 109,
+     "copy_start": 66,
+     "removed": [
+      "    if name.startswith(\"S2\"):\n",
+      "        reports = []\n",
+      "        for arm in \"BE\":\n",
+      "            ids = {p+\"::fixture\":\"passed\" for p in spec[\"files\"][arm] if \"/test_\" in p}\n",
+      "            reports.append(dict(arm=arm+\"g\",outcomes=ids,complete=True))\n",
+      "        data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))\n",
+      "        return data\n"
+     ],
+     "added": []
+    },
+    {
+     "source_start": 117,
+     "copy_start": 67,
+     "removed": [
+      "        row = []\n",
+      "        if name==\"P13\":\n",
+      "            row = dict(tokens=n,chunks=[512,512,493] if n==1517 else [],bitwise=True,contract=True)\n",
+      "        elif name==\"P2\":\n",
+      "            row = dict(steps=n,compared=arm==\"E\")\n",
+      "        elif name==\"P4\":\n",
+      "            vals = errors((out,state),(out.astype(float),state.astype(float)))\n",
+      "            row = dict(op=vals.copy(),composed=vals.copy())\n",
+      "        elif name.startswith(\"P5\"):\n",
+      "            row = speeds({k:[v]*31 for k,v in zip((\"op\",\"chained\",\"composed\",\"op2\"),(1,3,11,1))},i)\n",
+      "        data[arm] = dict(rows={key(c):row},markers=[],module=spec[\"module_sha256\"][arm],\n",
+      "                         refusals={label:\"gated_delta_prefill\" for label,_,_ in invalid()})\n",
+      "    if name==\"M\":\n",
+      "        for f,desc in FAULTS.items():\n",
+      "            changed = desc[3]\n",
+      "            old = (out+1 if changed==\"out\" else out,state+1 if changed==\"state\" else state)\n",
+      "            bad = compare_fault(f,out,state,[\"state\"] if changed==\"input_state\" else [],old)\n",
+      "            data[f] = dict(rows={key(desc[:3]):bad},markers=[\"DNPF1_MUTANT_LINE \"+f],module=spec[\"module_sha256\"][\"M\"])\n"
+     ],
+     "added": [
+      "        rows = {} if name==\"G3\" else {key(c):target(name,arm,c[1])}\n",
+      "        data[arm] = dict(rows=rows,markers=[],module=spec[\"module_sha256\"][arm],host=False,\n",
+      "                         refusals={label:expected(label,i,False) for label,i,_ in invalid()} if name==\"G3\" else {})\n"
+     ]
+    },
+    {
+     "source_start": 168,
+     "copy_start": 103,
+     "removed": [
+      "            if name.startswith(\"S2\"):\n",
+      "                data[\"suites\"][0][\"complete\"] = False\n",
+      "            elif name==\"M\":\n",
+      "                data[\"mP3\"][\"markers\"] = []\n",
+      "            elif name==\"P4\":\n",
+      "                data[\"E\"][\"rows\"][key(c)][\"op\"][\"out_abs\"] = 2e-6\n",
+      "            elif name.startswith(\"P5\") and c==(0,207,1):\n",
+      "                data[\"E\"][\"rows\"][key(c)] = speeds(dict(op=[2]*31,chained=[3]*31,composed=[11]*31,op2=[2]*31),i)\n",
+      "            elif name==\"P13\":\n",
+      "                data[\"E\"][\"refusals\"] = {}\n"
+     ],
+     "added": [
+      "            if name==\"G3\":\n",
+      "                data[\"Ep\"][\"refusals\"][\"rate\"] = \"gated_delta_prefill: operand shape mismatch\"\n"
+     ]
+    },
+    {
+     "source_start": 179,
+     "copy_start": 106,
+     "removed": [
+      "                data[\"E\"][\"rows\"] = {}\n"
+     ],
+     "added": [
+      "                data[\"Ep\"][\"rows\"] = {}\n"
+     ]
+    }
+   ],
+   "round_trip": true
+  }
+ ]
+}
