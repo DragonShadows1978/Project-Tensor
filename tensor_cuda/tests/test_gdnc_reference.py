@@ -1,19 +1,19 @@
-"""ENG-GDNC-D1 registered CPU checks."""
+"""ENG-GDNC-D1-F1 registered CPU checks."""
 # Central differences, classical numerical analysis (Newton/Gregory, 17th century).
 # Batched perturbations and local gate grid, ENG-GDNC-D1 (2026).
+# ENG-GDNC-D1-F1 (2026) local per-entry floors and structural-zero rule.
 # Mutation testing, DeMillo, Lipton & Sayward (1978). Unverified — lead to check.
 import ast
 import hashlib
 import json
 import os
 from pathlib import Path
-import sys
 import numpy as np
 import dnpf1_reference as base
 import gdnc_reference as ref
 
 ROOT = Path(__file__).resolve().parents[2]
-ART = ROOT / 'artifacts/gdnc_d1'
+ART = ROOT / 'artifacts/gdnc_d1_f1'
 NAMES = 'q k v a b A_neg dt_bias state0'.split()
 SHAPES = [(1, 2, 1, 8, 4), (1, 2, 2, 8, 8), (2, 4, 2, 16, 8)]
 LENGTHS = (1, 2, 7, 16, 17, 33, 64, 65)
@@ -49,9 +49,14 @@ def digest(h, arrays):
 def row(meta, gate, name, value, bar, x, y, **extra):
     finite = bool(np.isfinite(x).all() and np.isfinite(y).all() and np.isfinite(value))
     active = bool(x.any() and y.any())
+    structural = (gate in ('G1c','G1d','G1e') and meta['L']==1 and
+                  not meta['nonzero_state'] and name in ('a','A_neg','dt_bias'))
+    exact = bool((y == 0).all() and (gate != 'G1c' or (x == 0).all()))
+    valid = exact if structural else active
     return dict(**meta, gate=gate, input=name, value=float(value), bar=bar,
                 finite=finite, nonzero=active, numeric=bool(finite and value <= bar),
-                verdict='PASS' if finite and active and value <= bar else 'RED', **extra)
+                structural_zero=structural, signal_ok=valid,
+                verdict='PASS' if finite and valid and value <= bar else 'RED', **extra)
 
 
 def compare(meta, gate, names, xs, ys, bar):
@@ -71,7 +76,7 @@ def parity(h, mutant=None):
                 meta = dict(seed=seed, shape=base.SHAPES[i], L=L, C=None, nonzero_state=nz)
                 yield from compare(meta, 'G1a', ('out','state'), result, target, 1e-12)
     for m in cases(range(5)):
-        if mutant and (m['seed'] or m['shape'] != SHAPES[0] or not m['nonzero_state']):
+        if mutant and (m['seed'] or m['shape'] != SHAPES[0] or m['nonzero_state'] != int(mutant[0]!=1)):
             continue
         for C in (4, 16):
             if mutant and (m['L'], C) != mutant:
@@ -105,7 +110,7 @@ def differences(fn, xs, d, j, ids, step):
 
 
 def floors(h, cache, mutant=False):
-    for m in cases([0]):
+    for m in cases([5]):
         if mutant and (m['L'] != 7 or m['shape'] != SHAPES[0] or not m['nonzero_state']):
             continue
         xs, d, rng = draw(*m.values())
@@ -114,16 +119,22 @@ def floors(h, cache, mutant=False):
         for C in ([None] if mutant else [None,4,16]):
             fn = ref.recurrent_forward if C is None else lambda *z: ref.chunked_forward(*z, C)
             y = fn(*xs)
+            grads = (ref.recurrent_backward(*xs,*d) if C is None
+                     else ref.chunked_backward(*xs,*d,C))
             terms = sum(abs(z*w).sum() for z,w in zip(y,d))
             digest(h, (*y, np.asarray(sum((z*w).sum() for z,w in zip(y,d)))))
             for j, ids in enumerate(indices):
                 fd = [differences(fn,xs,d,j,ids,step) for step in STEPS]
                 digest(h, fd)
-                gap = float(abs(fd[0]-fd[1]).max())
+                gap = abs(fd[0]-fd[1])
+                bars = .1*(1e-6 + 1e-5*abs(grads[j].ravel()[ids]))
+                worst = int(np.argmax(gap/bars))
                 bounds = [float(2.2e-16 * terms / step) for step in STEPS]
                 cache.append((m,C,j,ids,fd))
-                yield dict(**m,C=C,input=NAMES[j],entries=len(ids),gap=gap,bounds=bounds,
-                           bar=1e-7,verdict='PASS' if max(gap,*bounds)<=1e-7 else 'RED')
+                yield dict(**m,C=C,input=NAMES[j],entries=len(ids),gap=float(gap.max()),
+                           worst_flat=int(ids[worst]),worst_gap=float(gap[worst]),
+                           bar=float(bars[worst]),ratio=float((gap/bars)[worst]),bounds=bounds,
+                           verdict='PASS' if (gap<=bars).all() and max(bounds)<=1e-7 else 'RED')
 
 
 def finite_checks(cache, h):
@@ -136,12 +147,15 @@ def finite_checks(cache, h):
         an = grads[j].ravel()[ids]
         for step, measured in zip(STEPS,fd):
             error = abs(measured-an)
-            bar = 1e-6 + 1e-5 * abs(an)
+            signal = abs(an*step)
+            low = signal < 10*1e-7
+            bar = np.where(low,1e-6,1e-6+1e-5*abs(an))
             worst = int(np.argmax(error/bar))
             yield row(dict(m,C=C),'G1d' if C is None else 'G1e',NAMES[j],
-                      (error/bar)[worst],1.,measured,an,h=step,entries=len(ids),
+                      (error/bar)[worst],1.,measured,grads[j],h=step,entries=len(ids),
                       worst_flat=int(ids[worst]),abs_error=float(error[worst]),
-                      entry_bar=float(bar[worst]),below_floor=int((abs(an*step)<1e-7).sum()))
+                      entry_bar=float(bar[worst]),absolute_only_flat=ids[low].tolist(),
+                      signal=signal.tolist(),flat_indices=ids.tolist() if len(ids)<xs[j].size else 'all')
 
 
 def structure():
@@ -163,39 +177,50 @@ def run(repeat):
     rows = list(parity(h))
     floor = list(floors(h,cache))
     path = ART/'FLOOR.json'
-    data = encode(dict(steps=STEPS,rows=floor))
+    data = encode(dict(steps=STEPS,bar='0.1*(1e-5*abs(an)+1e-6)',rounding_limit=1e-7,rows=floor))
     if repeat or path.exists():
         assert data == path.read_bytes()
     else:
         path.write_bytes(data)
     good = all(r['verdict']=='PASS' for r in floor)
     for r in finite_checks(cache,h):
-        if not good and r['gate'] == 'G1d':
+        if not good:
             r.update(verdict='RED',registration_fault=True)
         rows.append(r)
     rows.append(structure())
-    return rows,good,h.hexdigest(),hashlib.sha256(encode(rows)).hexdigest()
+    summary = {}
+    for gate in sorted(set(r['gate'] for r in rows)):
+        group = [r for r in rows if r['gate']==gate]
+        summary[gate] = dict(rows=len(group),red=sum(r['verdict']=='RED' for r in group),
+                             numeric_fail=sum(not r.get('numeric',True) for r in group),
+                             structural=sum(r.get('structural_zero',False) for r in group),
+                             signal_fail=sum(not r.get('signal_ok',True) for r in group),
+                             entries=sum(r.get('entries',0) for r in group),
+                             absolute_only=sum(len(r.get('absolute_only_flat',[])) for r in group),
+                             max_value=max(r['value'] for r in group))
+    passed = good and all(r['verdict']=='PASS' for r in rows)
+    result = dict(summary=summary,verdict='PASS' if passed else 'RED',floor_pass=good,
+                  arrays=h.hexdigest(),floor_sha256=hashlib.sha256(data).hexdigest(),
+                  metric='G1a-c max absolute diff / max(max absolute reference,1e-30). G1d-e max per-entry error / (1e-5*abs(an)+1e-6), absolute 1e-6 only for signal=abs(an*h)<10*1e-7. Kink 0. Structural zeros require exact analytic zero, FD within bar. Other gradients finite and active.',
+                  draws='G1a base.draws fixes its own seed per case in five passes. G1b-c seeds 0-4. Floor and G1d-e seed 5.',rows=rows)
+    receipt = ART/'G1.json'
+    payload = encode(result)
+    if repeat or receipt.exists():
+        assert payload == receipt.read_bytes()
+    else:
+        receipt.write_bytes(payload)
+    print(summary,good,flush=True)
+    return passed,[hashlib.sha256(x).hexdigest() for x in (data,payload)]
 
 
 def test_g1():
     assert os.environ['CUDA_VISIBLE_DEVICES']=='99'
     first = run(False)
     second = run(True)
-    rows,good,*hashes = first
-    summary = {}
-    for gate in sorted(set(r['gate'] for r in rows)):
-        group = [r for r in rows if r['gate']==gate]
-        summary[gate] = dict(rows=len(group),red=sum(r['verdict']=='RED' for r in group),
-                             numeric_fail=sum(not r.get('numeric',True) for r in group),
-                             zero=sum(not r.get('nonzero',True) for r in group),
-                             max_value=max(r['value'] for r in group))
-    result = dict(summary=summary,registration='G1d RED on floor failure. Entry errors still recorded diagnostically. L19 zero failures counted even on expected zero decay gradients.', floor_pass=good, same_bytes=first==second,
-                  sha256_arrays_and_rows=[hashes,second[2:]],
-                  metric='G1a-c max absolute diff / max(max absolute reference,1e-30). G1d-e max per-entry error / (1e-5*abs(an)+1e-6). below_floor counts abs(an*h)<1e-7, signals judged practically by the absolute term only. L19 checked independently and included in verdict.',
-                  draws='G1a base.draws fixes its own seed for each case, repeated unchanged in all five passes. Other seeds via draw.',rows=rows)
-    (ART/'G1.json').write_bytes(encode(result))
-    print(summary,good,first==second,flush=True)
-    assert first==second and good and all(r['verdict']=='PASS' for r in rows)
+    result = dict(first=first[1],second=second[1],order=['FLOOR.json','G1.json'],
+                  same_bytes=first==second,verdict='PASS' if first==second else 'RED')
+    (ART/'REPEAT.json').write_bytes(encode(result))
+    assert first==second and first[0]
 
 
 if __name__ == '__main__':

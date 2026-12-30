@@ -12,7 +12,7 @@ import tracemalloc
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT/'artifacts/gdnc_d1'
+ART = ROOT/'artifacts/gdnc_d1_f1'
 sys.path.insert(0, str(ROOT/'tensor_cuda/tests'))
 import gdnc_reference as ref
 
@@ -20,12 +20,12 @@ import gdnc_reference as ref
 def guard():
     checks = []
     for attempt in range(11):
-        disk = subprocess.check_output(['df','-h','/','/mnt/ForgeRealm'],text=True)
-        free = [shutil.disk_usage(p).free for p in ('/','/mnt/ForgeRealm')]
+        disk = subprocess.check_output(['df','-h','/','/mnt/ForgeRealm','/mnt/ForgeRealm/tmp'],text=True)
+        free = [shutil.disk_usage(p).free for p in ('/','/mnt/ForgeRealm','/mnt/ForgeRealm/tmp')]
         mem = int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
                        if line.startswith('MemAvailable:'))) * 1024
         checks.append(dict(df=disk,free=free,MemAvailable=mem))
-        if min(free) >= 40*2**30 and mem >= 12*2**30:
+        if min(free[:2]) >= 40*2**30 and free[2] >= 5*2**30 and mem >= 12*2**30:
             return checks
         if attempt < 10:
             time.sleep(60)
@@ -69,10 +69,10 @@ def measure(size, fields, L, C):
 
 if __name__ == '__main__':
     assert os.environ['CUDA_VISIBLE_DEVICES']=='99'
-    configs = json.loads((ART/'P0.json').read_text())['configs']
+    configs = json.loads((ART/'F0.json').read_text())['configs']
     rows = []
     for name,config in configs.items():
-        for L in (1000,6000):
+        for L in (386,600,1000,1601,2400,6000):
             for C in (64,128):
                 row = measure(name,config['fields'],L,C)
                 rows.append(row)
