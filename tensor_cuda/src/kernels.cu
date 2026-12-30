@@ -9762,10 +9762,13 @@ static void launch_gated_delta(
 static constexpr const char* gated_delta_names[] = {"q", "k", "v", "a", "b", "A_neg", "dt_bias", "state"};
 
 static void check_gated_delta_devices(const char* op, const NDArray* const (&ins)[8]) {
-  const auto& device = ins[0]->device;
-  for (int i = 1; i < 8; ++i)
-    if (device.type != ins[i]->device.type || device.index != ins[i]->device.index)
-      throw std::runtime_error(std::string(op) + ": device mismatch between q and " + gated_delta_names[i]);
+  // Project-Tensor ENG8-H and ENG-DNPF1-F3 (2026): storage refusal and device mismatch diagnostic.
+  int first_cuda = 0;
+  while (first_cuda < 8 && !ins[first_cuda]->device.is_cuda()) ++first_cuda;
+  for (int i = first_cuda + 1; i < 8; ++i)
+    if (ins[i]->device.is_cuda() && ins[first_cuda]->device.index != ins[i]->device.index)
+      throw std::runtime_error(std::string(op) + ": device mismatch between " +
+                               gated_delta_names[first_cuda] + " and " + gated_delta_names[i]);
 }
 
 std::pair<NDArray, NDArray> gated_delta_step(

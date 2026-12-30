@@ -1,0 +1,1508 @@
+{
+ "dnpf1f3_build.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_build.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_build.py",
+  "cmp_rc": 0,
+  "sha256": "e4d1e2044e0a66ae6be4511020cc329c8aa7ad09add7b4428587044f372a84c1",
+  "edited_sha256": "c7b380182567ee6b64fcc26ff54b7542e8b83c4505b208ee7f1d0f5fa89a22e7",
+  "original_line_count": 98,
+  "edited_line_count": 108,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 2,
+      "text": "# Project-Tensor ENG-DNPF1 (2026) archive overlays and CMake. Local E-prime pins.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 2,
+      "text": "# Project-Tensor ENG-DNPF1 (2026) archive overlays and CMake. F4 uses the order tip and a kernels.cu overlay.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 13,
+      "text": "ART = ROOT / \"artifacts/dnpf1_f3\"\n"
+     },
+     {
+      "line": 14,
+      "text": "TMP = Path(\"/mnt/ForgeRealm/tmp/dnpf1_f3\")\n"
+     },
+     {
+      "line": 15,
+      "text": "PRODUCT = (base.PRODUCT[0], *base.PRODUCT[-2:])\n"
+     },
+     {
+      "line": 16,
+      "text": "ORDER = ROOT / \"orders/ENG_DNPF1_F3.md\"\n"
+     },
+     {
+      "line": 17,
+      "text": "TIP = \"1c120102983aabf314915c154591cac4b4e25c49\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 13,
+      "text": "ART = ROOT / \"artifacts/dnpf1_f4\"\n"
+     },
+     {
+      "line": 14,
+      "text": "TMP = Path(\"/mnt/ForgeRealm/tmp/dnpf1_f4\")\n"
+     },
+     {
+      "line": 15,
+      "text": "PRODUCT = (base.PRODUCT[0],)\n"
+     },
+     {
+      "line": 16,
+      "text": "ORDER = ROOT / \"orders/ENG_DNPF1_F4.md\"\n"
+     },
+     {
+      "line": 17,
+      "text": "TIP = \"70f6c829e2ac7554c3a6c2768b5b369f778c5a37\"\n"
+     },
+     {
+      "line": 18,
+      "text": "F3 = ROOT / \"artifacts/dnpf1_f3\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 45,
+      "text": "    if arm != \"Ep\":\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 46,
+      "text": "    if arm == \"Ep\":\n"
+     },
+     {
+      "line": 47,
+      "text": "        rec = read(F3 / \"BUILD_Ep.json\")\n"
+     },
+     {
+      "line": 48,
+      "text": "        assert rec[\"verdict\"] == \"PASS\"\n"
+     },
+     {
+      "line": 49,
+      "text": "        assert rec[\"module_sha256\"] == read(F3 / \"K1.json\")[\"modules\"][arm][\"sha256\"]\n"
+     },
+     {
+      "line": 50,
+      "text": "        assert sha(rec[\"module\"]) == rec[\"module_sha256\"]\n"
+     },
+     {
+      "line": 51,
+      "text": "        assert tree_map(Path(rec[\"source\"])) == rec[\"tree_sha256\"]\n"
+     },
+     {
+      "line": 52,
+      "text": "        return rec\n"
+     },
+     {
+      "line": 53,
+      "text": "    if arm != \"Epp\":\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 47,
+      "text": "    rec = read(ART / \"BUILD_Ep.json\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 55,
+      "text": "    rec = read(ART / \"BUILD_Epp.json\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 59,
+      "text": "    old = {arm:check(arm) for arm in (\"B\", \"E\")}\n"
+     },
+     {
+      "line": 60,
+      "text": "    dst = TMP / \"dnpf1_Ep\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 67,
+      "text": "    old = {arm:check(arm) for arm in (\"B\", \"E\", \"Ep\")}\n"
+     },
+     {
+      "line": 68,
+      "text": "    dst = TMP / \"dnpf1_Epp\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 65,
+      "text": "    prev = old[\"E\"][\"tree_sha256\"]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 73,
+      "text": "    prev = old[\"Ep\"][\"tree_sha256\"]\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 71,
+      "text": "    rec = dict(arm=\"Ep\", base=TIP, source=str(src), build_dir=str(obj), archive=info, tree_sha256=tree,\n"
+     },
+     {
+      "line": 72,
+      "text": "               cmake_sha256=sha(src/paths[0]), commands=commands, start=now(), runs=[], verdict=\"RED\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 79,
+      "text": "    rec = dict(arm=\"Epp\", base=TIP, source=str(src), build_dir=str(obj), archive=info, tree_sha256=tree,\n"
+     },
+     {
+      "line": 80,
+      "text": "               tree_maps={prefix: {p:digest for p,digest in tree.items() if p.startswith(prefix + \"/\")}\n"
+     },
+     {
+      "line": 81,
+      "text": "                          for prefix in TREES}, cmake_sha256=sha(src/paths[0]), commands=commands, start=now(), runs=[], verdict=\"RED\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 88,
+      "text": "    save(ART/\"BUILD_Ep.json\",rec)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 97,
+      "text": "    save(ART/\"BUILD_Epp.json\",rec)\n"
+     },
+     {
+      "line": 98,
+      "text": "    roots = {\"B\":base.ART, \"E\":base.ART, \"Ep\":F3, \"Epp\":ART}\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 90,
+      "text": "                        record=str((ART if arm==\"Ep\" else base.ART) / f\"BUILD_{arm}.json\"))\n"
+     },
+     {
+      "line": 91,
+      "text": "               for arm,data in {**old, \"Ep\":check(\"Ep\")}.items()}\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 100,
+      "text": "                        record=str(roots[arm] / f\"BUILD_{arm}.json\"))\n"
+     },
+     {
+      "line": 101,
+      "text": "               for arm,data in {**old, \"Epp\":check(\"Epp\")}.items()}\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 93,
+      "text": "                             modules=modules, changed_from_E=PRODUCT, trees=TREES))\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 103,
+      "text": "                             modules=modules, changed_from_Ep=PRODUCT, trees=TREES))\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_gpu_line.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_gpu_line.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_gpu_line.py",
+  "cmp_rc": 0,
+  "sha256": "49111090c388a45e776253f0ec756a881b28c8e4c7302474ff8920ceacad48ce",
+  "edited_sha256": "b1f252233cffbfcfc17b59908bda99cb1bc36e934265002bf2dae40272b4c0e1",
+  "original_line_count": 123,
+  "edited_line_count": 127,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 1,
+      "text": "\"\"\"Seal, dry-run and dispatch DNPF1-F3 lines.\"\"\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 1,
+      "text": "\"\"\"Seal, dry-run and dispatch DNPF1-F4 lines.\"\"\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 3,
+      "text": "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 3,
+      "text": "# F4 adds G4 mixed storage and repins the archived extension.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 12,
+      "text": "from dnpf1f3_build import ART, ROOT, TMP, check, now, save, sha, PRODUCT, read, ORDER as REG\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 12,
+      "text": "from dnpf1f4_build import ART, ROOT, TMP, check, now, save, sha, PRODUCT, read, ORDER as REG\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 16,
+      "text": "STEP = \"scripts/dnpf1f3_gpu_step.py\"\n"
+     },
+     {
+      "line": 17,
+      "text": "SCRIPT = \"scripts/dnpf1f3_gpu_line.py\"\n"
+     },
+     {
+      "line": 18,
+      "text": "VERDICT = \"scripts/dnpf1f3_gpu_verdict.py\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 16,
+      "text": "STEP = \"scripts/dnpf1f4_gpu_step.py\"\n"
+     },
+     {
+      "line": 17,
+      "text": "SCRIPT = \"scripts/dnpf1f4_gpu_line.py\"\n"
+     },
+     {
+      "line": 18,
+      "text": "VERDICT = \"scripts/dnpf1f4_gpu_verdict.py\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 24,
+      "text": "    for name,builds in ((\"G1\",[\"E\",\"Ep\"]),(\"G2\",[\"B\",\"Ep\"]),(\"G3\",[\"Ep\"])):\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 24,
+      "text": "    for name,builds in ((\"G1\",[\"E\",\"Epp\"]),(\"G2\",[\"B\",\"Epp\"]),(\"G3\",[\"Epp\"]),(\"G4\",[\"B\",\"Epp\"])):\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 37,
+      "text": "    paths = [*sorted((ROOT/\"scripts\").glob(\"dnpf1f3_gpu_*.py\")),ROOT/\"scripts/dnpf1f3_build.py\",\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 37,
+      "text": "    paths = [*sorted((ROOT/\"scripts\").glob(\"dnpf1f4_gpu_*.py\")),ROOT/\"scripts/dnpf1f4_build.py\",\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 39,
+      "text": "             ART/\"BUILD_Ep.json\", ART/\"K1.json\", *(ROOT/p for p in PRODUCT)]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 39,
+      "text": "             ART/\"BUILD_Epp.json\", ART/\"K1.json\", *(ROOT/p for p in PRODUCT)]\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 45,
+      "text": "    from dnpf1f4_gpu_rows import NAMES\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 47,
+      "text": "                g4=dict(operands=NAMES, epp_ops=[\"gated_delta_step\",\"gated_delta_prefill\"],\n"
+     },
+     {
+      "line": 48,
+      "text": "                        host_operands_per_call=1,cuda_operands_per_call=7,\n"
+     },
+     {
+      "line": 49,
+      "text": "                        step_oracle=\"B exact string\",prefill_oracle=\"exact named host-storage refusal\"),\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_gpu_rows.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_gpu_rows.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_gpu_rows.py",
+  "cmp_rc": 0,
+  "sha256": "d976777bf071c15ff1f8a9516c99259b6fe859ce4402f74ca2042d055081a4a9",
+  "edited_sha256": "4df1f9ece62095f8afe592a458cbe36e76fda68c08f1450c383b9c3cd2525e8b",
+  "original_line_count": 253,
+  "edited_line_count": 289,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 3,
+      "text": "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 3,
+      "text": "# F4 adds exact mixed-storage checks using ENG8-H (2026) diagnostics.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 7,
+      "text": "from dnpf1f3_build import ROOT\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 7,
+      "text": "from dnpf1f4_build import ROOT\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 17,
+      "text": "    if name == \"G3\":\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 17,
+      "text": "    if name in (\"G3\", \"G4\"):\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 108,
+      "text": "            exact_pair((out,state),(np.load(f,allow_pickle=False) for _ in range(2)),\"E vs Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 108,
+      "text": "            exact_pair((out,state),(np.load(f,allow_pickle=False) for _ in range(2)),\"E vs Epp\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 121,
+      "text": "    return dict(tokens=n, chunks=[x.shape[1] for x in chunks], contract=True, bitwise=True, compared=arm==\"Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 121,
+      "text": "    return dict(tokens=n, chunks=[x.shape[1] for x in chunks], contract=True, bitwise=True, compared=arm==\"Epp\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 149,
+      "text": "def refuse(tc,args):\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 149,
+      "text": "def refuse(op, args):\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 151,
+      "text": "        tc.gated_delta_prefill(*args)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 151,
+      "text": "        op(*args)\n"
+     }
+    ]
+   },
+   {
+    "action": "delete",
+    "old": [
+     {
+      "line": 153,
+      "text": "        require(\"gated_delta_prefill\" in str(exc), str(exc))\n"
+     }
+    ],
+    "new": []
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 163,
+      "text": "        if host:\n"
+     },
+     {
+      "line": 164,
+      "text": "            return prefix+\"q must be a CUDA tensor (got host storage)\"\n"
+     },
+     {
+      "line": 165,
+      "text": "        return prefix+\"device mismatch between q and \"+NAMES[i or 1]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 162,
+      "text": "        return host_storage(\"gated_delta_prefill\", \"q\" if host else NAMES[i])\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 214,
+      "text": "        msg = refuse(tc,args)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 211,
+      "text": "        msg = refuse(tc.gated_delta_prefill,args)\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 217,
+      "text": "            require(\"CUDA tensor\" in refuse(tc,valid), \"missing storage boundary\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 214,
+      "text": "            require(\"CUDA tensor\" in refuse(tc.gated_delta_prefill,valid), \"missing storage boundary\")\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 221,
+      "text": "def host_storage(op, operand):\n"
+     },
+     {
+      "line": 222,
+      "text": "    return f\"{op}: {operand} must be a CUDA tensor (got host storage)\"\n"
+     },
+     {
+      "line": 223,
+      "text": "\n"
+     },
+     {
+      "line": 224,
+      "text": "\n"
+     },
+     {
+      "line": 225,
+      "text": "def mixed_expected(arm, host):\n"
+     },
+     {
+      "line": 226,
+      "text": "    ops = (\"gated_delta_step\",) if arm == \"B\" else (\"gated_delta_step\", \"gated_delta_prefill\")\n"
+     },
+     {
+      "line": 227,
+      "text": "    return {op: {operand: host_storage(op, \"q\" if host else operand) for operand in NAMES}\n"
+     },
+     {
+      "line": 228,
+      "text": "            for op in ops}\n"
+     },
+     {
+      "line": 229,
+      "text": "\n"
+     },
+     {
+      "line": 230,
+      "text": "\n"
+     },
+     {
+      "line": 231,
+      "text": "def mixed_refusals(tc, arm, host):\n"
+     },
+     {
+      "line": 232,
+      "text": "    xs = draws(3, 2, 1)\n"
+     },
+     {
+      "line": 233,
+      "text": "    results = {}\n"
+     },
+     {
+      "line": 234,
+      "text": "    for op in mixed_expected(arm, host):\n"
+     },
+     {
+      "line": 235,
+      "text": "        source = xs\n"
+     },
+     {
+      "line": 236,
+      "text": "        if op == \"gated_delta_step\":\n"
+     },
+     {
+      "line": 237,
+      "text": "            source = (*(np.ascontiguousarray(x[:, 0]) for x in xs[:5]), *xs[5:])\n"
+     },
+     {
+      "line": 238,
+      "text": "        valid = tensors(tc, source, \"cpu\" if host else \"cuda\")\n"
+     },
+     {
+      "line": 239,
+      "text": "        results[op] = {}\n"
+     },
+     {
+      "line": 240,
+      "text": "        primitive = getattr(tc, op)\n"
+     },
+     {
+      "line": 241,
+      "text": "        for i, operand in enumerate(NAMES):\n"
+     },
+     {
+      "line": 242,
+      "text": "            args = valid.copy()\n"
+     },
+     {
+      "line": 243,
+      "text": "            args[i] = tc.tensor(source[i], device=\"cpu\")\n"
+     },
+     {
+      "line": 244,
+      "text": "            results[op][operand] = refuse(primitive, args)\n"
+     },
+     {
+      "line": 245,
+      "text": "    return results\n"
+     },
+     {
+      "line": 246,
+      "text": "\n"
+     },
+     {
+      "line": 247,
+      "text": "\n"
+     },
+     {
+      "line": 248,
+      "text": "def check_mixed(b, epp, host):\n"
+     },
+     {
+      "line": 249,
+      "text": "    step = \"gated_delta_step\"\n"
+     },
+     {
+      "line": 250,
+      "text": "    prefill = \"gated_delta_prefill\"\n"
+     },
+     {
+      "line": 251,
+      "text": "    require(b == mixed_expected(\"B\", host), \"G4 build B host-storage messages\")\n"
+     },
+     {
+      "line": 252,
+      "text": "    require(set(epp) == {step, prefill} and epp[step] == b[step],\n"
+     },
+     {
+      "line": 253,
+      "text": "            f\"G4 step differs from B: B={b[step]!r}, Epp={epp.get(step)!r}\")\n"
+     },
+     {
+      "line": 254,
+      "text": "    require(epp[prefill] == mixed_expected(\"Epp\", host)[prefill],\n"
+     },
+     {
+      "line": 255,
+      "text": "            f\"G4 prefill host-storage messages: {epp[prefill]!r}\")\n"
+     },
+     {
+      "line": 256,
+      "text": "\n"
+     },
+     {
+      "line": 257,
+      "text": "\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 259,
+      "text": "    if name == \"G4\":\n"
+     },
+     {
+      "line": 260,
+      "text": "        return dict(rows={}, refusals=mixed_refusals(tc, arm, host))\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 234,
+      "text": "                require(\"CUDA tensor\" in refuse(tc,args),\"unexpected boundary\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 270,
+      "text": "                require(\"CUDA tensor\" in refuse(tc.gated_delta_prefill,args),\"unexpected boundary\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 248,
+      "text": "                chain(tc,args,f,arm==\"Ep\")\n"
+     },
+     {
+      "line": 249,
+      "text": "            row = dict(steps=n,compared=arm==\"Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 284,
+      "text": "                chain(tc,args,f,arm==\"Epp\")\n"
+     },
+     {
+      "line": 285,
+      "text": "            row = dict(steps=n,compared=arm==\"Epp\")\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_gpu_step.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_gpu_step.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_gpu_step.py",
+  "cmp_rc": 0,
+  "sha256": "119e396909dae41ed0d733977f837223982382efede84c7b94f812d21569ed9d",
+  "edited_sha256": "cce6a963d542732d3bdd2d6179f8ee5dbd0b90c6251cd8d3f8fd29d3318933eb",
+  "original_line_count": 101,
+  "edited_line_count": 104,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 3,
+      "text": "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 3,
+      "text": "# F4 adds exact mixed-storage checks using ENG8-H (2026) diagnostics.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 13,
+      "text": "from dnpf1f3_build import ART, ROOT, TMP, check, now, save, sha, floors\n"
+     },
+     {
+      "line": 14,
+      "text": "from dnpf1f3_build import read\n"
+     },
+     {
+      "line": 15,
+      "text": "from dnpf1f3_gpu_line import GPU, preflight, sample\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 13,
+      "text": "from dnpf1f4_build import ART, ROOT, TMP, check, now, save, sha, floors\n"
+     },
+     {
+      "line": 14,
+      "text": "from dnpf1f4_build import read\n"
+     },
+     {
+      "line": 15,
+      "text": "from dnpf1f4_gpu_line import GPU, preflight, sample\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 40,
+      "text": "    from dnpf1f3_gpu_rows import compute\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 40,
+      "text": "    from dnpf1f4_gpu_rows import compute\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 69,
+      "text": "    if name == \"G4\":\n"
+     },
+     {
+      "line": 70,
+      "text": "        from dnpf1f4_gpu_rows import check_mixed\n"
+     },
+     {
+      "line": 71,
+      "text": "        check_mixed(result[\"B\"][\"refusals\"], result[\"Epp\"][\"refusals\"], HOST)\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_gpu_verdict.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_gpu_verdict.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_gpu_verdict.py",
+  "cmp_rc": 0,
+  "sha256": "b24917bb9ba60ac250eec8c299b114c45e4ad3e410961327e10c31de6d415487",
+  "edited_sha256": "f3d2bf1dfa729b1fd6142a0f8c23d8d68037031b6d5e67b58524c6c404e900d8",
+  "original_line_count": 131,
+  "edited_line_count": 142,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 3,
+      "text": "# Local E/Ep comparison, named refusals and F3 pins.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 3,
+      "text": "# F4 adds exact mixed-storage checks using ENG8-H (2026) diagnostics.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 10,
+      "text": "from dnpf1f3_build import ART, save, read\n"
+     },
+     {
+      "line": 11,
+      "text": "from dnpf1f3_gpu_line import GPU, MANIFEST, preflight\n"
+     },
+     {
+      "line": 12,
+      "text": "from dnpf1f3_gpu_rows import (require, key, selected, invalid, expected, SHAPES, same,\n"
+     },
+     {
+      "line": 13,
+      "text": "                               contract, snapshot, draws, exact_pair)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 10,
+      "text": "from dnpf1f4_build import ART, save, read\n"
+     },
+     {
+      "line": 11,
+      "text": "from dnpf1f4_gpu_line import GPU, MANIFEST, preflight\n"
+     },
+     {
+      "line": 12,
+      "text": "from dnpf1f4_gpu_rows import (require, key, selected, invalid, expected, SHAPES, same,\n"
+     },
+     {
+      "line": 13,
+      "text": "                               contract, snapshot, draws, exact_pair, mixed_expected, check_mixed)\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 18,
+      "text": "        return dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True,compared=arm==\"Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 18,
+      "text": "        return dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True,compared=arm==\"Epp\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 20,
+      "text": "        return dict(steps=n,compared=arm==\"Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 20,
+      "text": "        return dict(steps=n,compared=arm==\"Epp\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 27,
+      "text": "    todo = [fixture] if fixture and name!=\"G3\" else selected(name)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 27,
+      "text": "    todo = [fixture] if fixture and name not in (\"G3\",\"G4\") else selected(name)\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 34,
+      "text": "    if name==\"G4\":\n"
+     },
+     {
+      "line": 35,
+      "text": "        check_mixed(result[\"B\"][\"refusals\"], result[\"Epp\"][\"refusals\"], False)\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 35,
+      "text": "        refusals = result[\"Ep\"][\"refusals\"]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 37,
+      "text": "        refusals = result[\"Epp\"][\"refusals\"]\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 67,
+      "text": "        rows = {} if name==\"G3\" else {key(c):target(name,arm,c[1])}\n"
+     },
+     {
+      "line": 68,
+      "text": "        data[arm] = dict(rows=rows,markers=[],module=spec[\"module_sha256\"][arm],host=False,\n"
+     },
+     {
+      "line": 69,
+      "text": "                         refusals={label:expected(label,i,False) for label,i,_ in invalid()} if name==\"G3\" else {})\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 69,
+      "text": "        rows = {} if name in (\"G3\",\"G4\") else {key(c):target(name,arm,c[1])}\n"
+     },
+     {
+      "line": 70,
+      "text": "        refusals = {label:expected(label,i,False) for label,i,_ in invalid()} if name==\"G3\" else {}\n"
+     },
+     {
+      "line": 71,
+      "text": "        if name==\"G4\":\n"
+     },
+     {
+      "line": 72,
+      "text": "            refusals = mixed_expected(arm, False)\n"
+     },
+     {
+      "line": 73,
+      "text": "        data[arm] = dict(rows=rows,markers=[],module=spec[\"module_sha256\"][arm],host=False,refusals=refusals)\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 104,
+      "text": "                data[\"Ep\"][\"refusals\"][\"rate\"] = \"gated_delta_prefill: operand shape mismatch\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 108,
+      "text": "                data[\"Epp\"][\"refusals\"][\"rate\"] = \"gated_delta_prefill: operand shape mismatch\"\n"
+     },
+     {
+      "line": 109,
+      "text": "            elif name==\"G4\":\n"
+     },
+     {
+      "line": 110,
+      "text": "                for op, wrong in ((\"gated_delta_step\", \"gated_delta_step: q must be a CUDA tensor\"),\n"
+     },
+     {
+      "line": 111,
+      "text": "                                  (\"gated_delta_prefill\", \"gated_delta_prefill: device mismatch between q and state\")):\n"
+     },
+     {
+      "line": 112,
+      "text": "                    broken = fixture(name,spec,c,out,state)\n"
+     },
+     {
+      "line": 113,
+      "text": "                    broken[\"Epp\"][\"refusals\"][op][\"state\"] = wrong\n"
+     },
+     {
+      "line": 114,
+      "text": "                    rejected(lambda:verify(name,spec,broken,c))\n"
+     },
+     {
+      "line": 115,
+      "text": "                del data[\"Epp\"][\"refusals\"][\"gated_delta_step\"][\"q\"]\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 106,
+      "text": "                data[\"Ep\"][\"rows\"] = {}\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 117,
+      "text": "                data[\"Epp\"][\"rows\"] = {}\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_proof.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_proof.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_proof.py",
+  "cmp_rc": 0,
+  "sha256": "414fec8dfd1539bebe9e3ff7645efc3e378e6079f9afc3ee4622c8180502432c",
+  "edited_sha256": "0fef622a806c1754f2176d81b274a91c099b157924cdb7cc891cbf168d13dd84",
+  "original_line_count": 53,
+  "edited_line_count": 57,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 10,
+      "text": "from dnpf1f3_build import ART, ROOT, TMP, save, now, sha, read, floors\n"
+     },
+     {
+      "line": 11,
+      "text": "from dnpf1f3_gpu_line import MANIFEST, preflight\n"
+     },
+     {
+      "line": 12,
+      "text": "from dnpf1f3_gpu_rows import selected, key, invalid, expected, SHAPES\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 10,
+      "text": "from dnpf1f4_build import ART, ROOT, TMP, save, now, sha, read, floors\n"
+     },
+     {
+      "line": 11,
+      "text": "from dnpf1f4_gpu_line import MANIFEST, preflight\n"
+     },
+     {
+      "line": 12,
+      "text": "from dnpf1f4_gpu_rows import selected, key, invalid, expected, mixed_expected, SHAPES\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 33,
+      "text": "        messages = result.get(\"Ep\",{}).get(\"refusals\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 33,
+      "text": "        messages = result.get(\"Epp\",{}).get(\"refusals\")\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 35,
+      "text": "        if name==\"G4\":\n"
+     },
+     {
+      "line": 36,
+      "text": "            want = mixed_expected(\"Epp\", True)\n"
+     },
+     {
+      "line": 37,
+      "text": "        count = sum(map(len, want.values())) if name==\"G4\" else len(want) if want else len(selected(name))\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 41,
+      "text": "                    (name!=\"G4\" or result[\"B\"][\"refusals\"]==mixed_expected(\"B\", True)) and\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 41,
+      "text": "                          rows=geometry,count=len(want) if want else len(selected(name)),refusals=messages,\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 45,
+      "text": "                          rows=geometry,count=count,refusals=messages,\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_suite.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_suite.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_suite.py",
+  "cmp_rc": 0,
+  "sha256": "1529c31a0a59840659307a85b1aeee1906d56e892f67ab96027cde5939a1583e",
+  "edited_sha256": "251d0dc1f2f27e7930c05392f162b8d4672cc70213d4048e15879fd7f8009dbe",
+  "original_line_count": 178,
+  "edited_line_count": 181,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 3,
+      "text": "# ENG-DNPF1 (2026) JUnit outcomes and L124 retries. Local Ep export and paired receipts.\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 3,
+      "text": "# ENG-DNPF1 (2026) JUnit outcomes and L124 retries. Local Epp export and paired receipts.\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 14,
+      "text": "from dnpf1f3_build import ART, TMP, ROOT, PYBIND, archive, check, floors, now, save, sha, read, base\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 14,
+      "text": "from dnpf1f4_build import ART, TMP, ROOT, PYBIND, archive, check, floors, now, save, sha, read, base\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 17,
+      "text": "ADDITIONS = [*read(REG)[\"new_files\"], \"tensor_cuda/tests/test_dnpf1f3_refusals.py\"]\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 20,
+      "text": "    arm = \"Ep\" if name == \"Ep\" else \"B\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 21,
+      "text": "    arm = \"Epp\" if name == \"Epp\" else \"B\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 25,
+      "text": "    info = archive(dst, paths, arm == \"Ep\")\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 26,
+      "text": "    info = archive(dst, paths, arm == \"Epp\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 71,
+      "text": "    if module.parent != root / \"tensor_cuda/tensor_cuda\" or sha(module) != check(\"Ep\" if name==\"Ep\" else \"B\")[\"module_sha256\"]:\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 72,
+      "text": "    if module.parent != root / \"tensor_cuda/tensor_cuda\" or sha(module) != check(\"Epp\" if name==\"Epp\" else \"B\")[\"module_sha256\"]:\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 127,
+      "text": "    new = [] if null else read(REG)[\"new_files\"]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 128,
+      "text": "    new = [] if null else ADDITIONS\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 144,
+      "text": "    ok = bool(b and left[\"complete\"] and right[\"complete\"] and not unexpected and not remaining)\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 145,
+      "text": "    ok = bool(b and left[\"complete\"] and right[\"complete\"] and not unexpected and not diffs)\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 166,
+      "text": "    result.update(pair=[left,name], excluded_additions=read(REG)[\"new_files\"], masked=[\"time\",\"timestamp\",\"hostname\"],\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 167,
+      "text": "    result.update(pair=[left,name], excluded_additions=[] if null else ADDITIONS, masked=[\"time\",\"timestamp\",\"hostname\"],\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 169,
+      "text": "    if not null:\n"
+     },
+     {
+      "line": 170,
+      "text": "        result[\"null_pair\"] = read(ART / \"S1_NULL.json\")\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 170,
+      "text": "    for label in ([\"B0\"] if null else [\"B\",\"Ep\"]):\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 173,
+      "text": "    for label in ([\"B0\"] if null else [\"B\",\"Epp\"]):\n"
+     }
+    ]
+   }
+  ]
+ },
+ "dnpf1f3_t1.py": {
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f3_t1.py",
+  "copy": "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1/scripts/dnpf1f4_t1.py",
+  "cmp_rc": 0,
+  "sha256": "484623539f80d0fa1da0ca6352797655f8d29c0b6833d4a953983ae833364b12",
+  "edited_sha256": "33fc08459a89643dc1af89f45e44c98596e5f75b27140d634dbd4790c64de8ef",
+  "original_line_count": 37,
+  "edited_line_count": 39,
+  "reconstructed": true,
+  "edits": [
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 1,
+      "text": "\"\"\"Run the same step witnesses on B and Ep in separate interpreters.\"\"\"\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 1,
+      "text": "\"\"\"Run the same step witnesses on B and Epp in separate interpreters.\"\"\"\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 10,
+      "text": "from dnpf1f3_build import ART, TMP, ROOT, check, floors, save, sha\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 10,
+      "text": "from dnpf1f4_build import ART, TMP, ROOT, check, floors, save, sha\n"
+     }
+    ]
+   },
+   {
+    "action": "insert",
+    "old": [],
+    "new": [
+     {
+      "line": 14,
+      "text": "pinned_test = subprocess.check_output([\"git\",\"--no-optional-locks\",\"show\",\"a2450da45:tensor_cuda/tests/test_dnpf1f3_refusals.py\"], cwd=ROOT)\n"
+     },
+     {
+      "line": 15,
+      "text": "assert test.read_bytes() == pinned_test\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 17,
+      "text": "for arm in (\"B\", \"Ep\"):\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 19,
+      "text": "for arm in (\"B\", \"Epp\"):\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 34,
+      "text": "ok = all(r[\"rc\"]==0 for r in runs.values()) and runs[\"Ep\"][\"child\"] and runs[\"B\"][\"step\"] and runs[\"B\"][\"step\"]==runs[\"Ep\"][\"step\"]\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 36,
+      "text": "ok = all(r[\"rc\"]==0 for r in runs.values()) and runs[\"Epp\"][\"child\"] and runs[\"B\"][\"step\"] and runs[\"B\"][\"step\"]==runs[\"Epp\"][\"step\"]\n"
+     }
+    ]
+   },
+   {
+    "action": "replace",
+    "old": [
+     {
+      "line": 36,
+      "text": "     test_sha256=sha(test),shape_rows=7,extent_rows=22,limit_rows=12,real_fork=False,mixed_device=\"confirm review only\",verdict=\"PASS\" if ok else \"RED\"))\n"
+     }
+    ],
+    "new": [
+     {
+      "line": 38,
+      "text": "     test_sha256=sha(test),shape_rows=7,extent_rows=22,limit_rows=12,real_fork=False,mixed_device=\"G4 staged\",verdict=\"PASS\" if ok else \"RED\"))\n"
+     }
+    ]
+   }
+  ]
+ }
+}
