@@ -2411,6 +2411,17 @@ PYBIND11_MODULE(_tensor_cuda, m) {
                           Tensor::make(r.second, false));
   }, py::arg("q"), py::arg("k"), py::arg("v"), py::arg("a"), py::arg("b"),
      py::arg("A_neg"), py::arg("dt_bias"), py::arg("state"));
+
+  m.def("gated_delta_prefill", [](Tensor& q, Tensor& k, Tensor& v, Tensor& a,
+                                  Tensor& b, Tensor& A_neg, Tensor& dt_bias,
+                                  Tensor& state) {
+    auto r = tc::gated_delta_prefill(q.data(), k.data(), v.data(), a.data(),
+                                     b.data(), A_neg.data(), dt_bias.data(),
+                                     state.data());
+    return py::make_tuple(Tensor::make(r.first, false),
+                          Tensor::make(r.second, false));
+  }, py::arg("q"), py::arg("k"), py::arg("v"), py::arg("a"), py::arg("b"),
+     py::arg("A_neg"), py::arg("dt_bias"), py::arg("state"));
   m.def("int4_dequant", [](Tensor& packed, Tensor& scales, Tensor& zeros,
                            int group_size, const std::string& out_dtype) {
     return Tensor::make(

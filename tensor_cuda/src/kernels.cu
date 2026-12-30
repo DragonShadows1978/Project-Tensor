@@ -9640,23 +9640,18 @@ arena_row_pair_transaction(
 //
 // Launch: grid (Dv/4, H, B), block (32, 4) — each warp owns one state
 // COLUMN j; lane l holds rows l, l+32, ... in registers (Dk<=256).
-__global__ void gated_delta_step_kernel(
-    const float* __restrict__ q, const float* __restrict__ k,
-    const float* __restrict__ v, const float* __restrict__ a,
-    const float* __restrict__ b, const float* __restrict__ A_neg,
-    const float* __restrict__ dtb, const float* __restrict__ state_in,
-    float* __restrict__ state_out, float* __restrict__ out,
-    int H, int Hk, int Dk, int Dv) {
-  const int j = blockIdx.x * blockDim.y + threadIdx.y;   // state column
-  const int h = blockIdx.y, bb = blockIdx.z, lane = threadIdx.x;
-  if (j >= Dv) return;
-  const int hk = h / (H / Hk);
-  const float* kr = k + ((int64_t)bb * Hk + hk) * Dk;
-  const float* qr = q + ((int64_t)bb * Hk + hk) * Dk;
-  const int R = Dk >> 5;                                 // rows per lane
-  float kl[8], ql[8], sl[8];
+// Yang, Kautz and Hatamizadeh (2024), Gated Delta Networks: serial recurrence.
+// Project-Tensor gated_delta_step_kernel (2026): warp column. Local: retain across tokens.
+// Unverified — lead to check.
+__device__ __forceinline__ void gated_delta_token(
+    const float* qr, const float* kr, const float* v, const float* a,
+    const float* b, const float* A_neg, const float* dtb, float* out,
+    float* sl, int64_t row, int h, int j, int Dk, int Dv) {
+  const int R = Dk >> 5, lane = threadIdx.x;
+  float kl[8], ql[8];
   float sk = 0.f, sq = 0.f;
-  for (int r = 0; r < R; ++r) {
+#pragma unroll
+  for (int r = 0; r < 8; ++r) if (r < R) {
     const int i = lane + (r << 5);
     kl[r] = kr[i];
     ql[r] = qr[i];
@@ -9671,33 +9666,97 @@ __global__ void gated_delta_step_kernel(
   sq = __shfl_sync(0xffffffffu, sq, 0);
   const float rk = rsqrtf(sk + 1e-6f);
   const float rq = rsqrtf(sq + 1e-6f) * rsqrtf((float)Dk);
-  // gates (redundant per thread — scalar work)
-  const float av = a[(int64_t)bb * H + h] + dtb[h];
+  const float av = a[row] + dtb[h];
   const float softplus = fmaxf(av, 0.f) + log1pf(expf(-fabsf(av)));
   const float alpha = expf(A_neg[h] * softplus);
-  const float beta = 1.f / (1.f + expf(-b[(int64_t)bb * H + h]));
-  // state column j: decay-first delta rule + readout
-  const float* sin_ = state_in + (((int64_t)bb * H + h) * Dk) * Dv + j;
-  float* sout_ = state_out + (((int64_t)bb * H + h) * Dk) * Dv + j;
+  const float beta = 1.f / (1.f + expf(-b[row]));
   float kv = 0.f;
-  for (int r = 0; r < R; ++r) {
-    sl[r] = sin_[(int64_t)(lane + (r << 5)) * Dv];
+#pragma unroll
+  for (int r = 0; r < 8; ++r) if (r < R) {
     kv += sl[r] * (kl[r] * rk);
   }
   for (int off = 16; off; off >>= 1)
     kv += __shfl_down_sync(0xffffffffu, kv, off);
   kv = __shfl_sync(0xffffffffu, kv, 0);
   const float delta =
-      (v[((int64_t)bb * H + h) * Dv + j] - alpha * kv) * beta;
+      (v[row * Dv + j] - alpha * kv) * beta;
   float o = 0.f;
-  for (int r = 0; r < R; ++r) {
-    sl[r] = alpha * sl[r] + (kl[r] * rk) * delta;
-    sout_[(int64_t)(lane + (r << 5)) * Dv] = sl[r];
+#pragma unroll
+  for (int r = 0; r < 8; ++r) if (r < R) {
+    sl[r] = __fmaf_rn(alpha, sl[r], (kl[r] * rk) * delta);
     o += sl[r] * (ql[r] * rq);
   }
   for (int off = 16; off; off >>= 1)
     o += __shfl_down_sync(0xffffffffu, o, off);
-  if (lane == 0) out[((int64_t)bb * H + h) * Dv + j] = o;
+  if (lane == 0) out[row * Dv + j] = o;
+}
+
+__device__ __forceinline__ void gated_delta_sequence(
+    const float* __restrict__ q, const float* __restrict__ k,
+    const float* __restrict__ v, const float* __restrict__ a,
+    const float* __restrict__ b, const float* __restrict__ A_neg,
+    const float* __restrict__ dtb, const float* __restrict__ state_in,
+    float* __restrict__ state_out, float* __restrict__ out,
+    int H, int Hk, int Dk, int Dv, int L) {
+  const int j = blockIdx.x * blockDim.y + threadIdx.y;
+  const int h = blockIdx.y, bb = blockIdx.z, lane = threadIdx.x;
+  const int hk = h / (H / Hk);
+  const int64_t base = ((int64_t)bb * H + h) * Dk * Dv + j;
+  float sl[8];
+#pragma unroll
+  for (int r = 0; r < 8; ++r) if (r * 32 < Dk)
+    sl[r] = state_in[base + (int64_t)(lane + 32 * r) * Dv];
+  for (int t = 0; t < L; ++t) {
+    const int64_t token = (int64_t)bb * L + t;
+    const int64_t offset = (token * Hk + hk) * Dk;
+    gated_delta_token(q + offset, k + offset, v, a, b, A_neg, dtb, out,
+                      sl, token * H + h, h, j, Dk, Dv);
+  }
+#pragma unroll
+  for (int r = 0; r < 8; ++r) if (r * 32 < Dk)
+    state_out[base + (int64_t)(lane + 32 * r) * Dv] = sl[r];
+}
+
+__global__ void gated_delta_step_kernel(
+    const float* __restrict__ q, const float* __restrict__ k,
+    const float* __restrict__ v, const float* __restrict__ a,
+    const float* __restrict__ b, const float* __restrict__ A_neg,
+    const float* __restrict__ dtb, const float* __restrict__ state_in,
+    float* __restrict__ state_out, float* __restrict__ out,
+    int H, int Hk, int Dk, int Dv) {
+  gated_delta_sequence(q, k, v, a, b, A_neg, dtb, state_in, state_out, out,
+                       H, Hk, Dk, Dv, 1);
+}
+
+__global__ void gated_delta_prefill_kernel(
+    const float* __restrict__ q, const float* __restrict__ k,
+    const float* __restrict__ v, const float* __restrict__ a,
+    const float* __restrict__ b, const float* __restrict__ A_neg,
+    const float* __restrict__ dtb, const float* __restrict__ state_in,
+    float* __restrict__ state_out, float* __restrict__ out,
+    int H, int Hk, int Dk, int Dv, int L) {
+  gated_delta_sequence(q, k, v, a, b, A_neg, dtb, state_in, state_out, out,
+                       H, Hk, Dk, Dv, L);
+}
+
+template <typename Kernel, typename... Extra>
+static void launch_gated_delta(
+    const char* op, Kernel kernel, const NDArray& q, const NDArray& k,
+    const NDArray& v, const NDArray& a, const NDArray& b, const NDArray& A_neg,
+    const NDArray& dt_bias, const NDArray& state, NDArray& out, NDArray& new_state,
+    int B, int H, int Hk, int Dk, int Dv, Extra... extra) {
+  dim3 grid(Dv / 4, H, B), block(32, 4);
+  require_cuda_storage(op, {{"q", &q}, {"k", &k}, {"v", &v}, {"a", &a}, {"b", &b}, {"A_neg", &A_neg}, {"dt_bias", &dt_bias}, {"state", &state}, {"new_state", &new_state}, {"out", &out}});
+  kernel<<<grid, block>>>(
+      static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()),
+      static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()),
+      static_cast<float*>(b.data_ptr()),
+      static_cast<float*>(A_neg.data_ptr()),
+      static_cast<float*>(dt_bias.data_ptr()),
+      static_cast<float*>(state.data_ptr()),
+      static_cast<float*>(new_state.data_ptr()),
+      static_cast<float*>(out.data_ptr()), H, Hk, Dk, Dv, extra...);
+  cuda_check_last(op);
 }
 
 std::pair<NDArray, NDArray> gated_delta_step(
@@ -9727,18 +9786,44 @@ std::pair<NDArray, NDArray> gated_delta_step(
   NDArray out({(int64_t)B, (int64_t)H, (int64_t)Dv}, DType::Float32,
               state.device);
   NDArray new_state(state.shape, DType::Float32, state.device);
-  dim3 grid(Dv / 4, H, B), block(32, 4);
-  require_cuda_storage("gated_delta_step", {{"q", &q}, {"k", &k}, {"v", &v}, {"a", &a}, {"b", &b}, {"A_neg", &A_neg}, {"dt_bias", &dt_bias}, {"state", &state}, {"new_state", &new_state}, {"out", &out}});
-  gated_delta_step_kernel<<<grid, block>>>(
-      static_cast<float*>(q.data_ptr()), static_cast<float*>(k.data_ptr()),
-      static_cast<float*>(v.data_ptr()), static_cast<float*>(a.data_ptr()),
-      static_cast<float*>(b.data_ptr()),
-      static_cast<float*>(A_neg.data_ptr()),
-      static_cast<float*>(dt_bias.data_ptr()),
-      static_cast<float*>(state.data_ptr()),
-      static_cast<float*>(new_state.data_ptr()),
-      static_cast<float*>(out.data_ptr()), H, Hk, Dk, Dv);
-  cuda_check_last("gated_delta_step");
+  launch_gated_delta("gated_delta_step", gated_delta_step_kernel, q, k, v, a, b,
+                     A_neg, dt_bias, state, out, new_state, B, H, Hk, Dk, Dv);
+  return {out, new_state};
+}
+
+std::pair<NDArray, NDArray> gated_delta_prefill(
+    const NDArray& q, const NDArray& k, const NDArray& v,
+    const NDArray& a, const NDArray& b, const NDArray& A_neg,
+    const NDArray& dt_bias, const NDArray& state) {
+  const NDArray* ins[8] = {&q, &k, &v, &a, &b, &A_neg, &dt_bias, &state};
+  for (int t = 0; t < 8; ++t)
+    if (ins[t]->dtype != DType::Float32)
+      throw std::runtime_error("gated_delta_prefill: all inputs must be fp32");
+  const char* op = "gated_delta_prefill";
+  if (state.ndim() != 4 || q.ndim() != 4 || k.ndim() != 4 || v.ndim() != 4 ||
+      a.ndim() != 3 || b.ndim() != 3)
+    throw std::runtime_error("gated_delta_prefill: bad ranks");
+  for (auto x : {&state, &q, &k, &v, &a, &b})
+    for (int d = 0; d < x->ndim(); ++d)
+      check_int_extent(op, "operand", x->shape, d);
+  const int B = state.shape[0], H = state.shape[1], Dk = state.shape[2], Dv = state.shape[3];
+  const int L = q.shape[1], Hk = q.shape[2];
+  if (!L || !B || !H || !Dk || !Dv || B > 65535 || H > 65535)
+    throw std::runtime_error("gated_delta_prefill: invalid batch, length or state extent");
+  if (!Hk || H % Hk)
+    throw std::runtime_error("gated_delta_prefill: invalid key head count");
+  if (Dk % 32 || Dk > 256 || Dv % 4)
+    throw std::runtime_error("gated_delta_prefill: Dk%32==0<=256, Dv%4==0");
+  if (q.shape != Shape{B, L, Hk, Dk} || k.shape != q.shape ||
+      v.shape != Shape{B, L, H, Dv} || a.shape != Shape{B, L, H} ||
+      b.shape != a.shape || A_neg.numel() != H || dt_bias.numel() != H)
+    throw std::runtime_error("gated_delta_prefill: operand shape mismatch");
+  require_cuda_storage(op, {{"q", &q}, {"k", &k}, {"v", &v}, {"a", &a},
+                            {"b", &b}, {"A_neg", &A_neg}, {"dt_bias", &dt_bias}, {"state", &state}});
+  NDArray out(v.shape, DType::Float32, state.device);
+  NDArray new_state(state.shape, DType::Float32, state.device);
+  launch_gated_delta(op, gated_delta_prefill_kernel, q, k, v, a, b, A_neg,
+                     dt_bias, state, out, new_state, B, H, Hk, Dk, Dv, L);
   return {out, new_state};
 }
 

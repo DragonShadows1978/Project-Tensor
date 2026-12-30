@@ -1205,6 +1205,11 @@ def gated_delta_step(q, k, v, a, b, A_neg, dt_bias, state):
     return _C.gated_delta_step(q, k, v, a, b, A_neg, dt_bias, state)
 
 
+def gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state):
+    """Return fp32 Gated DeltaNet readouts and a fresh final state for inference."""
+    return _C.gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state)
+
+
 def apa_selective_attention(q, k, kq, v, scale, zthr, is_causal=False):
     """Fused sparse selective APA attention: full-precision dot only on the keys
     the bulk/quantized pass selects (|bulk| >= mean+zthr*std), rest stay quantized.
@@ -1572,6 +1577,7 @@ __all__ = [
     "intn_linear", "intn_linear_fused",
     "mxfp4_linear", "mxfp4_linear_expert",
     "gated_delta_step",
+    "gated_delta_prefill",
     "int4_dequant", "intn_dequant", "apa_selective_attention",
     "apa_selective_attention_int4", "apa_int4_workspace", "ApaInt4Workspace",
     "apa_selective_attention_int4", "apa_gemm_selective_attention",

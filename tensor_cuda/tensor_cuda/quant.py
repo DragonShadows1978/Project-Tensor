@@ -108,6 +108,25 @@ def _norm_ppf(p):
         return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)
 
 
+# Python functools.lru_cache (2012) and threading.RLock, unverified — lead to check.
+def _memoize_ppf(fn):
+    from functools import lru_cache, wraps
+    from threading import RLock
+
+    cached = lru_cache(maxsize=None, typed=True)(fn)
+    lock = RLock()
+
+    @wraps(fn)
+    def lookup(p):
+        with lock:
+            return cached(p)
+
+    return lookup
+
+
+_norm_ppf = _memoize_ppf(_norm_ppf)
+
+
 def _quantize_keys(k, R, CB, BND):
     """k (B,H,S,D) -> dequantized keys (detached constant).
 
