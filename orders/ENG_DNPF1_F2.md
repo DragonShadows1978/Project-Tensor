@@ -3,6 +3,12 @@
 Serves GRM's ranked list **line 1, "the first word"**. A second fix round of ENG-DNPF1 (`orders/ENG_DNPF1.md`). No
 product change.
 
+## Amendment 1 (lead, after run 1 stopped under L56)
+
+Run 1 (20261230T104135Z-617052) stopped at F0: L09 and R2 said "receipts", which reads as every earlier receipt, and
+six of those are filter-risk files. That was a lead wording fault. R2 and L09 now name exactly the files F0 hashes;
+no earlier receipt is opened or hashed. Nothing else changed.
+
 ## Why
 
 - **P5_1** (timing on the 4B shape, staged in `artifacts/dnpf1/GPU_LINES.json`) has never produced a timing:
@@ -25,7 +31,8 @@ product change.
   2.8 x that.
 - **R2, the scripts.** Copy `scripts/dnpf1_gpu_line.py`, `dnpf1_gpu_step.py` and `dnpf1_gpu_verdict.py` byte for byte
   to `scripts/dnpf1f2_*.py`, then change only what R1 needs, and list every changed line (L08). Run 1's and F1's
-  scripts, manifests and receipts stay byte for byte. Stage P5_1F in `artifacts/dnpf1_f2/GPU_LINES.json`, with its
+  scripts and the two manifests stay byte for byte (F0 hashes exactly the files it lists); you write nothing under
+  `artifacts/dnpf1/` or `artifacts/dnpf1_f1/` (K9 shows it). Never open or hash any other earlier receipt. Stage P5_1F in `artifacts/dnpf1_f2/GPU_LINES.json`, with its
   lead and verdict commands, writing under `$TMPDIR/gpu`.
 - **R3, lean code** as ENG-DNPF1's R5.
 
@@ -110,8 +117,9 @@ YOUR WRITABLE TARGET is `/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/Wor
 - **L01:** the preflight in F0.
 - **L03:** P5_1F's bars are P5_1's: op/composed at most 0.1 and op/chained at most 0.5, one-sided, from ENG-DNPF1.
 - **L08:** the three scripts copied byte for byte first, every changed line listed in `L08_LINES.json`.
-- **L09:** line 26: each copy is compared to its source with `cmp`, byte for byte, before any edit. Line 28: earlier
-  rounds' scripts, manifests and receipts compared by sha256 before and after (F0), every file, no mask. Clock files: timing receipts are not compared. Per-run
+- **L09:** line 32: each copy is compared to its source with `cmp`, byte for byte, before any edit. Line 34: exactly
+  the files F0 lists (the `scripts/dnpf1_*.py` and `scripts/dnpf1f1_*.py` files and the two `GPU_LINES.json`
+  manifests) compared by sha256 before and after, no mask; no other earlier receipt is opened or hashed. Clock files: timing receipts are not compared. Per-run
   ids: none. Null pair: n/a (nothing measured on the CPU is compared).
 - **L16:** the cheapest passes, and what excludes each: a verdict that passes every return: F1's RED fixtures; a line
   that changes more than the numbers in R1: `L08_LINES.json` and F0.
