@@ -1,0 +1,1500 @@
+--- scripts/gdnc_m0_core.py
++++ scripts/gdnc_t1_core.py
+@@ -1,13 +1,75 @@
+-"""Sample a single pooled Gated DeltaNet forward and a simulated workspace."""
+-# NVIDIA CUDA 11.2 (2020) cudaMallocAsync, cudaMemPoolGetAttribute.
+-# Gated Delta Networks (2024) via ENG-DNPF1 (2026) recurrence and draws.
+-# ENG-GDNC-D1-F1 (2026) entry bank, local counter phases. Unverified — lead to check.
+-import sys
++"""Shared row definitions and E3 counters."""
++# ENG-GDNC-M0 and GRM Q09 (2026), file pins and pool residual. FIPS 180-4 (2015).
++# NVIDIA CUDA 11.2 (2020), memory pool attributes. Unverified — lead to check.
++import hashlib
++import json
++import os
++from pathlib import Path
+ 
+-from gdnc_m0_formulas import ARCHIVE, SIZES, core
++ROOT = Path(__file__).resolve().parents[1]
++ART = ROOT / "artifacts/gdnc_t1"
++TMP = Path(os.environ["TMPDIR"]).resolve()
++GRM = Path("/mnt/ForgeRealm/tmp/gdnc_m0/grm").resolve()
++E3 = "93e3d27ce7b792fc75e535b1b32ac43868d534ae7e83e8df9b16fd81a5da6d9f"
++PORT = "dc6d7e6520ad7505be688143c3153654d215bb139fae8ddb19f2ce48fbbade16"
++MANIFEST = ART / "GPU_LINES.json"
++SEED = 20261231
++SMALL, LARGE = "A4-gptq-128", "4B-A4-gptq-128"
++ROWS = {"T0":(SMALL,129,4)}
++for size, package, layers in (("08",SMALL,24),("4",LARGE,32)):
++    for length in (386,1000,1601,2400):
++        ROWS[f"T1_{size}_{length}"] = (package,length,layers)
+ 
+-sys.path.append(str(ARCHIVE / "tensor_cuda/tests"))
+-from dnpf1_reference import draws
++
++def read(path):
++    return json.loads(path.read_bytes())
++
++
++def save(path, data):
++    payload = json.dumps(data, indent=1, allow_nan=False, ensure_ascii=False)
++    with path.open("x") as stream:
++        print(payload.replace(os.path.expanduser("~"), "$HOME"), file=stream)
++
++
++def sha(path):
++    with path.open("rb") as stream:
++        return hashlib.file_digest(stream, "sha256").hexdigest()
++
++
++def check(ok, message):
++    if not ok:
++        raise ValueError(message)
++
++
++def cpu_only():
++    check(os.environ.get("CUDA_VISIBLE_DEVICES") == "99" and not list(Path("/dev").glob("nvidia*")),
++          "require hidden and absent devices")
++
++
++def layout(name):
++    package,L,n = ROWS[name]
++    cfg = read(ART/"P0.json")["packages"][package]
++    full = [i for i,k in enumerate(cfg["layer_types"][:n]) if k=="full_attention"]
++    delta = [i for i in range(n) if i not in full]
++    check(full==list(range(3,n,4)) and cfg["tie_word_embeddings"], "package layout")
++    return dict(name=name, package=package, L=L, layers=n, full=full, delta=delta, X=cfg["hidden_size"],
++                vocab=cfg["vocab_size"], factors=2*(6*n+len(full)), rank=16, answer=90, seed=SEED)
++
++
++def targets(plan):
++    for i in range(plan["layers"]):
++        for attr in ("gate_proj","up_proj","down_proj"):
++            yield i,"mlp",attr
++        if i in plan["full"]:
++            for attr in ("q_proj","k_proj","v_proj","o_proj"):
++                yield i,"self_attn",attr
++        else:
++            for attr in ("in_proj_qkv","in_proj_z","out_proj"):
++                yield i,"linear_attn",attr
++
++
++def factor_names(plan):
++    return [f"{i}.{part}.{attr}.{ab}" for i,part,attr in targets(plan) for ab in "AB"]
+ 
+ 
+ def used(s):
+@@ -20,49 +82,3 @@
+     return dict(s, residual=used(s)-s["pool_reserved_current"]-weights)
+ 
+ 
+-def bank_shape(L, C, state):
+-    return ((L+C-1)//C, state[1]*state[2]*state[3])
+-
+-
+-def forward(tc, op, xs, bank, state, C):
+-    outputs = []
+-    L = xs[0].shape[1]
+-    with tc.no_grad():
+-        for i, start in enumerate(range(0, L, C)):
+-            tc.write_rows(bank, state.reshape([1,bank.shape[1]]), i)
+-            length = min(C, L-start)
+-            y, state = op(*(x.slice(1,start,length) for x in xs[:5]), *xs[5:], state)
+-            outputs.append(y)
+-    return outputs, state
+-
+-
+-def probe(tc, case, host):
+-    size, L, C = case
+-    plan = core(*case)
+-    *arrays, zero = draws(SIZES.index(size), L, 0)
+-    shape = bank_shape(L,C,zero.shape)
+-    slices = sum(a.nbytes for a in arrays[:5])//L
+-    per_row = arrays[2].nbytes//L
+-    live = arrays[2].nbytes+zero.nbytes
+-    peak = max(2*zero.nbytes + min(C,L-i)*slices + min(L,i+C)*per_row for i in range(0,L,C))
+-    requested = [sum(a.nbytes for a in arrays), 4*shape[0]*shape[1], peak, plan["gdnc"]]
+-    row = dict(plan=plan,requested=requested,bank=list(shape),a3_live=live,simulated=["a4"])
+-    if host:
+-        tensors = [tc.tensor(a,device="cpu") for a in arrays]
+-        if any(tuple(t.shape)!=a.shape or t.dtype!="float32" for t,a in zip(tensors,arrays)):
+-            raise ValueError("A input")
+-        return dict(row,shapes=[list(a.shape) for a in arrays],chunks=list(range(0,L,C)),
+-                    terminal="prepared tc.tensor")
+-    tc.set_alloc_pooling(True)
+-    tc.reset_memory_high()
+-    readings = [sample(tc)]
+-    with tc.no_grad():
+-        xs = [tc.tensor(a) for a in arrays]
+-        readings.append(sample(tc))
+-        bank = tc.empty(shape)
+-        readings.append(sample(tc))
+-        ys, final = forward(tc,tc.gated_delta_prefill,xs,bank,tc.tensor(zero),C)
+-        readings.append(sample(tc))
+-        workspace = tc.empty(plan["gdnc"],dtype="uint8")
+-        readings.append(sample(tc))
+-    return dict(row, readings=readings, outputs=len(ys), terminal="a4 reserved")
+--- /dev/null
++++ scripts/gdnc_t1_fixtures.py
+@@ -0,0 +1,99 @@
++"""Exercise the lead verdict from constructed device returns."""
++# Mutation testing (1978), local T1 zero, dispatch and module faults.
++# ENG-GDNC-M0 (2026), companion-path rehearsal. Unverified — lead to check.
++from pathlib import Path
++import sys
++
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++import numpy as np
++from gdnc_t1_core import ART, E3, TMP, check, cpu_only, factor_names, layout, read, save
++from gdnc_t1_line import preflight, quiet
++from gdnc_t1_step import summary
++from gdnc_t1_verdict import main
++
++
++def sample(current,high,weights):
++    return dict(device_total=10000,device_free=10000-weights-500-high,pool_used_high=high,
++                pool_used_current=current,pool_reserved_high=high,pool_reserved_current=high,residual=500)
++
++
++def constructed(name,busy):
++    plan = layout(name)
++    full,delta = plan["full"],plan["delta"]
++    shapes = read(ART/"HOST_PROOF.json")["lines"][name]["row"]["shapes"]
++    grads = {k:summary(np.ones((2,2),np.float32)) for k in shapes}
++    sleeps = []
++    gate = quiet(name,lambda:19.0 if busy else 12.0,sleeps.append)
++    check(sleeps==([30]*10 if busy else []),"quiet ticks")
++    t0 = name=="T0"
++    r = dict(plan=plan,host=False,module=E3,terminal="measured",steps=[],weights=2000,
++             before=sample(0,0,0),after=sample(0,0,2000),warm=sample(200,500,2000),
++             baseline=sample(200,200,2000),last=sample(200,700,2000),quiet=gate,load_end=20,
++             load_start=gate[-1] if gate else 12.0,median_seconds="not timed" if busy else 2.0,
++             mode="standard",shapes=shapes,positions=[plan["L"]-91,plan["L"]-1],target=[90,plan["vocab"]])
++    for i in range(2 if t0 else 4):
++        plain = t0 and i==1
++        calls = dict(chunked=delta if plain else delta[::-1],dense=full if plain else full[::-1],
++                     prefill=[] if plain else delta,dense_forward=[] if plain else full)
++        s = dict(loss=1.0,loss_bytes="0000803f",calls=calls,chunked_count=len(delta),
++                 update=i+1,seconds="not timed" if busy else [5.0,3.0,1.0,2.0][i])
++        if t0:
++            s["layout"] = "plain" if plain else "replay"
++        if i<2:
++            s["grads"] = grads.copy()
++        r["steps"].append(s)
++    if t0:
++        r.update(reference="plain",same_loss_bytes=True,errors={k:0.0 for k in factor_names(plan)})
++    return r
++
++
++def exercise(folder,label,name,expected=None):
++    spec = preflight(name)
++    r = constructed(name,label=="busy")
++    root = folder/label
++    root.mkdir()
++    suffix = "_r2" if label=="busy" else ""
++    if suffix:
++        save(root/(name+".json"),dict(forge_exit=75))
++    out = root/(name+suffix)
++    out.mkdir()
++    if label=="mT1":
++        k = next(iter(r["shapes"]))
++        r["steps"][1]["grads"][k] = summary(np.zeros(r["shapes"][k],np.float32))
++    elif label=="mT2":
++        r["steps"][2]["calls"]["chunked"] = []
++        r["steps"][2]["chunked_count"] = 0
++    elif label=="mT3":
++        r["module"] = "0"*64
++    elif label=="oom":
++        r.update(terminal="allocation failure",error="cudaMallocAsync failed: out of memory",
++                 failure_reading=r["last"],steps=r["steps"][:2])
++    save(out/"RESULT.json",r)
++    save(root/(out.name+".json"),dict(line=name,forge_exit=0,quiet=r["quiet"],argv=[*spec["argv"][:-1],str(out)]))
++    rc = main(name,root)
++    v = read(out/"VERDICT.json")
++    check(rc==int(expected is not None) and (v["verdict"]=="RED")==bool(expected),label)
++    if expected:
++        check(v["reason"].startswith(expected),label)
++    elif name=="T0":
++        check(len(v["errors"])==50 and v["same_loss_bytes"],label)
++    elif label=="oom":
++        check(v["terminal"]=="allocation failure" and v["completed"]==2,label)
++    else:
++        check(v["whole_step_peak_bytes"]==500 and v["baseline_bytes"]==200 and v["residual"]==500 and
++              v["median_seconds"]==("not timed" if label=="busy" else 2.0),label)
++    return dict(name=name,steps=["constructed","dispatch read","verdict written","companion read back"],
++                verdict_exit=rc,report=v,terminal="caught" if expected else v["terminal"],verdict="PASS")
++
++
++if __name__=="__main__":
++    cpu_only()
++    folder = TMP/"fixtures"
++    folder.mkdir()
++    cases = {}
++    for label,name in (("small","T1_08_386"),("large","T1_4_2400"),("compare","T0"),
++                       ("busy","T1_4_386"),("oom","T1_4_1601")):
++        cases[label] = exercise(folder,label,name)
++    for label,expected in (("mT1","gradient "),("mT2","chunked"),("mT3","module")):
++        cases[label] = exercise(folder,label,"T1_08_386",expected)
++    save(ART/"VERDICT_FIXTURES.json",dict(verdict="PASS",evidence="constructed returns only",cases=cases))
+--- scripts/gdnc_m0_gpu_step.py
++++ scripts/gdnc_t1_job.py
+@@ -1,159 +1,66 @@
+-"""Run one sealed GPU job or its device-absent preparation."""
+-# ENG-DNPF1 (2026) isolated workers, NVIDIA CUDA 11.2 (2020) pool attributes.
+-# Local lease-side preparation and phased readings. Unverified — lead to check.
++"""Run the sealed inner argv on E3 or prepare it with absent devices."""
++# ENG-GDNC-M0 (2026), lease boundary and worker identity. Local per-row terminals.
++# Unverified — lead to check.
+ import os
+ from pathlib import Path
+ import resource
+ import subprocess
+ import sys
+ import time
+-import traceback
+ 
+-sys.path.insert(0,str(Path(__file__).resolve().parent))
+-from gdnc_m0_build import ROOT, TMP, check, save, sha
+-from gdnc_m0_suite import read, run
+-from gdnc_m0_gpu_line import GPU, preflight, sample
+-
+-HOST = os.environ.get("GDNC_M0_HOST")=="1"
+-MIB = 2**20
++sys.path.insert(1,str(Path(__file__).resolve().parent))
++from gdnc_t1_core import ART, E3, TMP, check, cpu_only, read, sample, save, sha
++from gdnc_t1_line import GPU, preflight, quiet
++from gdnc_t1_step import probe
+ 
+ 
+-def boundary():
+-    if HOST:
+-        if os.environ.get("CUDA_VISIBLE_DEVICES")!="99" or list(Path("/dev").glob("nvidia*")):
+-            raise RuntimeError("CPU proof requires hidden, absent devices")
+-    elif os.environ.get("CUDA_VISIBLE_DEVICES")=="99" or subprocess.run(["forge-gpu-lease-check","--require-held"]).returncode:
++def boundary(host):
++    if host:
++        cpu_only()
++    elif (os.environ.get("CUDA_VISIBLE_DEVICES")=="99" or
++          subprocess.run(["timeout","15","nice","-n","19","forge-gpu-lease-check","--require-held"]).returncode):
+         raise RuntimeError("held lease required")
+-
+-
+-def calibration(tc):
+-    from gdnc_m0_core import sample
+-    if HOST:
+-        return dict(terminal="prepared 64 MiB tc.empty",bytes=64*MIB)
+-    tc.set_alloc_pooling(True)
+-    tc.reset_memory_high()
+-    before = sample(tc)
+-    tensor = tc.empty(64*MIB,dtype="uint8")
+-    allocated = sample(tc)
+-    del tensor
+-    dropped = sample(tc)
+-    tc.reset_memory_high()
+-    reset = sample(tc)
+-    return dict(terminal="reset",before=before,allocated=allocated,dropped=dropped,reset=reset)
+-
+-
+-def worker(name,directory,label):
+-    rec = check("E")
+-    import tensor_cuda as tc
+-    from gdnc_m0_core import used
+-    from gdnc_m0_gpu_line import MANIFEST
+-    spec = read(MANIFEST)["lines"][name]
+-    module = Path(tc._C.__file__).resolve()
+-    if str(module)!=rec["module"] or sha(module)!=spec["module_sha256"]["E"]:
+-        raise ValueError(module)
+-    out = Path(directory)/(label+".json")
+-    first = None if HOST else tc.memory_stats()
+-    if first is not None:
+-        first["residual"] = used(first)-first["pool_reserved_current"]
+-    row = dict(module=sha(module),host=HOST,first=first)
+-    if first and used(first)>1_500_000_000:
+-        save(out,dict(row,terminal="G0 dirty"))
+-        return 3
+-    if name=="L1":
+-        data = calibration(tc)
+-    elif name=="L2":
+-        from gdnc_m0_core import probe
+-        data = probe(tc,spec["cases"][int(label)],HOST)
+-    else:
+-        from gdnc_m0_layer import probe
+-        data = probe(tc,spec["package"],HOST)
+-    save(out,dict(row,**data))
+-    return 0
+-
+-
+-def child(name,folder,spec,label):
+-    # ENG-GDNC-M0 (2026) five-second worker gap, F1 line-specific. Unverified — lead to check.
+-    cmd = ["timeout",str(spec["timeout"]-5)+"s","nice","-n",str(spec["nice"]),"python3","-B","-P",str(Path(__file__).resolve()),
+-           "worker",name,str(folder),label]
+-    rec = check("E")
+-    env = dict(os.environ,TMPDIR=str(folder),OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",
+-               MKL_NUM_THREADS="1",PYTHONDONTWRITEBYTECODE="1",GRM_PREFILL_OP="on",
+-               PYTHONPATH=str(Path(rec["source"])/"tensor_cuda"),
+-               GRM_MEASURE_ENGINE=rec["module"]+":"+rec["module_sha256"])
+-    p = subprocess.run(cmd,env=env,cwd=ROOT,capture_output=True,text=True,errors="replace")
+-    log = folder/(label+".log")
+-    log.write_text((p.stdout+p.stderr).replace(os.path.expanduser("~"),"$HOME"))
+-    if p.returncode not in (0,3):
+-        raise RuntimeError(f"{label} exit {p.returncode} {p.stderr[-800:]}")
+-    data = read(folder/(label+".json"))
+-    if data["module"]!=spec["module_sha256"]["E"] or data["host"]!=HOST:
+-        raise ValueError(label)
+-    return dict(data,cmd=cmd,exit=p.returncode)
+-
+-
+-def suite(folder,files):
+-    rep = run("Eg",folder/"S2",files,True)
+-    if HOST:
+-        prepared = read(folder/"S2/dispatch.json")
+-        if rep["pytest_exit"] or prepared["args"][-len(files):]!=files:
+-            raise ValueError("S2 dispatch mismatch")
+-        return prepared
+-    rep["retries"] = {}
+-    remaining = []
+-    for idx,(key,outcome) in enumerate(rep["outcomes"].items()):
+-        if outcome not in ("failed","error"):
+-            continue
+-        retry = rep["retries"][key] = []
+-        for attempt in range(3):
+-            r = run("Eg",folder/f"retry_{idx}_{attempt}",[key],True)
+-            retry.append(r)
+-            if r["complete"] and r["outcomes"]=={key:"passed"}:
+-                break
+-        else:
+-            remaining.append(key)
+-    rep["unresolved"] = remaining
+-    return rep
+ 
+ 
+ def main(name,directory):
+     start = time.monotonic()
++    host = os.environ.get("GDNC_T1_HOST")=="1"
++    boundary(host)
+     spec = preflight(name)
+-    if Path(directory) not in (GPU/name,GPU/(name+"_r2")):
+-        raise ValueError(directory)
+-    folder = Path(os.environ["GDNC_M0_PROOF"])/name if HOST else Path(directory)
+-    if not folder.resolve().is_relative_to(TMP):
+-        raise ValueError("output outside scratch")
+-    folder.mkdir(parents=True)
+-    result = dict(line=name,host=HOST,modules=spec["module_sha256"],start=sample(),nice=os.nice(0),
+-                  status="RED",workers=[])
++    out = Path(directory)
++    check(out in (GPU/name,GPU/(name+"_r2")),"output mismatch")
++    if host:
++        folder = Path(os.environ["GDNC_T1_PROOF"]).resolve()
++        check(folder.is_relative_to(TMP) and folder!=GPU,"proof folder")
++        out = folder/out.name
++    out.mkdir()
++    module = read(ART/"P0.json")["module"]
++    import tensor_cuda as tc
++    so = Path(tc._C.__file__).resolve()
++    check(str(so)==module["path"] and sha(so)==E3 and
++          os.environ["GRM_MEASURE_ENGINE"]==str(so)+":"+E3 and
++          Path(tc.__file__).resolve().parent==so.parent,"module")
++    row = dict(module=sha(so),host=host,plan=spec["plan"],steps=[],weights=0,
++               quiet=[float(v) for v in os.environ.get("GDNC_T1_LOAD","").split(",") if v])
++    if not row["quiet"] and name!="T0" and not host:
++        row["quiet"] = quiet(name)
+     try:
+-        if not HOST and name=="L1" and os.nice(0)!=0:
+-            raise ValueError("nice 0 required")
+-        labels = ["G_R1"] if name=="L1" else ([str(i) for i in range(24)] if name=="L2" else ["BC"])
+-        for label in labels:
+-            row = child(name,folder,spec,label)
+-            result["workers"].append(row)
+-            if row["exit"]==3:
+-                result["status"]="G0 dirty"
+-                return 3
+-        if name=="L1":
+-            rep = result["S2"] = suite(folder,spec["files"]["E"])
+-            if not HOST and (not rep["complete"] or rep["unresolved"]):
+-                return 1
+-        result["status"] = "PREPARED" if HOST else "COMPLETE"
+-        return 0
+-    except Exception:
+-        result["error"] = traceback.format_exc().replace(os.path.expanduser("~"),"$HOME")
+-        print(result["error"],file=sys.stderr)
+-        return 1
+-    finally:
+-        result.update(end=sample(),seconds=time.monotonic()-start,
+-                      peak_bound_bytes=1024*sum(resource.getrusage(w).ru_maxrss for w in (0,-1)))
+-        save(folder/"RESULT.json",result)
++        probe(tc,spec["plan"],host,row)
++    except (RuntimeError,MemoryError) as exc:
++        if host or not (isinstance(exc,MemoryError) or any(s in str(exc).lower() for s in
++                        ("out of memory","memory allocation","cublas_status_alloc_failed","std::bad_alloc"))):
++            raise
++        row.update(terminal="allocation failure",error=repr(exc))
++        try:
++            row["failure_reading"] = sample(tc,row["weights"])
++        except RuntimeError as sync_error:
++            row["sync_error"] = str(sync_error)
++            row["failure_reading"] = tc.memory_stats()
++    row["peak_host_bytes"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024
++    row["elapsed_s"] = time.monotonic()-start
++    save(out/"RESULT.json",row)
++    print(name,row["terminal"],flush=True)
+ 
+ 
+-if __name__ == "__main__":
+-    boundary()
+-    if sys.argv[1]=="worker":
+-        raise SystemExit(worker(*sys.argv[2:]))
+-    raise SystemExit(main(*sys.argv[1:]))
++if __name__=="__main__":
++    main(*sys.argv[1:])
+--- scripts/gdnc_m0_gpu_line.py
++++ scripts/gdnc_t1_line.py
+@@ -1,7 +1,6 @@
+-"""Seal, dry-run and dispatch GDNC_M0 lines."""
+-# Project-Tensor ENG-DNPF1 (2026) argv and receipt pins. FIPS 180-4 (2015).
+-# Local L79 host boundary and inventory pins. Unverified — lead to check.
+-import json
++"""Seal and dispatch one process per T0 or T1 row."""
++# ENG-GDNC-M0 (2026), L79 argv rehearsal and load allowances. FIPS 180-4 (2015).
++# Local P5 scaling and pre-lease quiet gate. Unverified — lead to check.
+ import math
+ import os
+ from pathlib import Path
+@@ -10,178 +9,95 @@
+ import sys
+ import time
+ 
+-sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_m0_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
+-from gdnc_m0_suite import REG, checked_tree, read
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from gdnc_t1_core import ART, E3, GRM, LARGE, MANIFEST, PORT, ROOT, ROWS, TMP, check, layout, read, save, sha
+ 
+-DRIVER = TMP / "f2" / "driver"
+-TIMING = os.environ.get("GDNC_M0_TIMING") == "1"
+-if TIMING and (os.environ.get("GDNC_M0_HOST") != "1" or os.environ.get("CUDA_VISIBLE_DEVICES") != "99"):
+-    raise ValueError("CPU timing only")
+-MANIFEST = DRIVER.parent / "timing.json" if TIMING else ART / "GPU_LINES.json"
+-PROOF = ART / "HOST_PROOF.json"
+-STEP = str(DRIVER / "gdnc_m0_gpu_step.py")
+-SCRIPT = str(DRIVER / "gdnc_m0_gpu_line.py")
+-VERDICT = str(DRIVER / "gdnc_m0_gpu_verdict.py")
+-GPU = TMP / "gpu"
++GPU = TMP/"card"
++SCRIPTS = ROOT/"scripts"
++JOB = SCRIPTS/"gdnc_t1_job.py"
++VERDICT = SCRIPTS/"gdnc_t1_verdict.py"
++SCRIPT = SCRIPTS/"gdnc_t1_line.py"
+ 
+ 
+-def regenerate(path, data):
+-    if path.parent not in (ART, ART/"gpu_dry"):
+-        raise ValueError(path)
+-    path.write_text(json.dumps(data,indent=1,allow_nan=False,ensure_ascii=False)+"\n")
+-
+-
+-# ENG-GDNC-M0 (2026) tripled wall time. F1 R1 package allowances and rounding.
+-# Unverified — lead to check. Search ENG-GDNC-M0 L79.
+-def budget(name, seconds):
+-    allowance = {"L1":0,"L2":0,"L3":15,"L4":15,"L5":35}[name]
+-    estimate = 3*seconds+allowance
++def definition(name):
++    plan = layout(name)
++    module = read(ART/"P0.json")["module"]
++    length = plan["L"]
++    load = 35 if plan["package"]==LARGE else 15
++    per_layer_ms = 7.46 if length==386 else 31.58*length/2400
++    if length==129:
++        per_layer_ms = 7.46*length/386
++    count = len(plan["delta"])
++    multiplier = 2 if plan["package"]==LARGE else 1
++    step = 4*count*per_layer_ms*multiplier/1000
++    estimate = 3*(load+4*step)
+     minimum = max(120,30*math.ceil(estimate/30))
+-    return allowance,estimate,minimum
+-
+-
+-def definitions():
+-    proof = None if TIMING else read(PROOF)["lines"]
+-    lines = {}
+-    packages = ["A4-gptq-128","M3H4-gptq","4B-A4-gptq-128"]
+-    files = ["tensor_cuda/tests/test_"+s+".py" for s in
+-             ("gated_delta_step","dnpf1_prefill","dnpf1f3_refusals")] + read(REG)["new_files"]
+-    for i in range(5):
+-        name = "L"+str(i+1)
+-        minimum = 480
+-        if proof is not None:
+-            row = proof[name]
+-            extra,total,minimum = budget(name,row["seconds"])
+-            if (row["verdict"]!="PASS" or row["load_allowance"]!=extra or row["triple_plus_load"]!=total
+-                    or row["minimum"]!=minimum or row["timeout"]!=minimum-10 or minimum>480):
+-                raise ValueError("host budget "+name)
+-        spec = dict(builds=["E"], min=minimum, max=600, margin=120, timeout=minimum-10,
+-                    nice=0 if i==0 else 19, module_sha256={"E":check("E")["module_sha256"]})
+-        if i==0:
+-            spec["files"] = {"E":files}
+-        elif i==1:
+-            from gdnc_m0_formulas import CASES
+-            spec["cases"] = list(map(list,CASES))
+-        else:
+-            spec["package"] = packages[i-2]
+-        spec["argv"] = ["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120",
+-                        "--label","gdnc_m0-"+name,"--","timeout",str(spec["timeout"])+"s","nice","-n",str(spec["nice"]),"python3","-B","-P",STEP,name,str(GPU/name)]
+-        spec["command"] = shlex.join(spec["argv"])
+-        spec["lead"] = f"timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {name}"
+-        spec["verdict"] = f"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}"
+-        lines[name] = spec
+-    return lines
++    check(minimum<=480,"line estimate")
++    budget = dict(load_s=load,delta_layers=count,per_layer_ms=per_layer_ms,size_multiplier=multiplier,
++                  step_s=step,steps_budgeted=4,triple_s=estimate)
++    env = ["env",f"TMPDIR={TMP}","OPENBLAS_NUM_THREADS=1","OMP_NUM_THREADS=1","MKL_NUM_THREADS=1",
++           "PYTHONDONTWRITEBYTECODE=1","GRM_PREFILL_OP=on","PYTHONPATH="+str(Path(module["path"]).parents[1]),
++           "GRM_MEASURE_ENGINE="+module["path"]+":"+E3]
++    argv = ["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_t1-"+name,
++            "--","timeout",str(minimum-10)+"s","nice","-n","19",*env,"python3","-B","-P",str(JOB),name,str(GPU/name)]
++    def command(seconds,script,action):
++        return shlex.join(["timeout",str(seconds)+"s","nice","-n","19","env",f"TMPDIR={TMP}",
++                           "python3","-B","-P",str(script),action,name])
++    return dict(plan=plan,min=minimum,max=600,margin=120,timeout=minimum-10,estimate=budget,
++                argv=argv,command=shlex.join(argv),lead=command(1650,SCRIPT,"run"),verdict=command(90,VERDICT,"check"))
+ 
+ 
+ def pins():
+-    files = [*new_files(), *PRODUCT, "artifacts/gdnc_m0/TREE_Eg.json",
+-             "artifacts/gdnc_m0/BUILD_E.json","artifacts/gdnc_m0/P0.json"]
+-    result = {p:sha(ROOT/p) for p in files}
+-    for p in files:
+-        if p.startswith("scripts/") and sha(DRIVER/Path(p).name) != result[p]:
+-            raise ValueError(p)
+-    for p in ["scripts/gdnc_d1_tables.py","tensor_cuda/tests/dnpf1_reference.py",
+-              *("artifacts/gdnc_d1_f1/"+k+".json" for k in ("MEMORY","M1","F0"))]:
+-        result[p] = sha(TMP/"suite_Eg"/p)
+-        if result[p] != sha(ROOT/p):
+-            raise ValueError(p)
+-    if not TIMING:
+-        result[str(PROOF.relative_to(ROOT))] = sha(PROOF)
+-    return result
+-
+-
+-def stage():
+-    lines = definitions()
+-    data = dict(order=list(lines),cwd=str(ROOT),lines=lines,created_utc=now(),
+-                expected_changes_sha256=sha(REG),script_sha256=pins(),
+-                run="Execute lead from worktree root under MemoryMax=8G, then verdict. Run L1 and check it before L2-L5.",
+-                after_all=f"timeout 90s nice -n 19 python3 -B -P {VERDICT} all",
+-                retry="Only exit 75 without RESULT.json. Same argv with output suffixed _r2.",
+-                seconds_cap=sum(s["timeout"] for s in lines.values()),
+-                evidence="Staged only. No GPU measurements.")
+-    if TIMING:
+-        save(MANIFEST,data)
+-    else:
+-        regenerate(MANIFEST,data)
++    p0 = read(ART/"P0.json")
++    so = Path(p0["module"]["path"])
++    check(sha(so)==p0["module"]["sha256"]==E3,"E3 pin")
++    check(sha(GRM/"core/qwen35_tc.py")==PORT,"port pin")
++    paths = [*sorted(SCRIPTS.glob("gdnc_t1_*.py")),ART/"P0.json",ROOT/"orders/ENG_GDNC_T1.md",so,
++             GRM/"core/qwen35_tc.py",*[Path(v["path"])/"MANIFEST.sha256" for v in p0["packages"].values()]]
++    return {str(p):sha(p) for p in paths}
+ 
+ 
+ def preflight(name):
+-    registered = read(MANIFEST)
+-    spec = registered["lines"][name]
+-    if definitions()[name]!=spec or registered["expected_changes_sha256"]!=sha(REG) or pins()!=registered["script_sha256"]:
+-        raise ValueError("changed line, build, source or registration")
+-    if "files" in spec:
+-        for arm,paths in spec["files"].items():
+-            root = checked_tree(arm+"g")
+-            if not all((root/p).is_file() for p in paths):
+-                raise FileNotFoundError(paths)
+-    if spec["timeout"]!=spec["min"]-10 or not 120<=spec["min"]<=spec["max"]-spec["margin"]:
+-        raise ValueError("line budget")
++    sealed = read(MANIFEST)
++    spec = definition(name)
++    check(Path.cwd()==ROOT and sealed["cwd"]==str(ROOT),"cwd")
++    check(spec==sealed["lines"][name] and pins()==sealed["pins"],"changed pin or line")
++    check(120<=spec["min"]<=spec["max"]-spec["margin"] and spec["timeout"]==spec["min"]-10,"budget")
+     return spec
+ 
+ 
+-def dry(name):
+-    spec = preflight(name)
+-    log = TMP / f"forge_dry_{name}.log"
+-    env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=str(log))
+-    proc = subprocess.run(spec["argv"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+-    output = (proc.stdout + proc.stderr).replace(os.path.expanduser("~"), "$HOME")
+-    dry_data = next((json.loads(s.split("DRY RUN", 1)[1]) for s in output.splitlines() if "DRY RUN" in s), {})
+-    ok = (proc.returncode==78 and dry_data.get("budget",0)>=spec["min"] and dry_data.get("min")==spec["min"]
+-          and dry_data.get("max")==600 and dry_data.get("margin")==120
+-          and dry_data.get("argv")==spec["argv"][spec["argv"].index("--")+1:]
+-          and dry_data.get("would_start") and not log.exists())
+-    row = dict(line=name, time=now(), cwd=str(ROOT), argv=spec["argv"], command=spec["command"], exit=proc.returncode,
+-               FORGE_GPU_DRY_RUN="1", dry_run_json=dry_data, output=output, log_present=log.exists(),
+-               preflight=spec["module_sha256"], verdict="PASS" if ok else "RED")
+-    folder = ART / "gpu_dry"
+-    folder.mkdir(exist_ok=True)
+-    regenerate(folder / (name+".json"), row)
+-    print(name, proc.returncode, row["verdict"], flush=True)
+-    return row
+-
+-
+-def sample():
+-    return dict(time=now(),load=os.getloadavg())
++def quiet(name,load=lambda:os.getloadavg()[0],wait=time.sleep):
++    values = []
++    if name!="T0":
++        for tick in range(11):
++            values.append(load())
++            if values[-1]<18 or tick==10:
++                break
++            wait(30)
++    return values
+ 
+ 
+ def run(name):
+-    spec = preflight(name)
+-    if os.environ.get("GDNC_M0_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
+-        raise ValueError("lead only")
+-    if name!="L1":
+-        from gdnc_m0_gpu_verdict import live
+-        live("L1")
++    check(os.environ.get("CUDA_VISIBLE_DEVICES")!="99" and not os.environ.get("GDNC_T1_HOST")
++          and not os.environ.get("FORGE_GPU_DRY_RUN"),"lead only")
+     GPU.mkdir(exist_ok=True)
+     for suffix in ("","_r2"):
+-        out = GPU / (name+suffix)
+-        report = GPU / (name+suffix+".json")
+-        if out.exists() and report.exists() and read(report)["forge_exit"]==3 and read(out/"RESULT.json")["status"]=="G0 dirty":
+-            keep = GPU/("dirty_"+out.name+"_"+str(time.time_ns()))
+-            keep.mkdir()
+-            for path in (out,report,GPU/(out.name+".log")):
+-                if path.exists():
+-                    path.rename(keep/path.name)
+-        if out.exists() or report.exists():
+-            raise FileExistsError(out)
++        spec = preflight(name)
++        out = GPU/(name+suffix)
++        report = GPU/(out.name+".json")
++        check(not out.exists() and not report.exists(),"occupied output")
+         argv = [*spec["argv"][:-1],str(out)]
+-        proc = subprocess.run(argv,cwd=ROOT,env=dict(os.environ,FORGE_GPU_RUN_LOG=str(GPU/(out.name+".log"))))
+-        save(report,dict(line=name,argv=argv,forge_exit=proc.returncode,end=sample()))
++        readings = quiet(name)
++        preflight(name)
++        proc = subprocess.run(argv,cwd=ROOT,env=dict(os.environ,FORGE_GPU_RUN_LOG=str(GPU/(out.name+".log")),
++                                                  GDNC_T1_LOAD=",".join(map(str,readings))))
++        save(report,dict(line=name,argv=argv,forge_exit=proc.returncode,quiet=readings))
+         if proc.returncode!=75 or out.exists():
+-            return proc.returncode or (0 if (out/"RESULT.json").exists() else 1)
++            return proc.returncode
+     return 75
+ 
+ 
+-if __name__ == "__main__":
+-    action,*args=sys.argv[1:]
+-    if action=="stage":
+-        stage()
+-    elif action=="dry":
+-        rows=[dry(n) for n in read(MANIFEST)["order"]]
+-        regenerate(ART/"DRY_RUNS.json",{r["line"]:dict(exit=r["exit"],verdict=r["verdict"]) for r in rows})
+-        raise SystemExit(int(any(r["verdict"]!="PASS" for r in rows)))
+-    elif action=="run":
+-        raise SystemExit(run(*args))
+-    else:
+-        raise ValueError(action)
++if __name__=="__main__":
++    action,name = sys.argv[1:]
++    check(action=="run","lead action")
++    raise SystemExit(run(name))
+--- scripts/gdnc_m0_proof.py
++++ scripts/gdnc_t1_proof.py
+@@ -1,87 +1,121 @@
+-"""Check the sealed inner argv on build E with absent devices."""
+-# ENG-DNPF1 (2026) lease-side replay, local inventory and load timing. Unverified — lead to check.
++"""Seal row commands, rehearse the lease path and measure host preparation."""
++# ENG-GDNC-M0 (2026), pinned L79 rehearsal. Local P5 estimate and serial row census.
++# Unverified — lead to check.
++import json
+ import os
+ from pathlib import Path
++import resource
+ import subprocess
+ import sys
+ import time
+ 
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+-from gdnc_m0_build import ART, ROOT, TMP, FLOORS, floors, now, sha
+-from gdnc_m0_gpu_line import MANIFEST, PROOF, TIMING, budget, preflight, regenerate, stage
+-from gdnc_m0_formulas import core, blocks, inventories, MODES
+-from gdnc_m0_suite import read
++from gdnc_t1_core import ART, E3, LARGE, MANIFEST, ROOT, ROWS, TMP, check, cpu_only, factor_names, read, save, sha
++from gdnc_t1_line import definition, pins, preflight, quiet
+ 
+ 
+-def validate(name,spec,result):
+-    workers = result["workers"]
+-    if len(workers)!=len(spec.get("cases",[None])) or not all(
+-            w["module"]==spec["module_sha256"]["E"] and w["host"] and w["exit"]==0 for w in workers):
+-        raise ValueError("worker census")
+-    w = workers[0]
+-    if name=="L1":
+-        return w["bytes"]==64*2**20 and result["S2"]["args"][-4:]==spec["files"]["E"]
+-    if name=="L2":
+-        return all(w["plan"]==core(*case) and len(w["shapes"])==7 and
+-                   len(w["chunks"])==(case[1]+case[2]-1)//case[2]
+-                   for w,case in zip(workers,spec["cases"],strict=True))
+-    size = "4B" if name=="L5" else "0.8B"
+-    return (w["load"]["package"]==spec["package"] and w["load"]["lean_check"] and
+-            [r["plan"] for r in w["B"]]==blocks(size) and
+-            all(r["mode"]==MODES[r["plan"]["route"]] and r["terminal"]=="prepared block input"
+-                and r["input"]==[1,r["plan"]["L"],r["plan"]["X"]] for r in w["B"]) and
+-            [r["plan"] for r in w["C"]]==inventories(size) and
+-            all(len(r["requests"])==7 for r in w["C"]))
++def floor(name,folder):
++    readings = []
++    for tick in range(11):
++        value = next(int(s.split()[1]) for s in Path("/proc/meminfo").read_text().splitlines()
++                     if s.startswith("MemAvailable:"))
++        readings.append(value)
++        if value>=12*1024**2:
++            return readings
++        if tick!=10:
++            time.sleep(60)
++    save(folder/(name+"_STOP.json"),readings)
++    raise SystemExit("STOP MemAvailable")
+ 
+ 
+-# ENG-GDNC-M0 (2026) L79 rehearsal. F1 times then replays sealed argv. Unverified — lead to check.
+-def proof():
+-    folder = TMP / "f2" / ("timing" if TIMING else "lease")
+-    folder.mkdir()
+-    env = dict(os.environ,GDNC_M0_HOST="1",GDNC_M0_PROOF=str(folder),OPENBLAS_NUM_THREADS="1")
+-    if env["CUDA_VISIBLE_DEVICES"]!="99" or list(Path("/dev").glob("nvidia*")):
+-        raise ValueError("CPU only")
+-    if TIMING:
+-        stage()
+-    FLOORS["/mnt/ForgeRealm"] = 40
++def dry(name,folder):
++    spec = preflight(name)
++    log = folder/(name+".dry.log")
++    env = dict(os.environ, FORGE_GPU_DRY_RUN="1", FORGE_GPU_RUN_LOG=str(log))
++    proc = subprocess.run(spec["argv"],cwd=ROOT,env=env,capture_output=True,text=True,timeout=60)
++    output = (proc.stdout+proc.stderr).replace(os.path.expanduser("~"),"$HOME")
++    data = next((json.loads(s.split("DRY RUN",1)[1]) for s in output.splitlines() if "DRY RUN" in s),{})
++    ok = (proc.returncode==78 and data.get("budget",0)>=spec["min"] and data.get("min")==spec["min"]
++          and data.get("max")==600 and data.get("margin")==120 and data.get("would_start")
++          and data.get("argv")==spec["argv"][spec["argv"].index("--")+1:] and not log.exists())
++    return dict(preflight="PASS",pins=pins(),exit=proc.returncode,FORGE_GPU_DRY_RUN="1",
++                output=output,dry_run_json=data,verdict="PASS" if ok else "RED")
++
++
++def stage(folder):
++    lines = {name:definition(name) for name in ROWS}
++    total = sum(s["min"] for s in lines.values())
++    check(total<2400,"card budget")
++    save(MANIFEST,dict(cwd=str(ROOT),order=list(lines),lines=lines,pins=pins(),min_total_s=total,
++        inner_total_s=sum(s["timeout"] for s in lines.values()),
++        basis="B1-F3 gpu_run1/RESULTS.md:21, 7.46 ms at 386 and 31.58 at 2400. Scale 129 from 386, 1000 and 1601 from 2400. Double 4B for doubled value heads. Step = 2x delta stack plus as much for other layers. Triple load (M0 15/35 s) plus four steps together, round up to 30 s, floor 120 s. T0 also budgets four.",
++        lead_use="From cwd, under the lead 8G scope, execute lead then verdict per row. Output only in TMPDIR. Pre-lease load poll every 30 s up to 300 s, final veto at warm-up. Retry only forge exit 75 without output, suffix _r2.",
++        evidence="CPU staging only"))
++    results = {}
++    for name in lines:
++        results[name] = dry(name,folder)
++        print(name,results[name]["exit"],results[name]["verdict"],flush=True)
++    doc = read(MANIFEST)
++    doc["dry_runs"] = results
++    MANIFEST.write_text(json.dumps(doc,indent=1,ensure_ascii=False,allow_nan=False)+"\n")
++    check(all(d["verdict"]=="PASS" for d in results.values()),"dry run")
++
++
++def validate(plan,r):
++    load = r["load"]
++    return (r["host"] and r["terminal"]=="prepared" and r["plan"]==plan and r["module"]==E3 and
++            load["lean_check"] and load["package"]==plan["package"] and load["engine"]["sha256"]==E3 and
++            list(r["shapes"])==factor_names(plan) and len(r["shapes"])==plan["factors"] and
++            r["optimizer_params"]==(0 if plan["name"]=="T0" else plan["factors"]) and
++            r["mode"]=="standard" and r["target"]==[90,plan["vocab"]] and
++            len(r["tokens"])==1 and len(r["tokens"][0])==plan["L"] and
++            all(0<=v<plan["vocab"] for v in r["tokens"][0]))
++
++
++def proof(folder):
+     rows,lease = {},{}
+-    for name in read(MANIFEST)["order"]:
++    for name in ROWS:
+         spec = preflight(name)
+         cmd = spec["argv"][spec["argv"].index("--")+1:]
++        env = dict(os.environ,GDNC_T1_HOST="1",GDNC_T1_PROOF=str(folder),
++                   GDNC_T1_LOAD=",".join(map(str,quiet(name,lambda:0.0))))
+         log = folder/(name+".log")
+-        floor = floors(name,folder)
++        cpu_only()
++        available = floor(name,folder)
+         start = time.monotonic()
+         with log.open("x") as stream:
+             job = subprocess.run(cmd,cwd=ROOT,env=env,stdout=stream,stderr=subprocess.STDOUT)
+         elapsed = time.monotonic()-start
+         path = folder/name/"RESULT.json"
+-        result = read(path) if path.exists() else {}
+-        peak = result.get("peak_bound_bytes")
+-        prepared = (job.returncode==0 and result.get("host") and result.get("status")=="PREPARED"
+-                    and validate(name,spec,result))
+-        workers = result.get("workers",[])
+-        load = sum(w.get("load",{}).get("load_seconds",0) for w in workers)
+-        allowance,total,minimum = budget(name,elapsed)
+-        ok = prepared and peak<6_000_000_000 and minimum<=480
+-        rows[name] = dict(seconds=elapsed,load_lean_host_seconds=load,load_allowance=allowance,
+-                          triple_plus_load=total,excluding_load_then_adding_allowance=(elapsed-load)*3+allowance,
+-                          minimum=minimum,timeout=minimum-10,peak_bound_bytes=peak,workers=workers,
+-                          S2=result.get("S2"),floor=floor,verdict="PASS" if ok else "RED")
+-        lease[name] = dict(inner_argv=cmd,exit=job.returncode,time=now(),nodes=[],visibility="99",result=str(path),
+-                           sha256=sha(path) if path.exists() else None,log=str(log),status=result.get("status"),
+-                           seconds=elapsed,peak_bound_bytes=peak,floor=floor,validated=bool(prepared),
+-                           verdict="PASS" if prepared else "RED")
+-        print(name,job.returncode,round(elapsed,3),peak,minimum,flush=True)
+-        if not prepared:
+-            print("RED", name, "see scratch receipt", path)
+-    if TIMING:
+-        regenerate(PROOF,dict(method="CPU-only timing pass before sealing, 480 s provisional minimum. Triple complete wall time including E import, CPU tensors, lean host views and S2 to dispatch, add 15 s per 0.8B or 35 s per 4B. Round up to 30 s with 120 s floor. RSS bound sums parent and largest serial child. Sealed replay in LEASE_SIDE.json. No device timing.",
+-                              manifest_sha256=sha(MANIFEST),timing_jobs=lease,lines=rows))
+-    else:
+-        regenerate(ART/"LEASE_SIDE.json",dict(method="Sealed inner argv, absent devices, redirected proof output.",
+-                                               manifest_sha256=sha(MANIFEST),lines=lease))
+-    return int(any(r["verdict"]!="PASS" for r in (rows if TIMING else lease).values()))
++        check(job.returncode==0 and path.exists(),f"{name} rc {job.returncode} see {log}")
++        r = read(path)
++        parent = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024
++        child = max(r["peak_host_bytes"],resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss*1024)
++        ok = validate(spec["plan"],r) and child+parent<6_000_000_000
++        verdict = "PASS" if ok else "RED"
++        rows[name] = dict(seconds=elapsed,peak_bound_bytes=parent+child,parent_peak=parent,child_high_to_date=child,
++                          mem_available_KiB=available,row=r,verdict=verdict)
++        lease[name] = dict(inner_argv=cmd,exit=job.returncode,nodes=[],visibility="99",result=str(path),
++                           sha256=sha(path),log=str(log),status=r["terminal"],peak_bound_bytes=parent+child,
++                           verified=ok,verdict=verdict)
++        print(name,job.returncode,round(elapsed,3),r["peak_host_bytes"],parent+child,verdict,flush=True)
++    passed = all(r["verdict"]=="PASS" for r in rows.values())
++    header = dict(manifest_sha256=sha(MANIFEST),verdict="PASS" if passed else "RED")
++    save(ART/"HOST_PROOF.json",dict(**header,lines=rows,
++         method="Serial sealed lease rehearsals. Per-process ru_maxrss in row. Bound sums driver and cumulative child peak. Real lean host views and CPU tensors through step setup. No device arithmetic."))
++    save(ART/"LEASE_SIDE.json",dict(**header,lines=lease,
++         method="Exact sealed inner argv with device nodes absent, host mode, quiet fixture and redirected output. Same runs as HOST_PROOF."))
++    check(passed,"host preparation")
+ 
+ 
+ if __name__=="__main__":
+-    raise SystemExit(proof())
++    cpu_only()
++    folder = TMP/sys.argv[2]
++    check(folder.parent==TMP,"folder")
++    folder.mkdir()
++    if sys.argv[1]=="stage":
++        stage(folder)
++    elif sys.argv[1]=="proof":
++        proof(folder)
++    else:
++        raise ValueError(sys.argv[1])
+--- scripts/gdnc_m0_layer.py
++++ scripts/gdnc_t1_step.py
+@@ -1,23 +1,19 @@
+-"""Run one archived package through the block and inventory probes."""
+-# GRM Q09, LDR2 and Qwen35_TC (2026) package path. ENG-DNPF1 (2026) forward.
+-# Chen et al. (2016) replay and Hu et al. (2021) LoRA via D1-F1.
+-# Local VJP lifetime and reservations. Unverified — lead to check.
++"""Probe a single archived package with answer-only loss and layer replay."""
++# GRM Q09, LDR2 and ENG-GDNC-M0 (2026), host views, port flags and package loading.
++# Local E3 row integration. Unverified — lead to check.
+ from contextlib import ExitStack
+-import gc
++import math
+ import os
+ from pathlib import Path
++import statistics
+ import sys
+ import time
+ from unittest.mock import patch
+ 
+ import numpy as np
+ 
+-from gdnc_m0_build import ART, TMP, sha
+-from gdnc_m0_core import bank_shape, forward, sample, used
+-from gdnc_m0_formulas import LIMIT, LENGTHS, MODES, blocks, inventories
+-from gdnc_m0_suite import read
+-
+-GRM = TMP / "grm"
++from gdnc_t1_core import ART, GRM, check, factor_names, read, sample, sha, targets, used
++
+ FLAGS = {
+     "BlockTC.COMPUTE_DTYPE": "core/qwen35_tc.py:149-151 compute casts float32",
+     "LinearTC.DTYPE": "core/mistral7b_tc.py:158-168 weight and bias storage left as loaded",
+@@ -38,7 +34,7 @@
+         return self.data
+ 
+ 
+-def load(tc, package, host):
++def load(tc, package, host, row):
+     p0 = read(ART/"P0.json")
+     spec = p0["packages"][package]
+     path = Path(spec["path"])
+@@ -61,6 +57,7 @@
+             stack.enter_context(patch.object(tc,"set_alloc_pooling",lambda enabled: None))
+         tc.set_alloc_pooling(False)
+         before = None if host else sample(tc)
++        row["before"] = before
+         start = time.monotonic()
+         model, info = lean.load_lean(path,tc)
+         load_seconds = time.monotonic()-start
+@@ -69,6 +66,7 @@
+     weights = 0 if host else used(after)-used(before)
+     if after:
+         after["residual"] -= weights
++    row.update(weights=weights, after=after)
+     port.BlockTC.COMPUTE_DTYPE = "float32"
+     port.QuantLinearTC.FUSED_DECODE = port.RMSNormTC.USE_FUSED = False
+     if any(lean.check_modules().values()) or info["config"] != package:
+@@ -81,177 +79,245 @@
+                   storage=port.LinearTC.DTYPE, before=before,after=after,weights=weights,
+                   arrays=info["arrays"],array_bytes=info["array_bytes"],lean_check=True,
+                   transfers="host views only" if host else "live", engine=info["measure_engine"])
+-    return model, detail
+-
+-
+-def attach(tc, value, xs, bank):
+-    def refuse(dy, needs, saved=bank):
+-        raise RuntimeError("ENG-GDNC-M0 forbids backward")
+-    return tc.attach_vjp(value,xs,refuse,name="gdnc_m0")
+-
+-
+-def trace_block(tc, trace):
+-    real = tc.gated_delta_prefill
+-
+-    def wrapped(*args):
+-        xs, state = args[:7],args[7]
+-        shape = bank_shape(xs[0].shape[1],128,state.shape)
+-        bank = tc.empty(shape)
+-        ys, final = forward(tc,real,xs,bank,state,128)
+-        with tc.no_grad():
+-            value = tc.cat(ys,dim=1)
+-        y = attach(tc,value,xs,bank)
+-        trace.update(attention="core/qwen35_tc.py:271", chunks=len(ys), bank=list(shape),
+-                     operands=[x.requires_grad for x in xs], vjp_grad=y.requires_grad)
+-        return y,final
+-
+-    def active(arg):
+-        if isinstance(arg,(tuple,list)):
+-            return any(map(active,arg))
+-        return bool(getattr(arg,"requires_grad",False))
+-
+-    def watch(op,fn):
+-        def call(*args,**kwargs):
+-            result = fn(*args,**kwargs)
+-            if tc.is_grad_enabled() and active(args) and not active(result):
+-                frame = sys._getframe(1)
+-                location = Path(frame.f_code.co_filename)
+-                trace["cuts"].setdefault(op,f"{location.name}:{frame.f_lineno}")
+-            if op == "apa_blend_softmax":
+-                trace.update(attention="core/qwen35_tc.py:404 -> core/mistral7b_tc.py:298",
+-                             blend_grad=result.requires_grad,score_grad=active(args))
+-            elif op == "scaled_dot_product_attention":
+-                frame = sys._getframe(1)
+-                trace.update(attention=f"core/{Path(frame.f_code.co_filename).name}:{frame.f_lineno}",
+-                             dense_grad=result.requires_grad)
++    return model, port, detail
++
++
++# Hu et al., LoRA (2021), additive low-rank branch. T1 rank, scales and targets.
++# Unverified — lead to check.
++class Adapter:
++    def __init__(self, tc, base, a, b):
++        self.tc, self.base, self.a, self.b = tc,base,a,b
++
++    def __call__(self, x):
++        return self.base(x) + self.tc.matmul(self.tc.matmul(x,self.a),self.b)
++
++
++def prepare(tc, port, model, plan, host, stack, row):
++    cfg = model.config
++    L,n,X,T = (plan[k] for k in ("L","layers","X","vocab"))
++    check((cfg.hidden_dim,cfg.vocab_size)==(X,T) and cfg.tie_word_embeddings,"config")
++    check(len(model.layers)>=n and model.lm_head.out_features==T,"head")
++    device = "cpu" if host else "cuda"
++    ids = np.random.default_rng([plan["seed"],L,0]).integers(T,size=(1,L),dtype=np.int64)
++    rng = np.random.default_rng([plan["seed"],L,1])
++    labels = np.zeros((90,T),np.float32)
++    labels[np.arange(90),ids[0,-90:]] = 1
++    target = tc.tensor(labels,device=device)
++    with ExitStack() as views:
++        if host:
++            views.enter_context(patch.object(tc,"tensor",HostArray))
++        for name in ("rope_cos","rope_sin","_rope_len"):
++            stack.enter_context(patch.object(model,name,0 if name=="_rope_len" else None))
++        model.extend_rope(4096)
++        if host:
++            x = model.embed_tokens(ids)
++            check(x.data.shape==(1,L,X) and x.data.dtype==np.float32,"embedding")
++    check(model.rope_cos.dtype==model.rope_sin.dtype=="float32","rope")
++    layers = model.layers[:n]
++    for i,block in enumerate(layers):
++        check(block.is_attn==(i in plan["full"]),"layer type")
++        if block.is_attn:
++            stack.enter_context(patch.object(block.mixer,"attention_mode","standard"))
++        else:
++            check(block.mixer.prefill_path=="op","prefill switch")
++    params = {}
++    for i,part,attr in targets(plan):
++        owner = layers[i].mlp if part=="mlp" else layers[i].mixer
++        base = getattr(owner,attr)
++        check(type(base) is port.QuantLinearTC and base.bits==4,"target class")
++        d,w = base.in_features,base.out_features
++        key = f"{i}.{part}.{attr}."
++        for ab,shape,var in (("A",(d,16),1/d),("B",(16,w),1e-3)):
++            arr = rng.standard_normal(shape,dtype=np.float32)*np.float32(math.sqrt(var))
++            p = tc.tensor(arr,device=device,requires_grad=True)
++            check(p.requires_grad and p.dtype=="float32" and tuple(p.shape)==shape,"factor")
++            params[key+ab] = p
++        stack.enter_context(patch.object(owner,attr,Adapter(tc,base,params[key+"A"],params[key+"B"])))
++    check(list(params)==factor_names(plan) and len(params)==plan["factors"],"target count")
++    shapes = {k:list(v.shape) for k,v in params.items()}
++    row.update(shapes=shapes, tokens=ids.tolist(), init="variance A=1/in B=1e-3, scale=1",
++               positions=[L-91,L-1], target=list(target.shape), mode="standard")
++    return layers,ids,target,params
++
++
++# Gated Delta Networks (2024), ENG-GDNC-B1-F3 (2026) zero-state VJP.
++# GRM Qwen35_TC (2026), cache=None at block entry. Unverified — lead to check.
++class Route:
++    def __init__(self, tc, stack, plan):
++        self.tc,self.plan = tc,plan
++        self.prefill = tc.gated_delta_prefill
++        self.sdpa = tc.functional.scaled_dot_product_attention
++        stack.enter_context(patch.object(tc,"gated_delta_prefill",self.delta))
++        stack.enter_context(patch.object(tc.functional,"scaled_dot_product_attention",self.dense))
++
++    def start(self):
++        self.calls = dict(chunked=[],dense=[],prefill=[],dense_forward=[])
++        return self.calls
++
++    def delta(self,q,k,v,a,b,A_neg,dt_bias,state):
++        check(self.i in self.plan["delta"] and not any(t.requires_grad for t in (A_neg,dt_bias,state)),
++              "delta constants")
++        if not self.tc.is_grad_enabled():
++            result = self.prefill(q,k,v,a,b,A_neg,dt_bias,state)
++            self.calls["prefill"].append(self.i)
+             return result
+-        return call
+-
+-    stack = ExitStack()
+-    stack.enter_context(patch.object(tc,"gated_delta_prefill",wrapped))
+-    for obj,names in [(tc.functional,"scaled_dot_product_attention"),
+-                      (tc,"matmul cat int4_linear intn_linear apa_blend_softmax attach_vjp"),
+-                      (tc.Tensor,"__add__ __mul__ mean pow float astype slice reshape transpose expand silu sigmoid detach")]:
+-        for name in names.split():
+-            stack.enter_context(patch.object(obj,name,watch(name,getattr(obj,name))))
+-    return stack
+-
+-
+-def release(tc, weights):
+-    gc.collect()
++        check(all(t.requires_grad for t in (q,k,v,a,b)),"delta operands")
++        y = self.tc.gated_delta_chunked(q,k,v,a,b,A_neg,dt_bias)
++        check(y.requires_grad,"chunked graph")
++        self.calls["chunked"].append(self.i)
++        return y,None
++
++    def dense(self,*args,**kwargs):
++        check(self.i in self.plan["full"] and kwargs.get("is_causal"),"dense route")
++        y = self.sdpa(*args,**kwargs)
++        grad = self.tc.is_grad_enabled()
++        check(not grad or y.requires_grad,"dense graph")
++        self.calls["dense" if grad else "dense_forward"].append(self.i)
++        return y
++
++    def block(self,model,layers,i,x):
++        self.i = i
++        y = layers[i](x,model.rope_cos,model.rope_sin,cache=None)[0]
++        check(y.dtype=="float32" and list(y.shape)==[1,self.plan["L"],self.plan["X"]],"layer output")
++        return y
++
++
++def leaf(x):
++    y = x.detach()
++    y.requires_grad = True
++    return y
++
++
++def head(tc,model,x,target):
++    h = model.norm(x).slice(1,x.shape[1]-91,90)
++    logits = model.lm_head(h).reshape([90,model.config.vocab_size])
++    return tc.cross_entropy(logits,target)
++
++
++# Chen et al., Training Deep Nets with Sublinear Memory Cost (2016), layer replay.
++# Linnainmaa (1970), reverse accumulation. Local scalar seed via ENG-GDNC-B1-F3 (2026).
++# Unverified — lead to check.
++def gradients(tc,model,layers,ids,target,route,plain):
++    if plain:
++        x = leaf(model.embed_tokens(ids))
++        for i in range(len(layers)):
++            x = route.block(model,layers,i,x)
++        loss = head(tc,model,x,target)
++        loss.backward()
++        return loss.detach()
++    saved = []
++    with tc.no_grad():
++        x = model.embed_tokens(ids)
++        for i in range(len(layers)):
++            check(not x.requires_grad and x.dtype=="float32","saved input")
++            saved.append(x)
++            x = route.block(model,layers,i,x)
++    x = leaf(x)
++    loss = head(tc,model,x,target)
++    loss.backward()
++    value,dy = loss.detach(),x.grad
++    del loss,x
++    while saved:
++        x = leaf(saved.pop())
++        y = route.block(model,layers,len(saved),x)
++        (y*dy).sum().backward()
++        dy = x.grad
++        del x,y
++    return value
++
++
++def summary(g):
++    return dict(finite=bool(np.isfinite(g).all()),nonzero=bool(np.any(g!=0)))
++
++
++def inspect_grads(params, keep=None, replay=None):
++    stats,errors = {},{}
++    for key,p in params.items():
++        if p.grad is None:
++            stats[key] = dict(finite=False,nonzero=False,missing=True)
++            continue
++        g = p.grad.numpy()
++        check(tuple(g.shape)==tuple(p.shape),"gradient shape")
++        stats[key] = summary(g)
++        if keep is not None:
++            keep[key] = g.copy()
++        if replay is not None and key in replay:
++            ref = g.astype(np.float64)
++            e = float(np.max(np.abs(replay[key]-ref)))/max(float(np.max(np.abs(ref))),1e-30)
++            errors[key] = e if math.isfinite(e) else "nonfinite"
++    return stats,errors
++
++
++def observe(value,calls):
++    a = value.numpy()
++    loss = float(a.item())
++    return dict(loss=loss if math.isfinite(loss) else str(loss),loss_bytes=a.tobytes().hex(),
++                chunked_count=len(calls["chunked"]),calls=calls)
++
++
++def compare(tc,model,inputs,route,row):
++    layers,ids,target,params = inputs
++    replay = {}
++    for plain in (False,True):
++        for p in params.values():
++            p.zero_grad()
++        calls = route.start()
++        loss = gradients(tc,model,layers,ids,target,route,plain)
++        tc.synchronize()
++        step = observe(loss,calls)
++        step["layout"] = "plain" if plain else "replay"
++        row["steps"].append(step)
++        step["grads"],errors = inspect_grads(params,replay=replay) if plain else inspect_grads(params,keep=replay)
++    row.update(errors=errors,reference="plain",same_loss_bytes=row["steps"][0]["loss_bytes"]==step["loss_bytes"])
++
++
++# Loshchilov and Hutter, Decoupled Weight Decay Regularization (2019), engine AdamW.
++# ENG-GDNC-M0 (2026), high-water counters. Unverified — lead to check.
++def measure(tc,model,inputs,route,row,optimizer):
++    layers,ids,target,params = inputs
+     tc.synchronize()
+-    tc.empty_cache()
+-    return sample(tc,weights)
+-
+-
+-# GRM Qwen35_TC (2026) dispatch, unittest.mock.patch (2012) scoped overrides.
+-# F1 pairs modes and reads back each call. Unverified — lead to check.
+-def run_block(tc, model, rope, plan, weights, host):
+-    layer = plan["layer"]
+-    obj = model.layers[layer]
+-    if model.config.layer_types[layer] != plan["kind"] or model.config.hidden_dim != plan["X"]:
+-        raise ValueError("config mismatch")
+-    route = plan["route"]
+-    if obj.is_attn != (route is not None):
+-        raise ValueError("block kind")
+-    if obj.is_attn and obj.mixer.attention_mode != MODES["A"]:
+-        raise ValueError("loaded attention mode")
++    row["load_start"] = os.getloadavg()[0]
++    timed = row["quiet"][-1]<18 and row["load_start"]<18
++    tc.reset_memory_high()
++    times = []
++    for i in range(4):
++        if i==1:
++            tc.reset_memory_high()
++            row["baseline"] = sample(tc,row["weights"])
++        calls = route.start()
++        start = time.perf_counter()
++        optimizer.zero_grad()
++        loss = gradients(tc,model,layers,ids,target,route,False)
++        optimizer.step()
++        tc.synchronize()
++        seconds = time.perf_counter()-start
++        record = observe(loss,calls)
++        record.update(update=optimizer.t,seconds=seconds if timed else "not timed")
++        row["steps"].append(record)
++        if i==0:
++            row["warm"] = sample(tc,row["weights"])
++        else:
++            times.append(seconds)
++        if i in (0,1):
++            record["grads"] = inspect_grads(params)[0]
++        del loss
++    row["load_end"] = os.getloadavg()[0]
++    row["median_seconds"] = statistics.median(times) if timed else "not timed"
++    row["last"] = sample(tc,row["weights"])
++
++
++def probe(tc,plan,host,row):
++    model,port,row["load"] = load(tc,plan["package"],host,row)
+     with ExitStack() as stack:
+-        if route == "D":
+-            stack.enter_context(patch.object(obj.mixer,"attention_mode",MODES["D"]))
+-        mode = obj.mixer.attention_mode if obj.is_attn else obj.mixer.prefill_path
+-        if mode != MODES[route]:
+-            raise ValueError(mode)
+-        return measure_block(tc,obj,rope,plan,weights,host,mode)
+-
+-
+-def measure_block(tc, obj, rope, plan, weights, host, mode):
+-    L, layer = plan["L"],plan["layer"]
+-    row = dict(plan=plan,mode=mode)
+-    if not host:
+-        tc.reset_memory_high()
+-        before = sample(tc,weights)
+-        row["before"] = before
+-        if plan["predicted_peak"] > before["device_free"]-2**30:
+-            return dict(row,terminal="skipped, predicted over")
+-    array = np.random.default_rng([20261230,layer,L]).standard_normal((1,L,plan["X"]),dtype=np.float32)
+-    trace = dict(cuts={})
+-    with trace_block(tc,trace) as stack:
+-        if plan["route"] == "D":
+-            for cache in ("_causal_cache","_GUARD_CONST"):
+-                stack.enter_context(patch.object(tc.functional,cache,{}))
++        inputs = prepare(tc,port,model,plan,host,stack,row)
++        route = Route(tc,stack,plan)
++        opt = None if plan["name"]=="T0" else tc.optim.AdamW(inputs[-1].values(),lr=1e-4)
+         if host:
+-            leaf = tc.tensor(array,device="cpu",requires_grad=True)
+-            if not obj.is_attn:
+-                value = tc.empty(1,device="cpu")
+-                bank = tc.empty(1,device="cpu")
+-                if not attach(tc,value,[leaf]*7,bank).requires_grad:
+-                    raise ValueError("VJP attachment")
+-            if not leaf.requires_grad:
+-                raise ValueError("leaf")
+-            return dict(row,input=list(leaf.shape),terminal="prepared block input")
+-        x = tc.tensor(array,requires_grad=True)
+-        if not (tc.is_grad_enabled() and x.requires_grad and x.dtype == "float32"):
+-            raise ValueError("grad input")
+-        row["call"] = sample(tc,weights)
+-        y = obj(x,rope.rope_cos,rope.rope_sin,cache=None)[0]
+-        if obj.is_attn:
+-            row["mode_after"] = obj.mixer.attention_mode
+-        row.update(after=sample(tc,weights),grad=y.requires_grad,trace=trace,dtype=y.dtype)
+-        del x,y
+-    tc.quant._TABLE_TENSORS.clear()
+-    return dict(row,released=release(tc,weights),terminal="block")
+-
+-
+-def inventory(tc, plan, weights):
+-    tc.reset_memory_high()
+-    held = []
+-    row = dict(plan=plan, before=sample(tc,weights),steps=[],terminal="reserved")
+-    for key,n in plan["parts"]:
+-        if key == "Head90":
+-            held.pop()
+-            row["between"] = release(tc,weights)
+-        before = sample(tc,weights)
+-        step = dict(component=key,bytes=n,before=before)
+-        row["steps"].append(step)
+-        if used(before)+n > LIMIT:
+-            row.update(terminal="crossing",crossing=key,lower_bound=used(before)+n)
+-            break
+-        try:
+-            held.append(tc.empty(n,dtype="uint8"))
+-        except (RuntimeError, MemoryError) as exc:
+-            row.update(terminal="allocation failure",error=str(exc),failed=key)
+-        step["after"] = sample(tc,weights)
+-        if "failed" in row:
+-            break
+-    held.clear()
+-    row["released"] = release(tc,weights)
+-    return row
+-
+-
+-def prepare_inventory(plan):
+-    requests = []
+-    for name,n in plan["parts"]:
+-        if type(n) is not int or not 0<=n<2**63:
+-            raise ValueError(name)
+-        requests.append(dict(key=name,shape=[n],dtype="uint8"))
+-    return dict(plan=plan,requests=requests,terminal="prepared tc.empty")
+-
+-
+-def probe(tc, package, host):
+-    model, detail = load(tc,package,host)
+-    size = "4B" if package.startswith("4B-") else "0.8B"
+-    weights = detail["weights"]
+-    rope = type(model).__new__(type(model))
+-    rope.config, rope._rope_len = model.config,0
+-    with ExitStack() as stack:
+-        if host:
+-            stack.enter_context(patch.object(tc,"tensor",HostArray))
+-        rope.extend_rope(max(LENGTHS))
+-    b = [run_block(tc,model,rope,p,weights,host) for p in blocks(size)]
+-    del rope
+-    if not host:
+-        detail["after_B"] = release(tc,weights)
+-    c = [prepare_inventory(p) if host else inventory(tc,p,weights)
+-         for p in inventories(size)]
+-    return dict(load=detail,B=b,C=c,terminal="prepared B C" if host else "B C")
++            check(tc.is_grad_enabled() and callable(tc.gated_delta_chunked),"E3 entry")
++            row.update(terminal="prepared",optimizer_params=len(opt.params) if opt else 0)
++            return
++        if opt is None:
++            compare(tc,model,inputs,route,row)
++        else:
++            measure(tc,model,inputs,route,row,opt)
++        row["terminal"] = "measured"
+--- /dev/null
++++ scripts/gdnc_t1_verdict.py
+@@ -0,0 +1,126 @@
++"""Check completed steps and report device readings, including partial rows."""
++# ENG-GDNC-M0 (2026) pool accounting. ENG-GDNC-T1 (2026) layer and factor census.
++# Unverified — lead to check.
++import math
++from pathlib import Path
++import statistics
++import sys
++
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from gdnc_t1_core import E3, TMP, check, factor_names, layout, read, save, sha, used
++from gdnc_t1_line import GPU, preflight
++
++KEYS = ("device_total","device_free","pool_used_current","pool_used_high","pool_reserved_current","pool_reserved_high")
++
++
++def reading(s,weights):
++    check(all(type(s[k]) is int and s[k]>=0 for k in KEYS),"integer counters")
++    check(s["device_total"]>0 and used(s)>=0 and s["pool_used_current"]<=s["pool_used_high"]
++          and s["pool_reserved_current"]<=s["pool_reserved_high"],"pool reading")
++    check(s["residual"]==used(s)-s["pool_reserved_current"]-weights,"residual")
++
++
++def live(grads,plan):
++    check(set(grads)==set(factor_names(plan)) and len(grads)==plan["factors"],"gradient census")
++    for key,g in grads.items():
++        check(g["finite"] is True and g["nonzero"] is True,"gradient "+key)
++
++
++def step_check(plan,step,i):
++    check(type(step["loss"]) in (float,int) and math.isfinite(step["loss"]),"loss")
++    calls = step["calls"]
++    t0 = plan["name"]=="T0"
++    plain = t0 and i==1
++    d,f = plan["delta"],plan["full"]
++    check(step["chunked_count"]==len(d) and calls["chunked"]==(d if plain else d[::-1]),"chunked")
++    check(calls["dense"]==(f if plain else f[::-1]),"dense")
++    check(calls["prefill"]==([] if plain else d) and calls["dense_forward"]==([] if plain else f),"forward")
++    if t0:
++        check(step["layout"]==("plain" if plain else "replay"),"layout")
++        check(len(bytes.fromhex(step["loss_bytes"]))==4,"loss bytes")
++    else:
++        check(step["update"]==i+1,"AdamW step")
++    if t0 or i==1:
++        live(step["grads"],plan)
++
++
++def verdict(name,r):
++    plan = layout(name)
++    check(r["module"]==E3,"module")
++    check(r["host"] is False and r["plan"]==plan,"row")
++    steps = r["steps"]
++    t0 = name=="T0"
++    result = dict(name=name,terminal=r["terminal"],completed=len(steps),module=E3)
++    check(len(steps)<=(2 if t0 else 4),"step count")
++    if steps:
++        check(set(r["shapes"])==set(factor_names(plan)) and r["mode"]=="standard","target set")
++        check(r["positions"]==[plan["L"]-91,plan["L"]-1] and r["target"]==[90,plan["vocab"]],"Head90")
++        for i,step in enumerate(steps):
++            step_check(plan,step,i)
++    if r["terminal"]=="allocation failure":
++        check(bool(r["error"]) and all(type(r["failure_reading"][k]) is int for k in KEYS),"allocation receipt")
++        if len(steps)==1 and not t0:
++            live(steps[0]["grads"],plan)
++        return dict(result,error=r["error"],reading=r["failure_reading"],gradient_check_step=min(len(steps),2))
++    check(r["terminal"]=="measured" and len(steps)==(2 if t0 else 4),"terminal")
++    reading(r["before"],0)
++    weights = used(r["after"])-used(r["before"])
++    check(weights==r["weights"],"weights")
++    reading(r["after"],weights)
++    if t0:
++        check(set(r["errors"])==set(factor_names(plan)) and r["reference"]=="plain","T0 coverage")
++        losses = [s["loss_bytes"] for s in steps]
++        check(r["same_loss_bytes"]==(losses[0]==losses[1]),"T0 comparison")
++        return dict(result,loss_bytes=losses,same_loss_bytes=r["same_loss_bytes"],errors=r["errors"],
++                    metric="max abs(replay - plain) / max(max abs(plain),1e-30), whole factor, report only")
++    for k in ("warm","baseline","last"):
++        reading(r[k],weights)
++    base,high = r["baseline"]["pool_used_current"],r["last"]["pool_used_high"]
++    check(high>=base and r["baseline"]["pool_used_high"]==base,"reset")
++    gate = r["quiet"]
++    check(1<=len(gate)<=11 and all(x>=18 for x in gate[:-1]) and (gate[-1]<18 or len(gate)==11),"quiet gate")
++    times = [s["seconds"] for s in steps]
++    timed = gate[-1]<18 and r["load_start"]<18
++    if timed:
++        check(all(type(t) in (int,float) and math.isfinite(t) and t>=0 for t in times),"timings")
++        check(statistics.median(times[1:])==r["median_seconds"],"median")
++    else:
++        check(times==["not timed"]*4 and r["median_seconds"]=="not timed","busy")
++    return dict(result,weights=weights,baseline_bytes=base,pool_used_high=high,whole_step_peak_bytes=high-base,
++                residual=r["last"]["residual"],readings={k:r[k] for k in ("before","after","warm","baseline","last")},
++                load_start=r["load_start"],load_end=r["load_end"],quiet=gate,seconds=times[1:],
++                median_seconds=r["median_seconds"],warmup_seconds=times[0],factors=plan["factors"],
++                losses=[s["loss"] for s in steps],chunked_counts=[s["chunked_count"] for s in steps])
++
++
++def finalize(name,out):
++    check(out.resolve().is_relative_to(TMP),"outside scratch")
++    path = out/"RESULT.json"
++    try:
++        report = dict(verdict(name,read(path)),verdict="PASS")
++    except (ValueError,TypeError,KeyError,IndexError) as error:
++        report = dict(name=name,terminal="rejected",verdict="RED",reason=str(error))
++    report.update(result=str(path),sha256=sha(path))
++    save(out/"VERDICT.json",report)
++    return report
++
++
++def main(name,folder=GPU):
++    spec = preflight(name)
++    for suffix in ("","_r2"):
++        out = folder/(name+suffix)
++        dispatch = read(folder/(out.name+".json"))
++        if dispatch["forge_exit"]==75 and not out.exists() and not suffix:
++            continue
++        check(dispatch["forge_exit"]==0 and dispatch["line"]==name,"job exit")
++        check(dispatch["argv"]==[*spec["argv"][:-1],str(out)],"dispatch argv")
++        check(dispatch["quiet"]==read(out/"RESULT.json")["quiet"],"load trace")
++        result = finalize(name,out)
++        print(name,result["verdict"],result["terminal"],str(out/"VERDICT.json"))
++        return int(result["verdict"]!="PASS")
++
++
++if __name__=="__main__":
++    action,name = sys.argv[1:]
++    check(action=="check","action")
++    raise SystemExit(main(name))
