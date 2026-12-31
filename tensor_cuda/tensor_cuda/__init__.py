@@ -1527,6 +1527,16 @@ def empty_cache():
     _C.empty_cache()
 
 
+def memory_stats():
+    """Synchronize and return device and default pool counters in bytes."""
+    return _C.memory_stats()
+
+
+def reset_memory_high():
+    """Synchronize and reset the default pool high-water marks to current bytes."""
+    _C.reset_memory_high()
+
+
 def set_alloc_pooling(enabled):
     """Enable the stream-ordered transients pool. Call AFTER model/weight
     loading: allocations made while disabled use raw cudaMalloc (persistents
@@ -1570,7 +1580,7 @@ __all__ = [
     "export_rope_rows", "export_row_pair", "export_row_pairs",
     "swap_row_pairs_with_rope", "evict_row_pairs",
     "arena_row_pair_transaction", "causal_softmax", "causal_pv", "fused_sdpa_noncausal", "apa_int4_sdpa_noncausal", "apa_refine_stats", "mse_loss", "cross_entropy", "where", "cat", "stack", "embedding",
-    "synchronize", "empty_cache", "set_alloc_pooling", "no_grad", "is_grad_enabled", "nn", "optim", "functional",
+    "synchronize", "empty_cache", "memory_stats", "reset_memory_high", "set_alloc_pooling", "no_grad", "is_grad_enabled", "nn", "optim", "functional",
     "quant", "quantization", "apa_quant_attention", "save_checkpoint", "load_checkpoint",
     "weight_tie", "checkpoint", "einsum", "int4_linear", "int4_linear_fused",
     "w8a16_matmul",

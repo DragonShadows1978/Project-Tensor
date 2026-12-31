@@ -245,6 +245,43 @@ void init_default_pool() {
 }
 }  // namespace
 
+// NVIDIA CUDA 11.2 (2020), cudaMallocAsync and cudaMemPoolGetAttribute counters and resets.
+// Local synchronized sampling. Unverified — lead to check.
+static void memory_check(cudaError_t status, const char* fn, const char* call) {
+  if (status != cudaSuccess)
+    throw std::runtime_error(std::string(fn) + ": " + call + ": " + cudaGetErrorString(status));
+}
+
+static cudaMemPool_t synchronized_pool(const char* fn) {
+  memory_check(cudaDeviceSynchronize(), fn, "cudaDeviceSynchronize");
+  int device;
+  cudaMemPool_t pool;
+  memory_check(cudaGetDevice(&device), fn, "cudaGetDevice");
+  memory_check(cudaDeviceGetDefaultMemPool(&pool, device), fn, "cudaDeviceGetDefaultMemPool");
+  return pool;
+}
+
+MemoryStats memory_stats() {
+  auto pool = synchronized_pool(__func__);
+  MemoryStats s;
+  memory_check(cudaMemGetInfo(&s.device_free, &s.device_total), __func__, "cudaMemGetInfo");
+  auto read = [pool](cudaMemPoolAttr attr, uint64_t& value) {
+    memory_check(cudaMemPoolGetAttribute(pool, attr, &value), "memory_stats", "cudaMemPoolGetAttribute");
+  };
+  read(cudaMemPoolAttrUsedMemCurrent, s.pool_used_current);
+  read(cudaMemPoolAttrUsedMemHigh, s.pool_used_high);
+  read(cudaMemPoolAttrReservedMemCurrent, s.pool_reserved_current);
+  read(cudaMemPoolAttrReservedMemHigh, s.pool_reserved_high);
+  return s;
+}
+
+void reset_memory_high() {
+  auto pool = synchronized_pool(__func__);
+  uint64_t zero = 0;
+  for (auto attr : {cudaMemPoolAttrUsedMemHigh, cudaMemPoolAttrReservedMemHigh})
+    memory_check(cudaMemPoolSetAttribute(pool, attr, &zero), __func__, "cudaMemPoolSetAttribute");
+}
+
 void empty_cache() {
   // Return all pooled-but-unused memory to the driver.
   int dev = 0;

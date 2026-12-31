@@ -3032,6 +3032,18 @@ waiting, for every graph.)doc");
                                                                                                 nullptr, nullptr)));
   m.attr("_DLPACK_SHUTDOWN_DIAG_DEFAULT_S") = kDlpackShutdownDiagDefaultS;
   m.def("empty_cache", &empty_cache);
+  m.def("memory_stats", [] {
+    auto s = memory_stats();
+    py::dict result;
+    result["device_free"] = s.device_free;
+    result["device_total"] = s.device_total;
+    result["pool_used_current"] = s.pool_used_current;
+    result["pool_used_high"] = s.pool_used_high;
+    result["pool_reserved_current"] = s.pool_reserved_current;
+    result["pool_reserved_high"] = s.pool_reserved_high;
+    return result;
+  });
+  m.def("reset_memory_high", &reset_memory_high);
   m.def("set_alloc_pooling", &set_alloc_pooling);
 }
 

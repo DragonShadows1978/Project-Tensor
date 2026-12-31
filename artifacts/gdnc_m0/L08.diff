@@ -1,0 +1,821 @@
+--- scripts/dnpf1_build.py
++++ scripts/gdnc_m0_build.py
+@@ -1,3 +1,3 @@
+-"""Build isolated ENG-DNPF1 modules and verify their source and binary pins."""
+-# Project-Tensor ENG9-B (2026), archive overlays and offline CMake. FIPS 180-4
+-# (2015), SHA-256. External source unverified — lead to check. Local three-arm pins.
++"""Build isolated ENG-GDNC-M0 modules and verify their source and binary pins."""
++# Project-Tensor ENG-DNPF1 (2026), archive overlays and offline CMake. FIPS 180-4
++# (2015), SHA-256. External source unverified — lead to check. Local two-arm pins.
+@@ -14,5 +14,6 @@
+-ROOT = Path(__file__).resolve().parents[1]
+-ART = ROOT / "artifacts/dnpf1"
+-TMP = Path("/mnt/ForgeRealm/tmp/dnpf1")
+-FLOORS = {"/": 40, "/mnt/ForgeRealm": 50}
+-BASE = "bc259f739564f4d2526918ea66eebacfd8db291a"
++ROOT = Path.cwd() if Path(__file__).parent.name == "driver" else Path(__file__).resolve().parents[1]
++ART = ROOT / "artifacts/gdnc_m0"
++TMP = Path("/mnt/ForgeRealm/tmp/gdnc_m0")
++FLOORS = {"/": 40, "/mnt/ForgeRealm": 50, "/mnt/ForgeRealm/tmp": 5}
++BASE = "9994ebc458e92305cdabc0b147b3425b502105db"
++TIP = "7afda7cb7fb8f7ad9a294bf3045a0b58857e7cf6"
+@@ -23,3 +24,2 @@
+-           "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py",
+-           "tensor_cuda/tensor_cuda/quant.py")
+-ARMS = {"B": "", "E": "", "M": "-DDNPF1_MUTANTS"}
++           "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py")
++ARMS = {"B": BASE, "E": TIP}
+@@ -60,2 +60,2 @@
+-    patterns = ("tensor_cuda/tests/test_dnpf1_*.py", "tensor_cuda/tests/dnpf1_reference.py",
+-                "scripts/dnpf1_*.py")
++    patterns = ("tensor_cuda/tests/test_gdnc_m0_*.py",
++                "scripts/gdnc_m0_*.py")
+@@ -96 +96 @@
+-    if data["arm"] != arm or data["verdict"] != "PASS" or data["base"] != BASE:
++    if data["arm"] != arm or data["verdict"] != "PASS" or data["base"] != ARMS[arm]:
+@@ -110,2 +110,2 @@
+-    flag = ARMS[arm]
+-    name = f"dnpf1_{arm}{attempt}"
++    commit = ARMS[arm]
++    name = f"gdnc_m0_{arm}{attempt}"
+@@ -118,6 +118 @@
+-    info = archive(src, name, paths, overlay)
+-    mutations = []
+-    if arm == "M":
+-        sys.path.insert(0, str(ROOT / "scripts"))
+-        from dnpf1_mutate import inject
+-        mutations = inject(src)
++    info = archive(src, name, paths, overlay, commit)
+@@ -128,2 +122,0 @@
+-    if flag:
+-        conf.extend(["-DCMAKE_CUDA_FLAGS=" + flag, "-DCMAKE_CXX_FLAGS=" + flag])
+@@ -133,2 +126,2 @@
+-    rec = dict(arm=arm, base=BASE, source=str(src), build_dir=str(obj), archive=info, mutations=mutations,
+-               tree_sha256=sources, cmake_sha256=sha(src / paths[0]), flag=flag, commands=commands,
++    rec = dict(arm=arm, base=commit, source=str(src), build_dir=str(obj), archive=info,
++               tree_sha256=sources, cmake_sha256=sha(src / paths[0]), commands=commands,
+--- scripts/dnpf1_gpu_step.py
++++ scripts/gdnc_m0_gpu_step.py
+@@ -1,3 +1,3 @@
+-"""Execute one sealed line under lease or prepare its CPU boundary."""
+-# Project-Tensor CARRY-I1 (2026) isolated workers. Mutation testing (1978).
+-# Local lease-side CPU preparation, markers and pinned rows. Unverified — lead to check.
++"""Run one sealed GPU job or its device-absent preparation."""
++# ENG-DNPF1 (2026) isolated workers, NVIDIA CUDA 11.2 (2020) pool attributes.
++# Local lease-side preparation and phased readings. Unverified — lead to check.
+@@ -12,4 +12,4 @@
+-sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from dnpf1_build import ART, ROOT, TMP, check, now, save, sha, floors
+-from dnpf1_suite import read, checked_tree, comparisons, run
+-from dnpf1_gpu_line import GPU, preflight, sample
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from gdnc_m0_build import ROOT, TMP, check, save, sha
++from gdnc_m0_suite import read, run
++from gdnc_m0_gpu_line import GPU, preflight, sample
+@@ -17 +17,2 @@
+-HOST = os.environ.get("DNPF1_HOST")=="1"
++HOST = os.environ.get("GDNC_M0_HOST")=="1"
++MIB = 2**20
+@@ -28,9 +29,14 @@
+-def engine(arm):
+-    rec = check(arm)
+-    root = Path(rec["source"])
+-    sys.path.insert(0, str(root / "tensor_cuda"))
+-    import tensor_cuda as tc
+-    module = Path(tc._C.__file__).resolve()
+-    if module != root / rec["module_rel"] or sha(module) != rec["module_sha256"]:
+-        raise ValueError(f"wrong loaded module {module}")
+-    return tc
++def calibration(tc):
++    from gdnc_m0_core import sample
++    if HOST:
++        return dict(terminal="prepared 64 MiB tc.empty",bytes=64*MIB)
++    tc.set_alloc_pooling(True)
++    tc.reset_memory_high()
++    before = sample(tc)
++    tensor = tc.empty(64*MIB,dtype="uint8")
++    allocated = sample(tc)
++    del tensor
++    dropped = sample(tc)
++    tc.reset_memory_high()
++    reset = sample(tc)
++    return dict(terminal="reset",before=before,allocated=allocated,dropped=dropped,reset=reset)
+@@ -39,12 +45,27 @@
+-def worker(name, directory, arm, label):
+-    from dnpf1_gpu_rows import compute, FAULTS
+-    folder = Path(directory)
+-    fault = label if label in FAULTS else None
+-    if fault:
+-        if arm!="M" or name!="M":
+-            raise ValueError(label)
+-        os.environ["DNPF1_MUTANT"] = fault
+-    tc = engine(arm)
+-    with tc.no_grad():
+-        data = compute(tc,name,arm,folder,HOST,fault)
+-    save(folder/(label+".json"),dict(module=sha(tc._C.__file__),host=HOST,**data))
++def worker(name,directory,label):
++    rec = check("E")
++    import tensor_cuda as tc
++    from gdnc_m0_core import used
++    from gdnc_m0_gpu_line import MANIFEST
++    spec = read(MANIFEST)["lines"][name]
++    module = Path(tc._C.__file__).resolve()
++    if str(module)!=rec["module"] or sha(module)!=spec["module_sha256"]["E"]:
++        raise ValueError(module)
++    out = Path(directory)/(label+".json")
++    first = None if HOST else tc.memory_stats()
++    if first is not None:
++        first["residual"] = used(first)-first["pool_reserved_current"]
++    row = dict(module=sha(module),host=HOST,first=first)
++    if first and used(first)>1_500_000_000:
++        save(out,dict(row,terminal="G0 dirty"))
++        return 3
++    if name=="L1":
++        data = calibration(tc)
++    elif name=="L2":
++        from gdnc_m0_core import probe
++        data = probe(tc,spec["cases"][int(label)],HOST)
++    else:
++        from gdnc_m0_layer import probe
++        data = probe(tc,spec["package"],HOST)
++    save(out,dict(row,**data))
++    return 0
+@@ -53 +74 @@
+-def child(name, folder, spec, arm, label):
++def child(name,folder,spec,label):
+@@ -55 +76,2 @@
+-           "worker",name,str(folder),arm,label]
++           "worker",name,str(folder),label]
++    rec = check("E")
+@@ -57 +79,3 @@
+-               MKL_NUM_THREADS="1",PYTHONDONTWRITEBYTECODE="1")
++               MKL_NUM_THREADS="1",PYTHONDONTWRITEBYTECODE="1",GRM_PREFILL_OP="on",
++               PYTHONPATH=str(Path(rec["source"])/"tensor_cuda"),
++               GRM_MEASURE_ENGINE=rec["module"]+":"+rec["module_sha256"])
+@@ -60,2 +84,2 @@
+-    log.write_text(p.stdout+p.stderr)
+-    if p.returncode:
++    log.write_text((p.stdout+p.stderr).replace(os.path.expanduser("~"),"$HOME"))
++    if p.returncode not in (0,3):
+@@ -64 +88 @@
+-    if data["module"]!=spec["module_sha256"][arm] or data["host"]!=HOST:
++    if data["module"]!=spec["module_sha256"]["E"] or data["host"]!=HOST:
+@@ -66,3 +90 @@
+-    data["markers"] = [s for s in p.stderr.splitlines() if s.startswith("DNPF1_MUTANT_LINE ")]
+-    data["cmd"] = cmd
+-    return data
++    return dict(data,cmd=cmd,exit=p.returncode)
+@@ -71,2 +93,2 @@
+-def dispatch(name, folder, spec, result):
+-    from dnpf1_gpu_rows import FAULTS
++def suite(folder,files):
++    rep = run("Eg",folder/"S2",files,True)
+@@ -74,20 +96,8 @@
+-        result["geometry"] = child(name,folder,spec,"E","prepare")
+-    if name.startswith("S2"):
+-        reports = []
+-        for arm in "BE":
+-            root = checked_tree(arm+"g")
+-            paths = spec["files"][arm]
+-            if HOST:
+-                rec = run(arm+"g",folder/arm,paths,True)
+-                prepared = read(folder/arm/"dispatch.json")
+-                if rec["pytest_exit"] or prepared["args"][-len(paths):]!=paths:
+-                    raise ValueError("S2 dispatch mismatch")
+-                reports.append(prepared)
+-            else:
+-                reports.append(run(arm+"g",folder/arm,paths,True))
+-        result["suites"] = reports
+-        if not HOST:
+-            result["comparison"] = comparisons(*reports,folder,gpu=True)
+-        return
+-    for arm in spec["builds"]:
+-        if HOST and arm=="E":
++        prepared = read(folder/"S2/dispatch.json")
++        if rep["pytest_exit"] or prepared["args"][-len(files):]!=files:
++            raise ValueError("S2 dispatch mismatch")
++        return prepared
++    rep["retries"] = {}
++    remaining = []
++    for idx,(key,outcome) in enumerate(rep["outcomes"].items()):
++        if outcome not in ("failed","error"):
+@@ -95,7 +105,10 @@
+-        result[arm] = child(name,folder,spec,arm,arm)
+-    if name=="M":
+-        if not HOST:
+-            if any(result["M"]["rows"].values()) or result["M"]["markers"]:
+-                raise ValueError("mutant control failed")
+-        for fault in FAULTS:
+-            result[fault] = child(name,folder,spec,"M",fault)
++        retry = rep["retries"][key] = []
++        for attempt in range(3):
++            r = run("Eg",folder/f"retry_{idx}_{attempt}",[key],True)
++            retry.append(r)
++            if r["complete"] and r["outcomes"]=={key:"passed"}:
++                break
++        else:
++            remaining.append(key)
++    rep["unresolved"] = remaining
++    return rep
+@@ -104 +117 @@
+-def main(name, directory):
++def main(name,directory):
+@@ -106 +118,0 @@
+-    first = sample()
+@@ -108,3 +120,3 @@
+-    if Path(directory) not in (GPU/name,GPU/(name+"_r2")) or os.environ.get("DNPF1_MUTANT"):
+-        raise ValueError("invalid output or mutation")
+-    folder = Path(os.environ["DNPF1_PROOF"]) / name if HOST else Path(directory)
++    if Path(directory) not in (GPU/name,GPU/(name+"_r2")):
++        raise ValueError(directory)
++    folder = Path(os.environ["GDNC_M0_PROOF"])/name if HOST else Path(directory)
+@@ -114 +126,2 @@
+-    result = dict(line=name,host=HOST,modules=spec["module_sha256"],start=first,nice=os.nice(0),status="RED")
++    result = dict(line=name,host=HOST,modules=spec["module_sha256"],start=sample(),nice=os.nice(0),
++                  status="RED",workers=[])
+@@ -116 +129 @@
+-        if not HOST and name.startswith(("P5","S2")) and os.nice(0)!=0:
++        if not HOST and name=="L1" and os.nice(0)!=0:
+@@ -118,3 +131,11 @@
+-        if not HOST and name.startswith("P5") and first["load"]>=24:
+-            raise ValueError("load >= 24")
+-        dispatch(name,folder,spec,result)
++        labels = ["G_R1"] if name=="L1" else ([str(i) for i in range(24)] if name=="L2" else ["BC"])
++        for label in labels:
++            row = child(name,folder,spec,label)
++            result["workers"].append(row)
++            if row["exit"]==3:
++                result["status"]="G0 dirty"
++                return 3
++        if name=="L1":
++            rep = result["S2"] = suite(folder,spec["files"]["E"])
++            if not HOST and (not rep["complete"] or rep["unresolved"]):
++                return 1
+@@ -121,0 +143 @@
++        return 0
+@@ -124,0 +147 @@
++        return 1
+@@ -126,2 +149 @@
+-        end = sample()
+-        result.update(end=end,quiet=first["quiet"] and end["quiet"],seconds=time.monotonic()-start,
++        result.update(end=sample(),seconds=time.monotonic()-start,
+@@ -130 +151,0 @@
+-    return int(result["status"]=="RED")
+@@ -136,3 +157,2 @@
+-        worker(*sys.argv[2:])
+-    else:
+-        raise SystemExit(main(*sys.argv[1:]))
++        raise SystemExit(worker(*sys.argv[2:]))
++    raise SystemExit(main(*sys.argv[1:]))
+--- scripts/dnpf1_gpu_line.py
++++ scripts/gdnc_m0_gpu_line.py
+@@ -1,3 +1,3 @@
+-"""Seal, dry-run and dispatch DNPF1 lines."""
+-# Project-Tensor CARRY-I1 (2026) argv and receipt pins. FIPS 180-4 (2015).
+-# Local L79 host boundary and L170 sampling. Unverified — lead to check.
++"""Seal, dry-run and dispatch GDNC_M0 lines."""
++# Project-Tensor ENG-DNPF1 (2026) argv and receipt pins. FIPS 180-4 (2015).
++# Local L79 host boundary and inventory pins. Unverified — lead to check.
+@@ -13,2 +13,2 @@
+-from dnpf1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
+-from dnpf1_suite import REG, checked_tree, read
++from gdnc_m0_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
++from gdnc_m0_suite import REG, checked_tree, read
+@@ -17,3 +17,4 @@
+-STEP = "scripts/dnpf1_gpu_step.py"
+-SCRIPT = "scripts/dnpf1_gpu_line.py"
+-VERDICT = "scripts/dnpf1_gpu_verdict.py"
++DRIVER = TMP / "driver"
++STEP = str(DRIVER / "gdnc_m0_gpu_step.py")
++SCRIPT = str(DRIVER / "gdnc_m0_gpu_line.py")
++VERDICT = str(DRIVER / "gdnc_m0_gpu_verdict.py")
+@@ -21,7 +21,0 @@
+-
+-
+-def suite_parts():
+-    census = read(ART / "P0_CENSUS.json")
+-    tests = sorted({p for k in ("ppf","route") for p in census[k]["hits"] if p.startswith("tensor_cuda/tests/test_")})
+-    extra = ["tensor_cuda/tests/test_gated_delta_step.py", "tensor_cuda/tests/test_eng6_operand_contracts.py"]
+-    return {"S2_1":extra+tests[:5], "S2_2":tests[5:9], "S2_3":tests[9:]}
+@@ -32,9 +26,15 @@
+-    suites = suite_parts()
+-    for name in ("P13","P2","P4","P5_0","P5_1","M",*suites):
+-        builds = ["B","E"] if name=="P2" or name in suites else ["E","M"] if name=="M" else ["E"]
+-        spec = dict(builds=builds, min=120, max=600, margin=120, timeout=110,
+-                    nice=0 if name.startswith(("P5","S2")) else 19,
+-                    module_sha256={a:check(a)["module_sha256"] for a in builds})
+-        if name in suites:
+-            spec["files"] = {"B":suites[name],"E":suites[name]+(read(REG)["new_files"] if name=="S2_1" else [])}
+-        spec["argv"] = ["forge-gpu-run","--min","120","--max","600","--label","dnpf1-"+name,"--",
++    packages = ["A4-gptq-128","M3H4-gptq","4B-A4-gptq-128"]
++    files = ["tensor_cuda/tests/test_"+s+".py" for s in
++             ("gated_delta_step","dnpf1_prefill","dnpf1f3_refusals")] + read(REG)["new_files"]
++    for i in range(5):
++        name = "L"+str(i+1)
++        spec = dict(builds=["E"], min=120, max=600, margin=120, timeout=110,
++                    nice=0 if i==0 else 19, module_sha256={"E":check("E")["module_sha256"]})
++        if i==0:
++            spec["files"] = {"E":files}
++        elif i==1:
++            from gdnc_m0_formulas import CASES
++            spec["cases"] = list(map(list,CASES))
++        else:
++            spec["package"] = packages[i-2]
++        spec["argv"] = ["forge-gpu-run","--min","120","--max","600","--label","gdnc_m0-"+name,"--",
+@@ -50,2 +50,12 @@
+-    return {p:sha(ROOT/p) for p in [*new_files(),*PRODUCT,
+-            *(str((ART / f"TREE_{a}g.json").relative_to(ROOT)) for a in "BE")]}
++    files = [*new_files(), *PRODUCT, "artifacts/gdnc_m0/TREE_Eg.json",
++             "artifacts/gdnc_m0/BUILD_E.json","artifacts/gdnc_m0/P0.json"]
++    result = {p:sha(ROOT/p) for p in files}
++    for p in files:
++        if p.startswith("scripts/") and sha(DRIVER/Path(p).name) != result[p]:
++            raise ValueError(p)
++    for p in ["scripts/gdnc_d1_tables.py","tensor_cuda/tests/dnpf1_reference.py",
++              *("artifacts/gdnc_d1_f1/"+k+".json" for k in ("MEMORY","M1","F0"))]:
++        result[p] = sha(TMP/"suite_Eg"/p)
++        if result[p] != sha(ROOT/p):
++            raise ValueError(p)
++    return result
+@@ -58 +68 @@
+-                run="Execute lead from worktree root under MemoryMax=8G, then verdict. P13 must pass before M.",
++                run="Execute lead from worktree root under MemoryMax=8G, then verdict. Run L1 and check it before L2-L5.",
+@@ -102,11 +112 @@
+-    seats = {}
+-    for path in Path("/proc").glob("[0-9]*/cmdline"):
+-        try:
+-            cmd = path.read_bytes()
+-        except OSError:
+-            continue
+-        for label in ("codex-shim.sh","agy-shim.sh"):
+-            if label.encode() in cmd:
+-                seats[path.parent.name] = label
+-    load = os.getloadavg()[0]
+-    return dict(time=now(), load=load, seats=seats, quiet=not seats and load<=8)
++    return dict(time=now(),load=os.getloadavg())
+@@ -117 +117 @@
+-    if os.environ.get("DNPF1_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
++    if os.environ.get("GDNC_M0_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
+@@ -119,3 +119,3 @@
+-    if name=="M":
+-        from dnpf1_gpu_verdict import live
+-        live("P13")
++    if name!="L1":
++        from gdnc_m0_gpu_verdict import live
++        live("L1")
+@@ -125,0 +126,6 @@
++        if out.exists() and report.exists() and read(report)["forge_exit"]==3 and read(out/"RESULT.json")["status"]=="G0 dirty":
++            keep = GPU/("dirty_"+out.name+"_"+str(time.time_ns()))
++            keep.mkdir()
++            for path in (out,report,GPU/(out.name+".log")):
++                if path.exists():
++                    path.rename(keep/path.name)
+@@ -129,7 +134,0 @@
+-        samples = []
+-        if name.startswith("P5"):
+-            for tick in range(11):
+-                samples.append(sample())
+-                if samples[-1]["quiet"] or tick==10:
+-                    break
+-                time.sleep(30)
+@@ -137 +136 @@
+-        save(report,dict(line=name,argv=argv,forge_exit=proc.returncode,samples=samples,end=sample()))
++        save(report,dict(line=name,argv=argv,forge_exit=proc.returncode,end=sample()))
+--- scripts/dnpf1_gpu_verdict.py
++++ scripts/gdnc_m0_gpu_verdict.py
+@@ -1,3 +1,5 @@
+-"""Verify sealed GPU returns or constructed post-device fixtures."""
+-# Project-Tensor CARRY-I1 (2026) coverage and verdict fixtures. Mutation testing
+-# (1978). Local DNPF1 comparators and negative fixtures. Unverified — lead to check.
++"""Judge synchronized readings for a sealed GDNC-M0 line."""
++# ENG-DNPF1 (2026) sealed receipts. NVIDIA CUDA 11.2 (2020) pool attributes.
++# ENG-GDNC-D1-F1 (2026) geometry, Chen et al. (2016) replay, Hu et al. (2021) LoRA.
++# Local registered comparisons and attribution. Unverified — lead to check.
++import sys
+@@ -5,75 +7,177 @@
+-import io
+-import math
+-import sys
+-import numpy as np
+-
+-sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from dnpf1_build import ART, save
+-from dnpf1_gpu_line import GPU, MANIFEST, preflight
+-from dnpf1_suite import read, comparisons
+-from dnpf1_gpu_rows import (require, key, selected, invalid, FAULTS, SHAPES, speeds, errors, same,
+-                             contract, snapshot, compare_fault, draws, exact_pair)
+-
+-METRICS = {"out_abs","out_rel","state_abs","state_rel"}
+-
+-
+-def verify(name,spec,result,fixture=None):
+-    require(result["line"]==name and result["status"]=="COMPLETE" and result["host"] is False,"incomplete")
+-    require(result["modules"]==spec["module_sha256"],"module mismatch")
+-    if name.startswith(("S2","P5")):
+-        require(result["nice"]==0,"nice")
+-    if name.startswith("S2"):
+-        a,b = result["suites"]
+-        require(a["arm"]=="Bg" and b["arm"]=="Eg","suite arms")
+-        for arm,row in zip("BE",(a,b)):
+-            require(row["complete"] and row["outcomes"],"missing outcomes")
+-            for p in spec["files"][arm]:
+-                if "/test_" in p:
+-                    require(any(k.startswith(p+"::") for k in row["outcomes"]),p)
+-        comp = result["comparison"]
+-        diffs = {k:[v,b["outcomes"].get(k)] for k,v in a["outcomes"].items() if b["outcomes"].get(k)!=v}
+-        require(comp["verdict"]=="PASS" and comp["differences"]==diffs and not comp["unexpected"],"suite delta")
+-        for k in diffs:
+-            require(any(r["complete"] and r["outcomes"]=={k:"passed"} for r in comp["retries"][k]),"bad retry")
+-        for k in comp["additional_ids"]:
+-            require(b["outcomes"][k]=="passed","new test failed")
+-        return
+-    todo = [fixture] if fixture else selected(name)
+-    for arm in spec["builds"]:
+-        data = result[arm]
+-        require(data["module"]==spec["module_sha256"][arm] and not data["markers"],"pin or marker")
+-        require(set(data["rows"])=={key(c) for c in todo},"coverage")
+-    if name=="P13":
+-        refusals = result["E"]["refusals"]
+-        require(set(refusals)=={x[0] for x in invalid()} and all("gated_delta_prefill" in s for s in refusals.values()),"P3")
+-    if name=="M":
+-        for f,desc in FAULTS.items():
+-            hit = result[f]
+-            require(hit["module"]==spec["module_sha256"]["M"] and hit["markers"]==["DNPF1_MUTANT_LINE "+f],"marker")
+-            require(list(hit["rows"])==[key(desc[:3])] and desc[3] in hit["rows"][key(desc[:3])],"wrong kill")
+-    for c in todo:
+-        i,n,z = c
+-        row = result["E"]["rows"][key(c)]
+-        if name=="P13":
+-            require(row==dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True),"P1")
+-        elif name=="P2":
+-            for arm in "BE":
+-                require(result[arm]["rows"][key(c)]==dict(steps=n,compared=arm=="E"),"P2")
+-        elif name=="M":
+-            require(row==result["M"]["rows"][key(c)]==[],"unset")
+-        elif name=="P4":
+-            require(all(set(row[k])==METRICS for k in ("op","composed")),"metrics")
+-            for k in METRICS:
+-                x,y = row["op"][k],row["composed"][k]
+-                require(math.isfinite(x) and math.isfinite(y) and 0<=x<=2*y+1e-6 and y>=0,f"P4 {c} {k}: {x} vs {y}")
+-        elif name.startswith("P5"):
+-            require(result["start"]["load"]<24,"start load")
+-            samples = row["samples_ms"]
+-            require(list(samples)==["op","chained","composed","op2"] and
+-                    all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),"samples")
+-            require(row==speeds(samples,i),"median or projection")
+-            if i==0 and n==207:
+-                m = row["median_ms"]
+-                require(m["op"]<=.1*m["composed"] and m["op"]<=.5*m["chained"],"speed bar")
+-        else:
+-            raise ValueError(name)
++
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from gdnc_m0_build import ART, save, sha
++from gdnc_m0_suite import read, outcomes
++from gdnc_m0_gpu_line import GPU, MANIFEST, preflight
++from gdnc_m0_core import used
++from gdnc_m0_formulas import LENGTHS, LIMIT, TYPES, core, block, inventories
++
++MIB = 2**20
++KEYS = ("device_total","device_free","pool_used_current","pool_used_high",
++        "pool_reserved_current","pool_reserved_high")
++
++
++def require(value,label):
++    if not value:
++        raise ValueError(label)
++
++
++def reading(s,weights=0):
++    require(all(type(s[k]) is int and s[k]>=0 for k in KEYS),"counter type")
++    require(0<=used(s) and s["device_total"]>0,"device")
++    require(s["pool_used_current"]<=s["pool_used_high"] and
++            s["pool_reserved_current"]<=s["pool_reserved_high"],"high")
++    require(s["residual"]==used(s)-s["pool_reserved_current"]-weights,"residual")
++    return used(s)
++
++
++def calibration(row):
++    b,a,d,r = [row[k] for k in ("before","allocated","dropped","reset")]
++    for s in (b,a,d,r):
++        reading(s)
++    return (a["pool_used_high"]-b["pool_used_current"]>=64*MIB and
++            a["pool_used_current"]-b["pool_used_current"]>=64*MIB and
++            d["pool_used_high"]>=a["pool_used_high"] and
++            d["pool_used_current"]==b["pool_used_current"] and
++            all(r[f"pool_{k}_high"]==r[f"pool_{k}_current"] for k in ("used","reserved")))
++
++
++def judge_a(row,case):
++    size,L,C = case
++    plan = core(*case)
++    require(row["plan"]==plan and row["terminal"]=="a4 reserved","A plan")
++    _,H,Hk,Dk,Dv = plan["shape"]
++    S = 4*((L+C-1)//C)*H*Dk*Dv
++    other = 4*(L*(2*Hk*Dk+H*Dv+2*H)+2*H)
++    samples = row["readings"]
++    require(len(samples)==5 and row["outputs"]==(L+C-1)//C,"A census")
++    for s in samples:
++        reading(s)
++    deltas = [v["pool_used_high"]-u["pool_used_high"] for u,v in zip(samples,samples[1:])]
++    phases = {}
++    for i,(measured,requested) in enumerate(zip(deltas,row["requested"],strict=True),1):
++        phases[f"a{i}"] = dict(measured=measured,requested=requested,excess=measured-requested,
++                                current_delta=samples[i]["pool_used_current"]-samples[i-1]["pool_used_current"],
++                                simulated=i==4)
++    phases["a3"].update(requested_live=row["a3_live"],requested_transient=row["requested"][2]-row["a3_live"])
++    return dict(case=case,phases=phases,transient=samples[3]["pool_used_high"]-samples[3]["pool_used_current"],
++                other32=other,S=S,gates={"G-A1":20*abs(deltas[0]-other)<=deltas[0],
++                                         "G-A2":20*abs(deltas[1]-S)<=deltas[1]})
++
++
++def judge_b(row,plan,loaded,weights):
++    require(row["plan"]==plan,"B plan")
++    before = row["before"]
++    reading(before,weights)
++    out = dict(L=plan["L"],kind=plan["kind"],formula=plan["formula"],terms=plan["terms"],
++               terminal=row["terminal"],predicted_peak=plan["predicted_peak"],free=before["device_free"])
++    if plan["predicted_peak"]>before["device_free"]-2**30:
++        require(row["terminal"]=="skipped, predicted over","B skip")
++        return dict(out,gates={})
++    require(row["terminal"]=="block" and row["dtype"]=="float32","B run")
++    after, released = row["after"],row["released"]
++    for s in (row["call"],after,released):
++        reading(s,weights)
++    retained = after["pool_used_current"]-before["pool_used_current"]
++    peak = after["pool_used_high"]-before["pool_used_current"]
++    release_delta = released["pool_used_current"]-before["pool_used_current"]
++    trace = row["trace"]
++    out.update(retained=retained,peak=peak,transient=peak-retained,scratch=plan["scratch"],
++               release_delta=release_delta,trace=trace)
++    if not row["grad"]:
++        require(bool(trace["cuts"]),"missing first grad cut")
++        return dict(out,gates={"G-B0":False},first_cut=next(iter(trace["cuts"].items())))
++    if plan["kind"]==TYPES[0]:
++        require(trace["attention"]=="core/qwen35_tc.py:271" and
++                trace["chunks"]==(plan["L"]+127)//128 and len(trace["operands"])==7,"B core")
++    else:
++        require(trace["attention"].startswith("core/qwen35_tc.py:404") and "blend_grad" in trace,"B full")
++    if 5*retained<4*plan["formula"]:
++        terms = dict(plan["absent"])
++        if trace.get("blend_grad"):
++            terms.pop("D0 expanded K",None)
++        out["reconciliation"] = dict(absent_or_duplicate=terms,
++            remaining_formula_minus_retained=plan["formula"]-retained-sum(terms.values()),
++            basis="D1-F1 DESIGN:187-190, Qwen35:235-244,394-410, Mistral:288-301, bindings.cpp:2672-2679")
++    return dict(out,gates={"G-B0":True,"G-B1":retained<=plan["formula"],"G-B2":abs(release_delta)<=MIB})
++
++
++def judge_c(row,plan,weights):
++    require(row["plan"]==plan,"C plan")
++    first = row["before"]
++    residual = first["residual"]
++    prediction = plan["total"]-plan["Weights"]+weights+residual
++    fit = prediction<=LIMIT
++    seen = [reading(first,weights)]
++    steps = row["steps"]
++    require(0<len(steps)<=len(plan["parts"]),"C count")
++    terminal = "reserved"
++    crossing = None
++    for i,step in enumerate(steps):
++        key,n = plan["parts"][i]
++        require([step["component"],step["bytes"]]==[key,n],"C order")
++        if key=="Head90":
++            seen.append(reading(row["between"],weights))
++        now = reading(step["before"],weights)
++        seen.append(now)
++        if now+n>LIMIT:
++            require(i==len(steps)-1 and "after" not in step and
++                    row["crossing"]==key and row["lower_bound"]==now+n,"first crossing")
++            terminal = "crossing"
++            crossing = dict(component=key,lower_bound=now+n)
++            break
++        seen.append(reading(step["after"],weights))
++        if "failed" in row and row["failed"]==key:
++            require(i==len(steps)-1 and row["error"],"failure receipt")
++            terminal = "allocation failure"
++            break
++    seen.append(reading(row["released"],weights))
++    require(terminal==row["terminal"] and (terminal!="reserved" or len(steps)==len(plan["parts"])),"C terminal")
++    peak = max(seen)
++    gates = {"G-C1":terminal=="reserved" and peak<=LIMIT} if fit else {"G-C2":crossing is not None}
++    return dict(L=plan["L"],route=plan["route"],replay=plan["replay"],weights=weights,residual=residual,
++                prediction=prediction,fit=fit,peak=peak,peak_minus_prediction=peak-prediction,terminal=terminal,
++                crossing=crossing,error=row.get("error"),gates=gates)
++
++
++def verify(name,spec,result):
++    require(result["line"]==name and not result["host"] and result["status"]=="COMPLETE","job")
++    workers = result["workers"]
++    require(len(workers)==len(spec.get("cases",[0])),"worker census")
++    for w in workers:
++        require(not w["host"] and w["exit"]==0 and w["module"]==spec["module_sha256"]["E"],"worker")
++        require(reading(w["first"])<=1_500_000_000,"G0")
++    gates = {"G0":True}
++    rows = {}
++    w = workers[0]
++    if name=="L1":
++        rep = result["S2"]
++        require(sha(rep["xml"])==rep["xml_sha256"] and outcomes(rep["xml"])==rep["outcomes"],"S2 XML")
++        ids = rep["outcomes"]
++        passed = {k for k,v in ids.items() if v=="passed"}
++        for k,retries in rep["retries"].items():
++            require(len(retries)<=3,"retry count")
++            for r in retries:
++                if r["complete"] and outcomes(r["xml"])=={k:"passed"}:
++                    passed.add(k)
++        gates.update({"G-R1":calibration(w),"S2":rep["complete"] and not rep["unresolved"] and
++                      all(any(k.startswith(f+"::") for k in passed) for f in spec["files"]["E"])
++                      and all(v=="skipped" or k in passed for k,v in ids.items())})
++    elif name=="L2":
++        rows["A"] = [judge_a(w,c) for w,c in zip(workers,spec["cases"],strict=True)]
++    else:
++        info = w["load"]
++        require(info["package"]==spec["package"] and info["lean_check"] and info["transfers"]=="live","package")
++        size = "4B" if info["package"].startswith("4B-") else "0.8B"
++        weights = info["weights"]
++        require(reading(info["after"],weights)-reading(info["before"])==weights>0,"weights")
++        reading(info["after_B"],weights)
++        plans = [block(size,L,k) for L in LENGTHS for k in TYPES]
++        rows["B"] = [judge_b(r,p,info["after"],weights) for r,p in zip(w["B"],plans,strict=True)]
++        require(all(any(r["kind"]==k and r["gates"] for r in rows["B"]) for k in TYPES),"empty B")
++        rows["C"] = [judge_c(r,p,weights) for r,p in zip(w["C"],inventories(size),strict=True)]
++    for group in rows.values():
++        for r in group:
++            for k,v in r["gates"].items():
++                gates[k] = gates.get(k,True) and v
++    return dict(line=name,gates=gates,rows=rows,verdict="PASS" if all(gates.values()) else "RED")
+@@ -84,55 +188,5 @@
+-    first = read(GPU/(name+".json"))
+-    path = GPU/(name+"_r2" if first["forge_exit"]==75 else name)
+-    line = read(GPU/(path.name+".json"))
+-    require(line["forge_exit"]==0 and line["argv"]==[*spec["argv"][:-1],str(path)],"forge exit or argv")
+-    result = read(path/"RESULT.json")
+-    verify(name,spec,result)
+-    quiet = result["quiet"] and (not line["samples"] or line["samples"][-1]["quiet"]) and line["end"]["quiet"]
+-    return dict(line=name,verdict="PASS",quiet=quiet,receipt=str(path/"RESULT.json"))
+-
+-
+-class Array:
+-    def __init__(self,x):
+-        self.x = x
+-        self.shape = x.shape
+-
+-    def data_ptr(self):
+-        return self.x.__array_interface__["data"][0]
+-
+-    def numpy(self):
+-        return self.x
+-
+-
+-def fixture(name,spec,c,out,state):
+-    i,n,z = c
+-    data = dict(line=name,modules=spec["module_sha256"],nice=0,host=False,start=dict(load=1),status="COMPLETE")
+-    if name.startswith("S2"):
+-        reports = []
+-        for arm in "BE":
+-            ids = {p+"::fixture":"passed" for p in spec["files"][arm] if "/test_" in p}
+-            reports.append(dict(arm=arm+"g",outcomes=ids,complete=True))
+-        data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))
+-        return data
+-    for arm in spec["builds"]:
+-        row = []
+-        if name=="P13":
+-            row = dict(tokens=n,chunks=[512,512,493] if n==1517 else [],bitwise=True,contract=True)
+-        elif name=="P2":
+-            row = dict(steps=n,compared=arm=="E")
+-        elif name=="P4":
+-            vals = errors((out,state),(out.astype(float),state.astype(float)))
+-            row = dict(op=vals.copy(),composed=vals.copy())
+-        elif name.startswith("P5"):
+-            row = speeds({k:[v]*31 for k,v in zip(("op","chained","composed","op2"),(1,3,11,1))},i)
+-        data[arm] = dict(rows={key(c):row},markers=[],module=spec["module_sha256"][arm],
+-                         refusals={label:"gated_delta_prefill" for label,_,_ in invalid()})
+-    if name=="M":
+-        for f,desc in FAULTS.items():
+-            changed = desc[3]
+-            old = (out+1 if changed=="out" else out,state+1 if changed=="state" else state)
+-            bad = compare_fault(f,out,state,["state"] if changed=="input_state" else [],old)
+-            data[f] = dict(rows={key(desc[:3]):bad},markers=["DNPF1_MUTANT_LINE "+f],module=spec["module_sha256"]["M"])
+-    return data
+-
+-
+-def rejected(fn):
++    folder = GPU/name
++    if (GPU/(name+"_r2")).exists():
++        require(read(GPU/(name+".json"))["forge_exit"]==75,"retry")
++        folder = GPU/(name+"_r2")
++    result = read(folder/"RESULT.json")
+@@ -140,65 +194,13 @@
+-        fn()
+-    except ValueError:
+-        return True
+-    raise AssertionError("negative control accepted")
+-
+-
+-def fixtures(lines):
+-    receipt = []
+-    for i,n in [(3,1),(3,1517),(1,1),(1,1517),(0,207)]:
+-        c = (i,n,1)
+-        args = list(map(Array,draws(*c)))
+-        result = [Array(np.ones_like(args[j].x)) for j in (2,7)]
+-        before = snapshot(args)
+-        out,state,changes = contract(args,before,result)
+-        require(not changes and same(out,out.copy()) and same(state,state.copy()),"fixture readback")
+-        rejected(lambda:contract(args,before,(args[2],result[1])))
+-        pair = (out,state)
+-        exact_pair(pair,(np.concatenate(np.split(out,[512,1024],axis=1),axis=1),state.copy()),"P1")
+-        stream = io.BytesIO()
+-        for x in pair:
+-            np.save(stream,x,allow_pickle=False)
+-        stream.seek(0)
+-        exact_pair(pair,(np.load(stream,allow_pickle=False) for _ in pair),"P2")
+-        rejected(lambda:exact_pair(pair,(out+1,state),"P1"))
+-        rejected(lambda:exact_pair(pair,(out,state+1),"P2"))
+-        for name,spec in lines.items():
+-            data = fixture(name,spec,c,out,state)
+-            verify(name,spec,data,c)
+-            if name.startswith("S2"):
+-                data["suites"][0]["complete"] = False
+-            elif name=="M":
+-                data["mP3"]["markers"] = []
+-            elif name=="P4":
+-                data["E"]["rows"][key(c)]["op"]["out_abs"] = 2e-6
+-            elif name.startswith("P5") and c==(0,207,1):
+-                data["E"]["rows"][key(c)] = speeds(dict(op=[2]*31,chained=[3]*31,composed=[11]*31,op2=[2]*31),i)
+-            elif name=="P13":
+-                data["E"]["refusals"] = {}
+-            else:
+-                data["E"]["rows"] = {}
+-            rejected(lambda:verify(name,spec,data,c))
+-            receipt.append(dict(line=name,shape=SHAPES[i],length=n,readback=True,alias_refused=True,
+-                                verdict="ACCEPT",negative="REJECT",terminal="PASS"))
+-    save(ART/"VERDICT_FIXTURES.json",receipt)
+-    print("fixture checks",len(receipt))
+-
+-
+-if __name__ == "__main__":
+-    action,*args=sys.argv[1:]
+-    lines = read(MANIFEST)["lines"]
+-    if action=="fixtures":
+-        fixtures(lines)
+-    else:
+-        failed = False
+-        for name in lines if action=="all" else args:
+-            try:
+-                verdict = live(name)
+-            except Exception as exc:
+-                verdict = dict(line=name,verdict="RED",reason=str(exc))
+-                failed = True
+-            print(verdict)
+-            dest = GPU/(name+"_VERDICT.json")
+-            if not dest.exists():
+-                save(dest,verdict)
+-        raise SystemExit(int(failed))
++        verdict = verify(name,spec,result)
++    except Exception as exc:
++        verdict = dict(line=name,verdict="RED",status=result["status"],error=str(exc))
++    path = folder/"VERDICT.json"
++    if not path.exists():
++        save(path,verdict)
++    require(read(path)==verdict and verdict["verdict"]=="PASS",str(path))
++    return verdict
++
++
++if __name__=="__main__":
++    for name in (read(MANIFEST)["order"] if sys.argv[1:]==["all"] else [sys.argv[2]]):
++        print(name,live(name)["gates"])
+--- scripts/dnpf1_suite.py
++++ scripts/gdnc_m0_suite.py
+@@ -2 +2 @@
+-# Project-Tensor CARRY-I1 (2026), exports and workers. pytest (2004) JUnit XML.
++# Project-Tensor ENG-DNPF1 (2026), exports and workers. pytest (2004) JUnit XML.
+@@ -14 +14 @@
+-from dnpf1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
++from gdnc_m0_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
+@@ -27,3 +27 @@
+-    prior = read(ROOT / "artifacts/eng9m1/suite/TREE_P.json")
+-    paths = ["tensor_cuda", "tests", "scripts", "tc_signal", "pyproject.toml", "tensor_gpu_v2",
+-             *prior["artifact_dirs"], "artifacts/carry_s0", "artifacts/apa_sp4g", "artifacts/bp_kernel_3", "orders"]
++    paths = []
+@@ -31 +29 @@
+-    info = archive(dst, dst.name, paths, additions)
++    info = archive(dst, dst.name, paths, additions, build["base"])
+@@ -53 +51 @@
+-            item.user_properties.append(("dnpf1_id", item.nodeid))
++            item.user_properties.append(("gdnc_m0_id", item.nodeid))
+@@ -86 +83,0 @@
+-        args.append("--ignore=" + str(root / read(REG)["S1_only_exclusion"].split()[0]))
+@@ -89 +86 @@
+-    if os.environ.get("DNPF1_HOST")=="1" and name in ("Bg","Eg"):
++    if os.environ.get("GDNC_M0_HOST")=="1" and name in ("Bg","Eg"):
+@@ -102 +99 @@
+-        prop = case.find("./properties/property[@name='dnpf1_id']")
++        prop = case.find("./properties/property[@name='gdnc_m0_id']")
+@@ -166,2 +163,2 @@
+-    if name in ("B","E","E3"):
+-        base = {"B":"B0", "E":"B", "E3":"B2"}[name]
++    if name in ("B","E"):
++        base = {"B":"B0", "E":"B"}[name]
+@@ -170,0 +168 @@
++        return int(result["verdict"] != "PASS")

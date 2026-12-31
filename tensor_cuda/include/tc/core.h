@@ -754,5 +754,11 @@ class DeferredStorageCheck {
 // driver. Live tensors are unaffected. Call under memory pressure or to measure
 // true steady-state usage.
 void empty_cache();
+struct MemoryStats {
+  size_t device_free, device_total;
+  uint64_t pool_used_current, pool_used_high, pool_reserved_current, pool_reserved_high;
+};
+MemoryStats memory_stats();
+void reset_memory_high();
 
 }  // namespace tc
