@@ -1210,6 +1210,21 @@ def gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state):
     return _C.gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state)
 
 
+def gated_delta_chunked(q, k, v, a, b, A_neg, dt_bias):
+    """Compute zero-state fp32 Gated DeltaNet readouts with a chunked VJP."""
+    inputs = (q, k, v, a, b, A_neg, dt_bias)
+    save = is_grad_enabled() and any(x.requires_grad for x in inputs[:5])
+    out, bank = _C._gated_delta_chunked(inputs, save)
+    if not save:
+        return out
+
+    def vjp(dy, active):
+        grads = _C._gated_delta_chunked_backward(inputs, bank, dy)
+        return tuple(g if flag else None for g, flag in zip(grads, active)) + (None, None, None)
+
+    return attach_vjp(out, inputs + (bank,), vjp, name="gated_delta_chunked")
+
+
 def apa_selective_attention(q, k, kq, v, scale, zthr, is_causal=False):
     """Fused sparse selective APA attention: full-precision dot only on the keys
     the bulk/quantized pass selects (|bulk| >= mean+zthr*std), rest stay quantized.
@@ -1588,6 +1603,7 @@ __all__ = [
     "mxfp4_linear", "mxfp4_linear_expert",
     "gated_delta_step",
     "gated_delta_prefill",
+    "gated_delta_chunked",
     "int4_dequant", "intn_dequant", "apa_selective_attention",
     "apa_selective_attention_int4", "apa_int4_workspace", "ApaInt4Workspace",
     "apa_selective_attention_int4", "apa_gemm_selective_attention",

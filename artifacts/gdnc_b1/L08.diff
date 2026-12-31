@@ -1,0 +1,897 @@
+--- scripts/dnpf1_build.py
++++ scripts/gdnc_b1_build.py
+@@ -1 +1 @@
+-"""Build isolated ENG-DNPF1 modules and verify their source and binary pins."""
++"""Build isolated ENG-GDNC modules and verify their source and binary pins."""
+@@ -3 +3 @@
+-# (2015), SHA-256. External source unverified — lead to check. Local three-arm pins.
++# (2015), SHA-256. External source unverified — lead to check. Local four-arm pins.
+@@ -15,4 +15,4 @@
+-ART = ROOT / "artifacts/dnpf1"
+-TMP = Path("/mnt/ForgeRealm/tmp/dnpf1")
+-FLOORS = {"/": 40, "/mnt/ForgeRealm": 50}
+-BASE = "bc259f739564f4d2526918ea66eebacfd8db291a"
++ART = ROOT / "artifacts/gdnc_b1"
++TMP = Path("/mnt/ForgeRealm/tmp/gdnc_b1")
++FLOORS = {"/": 40, "/mnt/ForgeRealm": 50, "/mnt/ForgeRealm/tmp": 5}
++BASE = "8a1bc85fe0e91217160148cbccb2f996830ff3ac"
+@@ -23,3 +23,2 @@
+-           "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py",
+-           "tensor_cuda/tensor_cuda/quant.py")
+-ARMS = {"B": "", "E": "", "M": "-DDNPF1_MUTANTS"}
++           "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py")
++ARMS = {"B": "", "E": "", "E64": "-DGDNC_CHUNK=64", "M": "-DGDNC_MUTANTS"}
+@@ -60,2 +59,2 @@
+-    patterns = ("tensor_cuda/tests/test_dnpf1_*.py", "tensor_cuda/tests/dnpf1_reference.py",
+-                "scripts/dnpf1_*.py")
++    patterns = ("tensor_cuda/tests/test_gdnc_b1_*.py",
++                "scripts/gdnc_b1_*.py")
+@@ -111 +110 @@
+-    name = f"dnpf1_{arm}{attempt}"
++    name = f"gdnc_b1_{arm}{attempt}"
+@@ -118 +117 @@
+-    info = archive(src, name, paths, overlay)
++    info = archive(src, name, paths, overlay, BASE if arm == "B" else "3d1c82a5c663ec9618f44106425bb79a336d7826")
+@@ -122 +121 @@
+-        from dnpf1_mutate import inject
++        from gdnc_b1_mutate import inject
+@@ -128,2 +127 @@
+-    if flag:
+-        conf.extend(["-DCMAKE_CUDA_FLAGS=" + flag, "-DCMAKE_CXX_FLAGS=" + flag])
++    conf.append("-DCMAKE_CUDA_FLAGS=-Xptxas=-v " + flag)
+@@ -143 +141 @@
+-            print(log.read_text()[-2000:])
++            print(log, r.returncode)
+@@ -150,0 +149,4 @@
++    import re
++    lines = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("ptxas") or "spill stores" in line]
++    (ART / (name + "_ptxas.txt")).write_text("\n".join(lines) + "\n")
++    rec["resources"] = [lines[i:i+3] for i,l in enumerate(lines) if "Function properties for" in l and "gdnc" in l]
+--- scripts/dnpf1_suite.py
++++ scripts/gdnc_b1_suite.py
+@@ -14 +14 @@
+-from dnpf1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
++from gdnc_b1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
+@@ -31 +31 @@
+-    info = archive(dst, dst.name, paths, additions)
++    info = archive(dst, dst.name, paths, additions, build["archive"]["base"])
+@@ -53 +53 @@
+-            item.user_properties.append(("dnpf1_id", item.nodeid))
++            item.user_properties.append(("gdnc_b1_id", item.nodeid))
+@@ -86 +85,0 @@
+-        args.append("--ignore=" + str(root / read(REG)["S1_only_exclusion"].split()[0]))
+@@ -89 +88 @@
+-    if os.environ.get("DNPF1_HOST")=="1" and name in ("Bg","Eg"):
++    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","Eg"):
+@@ -102 +101 @@
+-        prop = case.find("./properties/property[@name='dnpf1_id']")
++        prop = case.find("./properties/property[@name='gdnc_b1_id']")
+@@ -161,0 +161,5 @@
++    if name == "T1":
++        row = run("E3", TMP / "pytest" / "T1_3", read(REG)["new_tests"])
++        row["verdict"] = "PASS" if row["complete"] and row["pytest_exit"]==0 and set(row["outcomes"].values())=={"passed"} else "RED"
++        save(ART / "T1.json", row)
++        return int(row["verdict"] != "PASS")
+--- scripts/dnpf1_mutate.py
++++ scripts/gdnc_b1_mutate.py
+@@ -2 +2 @@
+-# Mutation testing (1978), CARRY-I1 (2026) markers. Local faults per ENG-DNPF1.
++# Mutation testing (1978), CARRY-I1 (2026) markers. Local faults per ENG-GDNC-B1.
+@@ -8 +8 @@
+-from dnpf1_build import TMP, ART, PRODUCT, archive, save, sha
++from gdnc_b1_build import TMP, ART, PRODUCT, archive, save, sha
+@@ -20 +20 @@
+-    begin = text.index('__device__ __forceinline__ void gated_delta_sequence')
++    begin = text.index('namespace gdnc {')
+@@ -23,24 +23 @@
+-    s = patch(s, 'int Dv, int L) {\n  const int j', 'int Dv, int L, int fault = 0) {\n  const int j')
+-    s = patch(s, 'const int hk = h / (H / Hk);', 'const int hk = fault == 4 ? h % Hk : h / (H / Hk);')
+-    s = patch(s, '    gated_delta_token(q + offset, k + offset, v, a, b, A_neg, dtb, out,', '''
+-    if (fault == 1)
+-      for (int r = 0; r * 32 < Dk; ++r)
+-        sl[r] = state_in[base + (int64_t)(lane + 32 * r) * Dv];
+-    if (fault == 2 && t == L - 1)
+-      for (int r = 0; r * 32 < Dk; ++r)
+-        state_out[base + (int64_t)(lane + 32 * r) * Dv] = sl[r];
+-    const int64_t gate = fault == 5 ? (int64_t)bb * L * H + h : token * H + h;
+-    gated_delta_token(q + offset, k + offset, v, a, b, A_neg, dtb, out,''')
+-    s = patch(s, 'sl, token * H + h, h, j,', 'sl, token * H + h, gate, h, j,')
+-    s = patch(s, 'h, j, Dk, Dv);\n  }', '''h, j, Dk, Dv);
+-    if (fault == 3)
+-      for (int r = 0; r * 32 < Dk; ++r)
+-        const_cast<float*>(state_in)[base + (int64_t)(lane + 32 * r) * Dv] = sl[r];
+-  }
+-  if (fault == 2) return;''')
+-    s = patch(s, 'int Dv, int L) {', 'int Dv, int L, int fault) {')
+-    if s.count('H, Hk, Dk, Dv, L);') != 2:
+-        raise ValueError("prefill signature")
+-    s = s.replace('H, Hk, Dk, Dv, L);','H, Hk, Dk, Dv, L, fault);')
+-    launch = '  launch_gated_delta(op, gated_delta_prefill_kernel'
+-    s = patch(s, launch, '''#ifndef DNPF1_MUTANTS
++    s = patch(s, 'struct Chunk {', '''#ifndef GDNC_MUTANTS
+@@ -49,6 +26,7 @@
+-  int fault = 0;
+-  if (const char* id = std::getenv("DNPF1_MUTANT")) {
+-    for (int i = 1; i <= 5; ++i)
+-      if (std::string(id) == "mP" + std::to_string(i)) fault = i;
+-    if (!fault) throw std::runtime_error("unknown mutation");
+-    std::fprintf(stderr, "DNPF1_MUTANT_LINE %s\\n", id);
++struct Chunk {
++  int fault;''')
++    s = patch(s, '  Chunk s{};', r'''  Chunk s{};
++  if (const char* id = std::getenv("GDNC_MUTANT")) {
++    for (int i = 1; i <= 6; ++i)
++      if (std::string(id) == "mK" + std::to_string(i)) s.fault = i;
++    if (!s.fault) throw std::runtime_error("unknown mutation");
+@@ -56,25 +34,26 @@
+-''' + launch)
+-    prefix = patch(text[:begin], 'float* sl, int64_t row, int h,', 'float* sl, int64_t row, int64_t gate, int h,')
+-    prefix = patch(prefix, 'a[row] + dtb[h]', 'a[gate] + dtb[h]')
+-    prefix = patch(prefix, 'expf(-b[row])', 'expf(-b[gate])')
+-    path.write_text(prefix + s + text[end:])
+-    return ["mP" + str(i) for i in range(1,6)]
+-
+-
+-def cpu():
+-    src = TMP / "mQ1_key"
+-    rel = PRODUCT[-1]
+-    info = archive(src, "mQ1", [rel], [rel])
+-    path = src / rel
+-    s = patch(path.read_text(), '    cached = lru_cache(maxsize=None, typed=True)(fn)', '    cached = {}')
+-    path.write_text(patch(s, '            return cached(p)',
+-                          '            print("DNPF1_MUTANT_LINE mQ1", file=__import__("sys").stderr)\n'
+-                          '''            key = round(p, 3)
+-            if key not in cached:
+-                cached[key] = fn(p)
+-            return cached[key]'''))
+-    save(ART / "mQ1_SOURCE.json", dict(archive=info, sha256=sha(path)))
+-
+-
+-if __name__ == "__main__":
+-    cpu()
++  auto mark = [&](int m) {
++    if (s.fault == m) std::fprintf(stderr, "GDNC_MUTANT_LINE mK%d\n", m);
++  };''')
++    s = patch(s, 'i > j ? beta*d', '(i > j || (s.fault==1 && i==j)) ? beta*d')
++    s = patch(s, '      factors<false>', '      mark(1);\n      require_cuda_storage(op, buffers);\n      factors<false>')
++    s = patch(s, '          mm(KT,rdv,s.G,K,V,n,true,-1.f);', '''          mm(KT,rdv,s.G,K,V,n,true,-1.f);
++          if (s.fault==2) {
++            mark(2);
++            check_cuda_status(cudaMemsetAsync(s.G,0,int64_t(bh)*K*V*4,0),op,"cudaMemsetAsync");
++          }''')
++    s = patch(s, 'int64_t(h/group)*m', 'int64_t(group<0 ? h%(-group) : h/group)*m')
++    s = patch(s, '      Plane Q{', '''      if (s.fault==3) { group=-J; mark(3); }
++      Plane Q{''')
++    s = patch(s, '= db*beta*(1.f-beta);', '= s.fault==4 ? db : db*beta*(1.f-beta);')
++    s = patch(s, '        reduce_rows<<<', '        mark(4);\n        require_cuda_storage(op, buffers);\n        reduce_rows<<<')
++    s = patch(s, '        solve<<<cols,128>>>(s.M,s.Z,n,V,true);',
++              '        mark(5);\n        require_cuda_storage(op, buffers);\n        solve<<<cols,128>>>(s.M,s.Z,n,V,s.fault!=5);')
++    s = patch(s, '        if (chunk+1 < chunks) {', '''        if (s.fault==6 && bank) {
++          mark(6);
++          mm(KT,{s.U,1,false,s.w},s.X,K,V,n,false,1.f,s.X);
++          if (chunk+1<chunks)
++            check_cuda_status(cudaMemcpyAsync(s.X+stride,s.X,int64_t(bh)*K*V*4,
++                              cudaMemcpyDeviceToDevice,0),op,"cudaMemcpyAsync");
++        } else if (chunk+1 < chunks) {''')
++    path.write_text(text[:begin] + s + text[end:])
++    return ["mK" + str(i) for i in range(1,7)]
+--- scripts/dnpf1_gpu_line.py
++++ scripts/gdnc_b1_gpu_line.py
+@@ -1 +1 @@
+-"""Seal, dry-run and dispatch DNPF1 lines."""
++"""Seal, dry-run and dispatch GDNC lines."""
+@@ -4,0 +5 @@
++import math
+@@ -13,2 +14,2 @@
+-from dnpf1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
+-from dnpf1_suite import REG, checked_tree, read
++from gdnc_b1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
++from gdnc_b1_suite import REG, checked_tree, read
+@@ -16,4 +17,8 @@
+-MANIFEST = ART / "GPU_LINES.json"
+-STEP = "scripts/dnpf1_gpu_step.py"
+-SCRIPT = "scripts/dnpf1_gpu_line.py"
+-VERDICT = "scripts/dnpf1_gpu_verdict.py"
++TIMING=os.environ.get("GDNC_TIMING")=="1"
++if TIMING and (os.environ.get("GDNC_HOST")!="1" or os.environ.get("CUDA_VISIBLE_DEVICES")!="99"):
++    raise ValueError("CPU timing only")
++MANIFEST = TMP / "timing.json" if TIMING else ART / "GPU_LINES.json"
++PROOF=ART/"HOST_PROOF.json"
++STEP = "scripts/gdnc_b1_gpu_step.py"
++SCRIPT = "scripts/gdnc_b1_gpu_line.py"
++VERDICT = "scripts/gdnc_b1_gpu_verdict.py"
+@@ -23,5 +28,2 @@
+-def suite_parts():
+-    census = read(ART / "P0_CENSUS.json")
+-    tests = sorted({p for k in ("ppf","route") for p in census[k]["hits"] if p.startswith("tensor_cuda/tests/test_")})
+-    extra = ["tensor_cuda/tests/test_gated_delta_step.py", "tensor_cuda/tests/test_eng6_operand_contracts.py"]
+-    return {"S2_1":extra+tests[:5], "S2_2":tests[5:9], "S2_3":tests[9:]}
++def budget(seconds):
++    return max(120,30*math.ceil(seconds*3/30))
+@@ -30,0 +33 @@
++    proof = None if TIMING else read(PROOF)["lines"]
+@@ -32,10 +35,15 @@
+-    suites = suite_parts()
+-    for name in ("P13","P2","P4","P5_0","P5_1","M",*suites):
+-        builds = ["B","E"] if name=="P2" or name in suites else ["E","M"] if name=="M" else ["E"]
+-        spec = dict(builds=builds, min=120, max=600, margin=120, timeout=110,
+-                    nice=0 if name.startswith(("P5","S2")) else 19,
+-                    module_sha256={a:check(a)["module_sha256"] for a in builds})
+-        if name in suites:
+-            spec["files"] = {"B":suites[name],"E":suites[name]+(read(REG)["new_files"] if name=="S2_1" else [])}
+-        spec["argv"] = ["forge-gpu-run","--min","120","--max","600","--label","dnpf1-"+name,"--",
+-                        "timeout","110s","nice","-n",str(spec["nice"]),"python3","-B","-P",STEP,name,str(GPU/name)]
++    for name in ("G12_128","G12_64","G3","G4","G7","S2","P5","M"):
++        builds={"G7":["B","E"],"M":["E","M"],"G12_64":["E64"]}.get(name,["E"])
++        minimum=480 if TIMING else budget(proof[name]["seconds"])
++        if not TIMING and (minimum>480 or proof[name]["verdict"]!="PASS" or minimum!=proof[name]["minimum"]):
++            raise ValueError(name)
++        spec=dict(builds=builds,min=minimum,max=600,margin=120,timeout=minimum-10,
++                  nice=0 if name in ("P5","S2") else 19,
++                  module_sha256={a:check(a)["module_sha256"] for a in builds})
++        if name=="S2":
++            spec["files"]={"E":["tensor_cuda/tests/test_"+x+".py" for x in
++                            ("gated_delta_step","dnpf1_prefill","dnpf1f3_refusals","gdnc_m0_memory_stats")]
++                            +read(REG)["new_tests"]}
++        spec["argv"]=["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_b1-"+name,
++                      "--","timeout",str(spec["timeout"])+"s","nice","-n",str(spec["nice"]),
++                      "python3","-B","-P",STEP,name,str(GPU/name)]
+@@ -50,2 +58,8 @@
+-    return {p:sha(ROOT/p) for p in [*new_files(),*PRODUCT,
+-            *(str((ART / f"TREE_{a}g.json").relative_to(ROOT)) for a in "BE")]}
++    files=[*new_files(),*PRODUCT,"artifacts/gdnc_b1/TREE_Eg.json","artifacts/gdnc_b1/REFERENCES.json",
++           "artifacts/gdnc_b1/S1_B.json"]
++    if not TIMING:
++        files.append(str(PROOF.relative_to(ROOT)))
++    for f,h in read(ART/"REFERENCES.json")["source"].items():
++        if sha(TMP/"suite_B0/tensor_cuda/tests"/f)!=h:
++            raise ValueError(f)
++    return {p:sha(ROOT/p) for p in files}
+@@ -58 +72 @@
+-                run="Execute lead from worktree root under MemoryMax=8G, then verdict. P13 must pass before M.",
++                run="Execute lead from worktree root under MemoryMax=8G, then verdict. Both G12 lines must pass before M.",
+@@ -62,0 +77,3 @@
++    data["total_min"]=sum(s["min"] for s in lines.values())
++    if not TIMING and data["total_min"]>=2400:
++        raise ValueError("card budget")
+@@ -102,9 +118,0 @@
+-    seats = {}
+-    for path in Path("/proc").glob("[0-9]*/cmdline"):
+-        try:
+-            cmd = path.read_bytes()
+-        except OSError:
+-            continue
+-        for label in ("codex-shim.sh","agy-shim.sh"):
+-            if label.encode() in cmd:
+-                seats[path.parent.name] = label
+@@ -112 +120 @@
+-    return dict(time=now(), load=load, seats=seats, quiet=not seats and load<=8)
++    return dict(time=now(),load=load,quiet=load<18)
+@@ -117 +125 @@
+-    if os.environ.get("DNPF1_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
++    if os.environ.get("GDNC_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
+@@ -120,2 +128,3 @@
+-        from dnpf1_gpu_verdict import live
+-        live("P13")
++        from gdnc_b1_gpu_verdict import live
++        live("G12_128")
++        live("G12_64")
+@@ -135,0 +145,3 @@
++        if samples and not samples[-1]["quiet"]:
++            save(report,dict(line=name,argv=argv,forge_exit=None,samples=samples,end=sample(),status="not timed"))
++            return 0
+--- scripts/dnpf1_gpu_step.py
++++ scripts/gdnc_b1_gpu_step.py
+@@ -13,3 +13,3 @@
+-from dnpf1_build import ART, ROOT, TMP, check, now, save, sha, floors
+-from dnpf1_suite import read, checked_tree, comparisons, run
+-from dnpf1_gpu_line import GPU, preflight, sample
++from gdnc_b1_build import ART, ROOT, TMP, check, now, save, sha, floors
++from gdnc_b1_suite import read, checked_tree, comparisons, run
++from gdnc_b1_gpu_line import GPU, preflight, sample
+@@ -17 +17 @@
+-HOST = os.environ.get("DNPF1_HOST")=="1"
++HOST = os.environ.get("GDNC_HOST")=="1"
+@@ -40 +40 @@
+-    from dnpf1_gpu_rows import compute, FAULTS
++    from gdnc_b1_gpu_rows import compute, FAULTS
+@@ -46 +46 @@
+-        os.environ["DNPF1_MUTANT"] = fault
++        os.environ["GDNC_MUTANT"] = fault
+@@ -48,2 +48 @@
+-    with tc.no_grad():
+-        data = compute(tc,name,arm,folder,HOST,fault)
++    data = compute(tc,"prepare" if label=="prepare" else name,arm,folder,HOST,fault)
+@@ -54 +53 @@
+-    cmd = ["timeout","105s","nice","-n",str(spec["nice"]),"python3","-B","-P",str(Path(__file__).resolve()),
++    cmd = ["timeout",str(spec["timeout"]-2)+"s","nice","-n",str(spec["nice"]),"python3","-B","-P",str(Path(__file__).resolve()),
+@@ -64 +63 @@
+-    if data["module"]!=spec["module_sha256"][arm] or data["host"]!=HOST:
++    if data["module"]!=check(arm)["module_sha256"] or data["host"]!=HOST:
+@@ -66 +65 @@
+-    data["markers"] = [s for s in p.stderr.splitlines() if s.startswith("DNPF1_MUTANT_LINE ")]
++    data["markers"] = [s for s in p.stderr.splitlines() if s.startswith("GDNC_MUTANT_LINE ")]
+@@ -72 +71 @@
+-    from dnpf1_gpu_rows import FAULTS
++    from gdnc_b1_gpu_rows import FAULTS
+@@ -76,15 +75,18 @@
+-        reports = []
+-        for arm in "BE":
+-            root = checked_tree(arm+"g")
+-            paths = spec["files"][arm]
+-            if HOST:
+-                rec = run(arm+"g",folder/arm,paths,True)
+-                prepared = read(folder/arm/"dispatch.json")
+-                if rec["pytest_exit"] or prepared["args"][-len(paths):]!=paths:
+-                    raise ValueError("S2 dispatch mismatch")
+-                reports.append(prepared)
+-            else:
+-                reports.append(run(arm+"g",folder/arm,paths,True))
+-        result["suites"] = reports
+-        if not HOST:
+-            result["comparison"] = comparisons(*reports,folder,gpu=True)
++        paths=spec["files"]["E"]
++        rec=run("Eg",folder/"E",paths,True)
++        if HOST:
++            prepared=read(folder/"E"/"dispatch.json")
++            if rec["pytest_exit"] or prepared["args"][-len(paths):]!=paths:
++                raise ValueError("S2 dispatch mismatch")
++            result["suite"]=prepared
++        else:
++            result["suite"]=rec
++            result["retries"]={}
++            for i,(k,state) in enumerate(rec["outcomes"].items()):
++                if state in ("failed","error"):
++                    attempts=result["retries"][k]=[]
++                    for j in range(3):
++                        retry=run("Eg",folder/f"retry_{i}_{j}",[k],True)
++                        attempts.append(retry)
++                        if retry["complete"] and retry["outcomes"]=={k:"passed"}:
++                            break
+@@ -93,2 +94,0 @@
+-        if HOST and arm=="E":
+-            continue
+@@ -98,2 +98,2 @@
+-            if any(result["M"]["rows"].values()) or result["M"]["markers"]:
+-                raise ValueError("mutant control failed")
++            from gdnc_b1_gpu_verdict import control
++            control(result)
+@@ -101 +101 @@
+-            result[fault] = child(name,folder,spec,"M",fault)
++            result[fault]=child(name,folder,spec,"M",fault)
+@@ -108 +108 @@
+-    if Path(directory) not in (GPU/name,GPU/(name+"_r2")) or os.environ.get("DNPF1_MUTANT"):
++    if Path(directory) not in (GPU/name,GPU/(name+"_r2")) or os.environ.get("GDNC_MUTANT"):
+@@ -110 +110 @@
+-    folder = Path(os.environ["DNPF1_PROOF"]) / name if HOST else Path(directory)
++    folder = Path(os.environ["GDNC_PROOF"]) / name if HOST else Path(directory)
+@@ -118,3 +118,4 @@
+-        if not HOST and name.startswith("P5") and first["load"]>=24:
+-            raise ValueError("load >= 24")
+-        dispatch(name,folder,spec,result)
++        if not HOST and name.startswith("P5") and first["load"]>=18:
++            result["timing"]="not timed"
++        else:
++            dispatch(name,folder,spec,result)
+--- scripts/dnpf1_gpu_verdict.py
++++ scripts/gdnc_b1_gpu_verdict.py
+@@ -1,3 +1,3 @@
+-"""Verify sealed GPU returns or constructed post-device fixtures."""
+-# Project-Tensor CARRY-I1 (2026) coverage and verdict fixtures. Mutation testing
+-# (1978). Local DNPF1 comparators and negative fixtures. Unverified — lead to check.
++"""Verify sealed returns and exercise post-device checks."""
++# CARRY-I1, ENG-DNPF1 and ENG-GDNC-M0 (2026), verdict fixtures and pins.
++# Mutation testing (1978). Local GDNC checks. Unverified — lead to check.
+@@ -5 +5 @@
+-import io
++import copy
+@@ -6,0 +7 @@
++import statistics
+@@ -10,8 +11,29 @@
+-sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from dnpf1_build import ART, save
+-from dnpf1_gpu_line import GPU, MANIFEST, preflight
+-from dnpf1_suite import read, comparisons
+-from dnpf1_gpu_rows import (require, key, selected, invalid, FAULTS, SHAPES, speeds, errors, same,
+-                             contract, snapshot, compare_fault, draws, exact_pair)
+-
+-METRICS = {"out_abs","out_rel","state_abs","state_rel"}
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from gdnc_b1_build import ART,TMP,save
++from gdnc_b1_gpu_line import GPU,MANIFEST,preflight
++from gdnc_b1_suite import read
++from gdnc_b1_reference import MANIFEST as REFERENCES
++from gdnc_b1_core import memory_check,limits,exact
++from gdnc_b1_gpu_rows import (require,key,selected,FAULTS,SHAPES,errors,arrays,draws,
++                               targets,pair,passes,BARS)
++
++
++def control(result):
++    for c in selected("M"):
++        e,m=[dict(result[a]["rows"][key(c)]) for a in ("E","M")]
++        require(e.pop("control")==6 and m.pop("control")==[True]*6 and m==e,"unset mismatch")
++        require(all(passes(e,k,c[1]) for k in BARS),"control failed")
++
++
++def check_suite(spec,result):
++    row=result["suite"]
++    paths=spec["files"]["E"]
++    ids=row["outcomes"]
++    require(row["complete"] and row["arm"]=="Eg" and row["nice"]==0,"suite")
++    require(all(any(k.startswith(p+"::") for k in ids) for p in paths),"missing file")
++    members={k for k in read(ART/"S1_B.json")["outcomes"] if k.split("::")[0] in paths}
++    require(members and members<=set(ids),"BASE coverage")
++    for k,status in ids.items():
++        if status!="passed":
++            tries=result["retries"].get(k,[])
++            require(0<len(tries)<=3 and any(t["complete"] and t["outcomes"]=={k:"passed"} for t in tries),k)
+@@ -23 +45 @@
+-    if name.startswith(("S2","P5")):
++    if name in ("P5","S2"):
+@@ -25,15 +47,4 @@
+-    if name.startswith("S2"):
+-        a,b = result["suites"]
+-        require(a["arm"]=="Bg" and b["arm"]=="Eg","suite arms")
+-        for arm,row in zip("BE",(a,b)):
+-            require(row["complete"] and row["outcomes"],"missing outcomes")
+-            for p in spec["files"][arm]:
+-                if "/test_" in p:
+-                    require(any(k.startswith(p+"::") for k in row["outcomes"]),p)
+-        comp = result["comparison"]
+-        diffs = {k:[v,b["outcomes"].get(k)] for k,v in a["outcomes"].items() if b["outcomes"].get(k)!=v}
+-        require(comp["verdict"]=="PASS" and comp["differences"]==diffs and not comp["unexpected"],"suite delta")
+-        for k in diffs:
+-            require(any(r["complete"] and r["outcomes"]=={k:"passed"} for r in comp["retries"][k]),"bad retry")
+-        for k in comp["additional_ids"]:
+-            require(b["outcomes"][k]=="passed","new test failed")
++    if name=="S2":
++        return check_suite(spec,result)
++    if name=="P5" and result["start"]["load"]>=18:
++        require(result.get("timing")=="not timed","load")
+@@ -41 +52 @@
+-    todo = [fixture] if fixture else selected(name)
++    todo=[fixture] if fixture and name!="M" else selected(name)
+@@ -43 +54 @@
+-        data = result[arm]
++        data=result[arm]
+@@ -46,3 +56,0 @@
+-    if name=="P13":
+-        refusals = result["E"]["refusals"]
+-        require(set(refusals)=={x[0] for x in invalid()} and all("gated_delta_prefill" in s for s in refusals.values()),"P3")
+@@ -49,0 +58,2 @@
++        control(result)
++        survivors=[]
+@@ -51,3 +61,10 @@
+-            hit = result[f]
+-            require(hit["module"]==spec["module_sha256"]["M"] and hit["markers"]==["DNPF1_MUTANT_LINE "+f],"marker")
+-            require(list(hit["rows"])==[key(desc[:3])] and desc[3] in hit["rows"][key(desc[:3])],"wrong kill")
++            hit=result[f]
++            label="GDNC_MUTANT_LINE "+f
++            require(hit["module"]==spec["module_sha256"]["M"] and hit["markers"]
++                    and set(hit["markers"])=={label},"marker "+f)
++            require(list(hit["rows"])==[key(desc[:3])],"wrong row")
++            row=hit["rows"][key(desc[:3])]
++            if passes(row,desc[3],desc[1]):
++                survivors.append(f)
++        require(not survivors,"survived "+str(survivors))
++        return
+@@ -55,23 +72,19 @@
+-        i,n,z = c
+-        row = result["E"]["rows"][key(c)]
+-        if name=="P13":
+-            require(row==dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True),"P1")
+-        elif name=="P2":
+-            for arm in "BE":
+-                require(result[arm]["rows"][key(c)]==dict(steps=n,compared=arm=="E"),"P2")
+-        elif name=="M":
+-            require(row==result["M"]["rows"][key(c)]==[],"unset")
+-        elif name=="P4":
+-            require(all(set(row[k])==METRICS for k in ("op","composed")),"metrics")
+-            for k in METRICS:
+-                x,y = row["op"][k],row["composed"][k]
+-                require(math.isfinite(x) and math.isfinite(y) and 0<=x<=2*y+1e-6 and y>=0,f"P4 {c} {k}: {x} vs {y}")
+-        elif name.startswith("P5"):
+-            require(result["start"]["load"]<24,"start load")
+-            samples = row["samples_ms"]
+-            require(list(samples)==["op","chained","composed","op2"] and
+-                    all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),"samples")
+-            require(row==speeds(samples,i),"median or projection")
+-            if i==0 and n==207:
+-                m = row["median_ms"]
+-                require(m["op"]<=.1*m["composed"] and m["op"]<=.5*m["chained"],"speed bar")
++        i,n,z=c
++        row=result[spec["builds"][-1]]["rows"][key(c)]
++        if name.startswith("G12"):
++            require(set(row)==set(BARS),"metrics")
++            for k in BARS:
++                require(passes(row,k,n),f"{c} {k} {row[k]}")
++        elif name=="G3":
++            require(memory_check(row,SHAPES[i],n),"memory "+key(c))
++        elif name=="G4":
++            require(row["matches"]==[True]*5 and row["node"] and row["detached"],"autograd")
++            require(len(row["frozen"])==2 and all("gated_delta_chunked" in s for s in row["frozen"]),"frozen")
++            require(abs(row["released"])<=2**20 and row["live"]==limits(SHAPES[i],n)["out"],"no grad")
++        elif name=="G7":
++            count=4 if n==1 else 2
++            require(result["B"]["rows"][key(c)]==count and row==[True]*count,"bytes")
++        elif name=="P5":
++            times=row["samples_ms"]
++            require(len(times)==11 and all(math.isfinite(x) and x>0 for x in times)
++                    and row["median_ms"]==statistics.median(times),"timing")
+@@ -83,6 +96,10 @@
+-    spec = preflight(name)
+-    first = read(GPU/(name+".json"))
+-    path = GPU/(name+"_r2" if first["forge_exit"]==75 else name)
+-    line = read(GPU/(path.name+".json"))
+-    require(line["forge_exit"]==0 and line["argv"]==[*spec["argv"][:-1],str(path)],"forge exit or argv")
+-    result = read(path/"RESULT.json")
++    spec=preflight(name)
++    first=read(GPU/(name+".json"))
++    path=GPU/(name+"_r2" if first["forge_exit"]==75 else name)
++    line=read(GPU/(path.name+".json"))
++    require(line["argv"]==[*spec["argv"][:-1],str(path)],"argv")
++    if name=="P5" and line.get("status")=="not timed":
++        require(len(line["samples"])==11 and all(x["load"]>=18 for x in line["samples"]),"quiet window")
++        return dict(line=name,verdict="not timed",samples=line["samples"])
++    require(line["forge_exit"]==0,"forge exit")
++    result=read(path/"RESULT.json")
+@@ -90,2 +107 @@
+-    quiet = result["quiet"] and (not line["samples"] or line["samples"][-1]["quiet"]) and line["end"]["quiet"]
+-    return dict(line=name,verdict="PASS",quiet=quiet,receipt=str(path/"RESULT.json"))
++    return dict(line=name,verdict=result.get("timing","PASS"),receipt=str(path/"RESULT.json"))
+@@ -96,5 +112 @@
+-        self.x = x
+-        self.shape = x.shape
+-
+-    def data_ptr(self):
+-        return self.x.__array_interface__["data"][0]
++        self.x=x
+@@ -106,23 +118,7 @@
+-def fixture(name,spec,c,out,state):
+-    i,n,z = c
+-    data = dict(line=name,modules=spec["module_sha256"],nice=0,host=False,start=dict(load=1),status="COMPLETE")
+-    if name.startswith("S2"):
+-        reports = []
+-        for arm in "BE":
+-            ids = {p+"::fixture":"passed" for p in spec["files"][arm] if "/test_" in p}
+-            reports.append(dict(arm=arm+"g",outcomes=ids,complete=True))
+-        data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))
+-        return data
+-    for arm in spec["builds"]:
+-        row = []
+-        if name=="P13":
+-            row = dict(tokens=n,chunks=[512,512,493] if n==1517 else [],bitwise=True,contract=True)
+-        elif name=="P2":
+-            row = dict(steps=n,compared=arm=="E")
+-        elif name=="P4":
+-            vals = errors((out,state),(out.astype(float),state.astype(float)))
+-            row = dict(op=vals.copy(),composed=vals.copy())
+-        elif name.startswith("P5"):
+-            row = speeds({k:[v]*31 for k,v in zip(("op","chained","composed","op2"),(1,3,11,1))},i)
+-        data[arm] = dict(rows={key(c):row},markers=[],module=spec["module_sha256"][arm],
+-                         refusals={label:"gated_delta_prefill" for label,_,_ in invalid()})
++def fixture(name,spec,c,metrics,ys,folder):
++    i,n,z=c
++    shape=SHAPES[i]
++    plan=limits(shape,n)
++    r=dict(line=name,host=False,nice=spec["nice"],modules=spec["module_sha256"],start={"load":1},status="COMPLETE")
++    for arm,h in r["modules"].items():
++        r[arm]=dict(module=h,markers=[],rows={key(c):copy.deepcopy(metrics)})
+@@ -129,0 +126,2 @@
++        for a in ("E","M"):
++            r[a]["rows"]={}
+@@ -131,34 +129,40 @@
+-            changed = desc[3]
+-            old = (out+1 if changed=="out" else out,state+1 if changed=="state" else state)
+-            bad = compare_fault(f,out,state,["state"] if changed=="input_state" else [],old)
+-            data[f] = dict(rows={key(desc[:3]):bad},markers=["DNPF1_MUTANT_LINE "+f],module=spec["module_sha256"]["M"])
+-    return data
+-
+-
+-def rejected(fn):
+-    try:
+-        fn()
+-    except ValueError:
+-        return True
+-    raise AssertionError("negative control accepted")
+-
+-
+-def fixtures(lines):
+-    receipt = []
+-    for i,n in [(3,1),(3,1517),(1,1),(1,1517),(0,207)]:
+-        c = (i,n,1)
+-        args = list(map(Array,draws(*c)))
+-        result = [Array(np.ones_like(args[j].x)) for j in (2,7)]
+-        before = snapshot(args)
+-        out,state,changes = contract(args,before,result)
+-        require(not changes and same(out,out.copy()) and same(state,state.copy()),"fixture readback")
+-        rejected(lambda:contract(args,before,(args[2],result[1])))
+-        pair = (out,state)
+-        exact_pair(pair,(np.concatenate(np.split(out,[512,1024],axis=1),axis=1),state.copy()),"P1")
+-        stream = io.BytesIO()
+-        for x in pair:
+-            np.save(stream,x,allow_pickle=False)
+-        stream.seek(0)
+-        exact_pair(pair,(np.load(stream,allow_pickle=False) for _ in pair),"P2")
+-        rejected(lambda:exact_pair(pair,(out+1,state),"P1"))
+-        rejected(lambda:exact_pair(pair,(out,state+1),"P2"))
++            k=key(desc[:3])
++            base={x:dict(finite=True,error=0.,nonzero=(x!="da" or desc[1]>1)) for x in BARS}
++            r["E"]["rows"][k]=dict(base,control=6)
++            r["M"]["rows"][k]=dict(base,control=[True]*6)
++            bad=copy.deepcopy(base)
++            bad[desc[3]]["error"]=1.
++            r[f]=dict(module=r["M"]["module"],markers=["GDNC_MUTANT_LINE "+f],rows={k:bad})
++    if name=="G3":
++        r["E"]["rows"][key(c)]=dict(first=dict(pool_used_current=0),before=dict(pool_used_current=0),
++          after=dict(pool_used_current=plan["forward"]),ready=dict(pool_used_current=0),
++          done=dict(pool_used_high=plan["backward"]),released=dict(pool_used_current=0),
++          gradients=[list(x.shape) for x in ys[1:]])
++    if name=="G4":
++        r["E"]["rows"][key(c)]=dict(matches=[exact(Array(a),Array(a.copy())) for a in ys[1:]],
++           node=True,frozen=["gated_delta_chunked"]*2,detached=True,live=plan["out"],released=0)
++    if name=="G7":
++        state=np.zeros((shape[0],shape[1],shape[3],shape[4]),np.float32)
++        values=[ys[0],state]* (2 if n==1 else 1)
++        for a in ("B","E"):
++            r[a]["rows"][key(c)]=pair(folder,key(c),a,values)
++    if name=="P5":
++        r["E"]["rows"][key(c)]=dict(samples_ms=list(range(1,12)),median_ms=6)
++    if name=="S2":
++        files=spec["files"]["E"]
++        ids={k:"passed" for k in read(ART/"S1_E3.json")["outcomes"] if k.split("::")[0] in files}
++        r["suite"]=dict(arm="Eg",outcomes=ids,nice=0,complete=True)
++        r["retries"]={}
++    return r
++
++
++def fixtures(label):
++    folder=TMP/label
++    folder.mkdir()
++    lines=read(MANIFEST)["lines"]
++    rows=[]
++    for c in [(0,1,0),(4,6000,0)]:
++        xs=draws(c)
++        expected=targets(c,xs,read(REFERENCES)["rows"])
++        ys=arrays([Array(x.astype("f")) for x in expected],expected)
++        metrics=errors(ys,expected)
+@@ -166,4 +170,10 @@
+-            data = fixture(name,spec,c,out,state)
+-            verify(name,spec,data,c)
+-            if name.startswith("S2"):
+-                data["suites"][0]["complete"] = False
++            r=fixture(name,spec,c,metrics,ys,folder)
++            verify(name,spec,r,c)
++            if name.startswith("G12"):
++                r[spec["builds"][0]]["rows"][key(c)]["da"]["nonzero"]=(c[1]==1)
++            elif name=="G3":
++                r["E"]["rows"][key(c)]["released"]["pool_used_current"]=2**20+1
++            elif name=="G4":
++                r["E"]["rows"][key(c)]["matches"][0]=False
++            elif name=="G7":
++                r["E"]["rows"][key(c)][0]=False
+@@ -171,7 +181,3 @@
+-                data["mP3"]["markers"] = []
+-            elif name=="P4":
+-                data["E"]["rows"][key(c)]["op"]["out_abs"] = 2e-6
+-            elif name.startswith("P5") and c==(0,207,1):
+-                data["E"]["rows"][key(c)] = speeds(dict(op=[2]*31,chained=[3]*31,composed=[11]*31,op2=[2]*31),i)
+-            elif name=="P13":
+-                data["E"]["refusals"] = {}
++                r["mK2"]["markers"]=[]
++            elif name=="P5":
++                r["E"]["rows"][key(c)]["median_ms"]=0
+@@ -179,9 +185,11 @@
+-                data["E"]["rows"] = {}
+-            rejected(lambda:verify(name,spec,data,c))
+-            receipt.append(dict(line=name,shape=SHAPES[i],length=n,readback=True,alias_refused=True,
+-                                verdict="ACCEPT",negative="REJECT",terminal="PASS"))
+-    save(ART/"VERDICT_FIXTURES.json",receipt)
+-    print("fixture checks",len(receipt))
+-
+-
+-if __name__ == "__main__":
++                r["suite"]["complete"]=False
++            try:
++                verify(name,spec,r,c)
++            except ValueError as exc:
++                rows.append(dict(line=name,case=c,shape=SHAPES[c[0]],terminal="reference, constructed readback, comparison and verdict",rejected=str(exc)))
++            else:
++                raise ValueError("bad fixture passed")
++    save(ART/"VERDICT_FIXTURES.json",dict(verdict="PASS",rows=rows,scope="Constructed returns only. M uses each named metric row and S2 uses suite IDs. No device execution."))
++
++
++if __name__=="__main__":
+@@ -189 +196,0 @@
+-    lines = read(MANIFEST)["lines"]
+@@ -191 +198 @@
+-        fixtures(lines)
++        fixtures(*args)
+@@ -193,2 +200,2 @@
+-        failed = False
+-        for name in lines if action=="all" else args:
++        failed=False
++        for name in (args if action=="check" else read(MANIFEST)["order"]):
+@@ -196 +203 @@
+-                verdict = live(name)
++                result=live(name)
+@@ -198,6 +205,7 @@
+-                verdict = dict(line=name,verdict="RED",reason=str(exc))
+-                failed = True
+-            print(verdict)
+-            dest = GPU/(name+"_VERDICT.json")
+-            if not dest.exists():
+-                save(dest,verdict)
++                result=dict(line=name,verdict="RED",error=str(exc))
++                failed=True
++            print(result)
++            if action=="check":
++                first=read(GPU/(name+".json"))
++                dest=GPU/(name+"_r2" if first["forge_exit"]==75 else name)
++                save(dest/"VERDICT.json" if dest.exists() else GPU/(dest.name+"_verdict.json"),result)
+--- scripts/gdnc_m0_core.py
++++ scripts/gdnc_b1_core.py
+@@ -1 +1 @@
+-"""Sample a single pooled Gated DeltaNet forward and a simulated workspace."""
++"""Sample a single pooled Gated DeltaNet forward and backward."""
+@@ -5,7 +5,3 @@
+-import sys
+-
+-from gdnc_m0_formulas import ARCHIVE, SIZES, core
+-
+-sys.path.append(str(ARCHIVE / "tensor_cuda/tests"))
+-from dnpf1_reference import draws
+-
++import gc
++import time
++import statistics
+@@ -23,2 +19,5 @@
+-def bank_shape(L, C, state):
+-    return ((L+C-1)//C, state[1]*state[2]*state[3])
++def release(tc):
++    gc.collect()
++    tc.synchronize()
++    tc.empty_cache()
++    return sample(tc)
+@@ -27,10 +26,10 @@
+-def forward(tc, op, xs, bank, state, C):
+-    outputs = []
+-    L = xs[0].shape[1]
+-    with tc.no_grad():
+-        for i, start in enumerate(range(0, L, C)):
+-            tc.write_rows(bank, state.reshape([1,bank.shape[1]]), i)
+-            length = min(C, L-start)
+-            y, state = op(*(x.slice(1,start,length) for x in xs[:5]), *xs[5:], state)
+-            outputs.append(y)
+-    return outputs, state
++def limits(shape,L):
++    B,H,J,K,V=shape
++    S=4*B*((L+127)//128)*H*K*V
++    grad5=4*B*L*(2*J*K+H*V+2*H)
++    out=4*B*L*H*V
++    tile=4*B*H*(12*128**2+10*128*max(K,V)+16*128)
++    other=grad5+8*H
++    gdnc=grad5+out+12*B*H*K*V+tile
++    return dict(S=S,other32=other,out=out,grad5=grad5,gdnc=gdnc,tile=tile,
++                forward=S+other+out,backward=gdnc+grad5)
+@@ -39,17 +38 @@
+-def probe(tc, case, host):
+-    size, L, C = case
+-    plan = core(*case)
+-    *arrays, zero = draws(SIZES.index(size), L, 0)
+-    shape = bank_shape(L,C,zero.shape)
+-    slices = sum(a.nbytes for a in arrays[:5])//L
+-    per_row = arrays[2].nbytes//L
+-    live = arrays[2].nbytes+zero.nbytes
+-    peak = max(2*zero.nbytes + min(C,L-i)*slices + min(L,i+C)*per_row for i in range(0,L,C))
+-    requested = [sum(a.nbytes for a in arrays), 4*shape[0]*shape[1], peak, plan["gdnc"]]
+-    row = dict(plan=plan,requested=requested,bank=list(shape),a3_live=live,simulated=["a4"])
+-    if host:
+-        tensors = [tc.tensor(a,device="cpu") for a in arrays]
+-        if any(tuple(t.shape)!=a.shape or t.dtype!="float32" for t,a in zip(tensors,arrays)):
+-            raise ValueError("A input")
+-        return dict(row,shapes=[list(a.shape) for a in arrays],chunks=list(range(0,L,C)),
+-                    terminal="prepared tc.tensor")
++def memory(tc,make):
+@@ -56,0 +40,2 @@
++    data={"first":release(tc)}
++    xs=make()[:7]
+@@ -58,11 +43,87 @@
+-    readings = [sample(tc)]
+-    with tc.no_grad():
+-        xs = [tc.tensor(a) for a in arrays]
+-        readings.append(sample(tc))
+-        bank = tc.empty(shape)
+-        readings.append(sample(tc))
+-        ys, final = forward(tc,tc.gated_delta_prefill,xs,bank,tc.tensor(zero),C)
+-        readings.append(sample(tc))
+-        workspace = tc.empty(plan["gdnc"],dtype="uint8")
+-        readings.append(sample(tc))
+-    return dict(row, readings=readings, outputs=len(ys), terminal="a4 reserved")
++    data["before"]=sample(tc)
++    y=tc.gated_delta_chunked(*xs)
++    data["after"]=sample(tc)
++    loss=y.sum()
++    tc.synchronize()
++    tc.reset_memory_high()
++    data["ready"]=sample(tc)
++    loss.backward()
++    data["done"]=sample(tc)
++    data["gradients"]=[list(x.grad.shape) for x in xs[:5]]
++    del loss,y,xs
++    data["released"]=release(tc)
++    return data
++
++
++def memory_check(row,shape,L):
++    plan=limits(shape,L)
++    def current(name):
++        return row[name]["pool_used_current"]
++    retained=current("after")-current("before")
++    peak=row["done"]["pool_used_high"]-current("ready")
++    released=current("released")-current("first")
++    B,H,J,K,V=shape
++    expected=[[B,L,J,K]]*2+[[B,L,H,V],[B,L,H],[B,L,H]]
++    return (plan["out"]+plan["S"]<=retained and retained*100<=105*plan["forward"]
++            and plan["grad5"]<=peak and peak*100<=105*plan["backward"]
++            and abs(released)<=2**20 and row["gradients"]==expected)
++
++
++def exact(left,right):
++    a,b=left.numpy(),right.numpy()
++    return a.shape==b.shape and a.dtype==b.dtype=="float32" and a.tobytes()==b.tobytes()
++
++
++def autograd(tc,make):
++    from unittest.mock import patch
++    tc.set_alloc_pooling(True)
++    *xs,w=make()
++    with patch.object(tc,"attach_vjp",wraps=tc.attach_vjp) as attach:
++        y=tc.gated_delta_chunked(*xs)
++        value,inputs,callback=attach.call_args.args
++        active=tuple(x.requires_grad for x in inputs)
++        direct=callback(w,active)
++        (y*w).sum().backward()
++        checks=[exact(x.grad,g) for x,g in zip(xs[:5],direct[:5],strict=True)]
++        node=(attach.call_count==1 and y.requires_grad and len(inputs)==8 and
++              all(x is z for x,z in zip(xs,inputs[:7],strict=True)) and direct[5:]==(None,)*3)
++        del direct,callback,inputs,value,y
++    del attach
++    frozen=[]
++    for i in (5,6):
++        xs[i].requires_grad=True
++        try:
++            tc.gated_delta_chunked(*xs)
++        except RuntimeError as exc:
++            frozen.append(str(exc))
++        finally:
++            xs[i].requires_grad=False
++    before=release(tc)["pool_used_current"]
++    with patch.object(tc,"attach_vjp",wraps=tc.attach_vjp) as attach,tc.no_grad():
++        y=tc.gated_delta_chunked(*xs)
++        detached=not y.requires_grad and not attach.called
++        live=sample(tc)["pool_used_current"]-before
++        del y
++    delta=release(tc)["pool_used_current"]-before
++    return dict(matches=checks,node=node,frozen=frozen,detached=detached,live=live,released=delta)
++
++
++def timing(tc,make):
++    *xs,w=make()
++    def call():
++        for x in xs[:5]:
++            x.zero_grad()
++        y=tc.gated_delta_chunked(*xs)
++        (y*w).sum().backward()
++        tc.synchronize()
++    start=time.perf_counter()
++    while time.perf_counter()-start<2:
++        call()
++    for _ in range(3):
++        call()
++    samples=[]
++    for _ in range(11):
++        t=time.perf_counter()
++        call()
++        samples.append(1000*(time.perf_counter()-t))
++    return dict(samples_ms=samples,median_ms=statistics.median(samples))

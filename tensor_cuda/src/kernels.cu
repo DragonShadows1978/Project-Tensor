@@ -9888,6 +9888,448 @@ std::pair<NDArray, NDArray> gated_delta_prefill(
   return {out, new_state};
 }
 
+// Yang, Kautz and Hatamizadeh, Gated Delta Networks (2024), recurrence.
+// Yang et al., Parallelizing Linear Transformers with the Delta Rule over Sequence Length
+// (2024), WY and chunking. flash-linear-attention (2024), chunked precedent.
+// ENG-GDNC-D1/D1-F1 (2026), equations, replay and reverse pass. CUDA Programming
+// Guide (2024), tiled matrix products. Local panel solves and workspace layout.
+// Unverified — lead to check by title.
+#ifndef GDNC_CHUNK
+#define GDNC_CHUNK 128
+#endif
+namespace gdnc {
+constexpr int C = GDNC_CHUNK;
+static_assert(C == 64 || C == 128);
+constexpr const char* op = "gated_delta_chunked";
+
+struct Chunk {
+  int H, J, K, V, L, start, n;
+  int64_t base;
+  float *q, *k, *v, *a, *b, *rate, *bias, *y, *dy;
+  float *dq, *dk, *dv, *da, *db;
+  float *X, *G, *Q, *Khat, *iq, *ik, *p, *r, *beta, *w;
+  float *gram, *qk, *D, *M, *P, *kx, *qx, *U;
+  float *T, *kg, *Z, *dP, *dM, *dGram, *dRatio, *dbGram, *dQ, *dK, *dp, *tail;
+
+  __device__ int64_t row(int h, int i) const {
+    return ((base + h / H) * L + start + i) * H + h % H;
+  }
+  __device__ int64_t key(int j, int i) const {
+    return (((base + j / J) * L + start + i) * J + j % J) * K;
+  }
+};
+
+__device__ float sum128(float x) {
+  __shared__ float sums[4];
+  int t = threadIdx.x;
+  for (int d = 16; d; d >>= 1) x += __shfl_down_sync(0xffffffff, x, d);
+  __syncthreads();
+  if (!(t % 32)) sums[t / 32] = x;
+  __syncthreads();
+  return (sums[0] + sums[1]) + (sums[2] + sums[3]);
+}
+
+__global__ void prepare(Chunk s) {
+  int i = blockIdx.x, j = blockIdx.y, t = threadIdx.x, u = j * s.n + i;
+  int64_t off = s.key(j, i);
+  float qq = 0, kk = 0;
+  for (int d = t; d < s.K; d += 128) {
+    float q = s.q[off+d], k = s.k[off+d];
+    qq += q*q;
+    kk += k*k;
+  }
+  float iq = rsqrtf(sum128(qq) + 1e-6f), ik = rsqrtf(sum128(kk) + 1e-6f);
+  if (!t) { s.iq[u] = iq; s.ik[u] = ik; }
+  for (int d = t; d < s.K; d += 128) {
+    s.Q[u*s.K+d] = s.q[off+d] * iq * rsqrtf(float(s.K));
+    s.Khat[u*s.K+d] = s.k[off+d] * ik;
+  }
+}
+
+__global__ void gates(Chunk s) {
+  __shared__ float g[C];
+  int h = blockIdx.x, i = threadIdx.x, u = h*s.n + i;
+  if (i < s.n) {
+    int64_t row = s.row(h,i);
+    float x = s.a[row] + s.bias[h%s.H];
+    g[i] = s.rate[h%s.H] * (fmaxf(x,0.f) + log1pf(expf(-fabsf(x))));
+    s.beta[u] = 1.f / (1.f + expf(-s.b[row]));
+  }
+  __syncthreads();
+  if (!i) {
+    float p = 0;
+    for (int j = 0; j < s.n; ++j) g[j] = (p += g[j]);
+  }
+  __syncthreads();
+  if (i < s.n) {
+    s.p[u] = g[i];
+    s.r[u] = expf(g[i]);
+    s.w[u] = expf(g[s.n-1]-g[i]);
+  }
+}
+
+struct Plane {
+  float* ptr;
+  int group = 1;
+  bool trans = false;
+  float* scale = nullptr;
+
+  __device__ float get(int h, int i, int j, int m, int n) const {
+    if (i >= m || j >= n) return 0.f;
+    int row = trans ? j : i, rows = trans ? n : m;
+    float val = ptr[int64_t(h/group)*m*n + (trans ? j*m+i : i*n+j)];
+    return scale ? val * scale[h*rows+row] : val;
+  }
+};
+
+__global__ void product(Plane A, Plane B, float* dst, int m, int n, int k,
+                        float sign, bool add, float* residual, float* decay) {
+  __shared__ float a[32][16], b[16][32];
+  const int t = threadIdx.x, y = blockIdx.y*32, x = blockIdx.x*32, h = blockIdx.z;
+  float acc[8] = {};
+  for (int l = 0; l < k; l += 16) {
+    for (int f = t; f < 512; f += 128) {
+      a[f/16][f%16] = A.get(h,y+f/16,l+f%16,m,k);
+      b[f/32][f%32] = B.get(h,l+f/32,x+f%32,k,n);
+    }
+    __syncthreads();
+#pragma unroll
+    for (int d = 0; d < 16; ++d)
+#pragma unroll
+      for (int r = 0; r < 8; ++r)
+        acc[r] += a[t/32+4*r][d]*b[d][t%32];
+    __syncthreads();
+  }
+  for (int r = 0; r < 8; ++r) {
+    int i = y+t/32+4*r, j = x+t%32;
+    if (i < m && j < n) {
+      int64_t off = (int64_t(h)*m+i)*n+j;
+      float v = sign*acc[r];
+      if (add) v += dst[off];
+      if (residual) v += decay[h*k+k-1]*residual[off];
+      dst[off] = v;
+    }
+  }
+}
+
+template<bool Reverse>
+__global__ void factors(Chunk s) {
+  int h = blockIdx.z, j = 32*blockIdx.x + threadIdx.x%32, n = s.n;
+  for (int l = threadIdx.x/32; l < 32; l += 4) {
+    int i = 32*blockIdx.y + l;
+    if (i >= n || j >= n) continue;
+    int u = h*n+i, f = u*n+j;
+    float beta = s.beta[u];
+    if (!Reverse) {
+      float d = i >= j ? expf(s.p[u]-s.p[h*n+j]) : 0.f;
+      s.D[f] = d;
+      s.M[f] = (i == j) + (i > j ? beta*d*s.gram[f] : 0.f);
+      s.P[f] = d*s.qk[f];
+    } else {
+      float d = s.D[f], dm = i > j ? -s.dM[f] : 0.f;
+      s.dbGram[f] = dm*d*s.gram[f];
+      s.dGram[f] = dm*beta*d;
+      float dp = s.dP[f]*d;
+      s.dP[f] = dp;
+      s.dRatio[f] = i > j ? dp*s.qk[f] + dm*beta*d*s.gram[f] : 0.f;
+    }
+  }
+}
+
+enum Stage { RHS, Readout, Adjoint, Value };
+template<Stage stage>
+__global__ void features(Chunk s) {
+  int h = blockIdx.z, j = 32*blockIdx.x + threadIdx.x%32;
+  for (int l = threadIdx.x/32; l < 32; l += 4) {
+    int i = 32*blockIdx.y + l;
+    if (i >= s.n || j >= s.V) continue;
+    int u = h*s.n+i, f = u*s.V+j;
+    int64_t off = s.row(h,i)*s.V+j;
+    if (stage == RHS) {
+      s.U[f] = s.beta[u]*(s.v[off]-s.r[u]*s.kx[f]);
+      if (s.dy) s.T[f] = s.dy[off];
+    }
+    if (stage == Readout) s.y[off] = s.r[u]*s.qx[f] + s.kx[f];
+    if (stage == Adjoint) s.Z[f] += s.w[u]*s.kg[f];
+    if (stage == Value) s.dv[off] = s.kg[f] = s.beta[u]*s.Z[f];
+  }
+}
+
+__global__ void solve(float* M, float* U, int n, int V, bool transpose) {
+  __shared__ float panel[16][32], diag[16][17];
+  int h = blockIdx.y, t = threadIdx.x, lane = t%32, col = blockIdx.x*32 + lane;
+  M += h*n*n;
+  U += h*n*V;
+  for (int base = 0; base < n; base += 16) {
+    int width = min(16, n-base);
+    for (int f = t; f < 256; f += 128) {
+      int i = base+f/16, j = base+f%16;
+      if (i < n && j < n) diag[f/16][f%16] = transpose ? M[(n-1-j)*n+n-1-i] : M[i*n+j];
+    }
+    __syncthreads();
+    if (t < 32 && col < V) {
+      for (int l = 0; l < width; ++l) {
+        int i = transpose ? n-1-base-l : base+l;
+        float rhs = U[i*V+col];
+        for (int j = 0; j < l; ++j) rhs -= diag[l][j]*panel[j][lane];
+        panel[l][lane] = U[i*V+col] = rhs / diag[l][l];
+      }
+    }
+    __syncthreads();
+    for (int r = base+width+t/32; r < n; r += 4) {
+      if (col >= V) continue;
+      int i = transpose ? n-1-r : r;
+      float rhs = U[i*V+col];
+      for (int j = 0; j < width; ++j)
+        rhs -= (transpose ? M[(n-1-base-j)*n+i] : M[i*n+base+j])*panel[j][lane];
+      U[i*V+col] = rhs;
+    }
+    __syncthreads();
+  }
+}
+
+__global__ void reduce_rows(Chunk s) {
+  int h = blockIdx.y, i = blockIdx.x, t = threadIdx.x, n = s.n, u = h*n+i;
+  float db = 0, dp = 0, tail = 0;
+  for (int j = t; j < s.V; j += 128) {
+    int f = u*s.V+j;
+    float kx = s.kx[f];
+    db += s.Z[f]*(s.v[s.row(h,i)*s.V+j]-s.r[u]*kx);
+    dp += s.r[u]*(s.T[f]*s.qx[f]-s.beta[u]*s.Z[f]*kx);
+    if (i+1 < n) tail += s.w[u]*s.U[f]*s.kg[f];
+  }
+  if (t < n) {
+    db += s.dbGram[u*n+t];
+    dp += s.dRatio[u*n+t]-s.dRatio[(h*n+t)*n+i];
+  }
+  db = sum128(db);
+  dp = sum128(dp);
+  tail = sum128(tail);
+  if (!t) {
+    float beta = s.beta[u];
+    s.db[s.row(h,i)] = db*beta*(1.f-beta);
+    s.dp[u] = dp-tail;
+    s.tail[u] = tail;
+  }
+}
+
+__global__ void reverse_scan(Chunk s) {
+  int h = blockIdx.x, t = threadIdx.x, n = s.n;
+  float dot = 0;
+  for (int d = t; d < s.K*s.V; d += 128) {
+    int64_t f = int64_t(h)*s.K*s.V+d;
+    dot += s.X[f]*s.G[f];
+  }
+  float end = sum128(dot)*s.r[h*n+n-1];
+  end += sum128(t < n ? s.tail[h*n+t] : 0.f);
+  if (!t) {
+    for (int i = n-1; i >= 0; --i) {
+      end += s.dp[h*n+i];
+      s.dp[h*n+i] = end;
+    }
+  }
+}
+
+__global__ void chain(Chunk s) {
+  int i = blockIdx.x, h = blockIdx.y;
+  int64_t row = s.row(h,i);
+  float x = s.a[row]+s.bias[h%s.H];
+  s.da[row] = s.dp[h*s.n+i]*s.rate[h%s.H]/(1.f+expf(-x));
+}
+
+__global__ void pull_norm(Chunk s) {
+  int j = blockIdx.y, i = blockIdx.x, t = threadIdx.x, u = j*s.n+i;
+  int64_t off = s.key(j,i);
+  int group = s.H/s.J;
+  float qq = 0, kk = 0, dq[2] = {}, dk[2] = {};
+  for (int d = t; d < s.K; d += 128) {
+    for (int h = j*group; h < (j+1)*group; ++h) {
+      int f = (h*s.n+i)*s.K+d;
+      dq[d/128] += s.dQ[f];
+      dk[d/128] += s.dK[f];
+    }
+    dq[d/128] *= rsqrtf(float(s.K));
+    qq += dq[d/128]*(s.q[off+d]*s.iq[u]);
+    kk += dk[d/128]*s.Khat[u*s.K+d];
+  }
+  qq = sum128(qq);
+  kk = sum128(kk);
+  for (int d = t; d < s.K; d += 128) {
+    s.dq[off+d] = (dq[d/128]-qq*(s.q[off+d]*s.iq[u]))*s.iq[u];
+    s.dk[off+d] = (dk[d/128]-kk*s.Khat[u*s.K+d])*s.ik[u];
+  }
+}
+
+static float* ptr(const NDArray& x) { return static_cast<float*>(x.data_ptr()); }
+
+static std::vector<NDArray> run(const std::vector<NDArray>& raw, bool save,
+                                const NDArray* entries, const NDArray* dy) {
+  if (raw.size() != 7) throw std::runtime_error("gated_delta_chunked: expected seven inputs");
+  const NDArray &q = raw[0], &k = raw[1], &v = raw[2], &a = raw[3], &b = raw[4];
+  const NDArray* inputs[8] = {&q,&k,&v,&a,&b,&raw[5],&raw[6],&q};
+  check_gated_delta_devices(op, inputs);
+  for (const auto& x : raw)
+    if (x.dtype != DType::Float32) throw std::runtime_error("gated_delta_chunked: all inputs must be fp32");
+  if (q.ndim()!=4 || k.ndim()!=4 || v.ndim()!=4 || a.ndim()!=3 || b.ndim()!=3)
+    throw std::runtime_error("gated_delta_chunked: bad ranks");
+  for (int i = 0; i < 5; ++i)
+    for (int j = 0; j < raw[i].ndim(); ++j)
+      check_int_extent(op, gated_delta_names[i], raw[i].shape, j);
+  const int B=q.shape[0], L=q.shape[1], J=q.shape[2], K=q.shape[3], H=v.shape[2], V=v.shape[3];
+  if (!B || !L || !J || !K || !H || !V || B>65535 || H>65535 || K>256 || V>256 || H%J)
+    throw std::runtime_error("gated_delta_chunked: invalid extents");
+  if (k.shape!=q.shape || v.shape!=Shape{B,L,H,V} || a.shape!=Shape{B,L,H} || b.shape!=a.shape ||
+      raw[5].numel()!=H || raw[6].numel()!=H)
+    throw std::runtime_error("gated_delta_chunked: shape mismatch");
+  require_cuda_storage(op, {{"q",&q},{"k",&k},{"v",&v},{"a",&a},{"b",&b},
+                            {"A_neg",&raw[5]},{"dt_bias",&raw[6]}});
+  int chunks = (L-1)/C+1;
+  const Shape bank_shape{chunks,B,H,K,V};
+  if (dy) {
+    for (auto x : {entries, dy})
+      if (!x || x->dtype!=q.dtype || !x->device.is_cuda() || x->device.index!=q.device.index)
+        throw std::runtime_error("gated_delta_chunked: invalid backward operand");
+    if (entries->shape!=bank_shape || dy->shape!=v.shape)
+      throw std::runtime_error("gated_delta_chunked: backward shape mismatch");
+  }
+  CheckedDeviceGuard guard(q.device.index, op);
+  auto alloc = [&](Shape shape) { return NDArray(shape, q.dtype, q.device); };
+  Chunk s{};
+  s.H=H; s.J=J; s.K=K; s.V=V; s.L=L;
+  s.q=ptr(q); s.k=ptr(k); s.v=ptr(v); s.a=ptr(a); s.b=ptr(b);
+  s.rate=ptr(raw[5]); s.bias=ptr(raw[6]);
+  std::vector<NDArray> result;
+  const int batch = std::min(B,65535/H), heads = batch*H;
+  const int64_t state = int64_t(heads)*K*V, stride = int64_t(B)*H*K*V;
+  NDArray carry;
+  float* bank = nullptr;
+  if (dy) {
+    for (int i=0; i<5; ++i) result.push_back(alloc(raw[i].shape));
+    s.dq=ptr(result[0]); s.dk=ptr(result[1]); s.dv=ptr(result[2]);
+    s.da=ptr(result[3]); s.db=ptr(result[4]); s.dy=ptr(*dy);
+    bank = ptr(*entries);
+    carry = alloc({state});
+    s.G = ptr(carry);
+  } else {
+    result.push_back(alloc(v.shape));
+    s.y=ptr(result[0]);
+    if (save) {
+      result.push_back(alloc(bank_shape));
+      bank = ptr(result[1]);
+    } else {
+      carry = alloc({2*state});
+    }
+  }
+  const int64_t rows=int64_t(heads)*std::min(C,L), square=rows*std::min(C,L);
+  const int64_t feature=rows*std::max(K,V);
+  NDArray workspace=alloc({(dy ? 10 : 5)*square + (dy ? 10 : 5)*feature + (dy ? 8 : 6)*rows});
+  float* cursor=ptr(workspace);
+  for (auto p : {&s.iq,&s.ik,&s.p,&s.r,&s.beta,&s.w}) { *p=cursor; cursor+=rows; }
+  for (auto p : {&s.gram,&s.qk,&s.D,&s.M,&s.P}) { *p=cursor; cursor+=square; }
+  for (auto p : {&s.Q,&s.Khat,&s.kx,&s.qx,&s.U}) { *p=cursor; cursor+=feature; }
+  if (dy) {
+    s.dp=cursor; s.tail=cursor+rows; cursor+=2*rows;
+    for (auto p : {&s.dP,&s.dM,&s.dGram,&s.dRatio,&s.dbGram}) { *p=cursor; cursor+=square; }
+    for (auto p : {&s.T,&s.kg,&s.Z,&s.dQ,&s.dK}) { *p=cursor; cursor+=feature; }
+  }
+  std::initializer_list<std::pair<const char*,const NDArray*>> buffers = {
+      {"q",&q},{"k",&k},{"v",&v},{"a",&a},{"b",&b},{"A_neg",&raw[5]},{"dt_bias",&raw[6]},
+      {"workspace",&workspace},{"carry",carry.defined() ? &carry : nullptr},
+      {"bank",dy ? entries : save ? &result[1] : nullptr},{"dy",dy},
+      {"out",dy ? nullptr : &result[0]},{"dq",dy ? &result[0] : nullptr},
+      {"dk",dy ? &result[1] : nullptr},{"dv",dy ? &result[2] : nullptr},
+      {"da",dy ? &result[3] : nullptr},{"db",dy ? &result[4] : nullptr}};
+  for (int base=0; base<B; base+=batch) {
+    s.base=base;
+    int count=std::min(batch,B-base), bh=count*H, group=H/J;
+    float* initial=dy ? s.G : save ? bank+int64_t(base)*H*K*V : ptr(carry);
+    require_cuda_storage(op, buffers);
+    check_cuda_status(cudaMemsetAsync(initial,0,int64_t(bh)*K*V*sizeof(float),0),op,"cudaMemsetAsync");
+    auto tiles=[&](int m,int n) { return dim3((n+31)/32,(m+31)/32,bh); };
+    auto mm=[&](Plane A,Plane B,float* dst,int m,int n,int k,bool add=false,
+                float sign=1.f,float* residual=nullptr) {
+      require_cuda_storage(op, buffers);
+      product<<<tiles(m,n),128>>>(A,B,dst,m,n,k,sign,add,residual,s.r);
+    };
+    for (int step=0; step<chunks; ++step) {
+      int chunk = dy ? chunks-1-step : step;
+      int n = s.n = std::min(C,L-chunk*C);
+      s.start=chunk*C;
+      s.X=bank ? bank+chunk*stride+int64_t(base)*H*K*V : initial+(chunk%2)*state;
+      dim3 keys(n,count*J), cols((V+31)/32,bh);
+      require_cuda_storage(op, buffers);
+      prepare<<<keys,128>>>(s);
+      require_cuda_storage(op, buffers);
+      gates<<<bh,128>>>(s);
+      Plane Q{s.Q,group}, Key{s.Khat,group}, KT{s.Khat,group,true};
+      mm(Key,KT,s.gram,n,n,K);
+      mm(Q,KT,s.qk,n,n,K);
+      require_cuda_storage(op, buffers);
+      factors<false><<<tiles(n,n),128>>>(s);
+      mm(Key,{s.X},s.kx,n,V,K);
+      mm(Q,{s.X},s.qx,n,V,K);
+      require_cuda_storage(op, buffers);
+      features<RHS><<<tiles(n,V),128>>>(s);
+      require_cuda_storage(op, buffers);
+      solve<<<cols,128>>>(s.M,s.U,n,V,false);
+      if (!dy) {
+        mm({s.P},{s.U},s.kx,n,V,n);
+        require_cuda_storage(op, buffers);
+        features<Readout><<<tiles(n,V),128>>>(s);
+        if (chunk+1 < chunks) {
+          float* next=bank ? s.X+stride : initial+((chunk+1)%2)*state;
+          mm(KT,{s.U,1,false,s.w},next,K,V,n,false,1.f,s.X);
+        }
+      } else {
+        mm({s.T},{s.U,1,true},s.dP,n,n,V);
+        mm({s.P,1,true},{s.T},s.Z,n,V,n);
+        mm(Key,{s.G},s.kg,n,V,K);
+        require_cuda_storage(op, buffers);
+        features<Adjoint><<<tiles(n,V),128>>>(s);
+        require_cuda_storage(op, buffers);
+        solve<<<cols,128>>>(s.M,s.Z,n,V,true);
+        mm({s.Z},{s.U,1,true},s.dM,n,n,V);
+        require_cuda_storage(op, buffers);
+        factors<true><<<tiles(n,n),128>>>(s);
+        require_cuda_storage(op, buffers);
+        reduce_rows<<<dim3(n,bh),128>>>(s);
+        require_cuda_storage(op, buffers);
+        reverse_scan<<<bh,128>>>(s);
+        require_cuda_storage(op, buffers);
+        chain<<<dim3(n,bh),1>>>(s);
+        require_cuda_storage(op, buffers);
+        features<Value><<<tiles(n,V),128>>>(s);
+        Plane rt{s.T,1,false,s.r}, rdv{s.kg,1,false,s.r}, XT{s.X,1,true};
+        mm(rt,XT,s.dQ,n,K,V);
+        mm({s.dP},Key,s.dQ,n,K,n,true);
+        mm({s.U,1,false,s.w},{s.G,1,true},s.dK,n,K,V);
+        mm({s.dP,1,true},Q,s.dK,n,K,n,true);
+        mm({s.dGram},Key,s.dK,n,K,n,true);
+        mm({s.dGram,1,true},Key,s.dK,n,K,n,true);
+        mm(rdv,XT,s.dK,n,K,V,true,-1.f);
+        require_cuda_storage(op, buffers);
+        pull_norm<<<keys,128>>>(s);
+        if (chunk) {
+          mm({s.Q,group,true},rt,s.G,K,V,n,false,1.f,s.G);
+          mm(KT,rdv,s.G,K,V,n,true,-1.f);
+        }
+      }
+      cuda_check_last(op);
+    }
+  }
+  return result;
+}
+}
+
+std::vector<NDArray> gated_delta_chunked(const std::vector<NDArray>& inputs, bool save) {
+  return gdnc::run(inputs,save,nullptr,nullptr);
+}
+
+std::vector<NDArray> gated_delta_chunked_backward(const std::vector<NDArray>& inputs,
+                                                 const NDArray& bank, const NDArray& dy) {
+  return gdnc::run(inputs,false,&bank,&dy);
+}
+
 // APA_SP1_ADDITION_BEGIN kernel_and_launcher
 // APA-SP1: ascending-prefix BULK maximum, distinct from the mixed-score
 // softmax maximum. A skipped key stays below final_bulk_max-delta; an early
