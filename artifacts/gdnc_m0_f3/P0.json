@@ -1,0 +1,193 @@
+{
+ "verdict": "PASS",
+ "time": "2026-12-31T15:47:34.136899+00:00",
+ "tools": [
+  {
+   "command": [
+    "/usr/local/cuda-12.6/bin/nvcc",
+    "--version"
+   ],
+   "rc": 0,
+   "stdout": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2024 NVIDIA Corporation\nBuilt on Tue_Oct_29_23:50:19_PDT_2024\nCuda compilation tools, release 12.6, V12.6.85\nBuild cuda_12.6.r12.6/compiler.35059454_0\n",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "/usr/local/cuda-12.6/bin/nvcc",
+    "-c",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tmp_gdnc_m0f3/p0/noop.cu",
+    "-o",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tmp_gdnc_m0f3/p0/noop.o"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "/usr/local/cuda-12.6/bin/cuobjdump",
+    "--version"
+   ],
+   "rc": 0,
+   "stdout": "cuobjdump: NVIDIA (R) fat binary listing tool\nCopyright (c) 2005-2024 NVIDIA Corporation\nBuilt on Thu_Sep_12_02:18:05_PDT_2024\nCuda compilation tools, release 12.6, V12.6.77\nBuild cuda_12.6.r12.6/compiler.34841621_0\n",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "/usr/local/cuda-12.6/bin/cuobjdump",
+    "-sass",
+    "/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tmp_gdnc_m0f3/p0/noop.o"
+   ],
+   "rc": 0,
+   "stdout": "\nFatbin elf code:\n================\narch = sm_52\ncode version = [1,7]\nhost = linux\ncompile_size = 64bit\n\n\tcode for sm_52\n\t\tFunction : _Z4noopv\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM52 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM52)\"\n                                                           /* 0x001fbc00fde007f6 */\n        /*0008*/                   MOV R1, c[0x0][0x20] ;  /* 0x4c98078000870001 */\n        /*0010*/                   NOP ;                   /* 0x50b0000000070f00 */\n        /*0018*/                   NOP ;                   /* 0x50b0000000070f00 */\n                                                           /* 0x001ffc00ffe007ed */\n        /*0028*/                   NOP ;                   /* 0x50b0000000070f00 */\n        /*0030*/                   EXIT ;                  /* 0xe30000000007000f */\n        /*0038*/                   BRA 0x38 ;              /* 0xe2400fffff87000f */\n\t\t..........\n\n\n\nFatbin ptx code:\n================\narch = sm_52\ncode version = [8,5]\nhost = linux\ncompile_size = 64bit\ncompressed\nptxasOptions = \n",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "python3",
+    "--version"
+   ],
+   "rc": 0,
+   "stdout": "Python 3.12.3\n",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "python3",
+    "-c",
+    "pass"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "git",
+    "--version"
+   ],
+   "rc": 0,
+   "stdout": "git version 2.43.0\n",
+   "stderr": ""
+  },
+  {
+   "command": [
+    "git",
+    "--no-optional-locks",
+    "rev-parse",
+    "HEAD"
+   ],
+   "rc": 0,
+   "stdout": "ccad5ba46c9497bc73e838e695f1ec6a663418ef\n",
+   "stderr": ""
+  }
+ ],
+ "located": [
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "first": 154,
+   "last": 160,
+   "contains": "cuda_check_last",
+   "found": true,
+   "text": "void cuda_check_last(const char* where) {\n  cudaError_t e = cudaGetLastError();\n  if (e != cudaSuccess) {\n    throw std::runtime_error(std::string(\"CUDA error at \") + where + \": \" +\n                             cudaGetErrorString(e));\n  }\n}"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "first": 166,
+   "last": 174,
+   "contains": "cudaGetLastError();",
+   "found": true,
+   "text": "// then the slot is consumed, then thrown, as P1T-FIX8 (C10_CUDA_CHECK_WARN, PyTorch: consume after report).\nvoid check_cuda_status(int status, const char* entry, const char* call) {\n  if (status == 0) return;\n  const cudaError_t e = static_cast<cudaError_t>(status);\n  std::runtime_error report(std::string(entry) + \": \" + call + \" failed: \" + cudaGetErrorName(e) + \": \" +\n                            cudaGetErrorString(e));\n  cudaGetLastError();\n  throw report;\n}"
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "first": 248,
+   "last": 249,
+   "contains": "Unverified",
+   "found": true,
+   "text": "// NVIDIA CUDA 11.2 (2020), cudaMallocAsync and cudaMemPoolGetAttribute counters and resets.\n// Local synchronized sampling. Unverified — lead to check."
+  },
+  {
+   "file": "tensor_cuda/src/kernels.cu",
+   "first": 250,
+   "last": 253,
+   "contains": "static void memory_check",
+   "found": true,
+   "text": "static void memory_check(cudaError_t status, const char* fn, const char* call) {\n  if (status != cudaSuccess)\n    throw std::runtime_error(std::string(fn) + \": \" + call + \": \" + cudaGetErrorString(status));\n}"
+  },
+  {
+   "file": "tensor_cuda/CHANGELOG.md",
+   "first": 254,
+   "last": 257,
+   "contains": "R-A2",
+   "found": true,
+   "text": "  pv_check and zeros_checked, ops check_backward_cuda, paint_raster validate_cuda_memset, bk2/bk3 event checks,\n  APAMQ-DF1 timers, apa_refine_stats, the TC_APA_FRAC counter, eb3/eb4 inline throws and eb3 tickets. Messages\n  unchanged (R-A2; ENG-STALE-LAST-ERROR). Not changed: bwd_selftest.cpp current_cuda_device (outside the writable set).\n- init_default_pool and empty_cache consume a failure and raise nothing; event destroys and eb3 ticket frees on an error"
+  },
+  {
+   "file": "tensor_cuda/tests/test_gdnc_m0_memory_stats.py",
+   "found": true,
+   "sha256": "a827cbbfc54c1f3a451b3dc89bd36b0097f345a9d65de45ab478b9c4c7e88e7e"
+  },
+  {
+   "file": "tensor_cuda/tests/test_eng8a_stand_in.py",
+   "found": true,
+   "sha256": "5fecead94f56676abb55aca6a19411228e8f1d9bad8cacfeac31bd39bd400113"
+  },
+  {
+   "file": "tensor_cuda/tests/support/eng8_fakert.c",
+   "found": true,
+   "sha256": "ec43cc5a44e6e670f9ea0a54001191e1a142a3ff2e9337a97bfc1fe3ba47f8c0"
+  },
+  {
+   "file": "scripts/gdnc_b1f3_build.py",
+   "found": true,
+   "sha256": "63c0b2a99a3c3a8d11a9a550dc599777660b841d97b2db9d893fc5fd469aba3e"
+  },
+  {
+   "file": "artifacts/gdnc_m0_rev1/REVIEW.md",
+   "found": true,
+   "sha256": "ca58e757f55c397465b2ae41e0fc2169bc5c3621ba9e2213ebb87da059ccc9b3"
+  }
+ ],
+ "census": [
+  {
+   "command": [
+    "rg",
+    "-n",
+    "memory_stats|reset_memory_high|memory_check",
+    "tensor_cuda",
+    "tests",
+    "scripts",
+    "-g",
+    "!gdnc_m0f3_*"
+   ],
+   "rc": 0,
+   "stdout": "scripts/gdnc_b1f2_gpu_line.py:45:                            (\"gated_delta_step\",\"dnpf1_prefill\",\"dnpf1f3_refusals\",\"gdnc_m0_memory_stats\")]\ntensor_cuda/tensor_cuda/__init__.py:1545:def memory_stats():\ntensor_cuda/tensor_cuda/__init__.py:1547:    return _C.memory_stats()\ntensor_cuda/tensor_cuda/__init__.py:1550:def reset_memory_high():\ntensor_cuda/tensor_cuda/__init__.py:1552:    _C.reset_memory_high()\ntensor_cuda/tensor_cuda/__init__.py:1598:    \"synchronize\", \"empty_cache\", \"memory_stats\", \"reset_memory_high\", \"set_alloc_pooling\", \"no_grad\", \"is_grad_enabled\", \"nn\", \"optim\", \"functional\",\ntensor_cuda/include/tc/core.h:765:MemoryStats memory_stats();\ntensor_cuda/include/tc/core.h:766:void reset_memory_high();\nscripts/gdnc_b1_gpu_line.py:45:                            (\"gated_delta_step\",\"dnpf1_prefill\",\"dnpf1f3_refusals\",\"gdnc_m0_memory_stats\")]\nscripts/gdnc_b1_core.py:15:    s = tc.memory_stats()\nscripts/gdnc_b1_core.py:42:    tc.reset_memory_high()\nscripts/gdnc_b1_core.py:48:    tc.reset_memory_high()\nscripts/gdnc_b1_core.py:58:def memory_check(row,shape,L):\ntensor_cuda/src/bindings.cpp:3054:  m.def(\"memory_stats\", [] {\ntensor_cuda/src/bindings.cpp:3055:    auto s = memory_stats();\ntensor_cuda/src/bindings.cpp:3065:  m.def(\"reset_memory_high\", &reset_memory_high);\nscripts/gdnc_t1_core.py:81:    s = tc.memory_stats()\ntensor_cuda/tests/test_gdnc_m0_memory_stats.py:9:@pytest.mark.parametrize(\"name\", [\"memory_stats\", \"reset_memory_high\"])\ntensor_cuda/tests/test_gdnc_m0_memory_stats.py:20:        before = tc.memory_stats()\ntensor_cuda/tests/test_gdnc_m0_memory_stats.py:21:        if name == \"reset_memory_high\":\ntensor_cuda/tests/test_gdnc_m0_memory_stats.py:23:        after = tc.memory_stats()\nscripts/gdnc_b1f2_core.py:15:    s = tc.memory_stats()\nscripts/gdnc_b1f2_core.py:42:    tc.reset_memory_high()\nscripts/gdnc_b1f2_core.py:48:    tc.reset_memory_high()\nscripts/gdnc_b1f2_core.py:58:def memory_check(row,shape,L):\nscripts/gdnc_b1f3_core.py:15:    s = tc.memory_stats()\nscripts/gdnc_b1f3_core.py:42:    tc.reset_memory_high()\nscripts/gdnc_b1f3_core.py:48:    tc.reset_memory_high()\nscripts/gdnc_b1f3_core.py:58:def memory_check(row,shape,L):\nscripts/apa_spd1_bench.py:315:                        base = torch.cuda.memory_allocated(); torch.cuda.reset_peak_memory_stats()\nscripts/apa_sp3_a4_torch.py:162:        t.cuda.reset_peak_memory_stats()\nscripts/gdnc_m0_layer.py:172:        tc.reset_memory_high()\nscripts/gdnc_m0_layer.py:207:    tc.reset_memory_high()\nscripts/gdnc_m0_gpu_step.py:34:    tc.reset_memory_high()\nscripts/gdnc_m0_gpu_step.py:40:    tc.reset_memory_high()\nscripts/gdnc_m0_gpu_step.py:55:    first = None if HOST else tc.memory_stats()\nscripts/gdnc_b1f3_gpu_verdict.py:16:from gdnc_b1f3_core import memory_check,limits,exact\nscripts/gdnc_b1f3_gpu_verdict.py:90:            require(memory_check(row,SHAPES[i],n),\"memory \"+key(c))\nscripts/gdnc_b1f2_gpu_verdict.py:16:from gdnc_b1f2_core import memory_check,limits,exact\nscripts/gdnc_b1f2_gpu_verdict.py:90:            require(memory_check(row,SHAPES[i],n),\"memory \"+key(c))\ntensor_cuda/src/kernels.cu:250:static void memory_check(cudaError_t status, const char* fn, const char* call) {\ntensor_cuda/src/kernels.cu:256:  memory_check(cudaDeviceSynchronize(), fn, \"cudaDeviceSynchronize\");\ntensor_cuda/src/kernels.cu:259:  memory_check(cudaGetDevice(&device), fn, \"cudaGetDevice\");\ntensor_cuda/src/kernels.cu:260:  memory_check(cudaDeviceGetDefaultMemPool(&pool, device), fn, \"cudaDeviceGetDefaultMemPool\");\ntensor_cuda/src/kernels.cu:264:MemoryStats memory_stats() {\ntensor_cuda/src/kernels.cu:267:  memory_check(cudaMemGetInfo(&s.device_free, &s.device_total), __func__, \"cudaMemGetInfo\");\ntensor_cuda/src/kernels.cu:269:    memory_check(cudaMemPoolGetAttribute(pool, attr, &value), \"memory_stats\", \"cudaMemPoolGetAttribute\");\ntensor_cuda/src/kernels.cu:278:void reset_memory_high() {\ntensor_cuda/src/kernels.cu:282:    memory_check(cudaMemPoolSetAttribute(pool, attr, &zero), __func__, \"cudaMemPoolSetAttribute\");\nscripts/gdnc_m0_core.py:19:    s = tc.memory_stats()\nscripts/gdnc_m0_core.py:57:    tc.reset_memory_high()\nscripts/gdnc_b1f3_gpu_line.py:45:                            (\"gated_delta_step\",\"dnpf1_prefill\",\"dnpf1f3_refusals\",\"gdnc_m0_memory_stats\")]\nscripts/gdnc_b1_gpu_verdict.py:16:from gdnc_b1_core import memory_check,limits,exact\nscripts/gdnc_b1_gpu_verdict.py:79:            require(memory_check(row,SHAPES[i],n),\"memory \"+key(c))\nscripts/gdnc_t1_step.py:281:    tc.reset_memory_high()\nscripts/gdnc_t1_step.py:285:            tc.reset_memory_high()\nscripts/gdnc_t1_job.py:58:            row[\"failure_reading\"] = tc.memory_stats()\n",
+   "stderr": "",
+   "hits": 57
+  },
+  {
+   "command": [
+    "rg",
+    "-n",
+    "memory_check",
+    "tensor_cuda/src/kernels.cu",
+    "--word-regexp"
+   ],
+   "rc": 0,
+   "stdout": "250:static void memory_check(cudaError_t status, const char* fn, const char* call) {\n256:  memory_check(cudaDeviceSynchronize(), fn, \"cudaDeviceSynchronize\");\n259:  memory_check(cudaGetDevice(&device), fn, \"cudaGetDevice\");\n260:  memory_check(cudaDeviceGetDefaultMemPool(&pool, device), fn, \"cudaDeviceGetDefaultMemPool\");\n267:  memory_check(cudaMemGetInfo(&s.device_free, &s.device_total), __func__, \"cudaMemGetInfo\");\n269:    memory_check(cudaMemPoolGetAttribute(pool, attr, &value), \"memory_stats\", \"cudaMemPoolGetAttribute\");\n282:    memory_check(cudaMemPoolSetAttribute(pool, attr, &zero), __func__, \"cudaMemPoolSetAttribute\");\n",
+   "stderr": "",
+   "hits": 7
+  }
+ ],
+ "message_readers": [
+  "tensor_cuda/tests/test_gdnc_m0_memory_stats.py:9:@pytest.mark.parametrize(\"name\", [\"memory_stats\", \"reset_memory_high\"])",
+  "tensor_cuda/tests/test_gdnc_m0_memory_stats.py:20:        before = tc.memory_stats()",
+  "tensor_cuda/tests/test_gdnc_m0_memory_stats.py:21:        if name == \"reset_memory_high\":",
+  "tensor_cuda/tests/test_gdnc_m0_memory_stats.py:23:        after = tc.memory_stats()"
+ ],
+ "E3": {
+  "module_sha256": "93e3d27ce7b792fc75e535b1b32ac43868d534ae7e83e8df9b16fd81a5da6d9f",
+  "source": "/mnt/ForgeRealm/Project-Tensor/Fork/engine_keep/gdnc_b1f3_E3_93e3d27c/source"
+ }
+}

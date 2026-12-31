@@ -1,0 +1,317 @@
+--- scripts/gdnc_b1f3_build.py	2026-12-31 06:12:54.033169191 -0500
++++ scripts/gdnc_m0f3_build.py	2026-12-31 10:47:01.817185073 -0500
+@@ -1,6 +1,6 @@
+ """Build isolated ENG-GDNC modules and verify their source and binary pins."""
+ # Project-Tensor ENG9-B (2026), archive overlays and offline CMake. FIPS 180-4
+-# (2015), SHA-256. External source unverified — lead to check. Local four-arm pins.
++# (2015), SHA-256. External source unverified — lead to check. Local two-arm pins.
+ import datetime
+ import hashlib
+ import json
+@@ -12,16 +12,19 @@
+ import time
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-ART = ROOT / "artifacts/gdnc_b1_f3"
++ART = ROOT / "artifacts/gdnc_m0_f3"
+ TMP = Path(os.environ["TMPDIR"])
+ FLOORS = {"/": 40, "/mnt/ForgeRealm": 50}
+-BASE = "8a1bc85fe0e91217160148cbccb2f996830ff3ac"
++BASE = "ccad5ba46c9497bc73e838e695f1ec6a663418ef"
++E3_COMMIT = "087d9e131c800304a3a35884f318a4c4d3481f01"
++KEEP = Path("/mnt/ForgeRealm/Project-Tensor/Fork/engine_keep/gdnc_b1f3_E3_93e3d27c/source")
++E3_SHA = "93e3d27ce7b792fc75e535b1b32ac43868d534ae7e83e8df9b16fd81a5da6d9f"
++MARK = "GDNC_M0F3_MUTANT_LINE memory_check"
+ NVCC = "/usr/local/cuda-12.6/bin/nvcc"
+ PYBIND = "/mnt/ForgeRealm/Project-Tensor/tensor_cuda/build/_deps/pybind11-src"
+ TREES = ("tensor_cuda/src", "tensor_cuda/include", "tensor_cuda/tensor_cuda")
+-PRODUCT = ("tensor_cuda/src/kernels.cu", "tensor_cuda/include/tc/core.h",
+-           "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py")
+-ARMS = {"B": "", "E3": "", "E3_64": "-DGDNC_CHUNK=64", "M3": "-DGDNC_MUTANTS"}
++PRODUCT = ("tensor_cuda/src/kernels.cu",)
++ARMS = ("E4", "MU")
+ 
+ 
+ def sha(path):
+@@ -56,8 +59,8 @@
+ 
+ 
+ def new_files():
+-    patterns = ("tensor_cuda/tests/test_gdnc_b1f3_*.py",
+-                "scripts/gdnc_b1f3_*.py")
++    patterns = ("tensor_cuda/tests/test_gdnc_m0f3_*.py",
++                "scripts/gdnc_m0f3_*.py")
+     return sorted(os.path.relpath(p, ROOT) for pat in patterns for p in ROOT.glob(pat))
+ 
+ 
+@@ -90,47 +93,61 @@
+             if p.is_file() and p.suffix not in (".so", ".pyc") and "__pycache__" not in p.parts}
+ 
+ 
+-def check(arm, src=None, art=ART, changed=None):
++def check(arm, src=None):
++    art = ROOT / "artifacts/gdnc_b1_f3" if arm == "E3" else ART
+     data = json.loads((art / f"BUILD_{arm}.json").read_text())
+-    if data["arm"] != arm or data["verdict"] != "PASS" or data["base"] != BASE:
++    if data["arm"] != arm or data["verdict"] != "PASS" or (data["base"] != BASE if arm != "E3" else data["module_sha256"] != E3_SHA):
+         raise ValueError(f"invalid build receipt {arm}")
++    if arm == "E3":
++        data["source"], data["module"] = str(KEEP), str(KEEP / data["module_rel"])
+     source = Path(data["source"]) if src is None else Path(src)
+     module = source / data["module_rel"]
+     if sha(module) != data["module_sha256"]:
+         raise ValueError(f"L103 module SHA-256 mismatch {arm} {module}")
+-    if tree_map(source) != dict(data["tree_sha256"], **(changed or {})):
++    if tree_map(source) != data["tree_sha256"]:
+         raise ValueError(f"L103 source mismatch {arm} {source}")
+     return data
+ 
+ 
++def revert(src):
++    path = src / PRODUCT[0]
++    old = subprocess.check_output(["git", "--no-optional-locks", "show", f"{BASE}:{PRODUCT[0]}"], cwd=ROOT, text=True)
++    anchor = "  if (status != cudaSuccess)\n    throw std::runtime_error(std::string(fn)"
++    if old.count(anchor) != 1:
++        raise ValueError("mutant anchor")
++    marked = anchor.replace(")\n    throw", f') {{\n    std::fprintf(stderr, "{MARK}\\n");\n    throw')
++    text = old.replace(anchor, marked)
++    head, tail = text.split(marked, 1)
++    line, rest = tail.split("\n", 1)
++    path.write_text(head + marked + line + "\n  }\n" + rest)
++    diff = subprocess.run(["diff", "-u", str(ROOT / PRODUCT[0]), str(path)], capture_output=True, text=True).stdout
++    return dict(kind="R1 and R2 reverted to BASE, marker added to memory_check", marker=MARK, sha256=sha(path),
++                diff_from_tip=[s for s in diff.splitlines() if s[:1] in "+-" and s[:3] not in ("+++", "---")])
++
++
+ def build(arm, attempt=""):
+     if os.environ.get("CUDA_VISIBLE_DEVICES") != "99" or os.environ.get("TMPDIR") != str(TMP):
+         raise SystemExit("invalid CPU environment")
+-    if arm == "B": raise ValueError("read only")
+-    flag = ARMS[arm]
+-    name = f"gdnc_b1f3_{arm}{attempt}"
++    if arm not in ARMS: raise ValueError(arm)
++    name = f"gdnc_m0f3_{arm}{attempt}"
+     base = TMP / name
+     base.mkdir()
+     src, obj, tmp = base / "source", base / "build", base / "tmp"
+     tmp.mkdir()
+     paths = ["tensor_cuda/CMakeLists.txt", *TREES]
+-    overlay = [] if arm == "B" else [PRODUCT[0], *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
+-    info = archive(src, name, paths, overlay, BASE if arm == "B" else "7a0a0c23bfa872bdc879581eca1b0e0a42b44ce5")
+-    mutations = []
+-    if arm == "M3":
+-        sys.path.insert(0, str(ROOT / "scripts"))
+-        from gdnc_b1f3_mutate import inject
+-        mutations = inject(src)
++    overlay = [PRODUCT[0], *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
++    info = archive(src, name, paths, overlay)
++    mutation = revert(src) if arm == "MU" else None
+     sources = tree_map(src)
+     conf = ["cmake", "-S", str(src / "tensor_cuda"), "-B", str(obj), "-DCMAKE_BUILD_TYPE=Release",
+             "-DCMAKE_CUDA_ARCHITECTURES=89", f"-DCMAKE_CUDA_COMPILER={NVCC}",
+             f"-DFETCHCONTENT_SOURCE_DIR_PYBIND11={PYBIND}", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"]
+-    conf.append("-DCMAKE_CUDA_FLAGS=-Xptxas=-v " + flag)
++    conf.append("-DCMAKE_CUDA_FLAGS=-Xptxas=-v ")
+     commands = [["timeout", "300s", "nice", "-n", "19", *conf],
+                 ["timeout", "3050s", "nice", "-n", "19", "cmake", "--build", str(obj), "-j", "4"]]
+     fl = floors("build " + name)
+-    rec = dict(arm=arm, base=BASE, source=str(src), build_dir=str(obj), archive=info, mutations=mutations,
+-               tree_sha256=sources, cmake_sha256=sha(src / paths[0]), flag=flag, commands=commands,
++    rec = dict(arm=arm, base=BASE, source=str(src), build_dir=str(obj), archive=info, mutation=mutation,
++               tree_sha256=sources, cmake_sha256=sha(src / paths[0]), commands=commands,
+                floors=fl, start=now(), runs=[], verdict="RED")
+     for idx, cmd in enumerate(commands):
+         log = base / ("configure.log" if idx == 0 else "build.log")
+@@ -147,10 +164,6 @@
+                    sources_unchanged=sources == tree_map(src))
+         if rec["sources_unchanged"]:
+             rec["verdict"] = "PASS"
+-    import re
+-    lines = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("ptxas") or "spill stores" in line]
+-    (ART / (name + "_ptxas.txt")).write_text("\n".join(lines) + "\n")
+-    rec["resources"] = [lines[i:i+3] for i,l in enumerate(lines) if "Function properties for" in l and "gdnc" in l]
+     rec["end"] = now()
+     out = ART / (f"BUILD_{arm}.json" if rec["verdict"] == "PASS" else name + "_failure.json")
+     save(out, rec)
+--- scripts/gdnc_b1f3_suite.py	2026-12-31 06:26:44.772040797 -0500
++++ scripts/gdnc_m0f3_suite.py	2026-12-31 10:51:23.862486769 -0500
+@@ -11,24 +11,33 @@
+ import xml.etree.ElementTree as ET
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_b1f3_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
++from gdnc_m0f3_build import ART, BASE, E3_COMMIT, E3_SHA, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, new_files, now, save, sha
+ 
+-REG = ART / "EXPECTED_CHANGES.json"
++SLOT = "tensor_cuda/tests/test_gdnc_m0f3_slot.py"
++M0 = "tensor_cuda/tests/test_gdnc_m0_memory_stats.py"
+ 
+ 
+ def read(path):
+     return json.loads(Path(path).read_text())
+ 
+ 
++def arm_of(name):
++    return dict(E3="E3", E4="E4", E4g="E4", MU="MU")[name]
++
++
+ def export(name):
+-    arm = ("B" if name.startswith("B") else "E3")
++    arm = arm_of(name)
+     build = check(arm)
+     dst = TMP / ("suite_" + name)
+-    prior = read(ROOT / "artifacts/eng9m1/suite/TREE_P.json")
+-    paths = ["tensor_cuda", "tests", "scripts", "tc_signal", "pyproject.toml", "tensor_gpu_v2",
+-             *prior["artifact_dirs"], "artifacts/carry_s0", "artifacts/apa_sp4g", "artifacts/bp_kernel_3", "orders"]
+-    additions = [*read(REG)["changed"], *read(REG)["new_files"]] if arm == "E3" else []
+-    info = archive(dst, dst.name, paths, additions, build["archive"]["base"])
++    paths = ["tensor_cuda"]
++    if name in ("E3", "E4"):
++        prior = read(ROOT / "artifacts/eng9m1/suite/TREE_P.json")
++        paths += ["tests", "scripts", "tc_signal", "pyproject.toml", "tensor_gpu_v2",
++                  *prior["artifact_dirs"], "artifacts/carry_s0", "artifacts/apa_sp4g", "artifacts/bp_kernel_3", "orders"]
++    additions = [] if arm == "E3" else [*PRODUCT, *(p for p in new_files() if len(paths) > 1 or p.startswith("tensor_cuda/"))]
++    info = archive(dst, dst.name, paths, additions, E3_COMMIT if arm == "E3" else BASE)
++    if arm == "MU":
++        shutil.copyfile(Path(build["source"]) / PRODUCT[0], dst / PRODUCT[0])
+     shutil.copyfile(build["module"], dst / build["module_rel"])
+     check(arm, dst)
+     info.update(module_sha256=build["module_sha256"], arm=arm, source_matches_build=True)
+@@ -39,9 +48,9 @@
+ def checked_tree(name):
+     info = read(ART / f"TREE_{name}.json")
+     root = Path(info["path"])
+-    check(("B" if name.startswith("B") else "E3"), root)
++    check(arm_of(name), root)
+     for p, pin in info["overlay"].items():
+-        if sha(root / p) != pin["after"] or sha(ROOT / p) != pin["after"]:
++        if p not in PRODUCT and sha(root / p) != pin["after"]:
+             raise ValueError(f"overlay mismatch {root / p}")
+     return root
+ 
+@@ -50,7 +59,7 @@
+     def pytest_collection_finish(self, session):
+         self.items = [item.nodeid for item in session.items]
+         for item in session.items:
+-            item.user_properties.append(("gdnc_b1f3_id", item.nodeid))
++            item.user_properties.append(("gdnc_m0f3_id", item.nodeid))
+ 
+ 
+ def protect(event, args):
+@@ -74,7 +83,7 @@
+     os.environ["PYTHONPATH"] = os.pathsep.join(paths)
+     import tensor_cuda as tc
+     module = Path(tc._C.__file__).resolve()
+-    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(("B" if name.startswith("B") else "E3"))["module_sha256"]:
++    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(arm_of(name))["module_sha256"]:
+         raise ValueError(f"wrong package {module}")
+     import pytest
+     plugin = Reports()
+@@ -85,11 +94,10 @@
+         sys.addaudithook(protect)
+     args.extend(targets)
+     sys.argv = [sys.argv[0]]
+-    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","E3g"):
++    if os.environ.get("GDNC_HOST")=="1" and name == "E4g":
+         if os.environ.get("CUDA_VISIBLE_DEVICES")!="99" or list(Path("/dev").glob("nvidia*")):
+             raise RuntimeError("proof requires absent devices")
+-        save(temp/"dispatch.json",dict(args=args,module_sha256=sha(module),root=str(root)))
+-        return 0
++        args.append("--collect-only")
+     rc = int(pytest.main(args, plugins=[plugin]))
+     save(temp / "collection.json", plugin.items)
+     return rc
+@@ -98,7 +106,7 @@
+ def outcomes(path):
+     result = {}
+     for case in ET.parse(path).iter("testcase"):
+-        prop = case.find("./properties/property[@name='gdnc_b1f3_id']")
++        prop = case.find("./properties/property[@name='gdnc_m0f3_id']")
+         key = prop.get("value") if prop is not None else case.get("classname", "") + "::" + case.get("name")
+         state = next((label for tag, label in (("error","error"), ("failure","failed"), ("skipped","skipped"))
+                       if case.find(tag) is not None), "passed")
+@@ -108,14 +116,14 @@
+     return result
+ 
+ 
+-def run(name, folder, targets, gpu=False):
++def run(name, folder, targets, gpu=False, extra=None):
+     folder.mkdir(parents=True)
+     if not gpu and os.environ.get("CUDA_VISIBLE_DEVICES") != "99":
+         raise ValueError("invalid CPU visibility")
+     fl = floors("pytest " + name, folder)
+     log = folder / "pytest.log"
+-    env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+-    cmd = ["timeout", "110s" if gpu else "1550s", "nice", "-n", "0" if gpu else "19",
++    env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", **(extra or {}))
++    cmd = ["timeout", f"{gpu}s" if gpu else "1550s", "nice", "-n", "19",
+            "python3", "-B", "-P", str(Path(__file__).resolve()), "worker", name, str(folder), *targets]
+     load, start = os.getloadavg(), now()
+     with log.open("x") as stream:
+@@ -135,7 +143,7 @@
+ 
+ def comparisons(left, right, folder, null=False, gpu=False):
+     b, e = left["outcomes"], right["outcomes"]
+-    new = [] if null else read(REG)["new_tests"]
++    new = [] if null else [SLOT]
+     extra = sorted(set(e) - set(b))
+     unexpected = [k for k in extra if k.split("::")[0] not in new]
+     diffs = {k: [b[k], e.get(k)] for k in b if b[k] != e.get(k)}
+@@ -157,21 +165,45 @@
+                 differences=diffs, retries=retries, unresolved=remaining, verdict="PASS" if ok else "RED")
+ 
+ 
++def rows(name, folder):
++    records = folder.with_name(folder.name + "_rows")
++    records.mkdir(parents=True)
++    row = run(name, folder, [M0, SLOT], extra=dict(GDNC_M0F3_ROW_DIR=str(records)))
++    row["rows"] = {p.stem: read(p) for p in sorted(records.glob("*.json"))}
++    return row
++
++
+ def cpu(name):
++    folder = TMP / "pytest" / name
+     if name == "T1":
+-        row = run("E3t", TMP / "pytest" / "T1", read(REG)["new_tests"])
+-        row["verdict"] = "PASS" if row["complete"] and row["pytest_exit"]==0 and set(row["outcomes"].values())=={"passed"} else "RED"
++        row = rows("E4g", folder)
++        skipped = [k for k, v in row["outcomes"].items() if v != "passed"]
++        row["verdict"] = "PASS" if (row["complete"] and row["pytest_exit"] == 0 and len(row["rows"]) == 15
++                                    and skipped == [SLOT + "::test_pool_counters_follow_an_allocation"]) else "RED"
+         save(ART / "T1.json", row)
+-        return int(row["verdict"] != "PASS")
+-    row = run(name, TMP / "pytest" / name, ["tensor_cuda/tests", "tests"])
+-    save(ART / f"S1_{name}.json", row)
+-    if not row["complete"]:
+-        return 1
+-    if name == "E3":
+-        result = comparisons(read(ART / "S1_B.json"), row, TMP / "pytest" / name)
+-        save(ART / "S1.json", result)
+-        print(result["verdict"], len(result["unresolved"]), flush=True)
+-        return int(result["verdict"] != "PASS")
++    elif name == "M":
++        row = rows("MU", folder)
++        want = {k for k in row["outcomes"] if "::test_failed_call_leaves_a_clean_slot[" in k}
++        failed = {k for k, v in row["outcomes"].items() if v == "failed"}
++        hit = {k: r for k, r in row["rows"].items() if not k.endswith("-none-0")}
++        row["rows_marked"] = sum(set(r["markers"]) == {check("MU")["mutation"]["marker"]} for r in hit.values())
++        row["rows_with_stale_slot"] = sum(r["call"]["slot"] == 1 for r in hit.values())
++        row["rows_with_later_failure"] = sum(r["after"]["outcome"] != "ok" for r in hit.values())
++        row["killed"] = sorted(failed)
++        row["mutation"] = check("MU")["mutation"]
++        row["module_sha256"] = check("MU")["module_sha256"]
++        ok = row["complete"] and failed == want and len(hit) == len(want) == row["rows_marked"] == row["rows_with_stale_slot"] == 13
++        row["verdict"] = "PASS" if ok else "RED"
++        save(ART / "MUTANT.json", row)
++    else:
++        row = run(name, folder, ["tensor_cuda/tests", "tests"])
++        save(ART / f"S1_{name}.json", row)
++        row["verdict"] = "PASS" if row["complete"] else "RED"
++        if name == "E4" and row["complete"]:
++            row = comparisons(read(ART / "S1_E3.json"), row, folder)
++            save(ART / "S1.json", row)
++    print(name, row["verdict"], flush=True)
++    return int(row["verdict"] != "PASS")
+ 
+ 
+ if __name__ == "__main__":
