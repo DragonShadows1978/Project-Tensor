@@ -39,9 +39,9 @@ def definition(name):
            "PYTHONDONTWRITEBYTECODE=1","GRM_PREFILL_OP=on","PYTHONPATH="+str(Path(module["path"]).parents[1]),
            "GRM_MEASURE_ENGINE="+module["path"]+":"+E3]
     argv = ["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_t1-"+name,
-            "--","timeout",str(minimum-10)+"s","nice","-n","19",*env,"python3","-B","-P",str(JOB),name,str(GPU/name)]
+            "--","timeout",str(minimum-10)+"s","nice","-n","0",*env,"python3","-B","-P",str(JOB),name,str(GPU/name)]
     def command(seconds,script,action):
-        return shlex.join(["timeout",str(seconds)+"s","nice","-n","19","env",f"TMPDIR={TMP}",
+        return shlex.join(["timeout",str(seconds)+"s","nice","-n","0","env",f"TMPDIR={TMP}",
                            "python3","-B","-P",str(script),action,name])
     return dict(plan=plan,min=minimum,max=600,margin=120,timeout=minimum-10,estimate=budget,
                 argv=argv,command=shlex.join(argv),lead=command(1650,SCRIPT,"run"),verdict=command(90,VERDICT,"check"))
