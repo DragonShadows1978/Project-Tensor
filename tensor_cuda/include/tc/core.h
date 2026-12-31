@@ -525,6 +525,10 @@ std::pair<NDArray, NDArray> gated_delta_prefill(
     const NDArray& a, const NDArray& b, const NDArray& A_neg,
     const NDArray& dt_bias, const NDArray& state);
 
+std::vector<NDArray> gated_delta_chunked(const std::vector<NDArray>& inputs, bool save);
+std::vector<NDArray> gated_delta_chunked_backward(const std::vector<NDArray>& inputs,
+                                                 const NDArray& bank, const NDArray& dy);
+
 // Fused sparse APA-Quant attention. q,k,kq,v: (B,H,L,D)/(B,H,S,D). For each
 // query row, the refine threshold is built from the quantized (bulk) scores;
 // the full-precision dot is computed ONLY for keys whose |bulk| >= threshold
@@ -754,5 +758,11 @@ class DeferredStorageCheck {
 // driver. Live tensors are unaffected. Call under memory pressure or to measure
 // true steady-state usage.
 void empty_cache();
+struct MemoryStats {
+  size_t device_free, device_total;
+  uint64_t pool_used_current, pool_used_high, pool_reserved_current, pool_reserved_high;
+};
+MemoryStats memory_stats();
+void reset_memory_high();
 
 }  // namespace tc

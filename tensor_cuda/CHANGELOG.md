@@ -715,3 +715,71 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - GPU (lead runs on module `fc0970e9`): bit for bit equal to chained steps (P13, G1, G5 at batch 3 and 10), step
   equal to production's build, refusals and messages (G3, G4); 4B layer at 207 tokens 1.03 ms against 36.3 ms for
   chained steps and 215 ms for the composed loop. In the talk (GRM's port, 4B, 29 turns): first word 1.13 -> 0.24 s.
+
+## 2026-12-30 — ENG-GDNC-D1 and D1-F1 (orders/ENG_GDNC_D1.md, ENG_GDNC_D1_F1.md), commits: e8cb5a803, 83218b06c
+- Tests only: `tests/gdnc_reference.py`, a float64 rule for the gated delta recurrence with its token-by-token oracle
+  and the chunked gated WY form, forward and analytic backward; `tests/test_gdnc_reference.py` checks the chunked
+  form against the oracle and against finite differences. The design is `artifacts/gdnc_d1_f1/DESIGN.md`.
+- Why: the DeltaNet layers of GRM's 0.8B and 4B could not be trained on the engine (a per-token graph keeps every
+  token's state, 87.9 GiB per row at 1,000 tokens on the 0.8B, ARMA-CENSUS1); a chunked training op needed a checked
+  rule first.
+
+## 2026-12-31 — ENG-GDNC-M0 (orders/ENG_GDNC_M0.md, F1, F2), commit: 6305dc4a0
+- New `memory_stats()` -> dict of device free and total bytes and the default pool's used and reserved bytes, current
+  and high; `reset_memory_high()` resets the pool's two high marks. Both synchronize first and raise a `RuntimeError`
+  naming the function and the CUDA call on any error. No allocator or default change.
+- Why: the design's rule was to measure training memory on the card before writing the backward kernel, and the
+  engine could not read high-water marks.
+- Test: `test_gdnc_m0_memory_stats.py` (no-device refusals). Reviewed blind in ENG-GDNC-M0-REV1 (`22d1e9f5f`): readings
+  correct; one blocking finding (the error slot), fixed in ENG-GDNC-M0-F3.
+
+## 2026-12-31 — ENG-GDNC-B1 (orders/ENG_GDNC_B1.md), commit: d47487abb
+- New training op `gated_delta_chunked(q, k, v, a, b, A_neg, dt_bias)` -> `out`: the gated delta recurrence from a
+  zero state in chunks of 128 tokens (64 in a comparison build) in the gated WY form, fp32. Under grad it records one
+  node through `attach_vjp` that saves the seven raw operands and one entry state per chunk, and its analytic backward
+  returns gradients for q, k, v, a and b. A_neg and dt_bias are refused if they require grad. Shapes as
+  `gated_delta_prefill`, with no state operand. Refusals before any launch for dtype, host storage, mixed devices,
+  ranks, extents, L = 0, H not a multiple of Hk, Dk or Dv above 256, B or H above 65,535.
+- Why: GRM's ranked list line 8, tuning on our engine; GRM's trained operands are q, k, v, a and b, every row starting
+  from a zero state (GRM mail 20261230-022929). `gated_delta_step` and `gated_delta_prefill` are unchanged.
+- Test: `test_gdnc_b1_refusals.py`.
+
+## 2026-12-31 — ENG-GDNC-B1-F1 (orders/ENG_GDNC_B1_F1.md), commit: 530e8b440
+- `test_eng8h_host_guard.py`: the source launch-count pin moves from 201 to 216, after an independent census of the
+  15 guarded launches the op adds.
+
+## 2026-12-31 — ENG-GDNC-B1-F2 (orders/ENG_GDNC_B1_F2.md), commit: 1b334cb15
+- Fixes from the blind review ENG-GDNC-B1-REV1 (`fe5821242`). Each in-chunk log-decay is now a sum over the tokens
+  between the pair, accumulated in fp64 from the fp32 gates and rounded once, instead of a difference of one fp32
+  prefix per chunk; after a strongly forgetting token the prefix had rounded later decays away (review rows: output
+  error 1.3e-3 to 3.3e-1, against about 7e-7 for the token recurrence). The frozen check on A_neg and dt_bias runs at
+  the forward only; the backward uses the slots recorded at the forward. The success path calls the device guard's
+  `restore()`. The sigmoid derivative uses `1 / (1 + exp(b))` in place of `1 - beta`.
+- Test: `test_gdnc_b1f2_guard.py` (source check of the restore).
+
+## 2026-12-31 — ENG-GDNC-B1-F3 (orders/ENG_GDNC_B1_F3.md), commit: 087d9e131
+- Fixes from the confirm review ENG-GDNC-B1-REV2 (`bcc2727fa`). The op's scratch is released while the operands'
+  device is current, before the caller's device is restored (with pooling and two GPUs the free could land on the
+  wrong device's stream). The gate adjoint's row-minus-column sums, tail sums, terminal state dot and reverse running
+  sum accumulate in fp64 from fp32 pair terms; in fp32 they left a residue that a strongly forgetting token's large
+  gate factor multiplied (da up to 3.3e-3 against a 2e-3 limit).
+- Reviewed by ENG-GDNC-B1-REV3 (`154971dc1`): 0 blocking, 0 minor, 0 nits. Known limit, written into the design: with
+  near-parallel keys da reaches about 2e-4 of the G1 metric, inside its 2e-3 limit.
+- Test: `test_gdnc_b1f3_scratch.py` (source check of the scope).
+- GPU (lead runs on module `93e3d27c`): 714 accuracy rows at both chunk lengths, strong gates included, worst error
+  0.0038 of the limit for the output and at most 0.0011 for any gradient; retained bytes exactly the entry states plus
+  the output; autograd and the existing ops bit for bit; all eight planted faults caught. One real LoRA rank-16 step
+  with layer replay on GRM's 4-bit packages (ENG-GDNC-T1): the 0.8B at 2,400 tokens 4.9 GB on the card and 2.08 s a
+  step, the 4B 11.6 GB and 7.37 s; every adapter's gradient live.
+
+## 2026-12-31 — ENG-GDNC-M0-F3 (orders/ENG_GDNC_M0_F3.md), commit: e91761d3c
+- `memory_stats()` and `reset_memory_high()` check every CUDA call through `check_cuda_status`, which builds the
+  report, consumes the thread's last-error slot, then throws (ENG8-A R-A2); before, a failed readout call left its error
+  in the slot for the next unrelated engine call to report (review ENG-GDNC-M0-REV1 F01). Messages keep the prefix
+  `<function>: <CUDA call>` and continue `failed: <error name>: <text>`. The counters' citation is the CUDA Programming
+  Guide, section 4.3.4.3 (F02), as NVIDIA publishes it for CUDA 12 and read on 2026-12-31 (M0-REV2B's nit: the code
+  comment names no guide version or year; recorded here instead of a code change).
+- Test: `test_gdnc_m0f3_slot.py`, one stand-in row per CUDA call of the two functions and a device check of the pool
+  counters around 64 MiB allocations. Device code is unchanged from module `93e3d27c` (855 functions, 0 SASS
+  differences); the chunked op is bit for bit equal on E3 and E4 (`f8a1c3821`).
+- Module installed with this promotion: E4, `ef8f53f9`.

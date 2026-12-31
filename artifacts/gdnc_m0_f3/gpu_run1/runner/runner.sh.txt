@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# ENG-GDNC-M0-F3 lead card runner for line G. Usage: runner.sh <start epoch> <end epoch>. Child output to files only.
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_gdnc
+OUT=$LEAD_SCRATCH/m0f3_card
+START=$1; END=$2
+LOCK=$TALK_LOCK
+log() { echo "$(date +%T) $*" >> "$OUT/runner.log"; }
+finish() { log "FINISH $1"; echo "$1" > "$OUT/DONE"
+  m=/mnt/ForgeRealm/SessionMail/.tmp/$(date +%Y%m%d-%H%M%S)_Project-Tensor_m0f3-card-done.md
+  printf 'From: Project-Tensor (lead runner)\nTo: Project-Tensor\nRe: M0-F3 card line finished: %s\n---\nSee %s/runner.log\n' "$1" "$OUT" > "$m"
+  mv "$m" /mnt/ForgeRealm/SessionMail/Project-Tensor/new/; exit 0; }
+cd "$W" || finish "no worktree"
+log "waiting for block start $START (end $END)"
+while [ "$(date +%s)" -lt "$START" ]; do sleep 10; done
+need=180
+while ! flock -n -x "$LOCK" true; do
+  [ $(( $(date +%s) + need )) -gt "$END" ] && finish "STOP: talk lock held and block too short"
+  log "G: talk lock held, waiting"; sleep 15
+done
+[ $(( $(date +%s) + need )) -gt "$END" ] && finish "STOP: block too short"
+lead=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_m0_f3/GPU_LINE.json'))['lead'])")
+verdict=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_m0_f3/GPU_LINE.json'))['verdict'])")
+log "G start (load $(cut -d' ' -f1 /proc/loadavg)): $lead"
+systemd-run --user --scope --unit="tensor-gdnc-m0f3-G" -q -p MemoryMax=8G -p OOMPolicy=continue bash -c "$lead" > "$OUT/G.lead.log" 2>&1 < /dev/null
+rc=$?; log "G lead rc=$rc"
+bash -c "$verdict" > "$OUT/G.verdict.log" 2>&1 < /dev/null; log "G verdict rc=$?"
+finish "line run"

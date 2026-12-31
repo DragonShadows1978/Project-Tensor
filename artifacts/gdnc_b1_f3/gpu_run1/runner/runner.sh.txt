@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# ENG-GDNC-B1-F3 lead card runner. Usage: runner.sh <start epoch> <end epoch>. Child output to files only.
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_gdnc
+OUT=$LEAD_SCRATCH/b1f3_card
+START=$1; END=$2
+LOCK=$TALK_LOCK
+export TMPDIR=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tmp_gdnc_b1f3
+log() { echo "$(date +%T) $*" >> "$OUT/runner.log"; }
+finish() { log "FINISH $1"; echo "$1" > "$OUT/DONE"
+  m=/mnt/ForgeRealm/SessionMail/.tmp/$(date +%Y%m%d-%H%M%S)_Project-Tensor_b1f3-card-done.md
+  printf 'From: Project-Tensor (lead runner)\nTo: Project-Tensor\nRe: B1-F3 card runner finished: %s\n---\nSee %s/runner.log\n' "$1" "$OUT" > "$m"
+  mv "$m" /mnt/ForgeRealm/SessionMail/Project-Tensor/new/; exit 0; }
+cd "$W" || finish "no worktree"
+log "waiting for block start $START (end $END)"
+while [ "$(date +%s)" -lt "$START" ]; do sleep 10; done
+declare -A NEED=([G12_128]=300 [G12_64]=240 [G7]=180 [G4]=180 [G3]=180 [S2]=180 [M]=180 [P5]=480)
+declare -A VRC=()
+for L in G12_128 G12_64 G7 G4 G3 S2 M P5; do
+  if [ "$L" = M ] && { [ "${VRC[G12_128]:-1}" -ne 0 ] || [ "${VRC[G12_64]:-1}" -ne 0 ]; }; then
+    log "M skipped: a G12 verdict was not rc 0"; continue; fi
+  while ! flock -n -x "$LOCK" true; do
+    [ $(( $(date +%s) + ${NEED[$L]} )) -gt "$END" ] && finish "STOP before $L: talk lock held and block too short"
+    log "$L: talk lock held, waiting"; sleep 15
+  done
+  [ $(( $(date +%s) + ${NEED[$L]} )) -gt "$END" ] && finish "STOP before $L: block too short"
+  lead=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_b1_f3/GPU_LINES.json'))['lines']['$L']['lead'])")
+  verdict=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_b1_f3/GPU_LINES.json'))['lines']['$L']['verdict'])")
+  log "$L start (load $(cut -d' ' -f1 /proc/loadavg)): $lead"
+  systemd-run --user --scope --unit="tensor-gdnc-b1f3-$L" -q -p MemoryMax=8G -p OOMPolicy=continue bash -c "$lead" > "$OUT/$L.lead.log" 2>&1 < /dev/null
+  rc=$?; log "$L lead rc=$rc"
+  bash -c "$verdict" > "$OUT/$L.verdict.log" 2>&1 < /dev/null; VRC[$L]=$?; log "$L verdict rc=${VRC[$L]}"
+done
+after=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_b1_f3/GPU_LINES.json'))['after_all'])")
+bash -c "$after" > "$OUT/after_all.log" 2>&1 < /dev/null; log "after_all rc=$?"
+finish "all lines run"

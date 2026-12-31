@@ -1210,6 +1210,21 @@ def gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state):
     return _C.gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state)
 
 
+def gated_delta_chunked(q, k, v, a, b, A_neg, dt_bias):
+    """Compute zero-state fp32 Gated DeltaNet readouts with a chunked VJP."""
+    inputs = (q, k, v, a, b, A_neg, dt_bias)
+    save = is_grad_enabled() and any(x.requires_grad for x in inputs[:5])
+    out, bank = _C._gated_delta_chunked(inputs, save)
+    if not save:
+        return out
+
+    def vjp(dy, active):
+        grads = _C._gated_delta_chunked_backward(inputs, bank, dy)
+        return tuple(g if flag else None for g, flag in zip(grads, active)) + (None, None, None)
+
+    return attach_vjp(out, inputs + (bank,), vjp, name="gated_delta_chunked")
+
+
 def apa_selective_attention(q, k, kq, v, scale, zthr, is_causal=False):
     """Fused sparse selective APA attention: full-precision dot only on the keys
     the bulk/quantized pass selects (|bulk| >= mean+zthr*std), rest stay quantized.
@@ -1527,6 +1542,16 @@ def empty_cache():
     _C.empty_cache()
 
 
+def memory_stats():
+    """Synchronize and return device and default pool counters in bytes."""
+    return _C.memory_stats()
+
+
+def reset_memory_high():
+    """Synchronize and reset the default pool high-water marks to current bytes."""
+    _C.reset_memory_high()
+
+
 def set_alloc_pooling(enabled):
     """Enable the stream-ordered transients pool. Call AFTER model/weight
     loading: allocations made while disabled use raw cudaMalloc (persistents
@@ -1570,7 +1595,7 @@ __all__ = [
     "export_rope_rows", "export_row_pair", "export_row_pairs",
     "swap_row_pairs_with_rope", "evict_row_pairs",
     "arena_row_pair_transaction", "causal_softmax", "causal_pv", "fused_sdpa_noncausal", "apa_int4_sdpa_noncausal", "apa_refine_stats", "mse_loss", "cross_entropy", "where", "cat", "stack", "embedding",
-    "synchronize", "empty_cache", "set_alloc_pooling", "no_grad", "is_grad_enabled", "nn", "optim", "functional",
+    "synchronize", "empty_cache", "memory_stats", "reset_memory_high", "set_alloc_pooling", "no_grad", "is_grad_enabled", "nn", "optim", "functional",
     "quant", "quantization", "apa_quant_attention", "save_checkpoint", "load_checkpoint",
     "weight_tie", "checkpoint", "einsum", "int4_linear", "int4_linear_fused",
     "w8a16_matmul",
@@ -1578,6 +1603,7 @@ __all__ = [
     "mxfp4_linear", "mxfp4_linear_expert",
     "gated_delta_step",
     "gated_delta_prefill",
+    "gated_delta_chunked",
     "int4_dequant", "intn_dequant", "apa_selective_attention",
     "apa_selective_attention_int4", "apa_int4_workspace", "ApaInt4Workspace",
     "apa_selective_attention_int4", "apa_gemm_selective_attention",

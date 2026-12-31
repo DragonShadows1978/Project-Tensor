@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# ENG-GDNC-T1 lead card runner. Usage: runner.sh <start epoch> <end epoch>. Child output to files only.
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_gdnc
+OUT=$LEAD_SCRATCH/t1_card
+START=$1; END=$2
+LOCK=$TALK_LOCK
+export TMPDIR=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tmp_gdnc_t1
+log() { echo "$(date +%T) $*" >> "$OUT/runner.log"; }
+finish() { log "FINISH $1"; echo "$1" > "$OUT/DONE"
+  m=/mnt/ForgeRealm/SessionMail/.tmp/$(date +%Y%m%d-%H%M%S)_Project-Tensor_t1-card-done.md
+  printf 'From: Project-Tensor (lead runner)\nTo: Project-Tensor\nRe: T1 card runner finished: %s\n---\nSee %s/runner.log\n' "$1" "$OUT" > "$m"
+  mv "$m" /mnt/ForgeRealm/SessionMail/Project-Tensor/new/; exit 0; }
+cd "$W" || finish "no worktree"
+log "waiting for block start $START (end $END)"
+while [ "$(date +%s)" -lt "$START" ]; do sleep 10; done
+for L in T1_4_2400 T1_4_1601 T1_4_1000 T1_4_386 T1_08_2400 T1_08_1601 T1_08_1000 T1_08_386 T0; do
+  min=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_t1/GPU_LINES.json'))['lines']['$L']['min'])")
+  need=$(( min + 360 )); [ "$L" = T0 ] && need=$(( min + 60 ))
+  while ! flock -n -x "$LOCK" true; do
+    [ $(( $(date +%s) + need )) -gt "$END" ] && finish "STOP before $L: talk lock held and block too short"
+    log "$L: talk lock held, waiting"; sleep 15
+  done
+  [ $(( $(date +%s) + need )) -gt "$END" ] && finish "STOP before $L: block too short"
+  lead=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_t1/GPU_LINES.json'))['lines']['$L']['lead'])")
+  verdict=$(python3 -c "import json;print(json.load(open('artifacts/gdnc_t1/GPU_LINES.json'))['lines']['$L']['verdict'])")
+  log "$L start (load $(cut -d' ' -f1 /proc/loadavg)): $lead"
+  systemd-run --user --scope --unit="tensor-gdnc-t1-$L" -q -p MemoryMax=8G -p OOMPolicy=continue bash -c "$lead" > "$OUT/$L.lead.log" 2>&1 < /dev/null
+  rc=$?; log "$L lead rc=$rc"
+  bash -c "$verdict" > "$OUT/$L.verdict.log" 2>&1 < /dev/null; log "$L verdict rc=$?"
+done
+finish "all lines run"

@@ -1,0 +1,3 @@
+# Diagnostic correction before lead execution
+
+The first seal and its results are retained in first_stage. The order, EXPECTED_CHANGES, gate definitions, device argv, inputs and budgets remain unchanged. This revision removes an unsupported missing-padding annotation from low-retention reconciliation. It also splits the a3 request into live output and state bytes and the peak request including both states and the five slices, based on kernels.cu:9883-9886 and the per-chunk call. The a4 high difference is reported separately from the actual change in current usage. The stage, fixtures, mutants, dry runs and CPU preparations are repeated against the revised script hashes.

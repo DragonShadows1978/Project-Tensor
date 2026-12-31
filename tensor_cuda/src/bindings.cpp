@@ -2422,6 +2422,25 @@ PYBIND11_MODULE(_tensor_cuda, m) {
                           Tensor::make(r.second, false));
   }, py::arg("q"), py::arg("k"), py::arg("v"), py::arg("a"), py::arg("b"),
      py::arg("A_neg"), py::arg("dt_bias"), py::arg("state"));
+  auto gdnc_inputs = [](const std::vector<Tensor>& inputs, bool forward) {
+    if (inputs.size()!=7 || (forward && (inputs[5].requires_grad() || inputs[6].requires_grad())))
+      throw std::runtime_error("gated_delta_chunked: expected seven inputs with frozen A_neg and dt_bias");
+    std::vector<NDArray> raw;
+    for (auto& x : inputs) raw.push_back(x.data());
+    return raw;
+  };
+  m.def("_gated_delta_chunked", [gdnc_inputs](const std::vector<Tensor>& inputs, bool save) {
+    auto r = tc::gated_delta_chunked(gdnc_inputs(inputs, true), save);
+    return py::make_tuple(Tensor::make(r[0], false),
+                          save ? py::cast(Tensor::make(r[1], false)) : py::none());
+  });
+  m.def("_gated_delta_chunked_backward", [gdnc_inputs](const std::vector<Tensor>& inputs,
+                                                        Tensor& bank, Tensor& dy) {
+    auto r = tc::gated_delta_chunked_backward(gdnc_inputs(inputs, false), bank.data(), dy.data());
+    py::tuple result(r.size());
+    for (size_t i = 0; i < r.size(); ++i) result[i] = py::cast(Tensor::make(r[i], false));
+    return result;
+  });
   m.def("int4_dequant", [](Tensor& packed, Tensor& scales, Tensor& zeros,
                            int group_size, const std::string& out_dtype) {
     return Tensor::make(
@@ -3032,6 +3051,18 @@ waiting, for every graph.)doc");
                                                                                                 nullptr, nullptr)));
   m.attr("_DLPACK_SHUTDOWN_DIAG_DEFAULT_S") = kDlpackShutdownDiagDefaultS;
   m.def("empty_cache", &empty_cache);
+  m.def("memory_stats", [] {
+    auto s = memory_stats();
+    py::dict result;
+    result["device_free"] = s.device_free;
+    result["device_total"] = s.device_total;
+    result["pool_used_current"] = s.pool_used_current;
+    result["pool_used_high"] = s.pool_used_high;
+    result["pool_reserved_current"] = s.pool_reserved_current;
+    result["pool_reserved_high"] = s.pool_reserved_high;
+    return result;
+  });
+  m.def("reset_memory_high", &reset_memory_high);
   m.def("set_alloc_pooling", &set_alloc_pooling);
 }
 
