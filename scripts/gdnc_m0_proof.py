@@ -36,7 +36,7 @@ def validate(name,spec,result):
 
 # ENG-GDNC-M0 (2026) L79 rehearsal. F1 times then replays sealed argv. Unverified — lead to check.
 def proof():
-    folder = TMP / "f1" / ("timing" if TIMING else "lease")
+    folder = TMP / "f2" / ("timing" if TIMING else "lease")
     folder.mkdir()
     env = dict(os.environ,GDNC_M0_HOST="1",GDNC_M0_PROOF=str(folder),OPENBLAS_NUM_THREADS="1")
     if env["CUDA_VISIBLE_DEVICES"]!="99" or list(Path("/dev").glob("nvidia*")):
@@ -73,7 +73,7 @@ def proof():
                            verdict="PASS" if prepared else "RED")
         print(name,job.returncode,round(elapsed,3),peak,minimum,flush=True)
         if not prepared:
-            print(result.get("error","missing result"))
+            print("RED", name, "see scratch receipt", path)
     if TIMING:
         regenerate(PROOF,dict(method="CPU-only timing pass before sealing, 480 s provisional minimum. Triple complete wall time including E import, CPU tensors, lean host views and S2 to dispatch, add 15 s per 0.8B or 35 s per 4B. Round up to 30 s with 120 s floor. RSS bound sums parent and largest serial child. Sealed replay in LEASE_SIDE.json. No device timing.",
                               manifest_sha256=sha(MANIFEST),timing_jobs=lease,lines=rows))

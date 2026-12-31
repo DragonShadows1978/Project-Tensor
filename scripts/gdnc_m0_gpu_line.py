@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gdnc_m0_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
 from gdnc_m0_suite import REG, checked_tree, read
 
-DRIVER = TMP / "f1" / "driver"
+DRIVER = TMP / "f2" / "driver"
 TIMING = os.environ.get("GDNC_M0_TIMING") == "1"
 if TIMING and (os.environ.get("GDNC_M0_HOST") != "1" or os.environ.get("CUDA_VISIBLE_DEVICES") != "99"):
     raise ValueError("CPU timing only")
