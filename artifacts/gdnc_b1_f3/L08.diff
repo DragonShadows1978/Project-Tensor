@@ -1,0 +1,770 @@
+--- scripts/gdnc_b1f2_build.py
++++ scripts/gdnc_b1f3_build.py
+@@ -12,7 +12,7 @@
+ import time
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-ART = ROOT / "artifacts/gdnc_b1_f2"
++ART = ROOT / "artifacts/gdnc_b1_f3"
+ TMP = Path(os.environ["TMPDIR"])
+ FLOORS = {"/": 40, "/mnt/ForgeRealm": 50}
+ BASE = "8a1bc85fe0e91217160148cbccb2f996830ff3ac"
+@@ -21,7 +21,7 @@
+ TREES = ("tensor_cuda/src", "tensor_cuda/include", "tensor_cuda/tensor_cuda")
+ PRODUCT = ("tensor_cuda/src/kernels.cu", "tensor_cuda/include/tc/core.h",
+            "tensor_cuda/src/bindings.cpp", "tensor_cuda/tensor_cuda/__init__.py")
+-ARMS = {"B": "", "E2": "", "E2_64": "-DGDNC_CHUNK=64", "M2": "-DGDNC_MUTANTS"}
++ARMS = {"B": "", "E3": "", "E3_64": "-DGDNC_CHUNK=64", "M3": "-DGDNC_MUTANTS"}
+ 
+ 
+ def sha(path):
+@@ -56,8 +56,8 @@
+ 
+ 
+ def new_files():
+-    patterns = ("tensor_cuda/tests/test_gdnc_b1f2_*.py",
+-                "scripts/gdnc_b1f2_*.py")
++    patterns = ("tensor_cuda/tests/test_gdnc_b1f3_*.py",
++                "scripts/gdnc_b1f3_*.py")
+     return sorted(os.path.relpath(p, ROOT) for pat in patterns for p in ROOT.glob(pat))
+ 
+ 
+@@ -108,18 +108,18 @@
+         raise SystemExit("invalid CPU environment")
+     if arm == "B": raise ValueError("read only")
+     flag = ARMS[arm]
+-    name = f"gdnc_b1f2_{arm}{attempt}"
++    name = f"gdnc_b1f3_{arm}{attempt}"
+     base = TMP / name
+     base.mkdir()
+     src, obj, tmp = base / "source", base / "build", base / "tmp"
+     tmp.mkdir()
+     paths = ["tensor_cuda/CMakeLists.txt", *TREES]
+-    overlay = [] if arm == "B" else [PRODUCT[0], PRODUCT[2], *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
+-    info = archive(src, name, paths, overlay, BASE if arm == "B" else "a804796d7e2d828215c4673e8884a1113d6459cf")
++    overlay = [] if arm == "B" else [PRODUCT[0], *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
++    info = archive(src, name, paths, overlay, BASE if arm == "B" else "7a0a0c23bfa872bdc879581eca1b0e0a42b44ce5")
+     mutations = []
+-    if arm == "M2":
++    if arm == "M3":
+         sys.path.insert(0, str(ROOT / "scripts"))
+-        from gdnc_b1f2_mutate import inject
++        from gdnc_b1f3_mutate import inject
+         mutations = inject(src)
+     sources = tree_map(src)
+     conf = ["cmake", "-S", str(src / "tensor_cuda"), "-B", str(obj), "-DCMAKE_BUILD_TYPE=Release",
+--- scripts/gdnc_b1f2_double.py
++++ scripts/gdnc_b1f3_double.py
+@@ -12,15 +12,15 @@
+ 
+ ROOT = Path.cwd()
+ 
+-ART = ROOT / "artifacts/gdnc_b1_f2"
++ART = ROOT / "artifacts/gdnc_b1_f3"
+ EXPORT = Path(__file__).resolve().parent
+ sys.path.insert(0, str(EXPORT))
+-from gdnc_b1f2_reference import TESTS, draws, digest, ref, sha, save, cache, key, SHAPES
++from gdnc_b1f3_reference import TESTS, draws, digest, ref, sha, save, cache, key, SHAPES
+ 
+ BARS = dict(out=3e-4, dq=1e-3, dk=1e-3, dv=1e-3, da=2e-3, db=2e-3)
+ REFERENCE = TESTS / "gdnc_reference.py"
+ SOURCE = REFERENCE.read_text()
+-PATCH = "scripts/gdnc_b1f2_mutate.py"
++PATCH = "scripts/gdnc_b1f3_mutate.py"
+ FAULTS = {
+     "mK1": ("37", [(104, "B * F", "B * D")]),
+     "mK2": ("39-43", [(162, ", ds)", ", ds)\n        if i: ds = np.zeros_like(ds)")]),
+@@ -31,7 +31,42 @@
+     "mK6": ("51-57", [(123, "@ (w * U)", "@ (w * U)\n        if save: entries[-1] = state")]),
+     "mK7": ("58-73", [(99, "g.cumsum(-1)", "g.astype(np.float32).cumsum(-1, dtype=np.float32).astype(np.float64)"),
+                       (101, "p[..., :, None] - p[..., None, :]", "(p[..., :, None] - p[..., None, :]).astype(np.float32).astype(np.float64)")]),
++    "mK8": ("74-82", [(144, "dD = ", "dD0 = "),
++                     (145, "dD[..., -1, :]", "dD = dD0.copy()\n    dD[..., -1, :]"),
++                     (147, "dp[..., ::-1].cumsum(-1)[..., ::-1]",
++                      "gate32(r, dy, Q, K, entry, dv, w, U, ds, D, dD0)")]),
+ }
++# GDNC-B1-F2 (2026), sum128 shuffle tree and reverse scan. Local NumPy fault.
++def lanes(x):
++    a=np.zeros((*x.shape[:-1],128),dtype='f')
++    for i in range(0,x.shape[-1],128):
++        block=x[...,i:i+128]
++        a[...,:block.shape[-1]]+=block.astype('f')
++    return a
++
++
++def blocksum(a):
++    a=a.reshape(*a.shape[:-1],4,32)
++    for d in (16,8,4,2,1):
++        a=a[...,:d]+a[...,d:2*d]
++    x=a[...,0]
++    return (x[...,0]+x[...,1])+(x[...,2]+x[...,3])
++
++
++def gate32(r,dy,Q,K,entry,dv,w,U,ds,D,dD):
++    ratio=np.tril(D*dD,-1).astype('f')
++    n=D.shape[-1]
++    rows=lanes(r*(dy*(Q@entry)-dv*(K@entry)))
++    rows[...,:n]+=ratio-ratio.swapaxes(-1,-2)
++    tail=blocksum(lanes(w*U*(K@ds)))
++    tail[...,-1]=0
++    dp=blocksum(rows)-tail
++    end=blocksum(lanes((entry*ds).reshape(*entry.shape[:-2],-1)))*r[...,-1,0].astype('f')
++    end+=blocksum(lanes(tail))
++    for i in reversed(range(n)):
++        end+=dp[...,i]
++        dp[...,i]=end
++    return dp.astype('d')
+ 
+ 
+ def double(edits):
+@@ -39,7 +74,7 @@
+     for n, before, after in edits:
+         assert lines[n-1].count(before) == 1
+         lines[n-1] = lines[n-1].replace(before, after)
+-    module = SimpleNamespace()
++    module = SimpleNamespace(gate32=gate32)
+     exec(compile("".join(lines), str(REFERENCE), "exec"), vars(module))
+     return module
+ 
+@@ -67,18 +102,25 @@
+     pins = json.loads((ART / "REFERENCES.json").read_text())
+     for path, h in pins["source"].items():
+         assert sha(TESTS / path) == sha(ROOT / "tensor_cuda/tests" / path) == h
+-    assert sha(EXPORT / "gdnc_b1f2_reference.py") == sha(ROOT / "scripts/gdnc_b1f2_reference.py")
++    assert sha(EXPORT / "gdnc_b1f3_reference.py") == sha(ROOT / "scripts/gdnc_b1f3_reference.py")
+     original = {"mK1":(1,2,0,"out"),"mK2":(3,129,0,"dv"),"mK3":(4,1,0,"out"),
+-                "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,None)}
+-    result = dict(order_time=subprocess.check_output(["git","--no-optional-locks","log","-1","--format=%cI","a804796d7"],text=True).strip(),
++                "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,"out")}
++    result = dict(order_time=subprocess.check_output(["git","--no-optional-locks","log","-1","--format=%cI","7a0a0c23b"],text=True).strip(),
+                   script_sha256=sha(__file__), patch_sha256=sha(ROOT / PATCH), references=pins["source"],
+-                  draws="scripts/gdnc_b1f2_reference.py:49-65, B1 and X1 fp32 inputs widened to float64",
++                  draws="scripts/gdnc_b1f3_reference.py:52-73, B1, X1 and Y fp32 inputs widened to float64",
+                   reference="chunked_forward and chunked_backward with saved entries, C=128, zero start and terminal adjoint",
+                   metric="max(abs(mutant-ref))/max(max(abs(ref)),1e-30)/bar over the entire tensor",
+                   bars=BARS, minimum=10, rows={}, chosen={})
+     for fault, (patch, edits) in FAULTS.items():
+-        reg = original[fault]
++        reg = original.get(fault,(11,128,0,"da"))
+         cases = [reg[:3]]
++        if fault=="mK8":
++            result["mK8_method"]=("Y1 through Y8, L 128 then 257 and seed 0 then 1 within L. First da >=10, else largest >=3. "
++                "C=128. Round each complete product or pair from float64 to fp32, exclude diagonal, subtract per lane, "
++                "shuffle 16/8/4/2/1 then (0+1)+(2+3), tail correction and descending scan in fp32. "
++                "Reference factors, solves, matmuls and final chain stay float64. Does not reproduce CUDA FMA contraction, "
++                "device exp, underflow mode, or earlier fp32 operand rounding inside products.")
++            cases=[(i,n,z) for i in range(11,19) for n in (128,257) for z in (0,1)]
+         trials = result["rows"][fault] = []
+         for case in cases:
+             xs = draws(case)
+@@ -93,10 +135,10 @@
+             target = reg[3]
+             if fault == "mK2" and values[target] < 10:
+                 target = max(("dk","dv","da","db"), key=values.get)
+-            elif target is None or values[target] < 10:
++            elif fault!="mK8" and (target is None or values[target] < 10):
+                 target = max(values, key=values.get)
+             trials.append(dict(case=case, shape=shape, inputs=digest(xs), patch=f"{PATCH}:{patch}",
+-                               reference=[f"tensor_cuda/tests/gdnc_reference.py:{n}" for n,_,_ in edits],
++                               reference=[f"tensor_cuda/tests/gdnc_reference.py:{n}" for n in (range(142,148) if fault=="mK8" else [x[0] for x in edits])],
+                                original=reg[3], null=null, ratios=values, candidate=target))
+             print(fault, case, target, values, flush=True)
+             if any(null.values()):
+@@ -104,6 +146,11 @@
+             if values[target] >= 10:
+                 result["chosen"][fault] = [*case, target]
+                 break
++        if fault=="mK8" and fault not in result["chosen"] and len(trials)==len(cases) and not any(null.values()):
++            best=max(trials,key=lambda t:t["ratios"]["da"])
++            if best["ratios"]["da"]>=3:
++                result["fallback"]=3
++                result["chosen"][fault]=[*best["case"],"da"]
+         if fault not in result["chosen"]:
+             break
+     result["verdict"] = "PASS" if result["chosen"].keys() == FAULTS.keys() else "RED"
+--- scripts/gdnc_b1f2_gpu_line.py
++++ scripts/gdnc_b1f3_gpu_line.py
+@@ -11,17 +11,17 @@
+ import time
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
+-from gdnc_b1f2_suite import REG, checked_tree, read
++from gdnc_b1f3_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
++from gdnc_b1f3_suite import REG, checked_tree, read
+ 
+ TIMING=os.environ.get("GDNC_TIMING")=="1"
+ if TIMING and (os.environ.get("GDNC_HOST")!="1" or os.environ.get("CUDA_VISIBLE_DEVICES")!="99"):
+     raise ValueError("CPU timing only")
+ MANIFEST = TMP / "timing.json" if TIMING else ART / "GPU_LINES.json"
+ PROOF=ART/"HOST_PROOF.json"
+-STEP = "scripts/gdnc_b1f2_gpu_step.py"
+-SCRIPT = "scripts/gdnc_b1f2_gpu_line.py"
+-VERDICT = "scripts/gdnc_b1f2_gpu_verdict.py"
++STEP = "scripts/gdnc_b1f3_gpu_step.py"
++SCRIPT = "scripts/gdnc_b1f3_gpu_line.py"
++VERDICT = "scripts/gdnc_b1f3_gpu_verdict.py"
+ GPU = TMP / "gpu"
+ 
+ 
+@@ -33,7 +33,7 @@
+     proof = None if TIMING else read(PROOF)["lines"]
+     lines = {}
+     for name in ("G12_128","G12_64","G3","G4","G7","S2","P5","M"):
+-        builds={"G7":["B","E2"],"M":["E2","M2"],"G12_64":["E2_64"]}.get(name,["E2"])
++        builds={"G7":["B","E3"],"M":["E3","M3"],"G12_64":["E3_64"]}.get(name,["E3"])
+         minimum=480 if TIMING else budget(proof[name]["seconds"])
+         if not TIMING and (minimum>480 or proof[name]["verdict"]!="PASS" or minimum!=proof[name]["minimum"]):
+             raise ValueError(name)
+@@ -41,10 +41,10 @@
+                   nice=0 if name in ("P5","S2") else 19,
+                   module_sha256={a:check(a)["module_sha256"] for a in builds})
+         if name=="S2":
+-            spec["files"]={"E2":["tensor_cuda/tests/test_"+x+".py" for x in
++            spec["files"]={"E3":["tensor_cuda/tests/test_"+x+".py" for x in
+                             ("gated_delta_step","dnpf1_prefill","dnpf1f3_refusals","gdnc_m0_memory_stats")]
+                             +read(REG)["new_tests"]}
+-        spec["argv"]=["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_b1f2-"+name,
++        spec["argv"]=["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_b1f3-"+name,
+                       "--","timeout",str(spec["timeout"])+"s","nice","-n",str(spec["nice"]),
+                       "python3","-B","-P",STEP,name,str(GPU/name)]
+         spec["command"] = shlex.join(spec["argv"])
+@@ -57,12 +57,12 @@
+ 
+ 
+ def pins():
+-    files=[*new_files(),*PRODUCT,"artifacts/gdnc_b1_f2/TREE_E2g.json","artifacts/gdnc_b1_f2/REFERENCES.json",
+-           "artifacts/gdnc_b1_f2/S1_B.json","artifacts/gdnc_b1_f2/S1_E2.json",
+-           "artifacts/gdnc_b1_f2/DOUBLES.json","artifacts/gdnc_b1_f2/MUTANTS.json",
+-           "tensor_cuda/tests/test_gdnc_b1_refusals.py"]
++    files=[*new_files(),*PRODUCT,"artifacts/gdnc_b1_f3/TREE_E3g.json","artifacts/gdnc_b1_f3/REFERENCES.json",
++           "artifacts/gdnc_b1_f3/S1_B.json","artifacts/gdnc_b1_f3/S1_E3.json",
++           "artifacts/gdnc_b1_f3/DOUBLES.json","artifacts/gdnc_b1_f3/MUTANTS.json",
++           "tensor_cuda/tests/test_gdnc_b1_refusals.py","tensor_cuda/tests/test_gdnc_b1f2_guard.py"]
+     if not TIMING:
+-        files.append("artifacts/gdnc_b1_f2/HOST_PROOF.json")
++        files.append("artifacts/gdnc_b1_f3/HOST_PROOF.json")
+     for f,h in read(ART/"REFERENCES.json")["source"].items():
+         if sha(TMP/"ref_src/tensor_cuda/tests"/f)!=h:
+             raise ValueError(f)
+@@ -85,7 +85,7 @@
+ 
+ 
+ def preflight(name):
+-    from gdnc_b1f2_gpu_rows import FAULTS
++    from gdnc_b1f3_gpu_rows import FAULTS
+     if {k:list(v) for k,v in FAULTS.items()}!=read(ART/"DOUBLES.json")["chosen"]:
+         raise ValueError("D1 selection")
+     registered = read(MANIFEST)
+@@ -132,7 +132,7 @@
+     if os.environ.get("GDNC_HOST") or os.environ.get("CUDA_VISIBLE_DEVICES")=="99":
+         raise ValueError("lead only")
+     if name=="M":
+-        from gdnc_b1f2_gpu_verdict import live
++        from gdnc_b1f3_gpu_verdict import live
+         live("G12_128")
+         live("G12_64")
+     GPU.mkdir(exist_ok=True)
+--- scripts/gdnc_b1f2_gpu_rows.py
++++ scripts/gdnc_b1f3_gpu_rows.py
+@@ -4,12 +4,13 @@
+ import json
+ from pathlib import Path
+ import numpy as np
+-from gdnc_b1f2_reference import (SHAPES,draws,old_draws,cases,key,digest,MANIFEST,cache,sha)
+-from gdnc_b1f2_core import memory,autograd,timing
++from gdnc_b1f3_reference import (SHAPES,draws,old_draws,cases,key,digest,MANIFEST,cache,sha)
++from gdnc_b1f3_core import memory,autograd,timing
+ 
+ BARS=dict(out=3e-4,dq=1e-3,dk=1e-3,dv=1e-3,da=2e-3,db=2e-3)
+ FAULTS={"mK1":(1,2,0,"out"),"mK2":(3,129,0,"dv"),"mK3":(4,1,0,"out"),
+-        "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,"out")}
++        "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,"out"),
++        "mK8":(12,257,0,"da")}
+ ALL=sorted(set(cases(128)+cases(64)))
+ 
+ 
+@@ -179,5 +180,5 @@
+     ys=accuracy(tc,c,make,expected)
+     row=errors(ys,expected)
+     if name=="M" and not fault:
+-        row["control"]=pair(folder,key(c),"E_control" if arm=="E2" else arm,ys)
++        row["control"]=pair(folder,key(c),"E_control" if arm=="E3" else arm,ys)
+     return row
+--- scripts/gdnc_b1f2_gpu_step.py
++++ scripts/gdnc_b1f3_gpu_step.py
+@@ -10,9 +10,9 @@
+ import traceback
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART, ROOT, TMP, check, now, save, sha, floors
+-from gdnc_b1f2_suite import read, checked_tree, comparisons, run
+-from gdnc_b1f2_gpu_line import GPU, preflight, sample
++from gdnc_b1f3_build import ART, ROOT, TMP, check, now, save, sha, floors
++from gdnc_b1f3_suite import read, checked_tree, comparisons, run
++from gdnc_b1f3_gpu_line import GPU, preflight, sample
+ 
+ HOST = os.environ.get("GDNC_HOST")=="1"
+ 
+@@ -37,11 +37,11 @@
+ 
+ 
+ def worker(name, directory, arm, label):
+-    from gdnc_b1f2_gpu_rows import compute, FAULTS
++    from gdnc_b1f3_gpu_rows import compute, FAULTS
+     folder = Path(directory)
+     fault = label if label in FAULTS else None
+     if fault:
+-        if arm!="M2" or name!="M":
++        if arm!="M3" or name!="M":
+             raise ValueError(label)
+         os.environ["GDNC_MUTANT"] = fault
+     tc = engine(arm)
+@@ -68,14 +68,14 @@
+ 
+ 
+ def dispatch(name, folder, spec, result):
+-    from gdnc_b1f2_gpu_rows import FAULTS
++    from gdnc_b1f3_gpu_rows import FAULTS
+     if HOST:
+-        result["geometry"] = child(name,folder,spec,"E2","prepare")
++        result["geometry"] = child(name,folder,spec,"E3","prepare")
+     if name.startswith("S2"):
+-        paths=spec["files"]["E2"]
+-        rec=run("E2g",folder/"E2",paths,True)
++        paths=spec["files"]["E3"]
++        rec=run("E3g",folder/"E3",paths,True)
+         if HOST:
+-            prepared=read(folder/"E2"/"dispatch.json")
++            prepared=read(folder/"E3"/"dispatch.json")
+             if rec["pytest_exit"] or prepared["args"][-len(paths):]!=paths:
+                 raise ValueError("S2 dispatch mismatch")
+             result["suite"]=prepared
+@@ -86,7 +86,7 @@
+                 if state in ("failed","error"):
+                     attempts=result["retries"][k]=[]
+                     for j in range(3):
+-                        retry=run("E2g",folder/f"retry_{i}_{j}",[k],True)
++                        retry=run("E3g",folder/f"retry_{i}_{j}",[k],True)
+                         attempts.append(retry)
+                         if retry["complete"] and retry["outcomes"]=={k:"passed"}:
+                             break
+@@ -95,10 +95,12 @@
+         result[arm] = child(name,folder,spec,arm,arm)
+     if name=="M":
+         if not HOST:
+-            from gdnc_b1f2_gpu_verdict import control
++            from gdnc_b1f3_gpu_verdict import control,live
++            live("G12_128")
++            live("G12_64")
+             control(result)
+         for fault in FAULTS:
+-            result[fault]=child(name,folder,spec,"M2",fault)
++            result[fault]=child(name,folder,spec,"M3",fault)
+ 
+ 
+ def main(name, directory):
+--- scripts/gdnc_b1f2_gpu_verdict.py
++++ scripts/gdnc_b1f3_gpu_verdict.py
+@@ -9,27 +9,27 @@
+ import numpy as np
+ 
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART,TMP,save
+-from gdnc_b1f2_gpu_line import GPU,MANIFEST,preflight
+-from gdnc_b1f2_suite import read
+-from gdnc_b1f2_reference import MANIFEST as REFERENCES
+-from gdnc_b1f2_core import memory_check,limits,exact
+-from gdnc_b1f2_gpu_rows import (require,key,selected,FAULTS,SHAPES,errors,arrays,draws,
++from gdnc_b1f3_build import ART,TMP,save
++from gdnc_b1f3_gpu_line import GPU,MANIFEST,preflight
++from gdnc_b1f3_suite import read
++from gdnc_b1f3_reference import MANIFEST as REFERENCES
++from gdnc_b1f3_core import memory_check,limits,exact
++from gdnc_b1f3_gpu_rows import (require,key,selected,FAULTS,SHAPES,errors,arrays,draws,
+                                targets,pair,passes,BARS,compare_leaves)
+ 
+ 
+ def control(result):
+     for c in selected("M"):
+-        e,m=[dict(result[a]["rows"][key(c)]) for a in ("E2","M2")]
++        e,m=[dict(result[a]["rows"][key(c)]) for a in ("E3","M3")]
+         require(e.pop("control")==6 and m.pop("control")==[True]*6 and m==e,"unset mismatch")
+         require(all(passes(e,k,c[1]) for k in BARS),"control failed")
+ 
+ 
+ def check_suite(spec,result):
+     row=result["suite"]
+-    paths=spec["files"]["E2"]
++    paths=spec["files"]["E3"]
+     ids=row["outcomes"]
+-    require(row["complete"] and row["arm"]=="E2g" and row["nice"]==0,"suite")
++    require(row["complete"] and row["arm"]=="E3g" and row["nice"]==0,"suite")
+     require(all(any(k.startswith(p+"::") for k in ids) for p in paths),"missing file")
+     members={k for k in read(ART/"S1_B.json")["outcomes"] if k.split("::")[0] in paths}
+     require(members and members<=set(ids),"BASE coverage")
+@@ -71,7 +71,7 @@
+         for f,desc in FAULTS.items():
+             hit=result[f]
+             label="GDNC_MUTANT_LINE "+f
+-            require(hit["module"]==spec["module_sha256"]["M2"] and hit["markers"]
++            require(hit["module"]==spec["module_sha256"]["M3"] and hit["markers"]
+                     and set(hit["markers"])=={label},"marker "+f)
+             require(list(hit["rows"])==[key(desc[:3])],"wrong row")
+             row=hit["rows"][key(desc[:3])]
+@@ -119,9 +119,9 @@
+     verify(name,spec,result)
+     report=dict(line=name,verdict=result.get("timing","PASS"),receipt=str(path/"RESULT.json"))
+     if name=="G4":
+-        report["R2"]=verify_flips(result["E2"]["rows"]["3_33_0"]["flips"])
++        report["R2"]=verify_flips(result["E3"]["rows"]["3_33_0"]["flips"])
+     if name=="P5" and report["verdict"]=="PASS":
+-        report["medians_ms"]={str(n):dict(E2=result["E2"]["rows"][key(c)]["median_ms"],B1=spec["B1_ms"][str(n)])
++        report["medians_ms"]={str(n):dict(E3=result["E3"]["rows"][key(c)]["median_ms"],B1=spec["B1_ms"][str(n)])
+                                for c in selected(name) for n in [c[1]]}
+     return report
+ 
+@@ -142,36 +142,36 @@
+     for arm,h in r["modules"].items():
+         r[arm]=dict(module=h,markers=[],rows={key(c):copy.deepcopy(metrics)})
+     if name=="M":
+-        for a in ("E2","M2"):
++        for a in ("E3","M3"):
+             r[a]["rows"]={}
+         for f,desc in FAULTS.items():
+             k=key(desc[:3])
+             base={x:dict(finite=True,error=0.,nonzero=(x!="da" or desc[1]>1)) for x in BARS}
+-            r["E2"]["rows"][k]=dict(base,control=6)
+-            r["M2"]["rows"][k]=dict(base,control=[True]*6)
++            r["E3"]["rows"][k]=dict(base,control=6)
++            r["M3"]["rows"][k]=dict(base,control=[True]*6)
+             bad=copy.deepcopy(base)
+             bad[desc[3]]["error"]=1.
+-            r[f]=dict(module=r["M2"]["module"],markers=["GDNC_MUTANT_LINE "+f],rows={k:bad})
++            r[f]=dict(module=r["M3"]["module"],markers=["GDNC_MUTANT_LINE "+f],rows={k:bad})
+     if name=="G3":
+-        r["E2"]["rows"][key(c)]=dict(first=dict(pool_used_current=0),before=dict(pool_used_current=0),
++        r["E3"]["rows"][key(c)]=dict(first=dict(pool_used_current=0),before=dict(pool_used_current=0),
+           after=dict(pool_used_current=plan["forward"]),ready=dict(pool_used_current=0),
+           done=dict(pool_used_high=plan["backward"]),released=dict(pool_used_current=0),
+           gradients=[list(x.shape) for x in ys[1:]])
+     if name=="G4":
+-        r["E2"]["rows"][key(c)]=dict(matches=[exact(Array(a),Array(a.copy())) for a in ys[1:]],
++        r["E3"]["rows"][key(c)]=dict(matches=[exact(Array(a),Array(a.copy())) for a in ys[1:]],
+            flips={tag:dict(frozen_none=True,**compare_leaves(ys[1:],ys[1:])) for tag in ("null","A_neg","dt_bias")},
+            node=True,frozen=["gated_delta_chunked"]*2,detached=True,live=plan["out"],released=0)
+     if name=="G7":
+         state=np.zeros((shape[0],shape[1],shape[3],shape[4]),np.float32)
+         values=[ys[0],state]* (2 if n==1 else 1)
+-        for a in ("B","E2"):
++        for a in ("B","E3"):
+             r[a]["rows"][key(c)]=pair(folder,key(c),a,values)
+     if name=="P5":
+-        r["E2"]["rows"][key(c)]=dict(samples_ms=list(range(1,12)),median_ms=6)
++        r["E3"]["rows"][key(c)]=dict(samples_ms=list(range(1,12)),median_ms=6)
+     if name=="S2":
+-        files=spec["files"]["E2"]
+-        ids={k:"passed" for k in read(ART/"S1_E2.json")["outcomes"] if k.split("::")[0] in files}
+-        r["suite"]=dict(arm="E2g",outcomes=ids,nice=0,complete=True)
++        files=spec["files"]["E3"]
++        ids={k:"passed" for k in read(ART/"S1_E3.json")["outcomes"] if k.split("::")[0] in files}
++        r["suite"]=dict(arm="E3g",outcomes=ids,nice=0,complete=True)
+         r["retries"]={}
+     return r
+ 
+@@ -181,7 +181,7 @@
+     folder.mkdir()
+     lines=read(MANIFEST)["lines"]
+     rows=[]
+-    for c in [(0,1,0),(5,128,0),(4,6000,0)]:
++    for c in [(0,1,0),(5,128,0),(11,128,0),(4,6000,0)]:
+         xs=draws(c)
+         expected=targets(c,xs,read(REFERENCES)["rows"])
+         ys=arrays([Array(x.astype("f")) for x in expected],expected)
+@@ -192,9 +192,9 @@
+             if name.startswith("G12"):
+                 r[spec["builds"][0]]["rows"][key(c)]["da"]["nonzero"]=(c[1]==1)
+             elif name=="G3":
+-                r["E2"]["rows"][key(c)]["released"]["pool_used_current"]=2**20+1
++                r["E3"]["rows"][key(c)]["released"]["pool_used_current"]=2**20+1
+             elif name=="G4":
+-                flips=r["E2"]["rows"][key(c)]["flips"]
++                flips=r["E3"]["rows"][key(c)]["flips"]
+                 if c==(5,128,0):
+                     flips["null"]["matches"][0]=False
+                     verify(name,spec,r,c)
+@@ -204,11 +204,11 @@
+                 else:
+                     flips["dt_bias"]["frozen_none"]=False
+             elif name=="G7":
+-                r["E2"]["rows"][key(c)][0]=False
++                r["E3"]["rows"][key(c)][0]=False
+             elif name=="M":
+-                r["mK7"]["markers"]=[]
++                r["mK8" if c[0]==11 else "mK7"]["markers"]=[]
+             elif name=="P5":
+-                r["E2"]["rows"][key(c)]["median_ms"]=0
++                r["E3"]["rows"][key(c)]["median_ms"]=0
+             else:
+                 r["suite"]["complete"]=False
+             try:
+--- scripts/gdnc_b1f2_mutate.py
++++ scripts/gdnc_b1f3_mutate.py
+@@ -5,7 +5,7 @@
+ import sys
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import TMP, ART, PRODUCT, archive, save, sha
++from gdnc_b1f3_build import TMP, ART, PRODUCT, archive, save, sha
+ 
+ 
+ def patch(text, before, after):
+@@ -27,7 +27,7 @@
+   int fault;''')
+     s = patch(s, '  Chunk s{};', r'''  Chunk s{};
+   if (const char* id = std::getenv("GDNC_MUTANT")) {
+-    for (int i = 1; i <= 7; ++i)
++    for (int i = 1; i <= 8; ++i)
+       if (std::string(id) == "mK" + std::to_string(i)) s.fault = i;
+     if (!s.fault) throw std::runtime_error("unknown mutation");
+   }
+@@ -55,7 +55,7 @@
+             check_cuda_status(cudaMemcpyAsync(s.X+stride,s.X,int64_t(bh)*K*V*4,
+                               cudaMemcpyDeviceToDevice,0),op,"cudaMemcpyAsync");
+         } else if (chunk+1 < chunks) {''')
+-    s = patch(s, '  // Higham (1993)', '''  if (s.fault==7) {
++    s = patch(s, '  // Higham (1993), recursive', '''  if (s.fault==7) {
+     if (!i) {
+       float p = 0;
+       for (int j = 0; j < s.n; ++j) g[j] = (p += g[j]);
+@@ -69,7 +69,16 @@
+     }
+     return;
+   }
+-  // Higham (1993)''')
++  // Higham (1993), recursive''')
+     s = patch(s, '      gates<<<', '      mark(7);\n      require_cuda_storage(op, buffers);\n      gates<<<')
++    start=s.index('__global__ void reduce_rows(')
++    end_scan=s.index('__global__ void chain(',start)
++    fp32=s[start:end_scan].replace('double ', 'float ').replace('double(', 'float(')
++    fp32=fp32.replace('s.tail[h*n+t]', 'float(s.tail[h*n+t])').replace('end += s.dp[h*n+i];','end += float(s.dp[h*n+i]);')
++    fp32=fp32.replace('reduce_rows(', 'reduce_rows32(').replace('reverse_scan(', 'reverse_scan32(')
++    s=s[:start]+fp32+s[start:]
++    for name,grid in [('reduce_rows','dim3(n,bh)'),('reverse_scan','bh')]:
++        launch=f'{name}<<<{grid},128>>>(s);'
++        s=patch(s,launch,'if (s.fault==8) { mark(8); '+launch.replace(name,name+'32')+' } else '+launch)
+     path.write_text(text[:begin] + s + text[end:])
+-    return ["mK" + str(i) for i in range(1,8)]
++    return ["mK" + str(i) for i in range(1,9)]
+--- scripts/gdnc_b1f2_proof.py
++++ scripts/gdnc_b1f3_proof.py
+@@ -8,10 +8,10 @@
+ import time
+ 
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART,ROOT,TMP,floors,save,now,sha,check
+-from gdnc_b1f2_gpu_line import MANIFEST,preflight,stage,budget,TIMING,PROOF
+-from gdnc_b1f2_gpu_rows import ALL,selected,key,FAULTS
+-from gdnc_b1f2_suite import read
++from gdnc_b1f3_build import ART,ROOT,TMP,floors,save,now,sha,check
++from gdnc_b1f3_gpu_line import MANIFEST,preflight,stage,budget,TIMING,PROOF
++from gdnc_b1f3_gpu_rows import ALL,selected,key,FAULTS
++from gdnc_b1f3_suite import read
+ 
+ 
+ def proof(label):
+@@ -39,9 +39,9 @@
+         ok=job.returncode==0 and r.get("host") and r.get("status")=="PREPARED"
+         if ok:
+             coverage["geometry"]=list(r["geometry"]["rows"])
+-            ok=(coverage["geometry"]==[key(c) for c in ALL] and r["geometry"]["module"]==check("E2")["module_sha256"])
++            ok=(coverage["geometry"]==[key(c) for c in ALL] and r["geometry"]["module"]==check("E3")["module_sha256"])
+             if name=="S2":
+-                paths=spec["files"]["E2"]
++                paths=spec["files"]["E3"]
+                 ok &= r["suite"]["args"][-len(paths):]==paths
+             else:
+                 for a in spec["builds"]+(list(FAULTS) if name=="M" else []):
+--- scripts/gdnc_b1f2_reference.py
++++ scripts/gdnc_b1f3_reference.py
+@@ -12,7 +12,7 @@
+ import numpy as np
+ 
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART,TMP,ROOT,sha,save,floors
++from gdnc_b1f3_build import ART,TMP,ROOT,sha,save,floors
+ 
+ TESTS=TMP/"ref_src/tensor_cuda/tests"
+ sys.path.insert(0,str(TESTS))
+@@ -22,13 +22,16 @@
+ SHAPES=SMALL+[(1,16,16,128,128),(1,32,16,128,128)]
+ SHAPES.extend([(1,1,1,32,16)]*5+[SHAPES[3]])
+ LABELS={5:"X1",6:"X2",7:"X3",8:"X4",9:"X5",10:"R"}
++GRID=[(s,m,t) for s in (20,40) for m in (64,96) for t in (-10,-12)]
++LABELS.update({11+j:f"Y{j+1}" for j in range(len(GRID))})
++SHAPES.extend([(1,1,1,32,16)]*len(GRID))
+ LONG=(386,600,1000,1601,2400,6000)
+ CACHE=TMP/"reference"
+ MANIFEST=ART/"REFERENCES.json"
+ 
+ 
+ def cache(c):
+-    root=Path("/mnt/ForgeRealm/tmp/gdnc_b1/reference") if c[0]<5 else CACHE
++    root=Path("/mnt/ForgeRealm/tmp/gdnc_b1/reference") if c[0]<5 else TMP.parent/"tmp_gdnc_b1f2/reference" if c[0]<=10 else CACHE
+     return root/(key(c)+".npz")
+ 
+ 
+@@ -48,17 +51,21 @@
+ 
+ def draws(c):
+     i,n,z=c
+-    if 5<=i<=9:
++    if 5<=i<=9 or i>=11:
+         rng=np.random.default_rng(z)
+         q,k,v,w=[rng.standard_normal((1,n,1,d)) for d in (32,32,16,16)]
+         a=np.full((1,n,1),-7. if i<8 else -4.6)
+-        if i==5:
++        if i>=11:
++            strong,m,weak=GRID[i-11]
++            a.fill(weak)
++            a[:,:m]=strong
++        elif i==5:
+             a[:,:64]=20.
+         elif i==6:
+             a[:,:32]=10.
+         else:
+             a[:,32]=(100.,1e4,1e6)[i-7]
+-        xs=q,k,v,a,np.full_like(a,-2.),np.array([-16. if i<8 else -1.]),np.zeros(1)
++        xs=q,k,v,a,np.full_like(a,-2.),np.array([-16. if i<8 or i>=11 else -1.]),np.zeros(1)
+     else:
+         xs,(w,_),_=draw(z,SHAPES[i],n,False)
+         if i==10:
+@@ -107,12 +114,16 @@
+     all_cases=sorted(set(cases(128)+cases(64)))
+     inherited=json.loads((ROOT/"artifacts/gdnc_b1/REFERENCES.json").read_text())
+     assert pins==inherited["source"] and {key(c) for c in all_cases if c[0]<5}==set(inherited["rows"])
++    f2=json.loads((ROOT/"artifacts/gdnc_b1_f2/REFERENCES.json").read_text())
++    assert pins==f2["source"] and {key(c) for c in all_cases if c[0]<=10}==set(f2["rows"])
+     records={}
+     start=time.monotonic()
+     for c in all_cases:
+         path=cache(c)
+         if c[0]<5:
+             assert sha(path)==inherited["rows"][key(c)]["sha256"]
++        elif c[0]<=10:
++            assert sha(path)==f2["rows"][key(c)]["sha256"]
+         else:
+             xs=draws(c)
+             y=recurrence(c,xs)
+@@ -121,9 +132,9 @@
+             del xs,y
+         records[key(c)]=dict(sha256=sha(path),bytes=path.stat().st_size)
+         if c[1]>=386: print(c,round(time.monotonic()-start,1),flush=True)
+-    size=sum(records[key(c)]["bytes"] for c in extra())
+-    assert size<4_000_000_000
+-    save(MANIFEST,dict(source=pins,labels=LABELS,shapes=SHAPES,new=extra(),counts={C:len(cases(C)) for C in (128,64)},draws="X default_rng(seed) normal q,k,v,d_out in order; R uses B1 standard normal a scaled before fp32 rounding",method="G1 zero start, fp32 to fp64, recurrent forward/backward in 16-row segments, zero terminal adjoint",rows=records,new_bytes=size,seconds=time.monotonic()-start,peak=resource.getrusage(0).ru_maxrss*1024))
++    size=sum(records[key(c)]["bytes"] for c in extra() if c[0]>=11)
++    assert size<2_000_000_000
++    save(MANIFEST,dict(source=pins,labels=LABELS,shapes=SHAPES,new=[c for c in extra() if c[0]>=11],grid=GRID,counts={C:len(cases(C)) for C in (128,64)},draws="X and Y default_rng(seed) normal q,k,v,d_out in order; R uses B1 standard normal a scaled before fp32 rounding",method="G1 zero start, fp32 to fp64, recurrent forward/backward in 16-row segments, zero terminal adjoint",rows=records,new_bytes=size,seconds=time.monotonic()-start,peak=resource.getrusage(0).ru_maxrss*1024))
+ 
+ 
+ if __name__=="__main__":
+--- scripts/gdnc_b1f2_suite.py
++++ scripts/gdnc_b1f3_suite.py
+@@ -11,7 +11,7 @@
+ import xml.etree.ElementTree as ET
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from gdnc_b1f2_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
++from gdnc_b1f3_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
+ 
+ REG = ART / "EXPECTED_CHANGES.json"
+ 
+@@ -21,13 +21,13 @@
+ 
+ 
+ def export(name):
+-    arm = ("B" if name.startswith("B") else "E2")
++    arm = ("B" if name.startswith("B") else "E3")
+     build = check(arm)
+     dst = TMP / ("suite_" + name)
+     prior = read(ROOT / "artifacts/eng9m1/suite/TREE_P.json")
+     paths = ["tensor_cuda", "tests", "scripts", "tc_signal", "pyproject.toml", "tensor_gpu_v2",
+              *prior["artifact_dirs"], "artifacts/carry_s0", "artifacts/apa_sp4g", "artifacts/bp_kernel_3", "orders"]
+-    additions = [*read(REG)["changed"], *read(REG)["new_files"]] if arm == "E2" else []
++    additions = [*read(REG)["changed"], *read(REG)["new_files"]] if arm == "E3" else []
+     info = archive(dst, dst.name, paths, additions, build["archive"]["base"])
+     shutil.copyfile(build["module"], dst / build["module_rel"])
+     check(arm, dst)
+@@ -39,7 +39,7 @@
+ def checked_tree(name):
+     info = read(ART / f"TREE_{name}.json")
+     root = Path(info["path"])
+-    check(("B" if name.startswith("B") else "E2"), root)
++    check(("B" if name.startswith("B") else "E3"), root)
+     for p, pin in info["overlay"].items():
+         if sha(root / p) != pin["after"] or sha(ROOT / p) != pin["after"]:
+             raise ValueError(f"overlay mismatch {root / p}")
+@@ -50,7 +50,7 @@
+     def pytest_collection_finish(self, session):
+         self.items = [item.nodeid for item in session.items]
+         for item in session.items:
+-            item.user_properties.append(("gdnc_b1f2_id", item.nodeid))
++            item.user_properties.append(("gdnc_b1f3_id", item.nodeid))
+ 
+ 
+ def protect(event, args):
+@@ -74,7 +74,7 @@
+     os.environ["PYTHONPATH"] = os.pathsep.join(paths)
+     import tensor_cuda as tc
+     module = Path(tc._C.__file__).resolve()
+-    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(("B" if name.startswith("B") else "E2"))["module_sha256"]:
++    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(("B" if name.startswith("B") else "E3"))["module_sha256"]:
+         raise ValueError(f"wrong package {module}")
+     import pytest
+     plugin = Reports()
+@@ -85,7 +85,7 @@
+         sys.addaudithook(protect)
+     args.extend(targets)
+     sys.argv = [sys.argv[0]]
+-    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","E2g"):
++    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","E3g"):
+         if os.environ.get("CUDA_VISIBLE_DEVICES")!="99" or list(Path("/dev").glob("nvidia*")):
+             raise RuntimeError("proof requires absent devices")
+         save(temp/"dispatch.json",dict(args=args,module_sha256=sha(module),root=str(root)))
+@@ -98,7 +98,7 @@
+ def outcomes(path):
+     result = {}
+     for case in ET.parse(path).iter("testcase"):
+-        prop = case.find("./properties/property[@name='gdnc_b1f2_id']")
++        prop = case.find("./properties/property[@name='gdnc_b1f3_id']")
+         key = prop.get("value") if prop is not None else case.get("classname", "") + "::" + case.get("name")
+         state = next((label for tag, label in (("error","error"), ("failure","failed"), ("skipped","skipped"))
+                       if case.find(tag) is not None), "passed")
+@@ -135,7 +135,7 @@
+ 
+ def comparisons(left, right, folder, null=False, gpu=False):
+     b, e = left["outcomes"], right["outcomes"]
+-    new = [] if null else read(REG)["new_files"]
++    new = [] if null else read(REG)["new_tests"]
+     extra = sorted(set(e) - set(b))
+     unexpected = [k for k in extra if k.split("::")[0] not in new]
+     diffs = {k: [b[k], e.get(k)] for k in b if b[k] != e.get(k)}
+@@ -159,7 +159,7 @@
+ 
+ def cpu(name):
+     if name == "T1":
+-        row = run("E2t3", TMP / "pytest" / "T1_3", read(REG)["new_tests"])
++        row = run("E3t", TMP / "pytest" / "T1", read(REG)["new_tests"])
+         row["verdict"] = "PASS" if row["complete"] and row["pytest_exit"]==0 and set(row["outcomes"].values())=={"passed"} else "RED"
+         save(ART / "T1.json", row)
+         return int(row["verdict"] != "PASS")
+@@ -167,7 +167,7 @@
+     save(ART / f"S1_{name}.json", row)
+     if not row["complete"]:
+         return 1
+-    if name == "E2":
++    if name == "E3":
+         result = comparisons(read(ART / "S1_B.json"), row, TMP / "pytest" / name)
+         save(ART / "S1.json", result)
+         print(result["verdict"], len(result["unresolved"]), flush=True)

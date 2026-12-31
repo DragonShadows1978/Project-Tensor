@@ -9909,7 +9909,8 @@ struct Chunk {
   float *dq, *dk, *dv, *da, *db;
   float *X, *G, *Q, *Khat, *iq, *ik, *r, *beta, *w;
   float *gram, *qk, *D, *M, *P, *kx, *qx, *U;
-  float *T, *kg, *Z, *dP, *dM, *dGram, *dRatio, *dbGram, *dQ, *dK, *dp, *tail;
+  float *T, *kg, *Z, *dP, *dM, *dGram, *dRatio, *dbGram, *dQ, *dK;
+  double *dp, *tail;
 
   __device__ int64_t row(int h, int i) const {
     return ((base + h / H) * L + start + i) * H + h % H;
@@ -9919,8 +9920,9 @@ struct Chunk {
   }
 };
 
-__device__ float sum128(float x) {
-  __shared__ float sums[4];
+template<class T>
+__device__ T sum128(T x) {
+  __shared__ T sums[4];
   int t = threadIdx.x;
   for (int d = 16; d; d >>= 1) x += __shfl_down_sync(0xffffffff, x, d);
   __syncthreads();
@@ -10093,7 +10095,9 @@ __global__ void solve(float* M, float* U, int n, int V, bool transpose) {
 
 __global__ void reduce_rows(Chunk s) {
   int h = blockIdx.y, i = blockIdx.x, t = threadIdx.x, n = s.n, u = h*n+i;
-  float db = 0, dp = 0, tail = 0;
+  // Higham (1993), wider summation; GDNC-B1-REV2 (2026), gate endpoints. Unverified — lead to check.
+  float db = 0;
+  double dp = 0, tail = 0;
   for (int j = t; j < s.V; j += 128) {
     int f = u*s.V+j;
     float kx = s.kx[f];
@@ -10103,7 +10107,7 @@ __global__ void reduce_rows(Chunk s) {
   }
   if (t < n) {
     db += s.dbGram[u*n+t];
-    dp += s.dRatio[u*n+t]-s.dRatio[(h*n+t)*n+i];
+    dp += double(s.dRatio[u*n+t])-s.dRatio[(h*n+t)*n+i];
   }
   db = sum128(db);
   dp = sum128(dp);
@@ -10118,12 +10122,12 @@ __global__ void reduce_rows(Chunk s) {
 
 __global__ void reverse_scan(Chunk s) {
   int h = blockIdx.x, t = threadIdx.x, n = s.n;
-  float dot = 0;
+  double dot = 0;
   for (int d = t; d < s.K*s.V; d += 128) {
     int64_t f = int64_t(h)*s.K*s.V+d;
     dot += s.X[f]*s.G[f];
   }
-  float end = sum128(dot)*s.r[h*n+n-1];
+  double end = sum128(dot)*s.r[h*n+n-1];
   end += sum128(t < n ? s.tail[h*n+t] : 0.f);
   if (!t) {
     for (int i = n-1; i >= 0; --i) {
@@ -10137,7 +10141,7 @@ __global__ void chain(Chunk s) {
   int i = blockIdx.x, h = blockIdx.y;
   int64_t row = s.row(h,i);
   float x = s.a[row]+s.bias[h%s.H];
-  s.da[row] = s.dp[h*s.n+i]*s.rate[h%s.H]/(1.f+expf(-x));
+  s.da[row] = float(s.dp[h*s.n+i])*s.rate[h%s.H]/(1.f+expf(-x));
 }
 
 __global__ void pull_norm(Chunk s) {
@@ -10204,120 +10208,127 @@ static std::vector<NDArray> run(const std::vector<NDArray>& raw, bool save,
   std::vector<NDArray> result;
   const int batch = std::min(B,65535/H), heads = batch*H;
   const int64_t state = int64_t(heads)*K*V, stride = int64_t(B)*H*K*V;
-  NDArray carry;
-  float* bank = nullptr;
-  if (dy) {
-    for (int i=0; i<5; ++i) result.push_back(alloc(raw[i].shape));
-    s.dq=ptr(result[0]); s.dk=ptr(result[1]); s.dv=ptr(result[2]);
-    s.da=ptr(result[3]); s.db=ptr(result[4]); s.dy=ptr(*dy);
-    bank = ptr(*entries);
-    carry = alloc({state});
-    s.G = ptr(carry);
-  } else {
-    result.push_back(alloc(v.shape));
-    s.y=ptr(result[0]);
-    if (save) {
-      result.push_back(alloc(bank_shape));
-      bank = ptr(result[1]);
+  // CUDA 11.2 (2020), stream-ordered release; apa_session_release (2026), scoped ownership. Unverified — lead to check.
+  {
+    NDArray carry;
+    float* bank = nullptr;
+    if (dy) {
+      for (int i=0; i<5; ++i) result.push_back(alloc(raw[i].shape));
+      s.dq=ptr(result[0]); s.dk=ptr(result[1]); s.dv=ptr(result[2]);
+      s.da=ptr(result[3]); s.db=ptr(result[4]); s.dy=ptr(*dy);
+      bank = ptr(*entries);
+      carry = alloc({state});
+      s.G = ptr(carry);
     } else {
-      carry = alloc({2*state});
-    }
-  }
-  const int64_t rows=int64_t(heads)*std::min(C,L), square=rows*std::min(C,L);
-  const int64_t feature=rows*std::max(K,V);
-  NDArray workspace=alloc({(dy ? 10 : 5)*square + (dy ? 10 : 5)*feature + (dy ? 7 : 5)*rows});
-  float* cursor=ptr(workspace);
-  for (auto p : {&s.iq,&s.ik,&s.r,&s.beta,&s.w}) { *p=cursor; cursor+=rows; }
-  for (auto p : {&s.gram,&s.qk,&s.D,&s.M,&s.P}) { *p=cursor; cursor+=square; }
-  for (auto p : {&s.Q,&s.Khat,&s.kx,&s.qx,&s.U}) { *p=cursor; cursor+=feature; }
-  if (dy) {
-    s.dp=cursor; s.tail=cursor+rows; cursor+=2*rows;
-    for (auto p : {&s.dP,&s.dM,&s.dGram,&s.dRatio,&s.dbGram}) { *p=cursor; cursor+=square; }
-    for (auto p : {&s.T,&s.kg,&s.Z,&s.dQ,&s.dK}) { *p=cursor; cursor+=feature; }
-  }
-  std::initializer_list<std::pair<const char*,const NDArray*>> buffers = {
-      {"q",&q},{"k",&k},{"v",&v},{"a",&a},{"b",&b},{"A_neg",&raw[5]},{"dt_bias",&raw[6]},
-      {"workspace",&workspace},{"carry",carry.defined() ? &carry : nullptr},
-      {"bank",dy ? entries : save ? &result[1] : nullptr},{"dy",dy},
-      {"out",dy ? nullptr : &result[0]},{"dq",dy ? &result[0] : nullptr},
-      {"dk",dy ? &result[1] : nullptr},{"dv",dy ? &result[2] : nullptr},
-      {"da",dy ? &result[3] : nullptr},{"db",dy ? &result[4] : nullptr}};
-  for (int base=0; base<B; base+=batch) {
-    s.base=base;
-    int count=std::min(batch,B-base), bh=count*H, group=H/J;
-    float* initial=dy ? s.G : save ? bank+int64_t(base)*H*K*V : ptr(carry);
-    require_cuda_storage(op, buffers);
-    check_cuda_status(cudaMemsetAsync(initial,0,int64_t(bh)*K*V*sizeof(float),0),op,"cudaMemsetAsync");
-    auto tiles=[&](int m,int n) { return dim3((n+31)/32,(m+31)/32,bh); };
-    auto mm=[&](Plane A,Plane B,float* dst,int m,int n,int k,bool add=false,
-                float sign=1.f,float* residual=nullptr) {
-      require_cuda_storage(op, buffers);
-      product<<<tiles(m,n),128>>>(A,B,dst,m,n,k,sign,add,residual,s.r);
-    };
-    for (int step=0; step<chunks; ++step) {
-      int chunk = dy ? chunks-1-step : step;
-      int n = s.n = std::min(C,L-chunk*C);
-      s.start=chunk*C;
-      s.X=bank ? bank+chunk*stride+int64_t(base)*H*K*V : initial+(chunk%2)*state;
-      dim3 keys(n,count*J), cols((V+31)/32,bh);
-      require_cuda_storage(op, buffers);
-      prepare<<<keys,128>>>(s);
-      require_cuda_storage(op, buffers);
-      gates<<<bh,128>>>(s);
-      Plane Q{s.Q,group}, Key{s.Khat,group}, KT{s.Khat,group,true};
-      mm(Key,KT,s.gram,n,n,K);
-      mm(Q,KT,s.qk,n,n,K);
-      require_cuda_storage(op, buffers);
-      factors<false><<<tiles(n,n),128>>>(s);
-      mm(Key,{s.X},s.kx,n,V,K);
-      mm(Q,{s.X},s.qx,n,V,K);
-      require_cuda_storage(op, buffers);
-      features<RHS><<<tiles(n,V),128>>>(s);
-      require_cuda_storage(op, buffers);
-      solve<<<cols,128>>>(s.M,s.U,n,V,false);
-      if (!dy) {
-        mm({s.P},{s.U},s.kx,n,V,n);
-        require_cuda_storage(op, buffers);
-        features<Readout><<<tiles(n,V),128>>>(s);
-        if (chunk+1 < chunks) {
-          float* next=bank ? s.X+stride : initial+((chunk+1)%2)*state;
-          mm(KT,{s.U,1,false,s.w},next,K,V,n,false,1.f,s.X);
-        }
+      result.push_back(alloc(v.shape));
+      s.y=ptr(result[0]);
+      if (save) {
+        result.push_back(alloc(bank_shape));
+        bank = ptr(result[1]);
       } else {
-        mm({s.T},{s.U,1,true},s.dP,n,n,V);
-        mm({s.P,1,true},{s.T},s.Z,n,V,n);
-        mm(Key,{s.G},s.kg,n,V,K);
-        require_cuda_storage(op, buffers);
-        features<Adjoint><<<tiles(n,V),128>>>(s);
-        require_cuda_storage(op, buffers);
-        solve<<<cols,128>>>(s.M,s.Z,n,V,true);
-        mm({s.Z},{s.U,1,true},s.dM,n,n,V);
-        require_cuda_storage(op, buffers);
-        factors<true><<<tiles(n,n),128>>>(s);
-        require_cuda_storage(op, buffers);
-        reduce_rows<<<dim3(n,bh),128>>>(s);
-        require_cuda_storage(op, buffers);
-        reverse_scan<<<bh,128>>>(s);
-        require_cuda_storage(op, buffers);
-        chain<<<dim3(n,bh),1>>>(s);
-        require_cuda_storage(op, buffers);
-        features<Value><<<tiles(n,V),128>>>(s);
-        Plane rt{s.T,1,false,s.r}, rdv{s.kg,1,false,s.r}, XT{s.X,1,true};
-        mm(rt,XT,s.dQ,n,K,V);
-        mm({s.dP},Key,s.dQ,n,K,n,true);
-        mm({s.U,1,false,s.w},{s.G,1,true},s.dK,n,K,V);
-        mm({s.dP,1,true},Q,s.dK,n,K,n,true);
-        mm({s.dGram},Key,s.dK,n,K,n,true);
-        mm({s.dGram,1,true},Key,s.dK,n,K,n,true);
-        mm(rdv,XT,s.dK,n,K,V,true,-1.f);
-        require_cuda_storage(op, buffers);
-        pull_norm<<<keys,128>>>(s);
-        if (chunk) {
-          mm({s.Q,group,true},rt,s.G,K,V,n,false,1.f,s.G);
-          mm(KT,rdv,s.G,K,V,n,true,-1.f);
-        }
+        carry = alloc({2*state});
       }
-      cuda_check_last(op);
+    }
+    const int64_t rows=int64_t(heads)*std::min(C,L), square=rows*std::min(C,L);
+    const int64_t feature=rows*std::max(K,V);
+    NDArray workspace=alloc({(dy ? 10 : 5)*square + (dy ? 10 : 5)*feature + (dy ? 9 : 5)*rows});
+    float* cursor=ptr(workspace);
+    if (dy) {
+      s.dp=reinterpret_cast<double*>(cursor);
+      s.tail=s.dp+rows;
+      cursor+=4*rows;
+    }
+    for (auto p : {&s.iq,&s.ik,&s.r,&s.beta,&s.w}) { *p=cursor; cursor+=rows; }
+    for (auto p : {&s.gram,&s.qk,&s.D,&s.M,&s.P}) { *p=cursor; cursor+=square; }
+    for (auto p : {&s.Q,&s.Khat,&s.kx,&s.qx,&s.U}) { *p=cursor; cursor+=feature; }
+    if (dy) {
+      for (auto p : {&s.dP,&s.dM,&s.dGram,&s.dRatio,&s.dbGram}) { *p=cursor; cursor+=square; }
+      for (auto p : {&s.T,&s.kg,&s.Z,&s.dQ,&s.dK}) { *p=cursor; cursor+=feature; }
+    }
+    std::initializer_list<std::pair<const char*,const NDArray*>> buffers = {
+        {"q",&q},{"k",&k},{"v",&v},{"a",&a},{"b",&b},{"A_neg",&raw[5]},{"dt_bias",&raw[6]},
+        {"workspace",&workspace},{"carry",carry.defined() ? &carry : nullptr},
+        {"bank",dy ? entries : save ? &result[1] : nullptr},{"dy",dy},
+        {"out",dy ? nullptr : &result[0]},{"dq",dy ? &result[0] : nullptr},
+        {"dk",dy ? &result[1] : nullptr},{"dv",dy ? &result[2] : nullptr},
+        {"da",dy ? &result[3] : nullptr},{"db",dy ? &result[4] : nullptr}};
+    for (int base=0; base<B; base+=batch) {
+      s.base=base;
+      int count=std::min(batch,B-base), bh=count*H, group=H/J;
+      float* initial=dy ? s.G : save ? bank+int64_t(base)*H*K*V : ptr(carry);
+      require_cuda_storage(op, buffers);
+      check_cuda_status(cudaMemsetAsync(initial,0,int64_t(bh)*K*V*sizeof(float),0),op,"cudaMemsetAsync");
+      auto tiles=[&](int m,int n) { return dim3((n+31)/32,(m+31)/32,bh); };
+      auto mm=[&](Plane A,Plane B,float* dst,int m,int n,int k,bool add=false,
+                  float sign=1.f,float* residual=nullptr) {
+        require_cuda_storage(op, buffers);
+        product<<<tiles(m,n),128>>>(A,B,dst,m,n,k,sign,add,residual,s.r);
+      };
+      for (int step=0; step<chunks; ++step) {
+        int chunk = dy ? chunks-1-step : step;
+        int n = s.n = std::min(C,L-chunk*C);
+        s.start=chunk*C;
+        s.X=bank ? bank+chunk*stride+int64_t(base)*H*K*V : initial+(chunk%2)*state;
+        dim3 keys(n,count*J), cols((V+31)/32,bh);
+        require_cuda_storage(op, buffers);
+        prepare<<<keys,128>>>(s);
+        require_cuda_storage(op, buffers);
+        gates<<<bh,128>>>(s);
+        Plane Q{s.Q,group}, Key{s.Khat,group}, KT{s.Khat,group,true};
+        mm(Key,KT,s.gram,n,n,K);
+        mm(Q,KT,s.qk,n,n,K);
+        require_cuda_storage(op, buffers);
+        factors<false><<<tiles(n,n),128>>>(s);
+        mm(Key,{s.X},s.kx,n,V,K);
+        mm(Q,{s.X},s.qx,n,V,K);
+        require_cuda_storage(op, buffers);
+        features<RHS><<<tiles(n,V),128>>>(s);
+        require_cuda_storage(op, buffers);
+        solve<<<cols,128>>>(s.M,s.U,n,V,false);
+        if (!dy) {
+          mm({s.P},{s.U},s.kx,n,V,n);
+          require_cuda_storage(op, buffers);
+          features<Readout><<<tiles(n,V),128>>>(s);
+          if (chunk+1 < chunks) {
+            float* next=bank ? s.X+stride : initial+((chunk+1)%2)*state;
+            mm(KT,{s.U,1,false,s.w},next,K,V,n,false,1.f,s.X);
+          }
+        } else {
+          mm({s.T},{s.U,1,true},s.dP,n,n,V);
+          mm({s.P,1,true},{s.T},s.Z,n,V,n);
+          mm(Key,{s.G},s.kg,n,V,K);
+          require_cuda_storage(op, buffers);
+          features<Adjoint><<<tiles(n,V),128>>>(s);
+          require_cuda_storage(op, buffers);
+          solve<<<cols,128>>>(s.M,s.Z,n,V,true);
+          mm({s.Z},{s.U,1,true},s.dM,n,n,V);
+          require_cuda_storage(op, buffers);
+          factors<true><<<tiles(n,n),128>>>(s);
+          require_cuda_storage(op, buffers);
+          reduce_rows<<<dim3(n,bh),128>>>(s);
+          require_cuda_storage(op, buffers);
+          reverse_scan<<<bh,128>>>(s);
+          require_cuda_storage(op, buffers);
+          chain<<<dim3(n,bh),1>>>(s);
+          require_cuda_storage(op, buffers);
+          features<Value><<<tiles(n,V),128>>>(s);
+          Plane rt{s.T,1,false,s.r}, rdv{s.kg,1,false,s.r}, XT{s.X,1,true};
+          mm(rt,XT,s.dQ,n,K,V);
+          mm({s.dP},Key,s.dQ,n,K,n,true);
+          mm({s.U,1,false,s.w},{s.G,1,true},s.dK,n,K,V);
+          mm({s.dP,1,true},Q,s.dK,n,K,n,true);
+          mm({s.dGram},Key,s.dK,n,K,n,true);
+          mm({s.dGram,1,true},Key,s.dK,n,K,n,true);
+          mm(rdv,XT,s.dK,n,K,V,true,-1.f);
+          require_cuda_storage(op, buffers);
+          pull_norm<<<keys,128>>>(s);
+          if (chunk) {
+            mm({s.Q,group,true},rt,s.G,K,V,n,false,1.f,s.G);
+            mm(KT,rdv,s.G,K,V,n,true,-1.f);
+          }
+        }
+        cuda_check_last(op);
+      }
     }
   }
   guard.restore();
