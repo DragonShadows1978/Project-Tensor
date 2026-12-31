@@ -1,0 +1,510 @@
+diff --git a/scripts/gdnc_b1_build.py b/scripts/gdnc_b1f2_build.py
+--- a/scripts/gdnc_b1_build.py
++++ b/scripts/gdnc_b1f2_build.py
+@@ -15,3 +15,3 @@
+-ART = ROOT / "artifacts/gdnc_b1"
+-TMP = Path("/mnt/ForgeRealm/tmp/gdnc_b1")
+-FLOORS = {"/": 40, "/mnt/ForgeRealm": 50, "/mnt/ForgeRealm/tmp": 5}
++ART = ROOT / "artifacts/gdnc_b1_f2"
++TMP = Path(os.environ["TMPDIR"])
++FLOORS = {"/": 40, "/mnt/ForgeRealm": 50}
+@@ -24 +24 @@
+-ARMS = {"B": "", "E": "", "E64": "-DGDNC_CHUNK=64", "M": "-DGDNC_MUTANTS"}
++ARMS = {"B": "", "E2": "", "E2_64": "-DGDNC_CHUNK=64", "M2": "-DGDNC_MUTANTS"}
+@@ -59,2 +59,2 @@
+-    patterns = ("tensor_cuda/tests/test_gdnc_b1_*.py",
+-                "scripts/gdnc_b1_*.py")
++    patterns = ("tensor_cuda/tests/test_gdnc_b1f2_*.py",
++                "scripts/gdnc_b1f2_*.py")
+@@ -108,0 +109 @@
++    if arm == "B": raise ValueError("read only")
+@@ -110 +111 @@
+-    name = f"gdnc_b1_{arm}{attempt}"
++    name = f"gdnc_b1f2_{arm}{attempt}"
+@@ -116,2 +117,2 @@
+-    overlay = [] if arm == "B" else [*PRODUCT, *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
+-    info = archive(src, name, paths, overlay, BASE if arm == "B" else "3d1c82a5c663ec9618f44106425bb79a336d7826")
++    overlay = [] if arm == "B" else [PRODUCT[0], PRODUCT[2], *(p for p in new_files() if p.startswith("tensor_cuda/tests/"))]
++    info = archive(src, name, paths, overlay, BASE if arm == "B" else "a804796d7e2d828215c4673e8884a1113d6459cf")
+@@ -119 +120 @@
+-    if arm == "M":
++    if arm == "M2":
+@@ -121 +122 @@
+-        from gdnc_b1_mutate import inject
++        from gdnc_b1f2_mutate import inject
+diff --git a/scripts/gdnc_b1_core.py b/scripts/gdnc_b1f2_core.py
+diff --git a/scripts/gdnc_b1f1_double.py b/scripts/gdnc_b1f2_double.py
+--- a/scripts/gdnc_b1f1_double.py
++++ b/scripts/gdnc_b1f2_double.py
+@@ -14,3 +14,3 @@
+-B1 = ROOT / "artifacts/gdnc_b1"
+-ART = ROOT / "artifacts/gdnc_b1_f1"
+-EXPORT = Path(os.environ["TMPDIR"]) / "f1/scripts"
++
++ART = ROOT / "artifacts/gdnc_b1_f2"
++EXPORT = Path(__file__).resolve().parent
+@@ -18 +18 @@
+-from gdnc_b1_reference import TESTS, draws, digest, ref, sha, save, CACHE, key, SHAPES
++from gdnc_b1f2_reference import TESTS, draws, digest, ref, sha, save, cache, key, SHAPES
+@@ -23 +23 @@
+-PATCH = "scripts/gdnc_b1_mutate.py"
++PATCH = "scripts/gdnc_b1f2_mutate.py"
+@@ -31,0 +32,2 @@
++    "mK7": ("58-73", [(99, "g.cumsum(-1)", "g.astype(np.float32).cumsum(-1, dtype=np.float32).astype(np.float64)"),
++                      (101, "p[..., :, None] - p[..., None, :]", "(p[..., :, None] - p[..., None, :]).astype(np.float32).astype(np.float64)")]),
+@@ -65 +67 @@
+-    pins = json.loads((B1 / "REFERENCES.json").read_text())
++    pins = json.loads((ART / "REFERENCES.json").read_text())
+@@ -68,3 +70,4 @@
+-    assert sha(EXPORT / "gdnc_b1_reference.py") == sha(ROOT / "scripts/gdnc_b1_reference.py")
+-    original = json.loads((B1 / "MUTANTS.json").read_text())["rows"]
+-    result = dict(order_time=subprocess.check_output(["git","--no-optional-locks","log","-1","--format=%cI","19c010c83"],text=True).strip(),
++    assert sha(EXPORT / "gdnc_b1f2_reference.py") == sha(ROOT / "scripts/gdnc_b1f2_reference.py")
++    original = {"mK1":(1,2,0,"out"),"mK2":(3,129,0,"dv"),"mK3":(4,1,0,"out"),
++                "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,None)}
++    result = dict(order_time=subprocess.check_output(["git","--no-optional-locks","log","-1","--format=%cI","a804796d7"],text=True).strip(),
+@@ -72 +75 @@
+-                  draws="scripts/gdnc_b1_reference.py:37-40, B1 fp32 inputs widened to float64",
++                  draws="scripts/gdnc_b1f2_reference.py:49-65, B1 and X1 fp32 inputs widened to float64",
+@@ -78,4 +81 @@
+-        cases = [tuple(reg["case"])]
+-        if fault == "mK2":
+-            assert cases == [(3,129,0)]
+-            cases.append((3,257,0))
++        cases = [reg[:3]]
+@@ -86,3 +86,3 @@
+-            cache = CACHE / (key(case) + ".npz")
+-            assert sha(cache) == pins["rows"][key(case)]["sha256"]
+-            with np.load(cache, allow_pickle=False) as data:
++            path = cache(case)
++            assert sha(path) == pins["rows"][key(case)]["sha256"]
++            with np.load(path, allow_pickle=False) as data:
+@@ -93,2 +93,2 @@
+-            target = reg["target"]
+-            if fault == "mK2":
++            target = reg[3]
++            if fault == "mK2" and values[target] < 10:
+@@ -96 +96 @@
+-            elif values[target] < 10:
++            elif target is None or values[target] < 10:
+@@ -100 +100 @@
+-                               original=reg["target"], null=null, ratios=values, candidate=target))
++                               original=reg[3], null=null, ratios=values, candidate=target))
+diff --git a/scripts/gdnc_b1_gpu_line.py b/scripts/gdnc_b1f2_gpu_line.py
+--- a/scripts/gdnc_b1_gpu_line.py
++++ b/scripts/gdnc_b1f2_gpu_line.py
+@@ -14,2 +14,2 @@
+-from gdnc_b1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
+-from gdnc_b1_suite import REG, checked_tree, read
++from gdnc_b1f2_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
++from gdnc_b1f2_suite import REG, checked_tree, read
+@@ -22,3 +22,3 @@
+-STEP = "scripts/gdnc_b1_gpu_step.py"
+-SCRIPT = "scripts/gdnc_b1_gpu_line.py"
+-VERDICT = "scripts/gdnc_b1_gpu_verdict.py"
++STEP = "scripts/gdnc_b1f2_gpu_step.py"
++SCRIPT = "scripts/gdnc_b1f2_gpu_line.py"
++VERDICT = "scripts/gdnc_b1f2_gpu_verdict.py"
+@@ -36 +36 @@
+-        builds={"G7":["B","E"],"M":["E","M"],"G12_64":["E64"]}.get(name,["E"])
++        builds={"G7":["B","E2"],"M":["E2","M2"],"G12_64":["E2_64"]}.get(name,["E2"])
+@@ -44 +44 @@
+-            spec["files"]={"E":["tensor_cuda/tests/test_"+x+".py" for x in
++            spec["files"]={"E2":["tensor_cuda/tests/test_"+x+".py" for x in
+@@ -47 +47 @@
+-        spec["argv"]=["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_b1-"+name,
++        spec["argv"]=["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120","--label","gdnc_b1f2-"+name,
+@@ -51,2 +51,4 @@
+-        spec["lead"] = f"timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {name}"
+-        spec["verdict"] = f"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}"
++        spec["lead"] = f"TMPDIR={TMP} timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {name}"
++        spec["verdict"] = f"TMPDIR={TMP} timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}"
++        if name=="P5":
++            spec["B1_ms"]={"386":7.14,"2400":29.39}
+@@ -58,2 +60,4 @@
+-    files=[*new_files(),*PRODUCT,"artifacts/gdnc_b1/TREE_Eg.json","artifacts/gdnc_b1/REFERENCES.json",
+-           "artifacts/gdnc_b1/S1_B.json"]
++    files=[*new_files(),*PRODUCT,"artifacts/gdnc_b1_f2/TREE_E2g.json","artifacts/gdnc_b1_f2/REFERENCES.json",
++           "artifacts/gdnc_b1_f2/S1_B.json","artifacts/gdnc_b1_f2/S1_E2.json",
++           "artifacts/gdnc_b1_f2/DOUBLES.json","artifacts/gdnc_b1_f2/MUTANTS.json",
++           "tensor_cuda/tests/test_gdnc_b1_refusals.py"]
+@@ -61 +65 @@
+-        files.append(str(PROOF.relative_to(ROOT)))
++        files.append("artifacts/gdnc_b1_f2/HOST_PROOF.json")
+@@ -63 +67 @@
+-        if sha(TMP/"suite_B0/tensor_cuda/tests"/f)!=h:
++        if sha(TMP/"ref_src/tensor_cuda/tests"/f)!=h:
+@@ -70 +74 @@
+-    data = dict(order=list(lines),cwd=str(ROOT),lines=lines,created_utc=now(),
++    data = dict(TMPDIR=str(TMP),order=list(lines),cwd=str(ROOT),lines=lines,created_utc=now(),
+@@ -73 +77 @@
+-                after_all=f"timeout 90s nice -n 19 python3 -B -P {VERDICT} all",
++                after_all=f"TMPDIR={TMP} timeout 90s nice -n 19 python3 -B -P {VERDICT} all",
+@@ -83,0 +88,3 @@
++    from gdnc_b1f2_gpu_rows import FAULTS
++    if {k:list(v) for k,v in FAULTS.items()}!=read(ART/"DOUBLES.json")["chosen"]:
++        raise ValueError("D1 selection")
+@@ -128 +135 @@
+-        from gdnc_b1_gpu_verdict import live
++        from gdnc_b1f2_gpu_verdict import live
+diff --git a/scripts/gdnc_b1_gpu_rows.py b/scripts/gdnc_b1f2_gpu_rows.py
+--- a/scripts/gdnc_b1_gpu_rows.py
++++ b/scripts/gdnc_b1f2_gpu_rows.py
+@@ -7,2 +7,2 @@
+-from gdnc_b1_reference import (SHAPES,draws,old_draws,cases,key,digest,MANIFEST,CACHE,sha)
+-from gdnc_b1_core import memory,autograd,timing
++from gdnc_b1f2_reference import (SHAPES,draws,old_draws,cases,key,digest,MANIFEST,cache,sha)
++from gdnc_b1f2_core import memory,autograd,timing
+@@ -12 +12 @@
+-        "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk")}
++        "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk"),"mK7":(5,128,0,"out")}
+@@ -38 +38 @@
+-    path=CACHE/(key(c)+".npz")
++    path=cache(c)
+@@ -111,0 +112,30 @@
++# ENG-GDNC-B1-F2 (2026), registered null and flag flips. B1 bytes and G2 metric.
++def compare_leaves(base,got):
++    metrics={}
++    matches=[]
++    for k,x,y in zip(list(BARS)[1:],got,base,strict=True):
++        require(x.shape==y.shape and x.dtype==y.dtype==np.float32,"leaf contract")
++        matches.append(x.tobytes()==y.tobytes())
++        x,y=x.astype("d"),y.astype("d")
++        finite=bool(np.isfinite(x).all() and np.isfinite(y).all())
++        err=float(np.max(np.abs(x-y))/max(np.max(np.abs(y)),1e-30)) if finite else None
++        metrics[k]=dict(error=err,finite=finite,nonzero=bool(x.any()))
++    return dict(matches=matches,metrics=metrics)
++
++
++def flips(tc,make):
++    def sequence(slot=None):
++        *xs,w=make()
++        y=tc.gated_delta_chunked(*xs)
++        if slot is not None:
++            xs[slot].requires_grad=True
++        (y*w).sum().backward()
++        return [x.grad.numpy().copy() for x in xs[:5]],all(x.grad is None for x in xs[5:])
++    base,clean=sequence()
++    result={}
++    for name,slot in (("null",None),("A_neg",5),("dt_bias",6)):
++        got,none=sequence(slot)
++        result[name]=dict(frozen_none=clean and none,**compare_leaves(base,got))
++    return result
++
++
+@@ -134,0 +165,2 @@
++        if name=="G4" and c==(3,33,0):
++            data["sequences"]=[len(make()) for _ in range(4)]
+@@ -141 +173,4 @@
+-        return autograd(tc,make)
++        row=autograd(tc,make)
++        if c==(3,33,0):
++            row["flips"]=flips(tc,make)
++        return row
+@@ -147 +182 @@
+-        row["control"]=pair(folder,key(c),"E_control" if arm=="E" else arm,ys)
++        row["control"]=pair(folder,key(c),"E_control" if arm=="E2" else arm,ys)
+diff --git a/scripts/gdnc_b1_gpu_step.py b/scripts/gdnc_b1f2_gpu_step.py
+--- a/scripts/gdnc_b1_gpu_step.py
++++ b/scripts/gdnc_b1f2_gpu_step.py
+@@ -13,3 +13,3 @@
+-from gdnc_b1_build import ART, ROOT, TMP, check, now, save, sha, floors
+-from gdnc_b1_suite import read, checked_tree, comparisons, run
+-from gdnc_b1_gpu_line import GPU, preflight, sample
++from gdnc_b1f2_build import ART, ROOT, TMP, check, now, save, sha, floors
++from gdnc_b1f2_suite import read, checked_tree, comparisons, run
++from gdnc_b1f2_gpu_line import GPU, preflight, sample
+@@ -40 +40 @@
+-    from gdnc_b1_gpu_rows import compute, FAULTS
++    from gdnc_b1f2_gpu_rows import compute, FAULTS
+@@ -44 +44 @@
+-        if arm!="M" or name!="M":
++        if arm!="M2" or name!="M":
+@@ -55 +55 @@
+-    env = dict(os.environ,TMPDIR=str(folder),OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",
++    env = dict(os.environ,OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",
+@@ -71 +71 @@
+-    from gdnc_b1_gpu_rows import FAULTS
++    from gdnc_b1f2_gpu_rows import FAULTS
+@@ -73 +73 @@
+-        result["geometry"] = child(name,folder,spec,"E","prepare")
++        result["geometry"] = child(name,folder,spec,"E2","prepare")
+@@ -75,2 +75,2 @@
+-        paths=spec["files"]["E"]
+-        rec=run("Eg",folder/"E",paths,True)
++        paths=spec["files"]["E2"]
++        rec=run("E2g",folder/"E2",paths,True)
+@@ -78 +78 @@
+-            prepared=read(folder/"E"/"dispatch.json")
++            prepared=read(folder/"E2"/"dispatch.json")
+@@ -89 +89 @@
+-                        retry=run("Eg",folder/f"retry_{i}_{j}",[k],True)
++                        retry=run("E2g",folder/f"retry_{i}_{j}",[k],True)
+@@ -98 +98 @@
+-            from gdnc_b1_gpu_verdict import control
++            from gdnc_b1f2_gpu_verdict import control
+@@ -101 +101 @@
+-            result[fault]=child(name,folder,spec,"M",fault)
++            result[fault]=child(name,folder,spec,"M2",fault)
+diff --git a/scripts/gdnc_b1_gpu_verdict.py b/scripts/gdnc_b1f2_gpu_verdict.py
+--- a/scripts/gdnc_b1_gpu_verdict.py
++++ b/scripts/gdnc_b1f2_gpu_verdict.py
+@@ -12,7 +12,7 @@
+-from gdnc_b1_build import ART,TMP,save
+-from gdnc_b1_gpu_line import GPU,MANIFEST,preflight
+-from gdnc_b1_suite import read
+-from gdnc_b1_reference import MANIFEST as REFERENCES
+-from gdnc_b1_core import memory_check,limits,exact
+-from gdnc_b1_gpu_rows import (require,key,selected,FAULTS,SHAPES,errors,arrays,draws,
+-                               targets,pair,passes,BARS)
++from gdnc_b1f2_build import ART,TMP,save
++from gdnc_b1f2_gpu_line import GPU,MANIFEST,preflight
++from gdnc_b1f2_suite import read
++from gdnc_b1f2_reference import MANIFEST as REFERENCES
++from gdnc_b1f2_core import memory_check,limits,exact
++from gdnc_b1f2_gpu_rows import (require,key,selected,FAULTS,SHAPES,errors,arrays,draws,
++                               targets,pair,passes,BARS,compare_leaves)
+@@ -23 +23 @@
+-        e,m=[dict(result[a]["rows"][key(c)]) for a in ("E","M")]
++        e,m=[dict(result[a]["rows"][key(c)]) for a in ("E2","M2")]
+@@ -30 +30 @@
+-    paths=spec["files"]["E"]
++    paths=spec["files"]["E2"]
+@@ -32 +32 @@
+-    require(row["complete"] and row["arm"]=="Eg" and row["nice"]==0,"suite")
++    require(row["complete"] and row["arm"]=="E2g" and row["nice"]==0,"suite")
+@@ -39,0 +40,11 @@
++
++
++def verify_flips(rows):
++    exact_null=rows["null"]["matches"]==[True]*5
++    for label in ("null","A_neg","dt_bias"):
++        r=rows[label]
++        require(r["frozen_none"],label+" frozen gradient")
++        if label!="null":
++            require(r["matches"]==[True]*5 if exact_null else
++                    all(passes(r["metrics"],k,33) for k in list(BARS)[1:]),label+" leaves")
++    return "bitwise" if exact_null else "non-bitwise null, G2 bars"
+@@ -63 +74 @@
+-            require(hit["module"]==spec["module_sha256"]["M"] and hit["markers"]
++            require(hit["module"]==spec["module_sha256"]["M2"] and hit["markers"]
+@@ -80,0 +92,2 @@
++            if c==(3,33,0) or fixture:
++                verify_flips(row["flips"])
+@@ -107 +120,7 @@
+-    return dict(line=name,verdict=result.get("timing","PASS"),receipt=str(path/"RESULT.json"))
++    report=dict(line=name,verdict=result.get("timing","PASS"),receipt=str(path/"RESULT.json"))
++    if name=="G4":
++        report["R2"]=verify_flips(result["E2"]["rows"]["3_33_0"]["flips"])
++    if name=="P5" and report["verdict"]=="PASS":
++        report["medians_ms"]={str(n):dict(E2=result["E2"]["rows"][key(c)]["median_ms"],B1=spec["B1_ms"][str(n)])
++                               for c in selected(name) for n in [c[1]]}
++    return report
+@@ -126 +145 @@
+-        for a in ("E","M"):
++        for a in ("E2","M2"):
+@@ -131,2 +150,2 @@
+-            r["E"]["rows"][k]=dict(base,control=6)
+-            r["M"]["rows"][k]=dict(base,control=[True]*6)
++            r["E2"]["rows"][k]=dict(base,control=6)
++            r["M2"]["rows"][k]=dict(base,control=[True]*6)
+@@ -135 +154 @@
+-            r[f]=dict(module=r["M"]["module"],markers=["GDNC_MUTANT_LINE "+f],rows={k:bad})
++            r[f]=dict(module=r["M2"]["module"],markers=["GDNC_MUTANT_LINE "+f],rows={k:bad})
+@@ -137 +156 @@
+-        r["E"]["rows"][key(c)]=dict(first=dict(pool_used_current=0),before=dict(pool_used_current=0),
++        r["E2"]["rows"][key(c)]=dict(first=dict(pool_used_current=0),before=dict(pool_used_current=0),
+@@ -142 +161,2 @@
+-        r["E"]["rows"][key(c)]=dict(matches=[exact(Array(a),Array(a.copy())) for a in ys[1:]],
++        r["E2"]["rows"][key(c)]=dict(matches=[exact(Array(a),Array(a.copy())) for a in ys[1:]],
++           flips={tag:dict(frozen_none=True,**compare_leaves(ys[1:],ys[1:])) for tag in ("null","A_neg","dt_bias")},
+@@ -147 +167 @@
+-        for a in ("B","E"):
++        for a in ("B","E2"):
+@@ -150 +170 @@
+-        r["E"]["rows"][key(c)]=dict(samples_ms=list(range(1,12)),median_ms=6)
++        r["E2"]["rows"][key(c)]=dict(samples_ms=list(range(1,12)),median_ms=6)
+@@ -152,3 +172,3 @@
+-        files=spec["files"]["E"]
+-        ids={k:"passed" for k in read(ART/"S1_E3.json")["outcomes"] if k.split("::")[0] in files}
+-        r["suite"]=dict(arm="Eg",outcomes=ids,nice=0,complete=True)
++        files=spec["files"]["E2"]
++        ids={k:"passed" for k in read(ART/"S1_E2.json")["outcomes"] if k.split("::")[0] in files}
++        r["suite"]=dict(arm="E2g",outcomes=ids,nice=0,complete=True)
+@@ -164 +184 @@
+-    for c in [(0,1,0),(4,6000,0)]:
++    for c in [(0,1,0),(5,128,0),(4,6000,0)]:
+@@ -175 +195 @@
+-                r["E"]["rows"][key(c)]["released"]["pool_used_current"]=2**20+1
++                r["E2"]["rows"][key(c)]["released"]["pool_used_current"]=2**20+1
+@@ -177 +197,9 @@
+-                r["E"]["rows"][key(c)]["matches"][0]=False
++                flips=r["E2"]["rows"][key(c)]["flips"]
++                if c==(5,128,0):
++                    flips["null"]["matches"][0]=False
++                    verify(name,spec,r,c)
++                    flips["dt_bias"]["metrics"]["dv"]["error"]=1.
++                elif c[1]==1:
++                    flips["A_neg"]["matches"][0]=False
++                else:
++                    flips["dt_bias"]["frozen_none"]=False
+@@ -179 +207 @@
+-                r["E"]["rows"][key(c)][0]=False
++                r["E2"]["rows"][key(c)][0]=False
+@@ -181 +209 @@
+-                r["mK2"]["markers"]=[]
++                r["mK7"]["markers"]=[]
+@@ -183 +211 @@
+-                r["E"]["rows"][key(c)]["median_ms"]=0
++                r["E2"]["rows"][key(c)]["median_ms"]=0
+diff --git a/scripts/gdnc_b1_mutate.py b/scripts/gdnc_b1f2_mutate.py
+--- a/scripts/gdnc_b1_mutate.py
++++ b/scripts/gdnc_b1f2_mutate.py
+@@ -8 +8 @@
+-from gdnc_b1_build import TMP, ART, PRODUCT, archive, save, sha
++from gdnc_b1f2_build import TMP, ART, PRODUCT, archive, save, sha
+@@ -30 +30 @@
+-    for (int i = 1; i <= 6; ++i)
++    for (int i = 1; i <= 7; ++i)
+@@ -47 +47 @@
+-    s = patch(s, '= db*beta*(1.f-beta);', '= s.fault==4 ? db : db*beta*(1.f-beta);')
++    s = patch(s, '= db*beta*(1.f/(1.f+expf(s.b[s.row(h,i)])));', '= s.fault==4 ? db : db*beta*(1.f/(1.f+expf(s.b[s.row(h,i)])));')
+@@ -57,0 +58,16 @@
++    s = patch(s, '  // Higham (1993)', '''  if (s.fault==7) {
++    if (!i) {
++      float p = 0;
++      for (int j = 0; j < s.n; ++j) g[j] = (p += g[j]);
++    }
++    __syncthreads();
++    if (i < s.n) {
++      s.r[u] = expf(g[i]);
++      s.w[u] = expf(g[s.n-1]-g[i]);
++      for (int j = 0; j < s.n; ++j)
++        s.D[(h*s.n+j)*s.n+i] = j < i ? 0.f : expf(g[j]-g[i]);
++    }
++    return;
++  }
++  // Higham (1993)''')
++    s = patch(s, '      gates<<<', '      mark(7);\n      require_cuda_storage(op, buffers);\n      gates<<<')
+@@ -59 +75 @@
+-    return ["mK" + str(i) for i in range(1,7)]
++    return ["mK" + str(i) for i in range(1,8)]
+diff --git a/scripts/gdnc_b1_proof.py b/scripts/gdnc_b1f2_proof.py
+--- a/scripts/gdnc_b1_proof.py
++++ b/scripts/gdnc_b1f2_proof.py
+@@ -11,4 +11,4 @@
+-from gdnc_b1_build import ART,ROOT,TMP,floors,save,now,sha,check
+-from gdnc_b1_gpu_line import MANIFEST,preflight,stage,budget,TIMING,PROOF
+-from gdnc_b1_gpu_rows import ALL,selected,key,FAULTS
+-from gdnc_b1_suite import read
++from gdnc_b1f2_build import ART,ROOT,TMP,floors,save,now,sha,check
++from gdnc_b1f2_gpu_line import MANIFEST,preflight,stage,budget,TIMING,PROOF
++from gdnc_b1f2_gpu_rows import ALL,selected,key,FAULTS
++from gdnc_b1f2_suite import read
+@@ -42 +42 @@
+-            ok=(coverage["geometry"]==[key(c) for c in ALL] and r["geometry"]["module"]==check("E")["module_sha256"])
++            ok=(coverage["geometry"]==[key(c) for c in ALL] and r["geometry"]["module"]==check("E2")["module_sha256"])
+@@ -44 +44 @@
+-                paths=spec["files"]["E"]
++                paths=spec["files"]["E2"]
+diff --git a/scripts/gdnc_b1_reference.py b/scripts/gdnc_b1f2_reference.py
+--- a/scripts/gdnc_b1_reference.py
++++ b/scripts/gdnc_b1f2_reference.py
+@@ -4,0 +5 @@
++import json
+@@ -14 +15 @@
+-from gdnc_b1_build import ART,TMP,ROOT,sha,save,floors
++from gdnc_b1f2_build import ART,TMP,ROOT,sha,save,floors
+@@ -16 +17 @@
+-TESTS=TMP/"suite_B0/tensor_cuda/tests"
++TESTS=TMP/"ref_src/tensor_cuda/tests"
+@@ -21,0 +23,2 @@
++SHAPES.extend([(1,1,1,32,16)]*5+[SHAPES[3]])
++LABELS={5:"X1",6:"X2",7:"X3",8:"X4",9:"X5",10:"R"}
+@@ -26,0 +30,9 @@
++def cache(c):
++    root=Path("/mnt/ForgeRealm/tmp/gdnc_b1/reference") if c[0]<5 else CACHE
++    return root/(key(c)+".npz")
++
++
++def extra():
++    return [(i,n,z) for i in LABELS for n in ((129,386,2400) if i==10 else (128,257)) for z in (0,1)]
++
++
+@@ -30 +42 @@
+-            for z in range(5 if n<386 else 2)]
++            for z in range(5 if n<386 else 2)]+extra()
+@@ -39 +51,15 @@
+-    xs,(w,_),_=draw(z,SHAPES[i],n,False)
++    if 5<=i<=9:
++        rng=np.random.default_rng(z)
++        q,k,v,w=[rng.standard_normal((1,n,1,d)) for d in (32,32,16,16)]
++        a=np.full((1,n,1),-7. if i<8 else -4.6)
++        if i==5:
++            a[:,:64]=20.
++        elif i==6:
++            a[:,:32]=10.
++        else:
++            a[:,32]=(100.,1e4,1e6)[i-7]
++        xs=q,k,v,a,np.full_like(a,-2.),np.array([-16. if i<8 else -1.]),np.zeros(1)
++    else:
++        xs,(w,_),_=draw(z,SHAPES[i],n,False)
++        if i==10:
++            xs=(*xs[:3],-7.+10.*xs[3],xs[4],np.full_like(xs[5],-16.),np.zeros_like(xs[6]))
+@@ -81,0 +108,2 @@
++    inherited=json.loads((ROOT/"artifacts/gdnc_b1/REFERENCES.json").read_text())
++    assert pins==inherited["source"] and {key(c) for c in all_cases if c[0]<5}==set(inherited["rows"])
+@@ -85,2 +113,4 @@
+-        path=CACHE/(key(c)+".npz")
+-        if not path.exists():
++        path=cache(c)
++        if c[0]<5:
++            assert sha(path)==inherited["rows"][key(c)]["sha256"]
++        else:
+@@ -94,3 +124,3 @@
+-    size=sum(r["bytes"] for r in records.values())
+-    assert size<8_000_000_000
+-    save(MANIFEST,dict(source=pins,method="G1 zero start, fp32 to fp64, recurrent forward/backward in 16-row segments, zero terminal adjoint",rows=records,bytes=size,seconds=time.monotonic()-start,peak=resource.getrusage(0).ru_maxrss*1024))
++    size=sum(records[key(c)]["bytes"] for c in extra())
++    assert size<4_000_000_000
++    save(MANIFEST,dict(source=pins,labels=LABELS,shapes=SHAPES,new=extra(),counts={C:len(cases(C)) for C in (128,64)},draws="X default_rng(seed) normal q,k,v,d_out in order; R uses B1 standard normal a scaled before fp32 rounding",method="G1 zero start, fp32 to fp64, recurrent forward/backward in 16-row segments, zero terminal adjoint",rows=records,new_bytes=size,seconds=time.monotonic()-start,peak=resource.getrusage(0).ru_maxrss*1024))
+diff --git a/scripts/gdnc_b1_suite.py b/scripts/gdnc_b1f2_suite.py
+--- a/scripts/gdnc_b1_suite.py
++++ b/scripts/gdnc_b1f2_suite.py
+@@ -14 +14 @@
+-from gdnc_b1_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
++from gdnc_b1f2_build import ART, ROOT, TMP, PRODUCT, PYBIND, archive, check, floors, now, save, sha
+@@ -24 +24 @@
+-    arm = name[0]
++    arm = ("B" if name.startswith("B") else "E2")
+@@ -30 +30 @@
+-    additions = [*PRODUCT, *read(REG)["new_files"]] if arm == "E" else []
++    additions = [*read(REG)["changed"], *read(REG)["new_files"]] if arm == "E2" else []
+@@ -42 +42 @@
+-    check(name[0], root)
++    check(("B" if name.startswith("B") else "E2"), root)
+@@ -53 +53 @@
+-            item.user_properties.append(("gdnc_b1_id", item.nodeid))
++            item.user_properties.append(("gdnc_b1f2_id", item.nodeid))
+@@ -77 +77 @@
+-    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(name[0])["module_sha256"]:
++    if module.parent != root / "tensor_cuda/tensor_cuda" or sha(module) != check(("B" if name.startswith("B") else "E2"))["module_sha256"]:
+@@ -88 +88 @@
+-    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","Eg"):
++    if os.environ.get("GDNC_HOST")=="1" and name in ("Bg","E2g"):
+@@ -101 +101 @@
+-        prop = case.find("./properties/property[@name='gdnc_b1_id']")
++        prop = case.find("./properties/property[@name='gdnc_b1f2_id']")
+@@ -162 +162 @@
+-        row = run("E3", TMP / "pytest" / "T1_3", read(REG)["new_tests"])
++        row = run("E2t3", TMP / "pytest" / "T1_3", read(REG)["new_tests"])
+@@ -170,4 +170,3 @@
+-    if name in ("B","E","E3"):
+-        base = {"B":"B0", "E":"B", "E3":"B2"}[name]
+-        result = comparisons(read(ART / f"S1_{base}.json"), row, TMP / "pytest" / name, name=="B")
+-        save(ART / ("S1_NULL.json" if name == "B" else "S1.json"), result)
++    if name == "E2":
++        result = comparisons(read(ART / "S1_B.json"), row, TMP / "pytest" / name)
++        save(ART / "S1.json", result)
+@@ -174,0 +174 @@
++        return int(result["verdict"] != "PASS")

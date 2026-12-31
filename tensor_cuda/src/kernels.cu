@@ -9907,7 +9907,7 @@ struct Chunk {
   int64_t base;
   float *q, *k, *v, *a, *b, *rate, *bias, *y, *dy;
   float *dq, *dk, *dv, *da, *db;
-  float *X, *G, *Q, *Khat, *iq, *ik, *p, *r, *beta, *w;
+  float *X, *G, *Q, *Khat, *iq, *ik, *r, *beta, *w;
   float *gram, *qk, *D, *M, *P, *kx, *qx, *U;
   float *T, *kg, *Z, *dP, *dM, *dGram, *dRatio, *dbGram, *dQ, *dK, *dp, *tail;
 
@@ -9956,15 +9956,19 @@ __global__ void gates(Chunk s) {
     s.beta[u] = 1.f / (1.f + expf(-s.b[row]));
   }
   __syncthreads();
-  if (!i) {
-    float p = 0;
-    for (int j = 0; j < s.n; ++j) g[j] = (p += g[j]);
-  }
-  __syncthreads();
+  // Higham (1993), recursive summation error bounds. Local widened column segments.
+  // Unverified — lead to check "The Accuracy of Floating Point Summation".
   if (i < s.n) {
-    s.p[u] = g[i];
-    s.r[u] = expf(g[i]);
-    s.w[u] = expf(g[s.n-1]-g[i]);
+    double segment = 0;
+    for (int j = 0; j < s.n; ++j) {
+      segment += g[j];
+      if (j == i) {
+        s.r[u] = expf(float(segment));
+        segment = 0;
+      }
+      s.D[(h*s.n+j)*s.n+i] = j < i ? 0.f : expf(float(segment));
+    }
+    s.w[u] = expf(float(segment));
   }
 }
 
@@ -10021,8 +10025,7 @@ __global__ void factors(Chunk s) {
     int u = h*n+i, f = u*n+j;
     float beta = s.beta[u];
     if (!Reverse) {
-      float d = i >= j ? expf(s.p[u]-s.p[h*n+j]) : 0.f;
-      s.D[f] = d;
+      float d = s.D[f];
       s.M[f] = (i == j) + (i > j ? beta*d*s.gram[f] : 0.f);
       s.P[f] = d*s.qk[f];
     } else {
@@ -10107,7 +10110,7 @@ __global__ void reduce_rows(Chunk s) {
   tail = sum128(tail);
   if (!t) {
     float beta = s.beta[u];
-    s.db[s.row(h,i)] = db*beta*(1.f-beta);
+    s.db[s.row(h,i)] = db*beta*(1.f/(1.f+expf(s.b[s.row(h,i)])));
     s.dp[u] = dp-tail;
     s.tail[u] = tail;
   }
@@ -10222,9 +10225,9 @@ static std::vector<NDArray> run(const std::vector<NDArray>& raw, bool save,
   }
   const int64_t rows=int64_t(heads)*std::min(C,L), square=rows*std::min(C,L);
   const int64_t feature=rows*std::max(K,V);
-  NDArray workspace=alloc({(dy ? 10 : 5)*square + (dy ? 10 : 5)*feature + (dy ? 8 : 6)*rows});
+  NDArray workspace=alloc({(dy ? 10 : 5)*square + (dy ? 10 : 5)*feature + (dy ? 7 : 5)*rows});
   float* cursor=ptr(workspace);
-  for (auto p : {&s.iq,&s.ik,&s.p,&s.r,&s.beta,&s.w}) { *p=cursor; cursor+=rows; }
+  for (auto p : {&s.iq,&s.ik,&s.r,&s.beta,&s.w}) { *p=cursor; cursor+=rows; }
   for (auto p : {&s.gram,&s.qk,&s.D,&s.M,&s.P}) { *p=cursor; cursor+=square; }
   for (auto p : {&s.Q,&s.Khat,&s.kx,&s.qx,&s.U}) { *p=cursor; cursor+=feature; }
   if (dy) {
@@ -10317,6 +10320,7 @@ static std::vector<NDArray> run(const std::vector<NDArray>& raw, bool save,
       cuda_check_last(op);
     }
   }
+  guard.restore();
   return result;
 }
 }
