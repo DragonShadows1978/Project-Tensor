@@ -8,7 +8,7 @@ from gdnc_b1_reference import (SHAPES,draws,old_draws,cases,key,digest,MANIFEST,
 from gdnc_b1_core import memory,autograd,timing
 
 BARS=dict(out=3e-4,dq=1e-3,dk=1e-3,dv=1e-3,da=2e-3,db=2e-3)
-FAULTS={"mK1":(1,2,0,"out"),"mK2":(3,129,0,"dq"),"mK3":(4,1,0,"out"),
+FAULTS={"mK1":(1,2,0,"out"),"mK2":(3,129,0,"dv"),"mK3":(4,1,0,"out"),
         "mK4":(0,7,0,"db"),"mK5":(1,7,0,"dv"),"mK6":(3,257,0,"dk")}
 ALL=sorted(set(cases(128)+cases(64)))
 

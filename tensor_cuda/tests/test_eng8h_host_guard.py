@@ -216,7 +216,7 @@ def test_source_every_statement_guarded():
     rows = _lint()
     bad = [r for r in rows if r["status"].startswith("FAIL")]
     assert not bad, bad[:5]
-    assert sum(1 for r in rows if r["kind"] == "launch") == 201, len(rows)
+    assert sum(1 for r in rows if r["kind"] == "launch") == 216, len(rows)
 
 
 CHILD_F1 = r'''
