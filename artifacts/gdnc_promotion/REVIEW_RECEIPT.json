@@ -1,0 +1,78 @@
+{
+ "promotion": "ENG-GDNC (chunked Gated DeltaNet training op with B1-F1 to F3, and the memory readout with M0-F3) via branch gdnc-b1",
+ "order": "orders/ENG_GDNC_B1.md, ENG_GDNC_B1_F1.md, ENG_GDNC_B1_F2.md, ENG_GDNC_B1_F3.md; orders/ENG_GDNC_M0.md, ENG_GDNC_M0_F1.md, ENG_GDNC_M0_F2.md, ENG_GDNC_M0_F3.md; review orders ENG_GDNC_B1_REV1.md, ENG_GDNC_B1_REV2.md, ENG_GDNC_B1_REV3.md, ENG_GDNC_M0_REV1.md, ENG_GDNC_M0_REV2B.md",
+ "author_model": "gpt-6.3-astra via codex (D1, D1-F1, M0 and F1/F2, B1, B1-F1, B1-F2, B1-F3, T1); claude-opus-5-6 Agent seat (M0-F3, the readout fix); reviewer of the readout fix product diff: gpt-6.3-astra via codex (M0-REV2C)",
+ "reviewer_model": "claude-opus-5-6 Agent seats (B1-REV1, B1-REV2, B1-REV3 on the Codex-authored op; M0-REV1 on the Codex-authored readout; M0-REV2B stand-in confirm of the Claude-authored readout fix, same family)",
+ "verdict": "PASS",
+ "verdict_detail": "op: REV1 1 blocking 2 minor 1 nit fixed in F2; REV2 1 blocking 1 nit (plus the a-gradient finding put in scope) fixed in F3; REV3 clean. Readout: M0-REV1 1 blocking 1 nit fixed in M0-F3; M0-REV2B PASS, 1 nit closed in the changelog. Cross-family review of the 8-line readout fix: first unavailable (Codex at its 75 % weekly line, agy Gemini under its 15 % floor); the owner waived it and offered the Codex usage; M0-REV2C (Codex) then confirmed the product diff with 0 findings",
+ "reviews": [
+  {
+   "id": "ENG-GDNC-B1-REV1",
+   "reviewer_model": "claude-opus-5-6 Agent seat (opus56-high)",
+   "order_commit": "94bab0e65",
+   "commit": "fe5821242",
+   "report": "artifacts/gdnc_b1_rev1/REVIEW.md",
+   "report_sha256_prefix": "5e60eb8a8d11401d",
+   "summary": "blind review of 8a1bc85fe..530e8b440: 1 BLOCKING (fp32 in-chunk prefix loses later decays), 2 MINOR (live frozen-flag check in backward; no guard restore on success), 1 NIT; fixed in F2"
+  },
+  {
+   "id": "ENG-GDNC-B1-REV2",
+   "reviewer_model": "claude-opus-5-6 Agent seat (opus56-high)",
+   "order_commit": "c1f931969",
+   "commit": "bcc2727fa",
+   "report": "artifacts/gdnc_b1_rev2/REVIEW.md",
+   "report_sha256_prefix": "b966253b4500607a",
+   "summary": "confirm of 530e8b440..1b334cb15: REV1 closed; 1 BLOCKING (scratch freed after guard restore, two GPUs), 1 NIT; a-gradient precision put in scope; fixed in F3"
+  },
+  {
+   "id": "ENG-GDNC-B1-REV3",
+   "reviewer_model": "claude-opus-5-6 Agent seat (opus56-high)",
+   "order_commit": "9e37eba91",
+   "commit": "154971dc1",
+   "report": "artifacts/gdnc_b1_rev3/REVIEW.md",
+   "report_sha256_prefix": "c883ec044f2bc410",
+   "summary": "confirm of 1b334cb15..087d9e131: 0 blocking, 0 minor, 0 nit"
+  },
+  {
+   "id": "ENG-GDNC-M0-REV1",
+   "reviewer_model": "claude-opus-5-6 Agent seat (opus56-high)",
+   "order_commit": "bbf27b104",
+   "commit": "22d1e9f5f",
+   "report": "artifacts/gdnc_m0_rev1/REVIEW.md",
+   "report_sha256_prefix": "ca58e757f55c3974",
+   "summary": "blind review of 9994ebc45..8a1bc85fe (readout): 1 BLOCKING (error slot not consumed), 1 NIT; fixed in M0-F3"
+  },
+  {
+   "id": "ENG-GDNC-M0-REV2B",
+   "reviewer_model": "claude-opus-5-6 Agent seat (opus56-high), standing in; same family as the fix's author",
+   "order_commit": "565a4e08c",
+   "commit": "7b6f4b271",
+   "report": "artifacts/gdnc_m0_rev2/REVIEW.md",
+   "report_sha256_prefix": "dbd19d7c47b80b70",
+   "summary": "confirm of ccad5ba46..e91761d3c: PASS, 0 blocking, 0 major, 0 minor, 1 nit"
+  },
+  {
+   "id": "ENG-GDNC-M0-REV2C",
+   "reviewer_model": "gpt-6.3-astra via codex (high)",
+   "run": "20261231T171848Z-145910",
+   "order_commit": "c010ff3ba",
+   "commit": "04cf79324",
+   "report": "artifacts/gdnc_m0_rev2c/REVIEW.md",
+   "report_sha256_prefix": "b0db0a99b170bcd5",
+   "summary": "cross-family confirm of ccad5ba46..e91761d3c (kernels.cu): PASS, 0 blocking, 0 minor, 0 nit"
+  }
+ ],
+ "gpu_receipts": {
+  "B1 run 1 (E)": "f44864148",
+  "F3 run (E3)": "9bcffd07a",
+  "T1 run 1": "fafcb6bfd",
+  "T1 timing re-run": "6bc467fda",
+  "M0-F3 line G (E4)": "f8a1c3821",
+  "M0 run 1": "8a1bc85fe"
+ },
+ "module_to_install_sha256": "ef8f53f99ebe524c521e81652e737ef2deddb4e340a52ce759c71bbb67cfa214",
+ "module_source": "artifacts/gdnc_m0_f3/BUILD_E4.json (git archive of the M0-F3 tip; trees differ from E3's only in kernels.cu; 855 device functions, 0 SASS differences)",
+ "tc_signal_module": "unchanged; no tc_signal file changes",
+ "approval": "owner via Ember 2026-12-31, Discord message 1588219569137254556, verbatim: \"A— let’s get it ON!!! I’m excited to see all the progress!\" (option A: install, then teach the small one and after it the 4B)",
+ "waiver": "owner via Ember 2026-12-31, Discord message 1588244471546511411, verbatim: \"A— you can ship it. It’s fine… you can run encoded review if you want before installing it, we have the usage\" (option A: install today on the Claude review). The offered Codex confirm then ran: ENG-GDNC-M0-REV2C PASS, 0 findings."
+}
