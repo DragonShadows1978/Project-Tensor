@@ -1,0 +1,2664 @@
+{
+ "method": "Pre-edit cmp and SHA-256. Python difflib SequenceMatcher (Ratcliff and Obershelp, 1988 family, unverified — lead to check). One-based old and new lines including endings. Companion added in full.",
+ "before_edits": [
+  "cmp scripts/dnpf1_gpu_line.py scripts/dnpf1f1_gpu_line.py exit=0",
+  "82b7c91595f3bc491336377a03e9a700dd98ec6ad2184c21e582ca799d915117  scripts/dnpf1_gpu_line.py",
+  "82b7c91595f3bc491336377a03e9a700dd98ec6ad2184c21e582ca799d915117  scripts/dnpf1f1_gpu_line.py",
+  "cmp scripts/dnpf1_gpu_rows.py scripts/dnpf1f1_gpu_rows.py exit=0",
+  "1caf5f77f1005a2d8e6d63d4128bcbaf4efeb72fc68dba7314502245a1a339dc  scripts/dnpf1_gpu_rows.py",
+  "1caf5f77f1005a2d8e6d63d4128bcbaf4efeb72fc68dba7314502245a1a339dc  scripts/dnpf1f1_gpu_rows.py",
+  "cmp scripts/dnpf1_gpu_step.py scripts/dnpf1f1_gpu_step.py exit=0",
+  "12c011381855019310e440e193efd89020279a706804070ea25ff2378ec38d34  scripts/dnpf1_gpu_step.py",
+  "12c011381855019310e440e193efd89020279a706804070ea25ff2378ec38d34  scripts/dnpf1f1_gpu_step.py",
+  "cmp scripts/dnpf1_gpu_verdict.py scripts/dnpf1f1_gpu_verdict.py exit=0",
+  "f2138d3adaad60ee404ad6ee14c6e301453db924862e423ce2af8c09948cf74e  scripts/dnpf1_gpu_verdict.py",
+  "f2138d3adaad60ee404ad6ee14c6e301453db924862e423ce2af8c09948cf74e  scripts/dnpf1f1_gpu_verdict.py"
+ ],
+ "files": {
+  "scripts/dnpf1f1_gpu_line.py": {
+   "source": "scripts/dnpf1_gpu_line.py",
+   "sha256": "7ee2f7b92bd12474fce7cd0427669184391cdd6327ab4d233a403540b2bb6f8b",
+   "changes": [
+    {
+     "op": "delete",
+     "old": [
+      [
+       10,
+       "import time\n"
+      ]
+     ],
+     "new": []
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       13,
+       "from dnpf1_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT\n"
+      ]
+     ],
+     "new": [
+      [
+       12,
+       "from dnpf1_build import ART as BASE_ART, ROOT, check, now, save, sha\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       15,
+       "ART = ROOT / \"artifacts/dnpf1_f1\"\n"
+      ],
+      [
+       16,
+       "TMP = Path(\"/mnt/ForgeRealm/tmp/dnpf1_f1\")\n"
+      ],
+      [
+       17,
+       "ORIGINAL = BASE_ART / \"GPU_LINES.json\"\n"
+      ],
+      [
+       18,
+       "CPU = os.environ.get(\"CUDA_VISIBLE_DEVICES\")==\"99\"\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       17,
+       "STEP = \"scripts/dnpf1_gpu_step.py\"\n"
+      ],
+      [
+       18,
+       "SCRIPT = \"scripts/dnpf1_gpu_line.py\"\n"
+      ],
+      [
+       19,
+       "VERDICT = \"scripts/dnpf1_gpu_verdict.py\"\n"
+      ]
+     ],
+     "new": [
+      [
+       20,
+       "STEP = \"scripts/dnpf1f1_gpu_step.py\"\n"
+      ],
+      [
+       21,
+       "SCRIPT = \"scripts/dnpf1f1_gpu_line.py\"\n"
+      ],
+      [
+       22,
+       "VERDICT = \"scripts/dnpf1f1_gpu_verdict.py\"\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       26,
+       "# ENG-DNPF1 (2026) module pins and S2 order. Local R2 split and CPU binary checks.\n"
+      ],
+      [
+       27,
+       "def build(arm):\n"
+      ],
+      [
+       28,
+       "    rec = read(BASE_ART / f\"BUILD_{arm}.json\") if CPU else check(arm)\n"
+      ],
+      [
+       29,
+       "    pin = read(BASE_ART / \"K1.json\")[\"modules\"][arm][\"sha256\"]\n"
+      ],
+      [
+       30,
+       "    if rec[\"arm\"]!=arm or rec[\"verdict\"]!=\"PASS\" or rec[\"module_sha256\"]!=pin or sha(rec[\"module\"])!=pin:\n"
+      ],
+      [
+       31,
+       "        raise ValueError(\"build pin \"+arm)\n"
+      ],
+      [
+       32,
+       "    return rec\n"
+      ],
+      [
+       33,
+       "\n"
+      ],
+      [
+       34,
+       "\n"
+      ],
+      [
+       35,
+       "def tree(arm):\n"
+      ],
+      [
+       36,
+       "    if not CPU:\n"
+      ],
+      [
+       37,
+       "        return checked_tree(arm+\"g\")\n"
+      ],
+      [
+       38,
+       "    info = read(BASE_ART / f\"TREE_{arm}g.json\")\n"
+      ],
+      [
+       39,
+       "    root = Path(info[\"path\"])\n"
+      ],
+      [
+       40,
+       "    rec = build(arm)\n"
+      ],
+      [
+       41,
+       "    if info[\"base\"]!=rec[\"base\"] or sha(root/rec[\"module_rel\"])!=rec[\"module_sha256\"]:\n"
+      ],
+      [
+       42,
+       "        raise ValueError(\"suite pin \"+arm)\n"
+      ],
+      [
+       43,
+       "    return root\n"
+      ],
+      [
+       44,
+       "\n"
+      ],
+      [
+       45,
+       "\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       24,
+       "    census = read(ART / \"P0_CENSUS.json\")\n"
+      ],
+      [
+       25,
+       "    tests = sorted({p for k in (\"ppf\",\"route\") for p in census[k][\"hits\"] if p.startswith(\"tensor_cuda/tests/test_\")})\n"
+      ],
+      [
+       26,
+       "    extra = [\"tensor_cuda/tests/test_gated_delta_step.py\", \"tensor_cuda/tests/test_eng6_operand_contracts.py\"]\n"
+      ],
+      [
+       27,
+       "    return {\"S2_1\":extra+tests[:5], \"S2_2\":tests[5:9], \"S2_3\":tests[9:]}\n"
+      ]
+     ],
+     "new": [
+      [
+       47,
+       "    files = read(ORIGINAL)[\"lines\"][\"S2_3\"][\"files\"]\n"
+      ],
+      [
+       48,
+       "    if files[\"B\"]!=files[\"E\"] or len(files[\"B\"])!=10:\n"
+      ],
+      [
+       49,
+       "        raise ValueError(\"S2_3 census\")\n"
+      ],
+      [
+       50,
+       "    return {\"S2_3A\":files[\"B\"][:5], \"S2_3B\":files[\"B\"][5:]}\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       33,
+       "    for name in (\"P13\",\"P2\",\"P4\",\"P5_0\",\"P5_1\",\"M\",*suites):\n"
+      ],
+      [
+       34,
+       "        builds = [\"B\",\"E\"] if name==\"P2\" or name in suites else [\"E\",\"M\"] if name==\"M\" else [\"E\"]\n"
+      ],
+      [
+       35,
+       "        spec = dict(builds=builds, min=120, max=600, margin=120, timeout=110,\n"
+      ],
+      [
+       36,
+       "                    nice=0 if name.startswith((\"P5\",\"S2\")) else 19,\n"
+      ],
+      [
+       37,
+       "                    module_sha256={a:check(a)[\"module_sha256\"] for a in builds})\n"
+      ]
+     ],
+     "new": [
+      [
+       56,
+       "    for name in (\"P4F\",*suites):\n"
+      ],
+      [
+       57,
+       "        builds = [\"B\",\"E\"] if name in suites else [\"E\"]\n"
+      ],
+      [
+       58,
+       "        spec = dict(builds=builds, min=360, max=600, margin=120, timeout=300,\n"
+      ],
+      [
+       59,
+       "                    nice=0 if name in suites else 19,\n"
+      ],
+      [
+       60,
+       "                    module_sha256={a:build(a)[\"module_sha256\"] for a in builds})\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       39,
+       "            spec[\"files\"] = {\"B\":suites[name],\"E\":suites[name]+(read(REG)[\"new_files\"] if name==\"S2_1\" else [])}\n"
+      ],
+      [
+       40,
+       "        spec[\"argv\"] = [\"forge-gpu-run\",\"--min\",\"120\",\"--max\",\"600\",\"--label\",\"dnpf1-\"+name,\"--\",\n"
+      ],
+      [
+       41,
+       "                        \"timeout\",\"110s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",STEP,name,str(GPU/name)]\n"
+      ]
+     ],
+     "new": [
+      [
+       62,
+       "            spec[\"files\"] = {\"B\":suites[name],\"E\":suites[name]}\n"
+      ],
+      [
+       63,
+       "        spec[\"argv\"] = [\"forge-gpu-run\",\"--min\",\"360\",\"--max\",\"600\",\"--label\",\"dnpf1f1-\"+name,\"--\",\n"
+      ],
+      [
+       64,
+       "                        \"timeout\",\"300s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",STEP,name,str(GPU/name)]\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       50,
+       "    return {p:sha(ROOT/p) for p in [*new_files(),*PRODUCT,\n"
+      ],
+      [
+       51,
+       "            *(str((ART / f\"TREE_{a}g.json\").relative_to(ROOT)) for a in \"BE\")]}\n"
+      ]
+     ],
+     "new": [
+      [
+       73,
+       "    old = read(ORIGINAL)[\"script_sha256\"]\n"
+      ],
+      [
+       74,
+       "    for p,digest in old.items():\n"
+      ],
+      [
+       75,
+       "        if (not CPU or p.startswith((\"scripts/\",\"tensor_cuda/tests/\",\"artifacts/\"))) and sha(ROOT/p)!=digest:\n"
+      ],
+      [
+       76,
+       "            raise ValueError(\"run 1 pin \"+p)\n"
+      ],
+      [
+       77,
+       "    paths = [ORIGINAL, BASE_ART/\"K1.json\", *(BASE_ART/f\"BUILD_{a}.json\" for a in \"BE\"),\n"
+      ],
+      [
+       78,
+       "             *(ROOT/\"scripts\").glob(\"dnpf1f1_gpu_*.py\")]\n"
+      ],
+      [
+       79,
+       "    return {str(p):sha(p) for p in sorted(paths)}\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       58,
+       "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict. P13 must pass before M.\",\n"
+      ]
+     ],
+     "new": [
+      [
+       86,
+       "                run=\"Execute lead from worktree root under MemoryMax=8G, then verdict.\",\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       73,
+       "            root = checked_tree(arm+\"g\")\n"
+      ]
+     ],
+     "new": [
+      [
+       101,
+       "            root = tree(arm)\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       130,
+       "    if CPU:\n"
+      ],
+      [
+       131,
+       "        return dict(time=now(),load=os.getloadavg()[0],seats={},quiet=False)\n"
+      ]
+     ]
+    },
+    {
+     "op": "delete",
+     "old": [
+      [
+       119,
+       "    if name==\"M\":\n"
+      ],
+      [
+       120,
+       "        from dnpf1_gpu_verdict import live\n"
+      ],
+      [
+       121,
+       "        live(\"P13\")\n"
+      ]
+     ],
+     "new": []
+    },
+    {
+     "op": "delete",
+     "old": [
+      [
+       130,
+       "        if name.startswith(\"P5\"):\n"
+      ],
+      [
+       131,
+       "            for tick in range(11):\n"
+      ],
+      [
+       132,
+       "                samples.append(sample())\n"
+      ],
+      [
+       133,
+       "                if samples[-1][\"quiet\"] or tick==10:\n"
+      ],
+      [
+       134,
+       "                    break\n"
+      ],
+      [
+       135,
+       "                time.sleep(30)\n"
+      ]
+     ],
+     "new": []
+    }
+   ],
+   "reconstructed": true
+  },
+  "scripts/dnpf1f1_gpu_rows.py": {
+   "source": "scripts/dnpf1_gpu_rows.py",
+   "sha256": "82b8b3aa2818e8d0726c650328dce56d2037fb721f471e2fc552b8fcfc16c7f6",
+   "changes": [
+    {
+     "op": "replace",
+     "old": [
+      [
+       11,
+       "from dnpf1_build import check\n"
+      ]
+     ],
+     "new": [
+      [
+       11,
+       "from dnpf1f1_gpu_line import build, ROOT, sha\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       13,
+       "sys.path.insert(0, str(Path(check(\"E\")[\"source\"]) / \"tensor_cuda/tests\"))\n"
+      ]
+     ],
+     "new": [
+      [
+       13,
+       "TESTS = Path(build(\"E\")[\"source\"]) / \"tensor_cuda/tests\"\n"
+      ],
+      [
+       14,
+       "if sha(TESTS/\"dnpf1_reference.py\")!=sha(ROOT/\"tensor_cuda/tests/dnpf1_reference.py\"):\n"
+      ],
+      [
+       15,
+       "    raise ValueError(\"reference pin\")\n"
+      ],
+      [
+       16,
+       "sys.path.insert(0, str(TESTS))\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       24,
+       "    if name == \"P4\":\n"
+      ]
+     ],
+     "new": [
+      [
+       27,
+       "    if name == \"P4F\":\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       191,
+       "# ENG-DNPF1 reference.draws (2026), R1 seeds and row-zero batch pairing.\n"
+      ],
+      [
+       192,
+       "def fresh(i, n, z, seed=20261231):\n"
+      ],
+      [
+       193,
+       "    batch, heads, keys, width, cols = SHAPES[i]\n"
+      ],
+      [
+       194,
+       "    rng = np.random.default_rng([seed, i, n])\n"
+      ],
+      [
+       195,
+       "    def normal(*shape):\n"
+      ],
+      [
+       196,
+       "        return rng.standard_normal(shape, dtype=np.float32)\n"
+      ],
+      [
+       197,
+       "    return (normal(batch, n, keys, width), normal(batch, n, keys, width),\n"
+      ],
+      [
+       198,
+       "            normal(batch, n, heads, cols), normal(batch, n, heads), normal(batch, n, heads),\n"
+      ],
+      [
+       199,
+       "            -np.exp(normal(heads) * .5), normal(heads) * .5,\n"
+      ],
+      [
+       200,
+       "            normal(batch, heads, width, cols) if z else np.zeros((batch, heads, width, cols), np.float32))\n"
+      ],
+      [
+       201,
+       "\n"
+      ],
+      [
+       202,
+       "\n"
+      ],
+      [
+       203,
+       "def partner(c, xs):\n"
+      ],
+      [
+       204,
+       "    other = fresh(*c, seed=20261232) if xs[0].shape[0]==1 else None\n"
+      ],
+      [
+       205,
+       "    return tuple(x if i in (5,6) else x[:1] if other is None else np.concatenate((x,other[i]))\n"
+      ],
+      [
+       206,
+       "                 for i,x in enumerate(xs))\n"
+      ],
+      [
+       207,
+       "\n"
+      ],
+      [
+       208,
+       "\n"
+      ],
+      [
+       209,
+       "# Higham (2002), Accuracy and Stability of Numerical Algorithms, normwise relative\n"
+      ],
+      [
+       210,
+       "# error. Local R1 zero rule and batch null. Unverified — lead to check infinity norm.\n"
+      ],
+      [
+       211,
+       "OUTPUTS = (\"out\",\"state\")\n"
+      ],
+      [
+       212,
+       "\n"
+      ],
+      [
+       213,
+       "\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       190,
+       "    for name, x, y in zip((\"out\",\"state\"),got,oracle):\n"
+      ],
+      [
+       191,
+       "        require(x.shape==y.shape and np.isfinite(x).all() and np.isfinite(y).all(), \"nonfinite P4 or shape\")\n"
+      ],
+      [
+       192,
+       "        d = np.abs(x-y)\n"
+      ],
+      [
+       193,
+       "        result[name+\"_abs\"] = float(d.max())\n"
+      ],
+      [
+       194,
+       "        result[name+\"_rel\"] = float(np.max(d/np.maximum(np.abs(y),np.finfo(np.float64).tiny)))\n"
+      ]
+     ],
+     "new": [
+      [
+       216,
+       "    for name,x,y in zip(OUTPUTS,got,oracle,strict=True):\n"
+      ],
+      [
+       217,
+       "        x,y = x.astype(np.float64,copy=False),y.astype(np.float64,copy=False)\n"
+      ],
+      [
+       218,
+       "        require(x.shape==y.shape and np.isfinite(x).all() and np.isfinite(y).all(), \"nonfinite P4F or shape\")\n"
+      ],
+      [
+       219,
+       "        scale = float(np.abs(y).max())\n"
+      ],
+      [
+       220,
+       "        delta = float(np.abs(x-y).max())\n"
+      ],
+      [
+       221,
+       "        result[name] = dict(ref_max=scale, max_abs=delta, nerr=delta/scale if scale else delta,\n"
+      ],
+      [
+       222,
+       "                            nonzero=bool(np.any(x)))\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       198,
+       "def accuracy(tc,args,xs):\n"
+      ]
+     ],
+     "new": [
+      [
+       226,
+       "def metrics(c, op, base, paired, oracle):\n"
+      ],
+      [
+       227,
+       "    i,n,z = c\n"
+      ],
+      [
+       228,
+       "    alone,batch = (base,paired) if SHAPES[i][0]==1 else (paired,base)\n"
+      ],
+      [
+       229,
+       "    null = errors(alone,[x[:1] for x in batch])\n"
+      ],
+      [
+       230,
+       "    return dict(shape=list(SHAPES[i]),L=n,z=z,op=errors(op,oracle),composed=errors(base,oracle),\n"
+      ],
+      [
+       231,
+       "                null={k:v[\"nerr\"] for k,v in null.items()},null_ref={k:v[\"ref_max\"] for k,v in null.items()})\n"
+      ],
+      [
+       232,
+       "\n"
+      ],
+      [
+       233,
+       "\n"
+      ],
+      [
+       234,
+       "def accuracy(tc,c,xs,args,pair):\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       200,
+       "    a = errors(list(map(readback,tc.gated_delta_prefill(*args))),oracle)\n"
+      ],
+      [
+       201,
+       "    b = errors(list(map(readback,composed(tc,args))),oracle)\n"
+      ],
+      [
+       202,
+       "    return dict(op=a,composed=b)\n"
+      ]
+     ],
+     "new": [
+      [
+       236,
+       "    op = list(map(readback,tc.gated_delta_prefill(*args)))\n"
+      ],
+      [
+       237,
+       "    base = list(map(readback,composed(tc,args)))\n"
+      ],
+      [
+       238,
+       "    paired = list(map(readback,composed(tc,pair)))\n"
+      ],
+      [
+       239,
+       "    return metrics(c,op,base,paired,oracle)\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       270,
+       "    todo = cases() if host else ([FAULTS[fault][:3]] if fault else selected(name))\n"
+      ]
+     ],
+     "new": [
+      [
+       307,
+       "    todo = cases() if host and name!=\"P4F\" else ([FAULTS[fault][:3]] if fault else selected(name))\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       273,
+       "        xs = draws(*c)\n"
+      ]
+     ],
+     "new": [
+      [
+       310,
+       "        xs = fresh(*c) if name==\"P4F\" else draws(*c)\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       312,
+       "        if name==\"P4F\":\n"
+      ],
+      [
+       313,
+       "            other = partner(c,xs)\n"
+      ],
+      [
+       314,
+       "            pair = tensors(tc,other,\"cpu\" if host else \"cuda\")\n"
+      ]
+     ]
+    },
+    {
+     "op": "delete",
+     "old": [
+      [
+       287,
+       "            if name==\"P4\" and n<=512:\n"
+      ],
+      [
+       288,
+       "                reference(xs)\n"
+      ]
+     ],
+     "new": []
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       328,
+       "            if name==\"P4F\":\n"
+      ],
+      [
+       329,
+       "                require(all(same(readback(x),v) for x,v in zip(pair,other)), \"CPU null prep\")\n"
+      ],
+      [
+       330,
+       "                require(\"CUDA tensor\" in refuse(tc,pair),\"unexpected null boundary\")\n"
+      ],
+      [
+       331,
+       "                for j,(x,y) in enumerate(zip(xs,other,strict=True)):\n"
+      ],
+      [
+       332,
+       "                    if j in (5,6):\n"
+      ],
+      [
+       333,
+       "                        require(same(x,y),\"changed shared parameter\")\n"
+      ],
+      [
+       334,
+       "                    else:\n"
+      ],
+      [
+       335,
+       "                        require(x.shape[0]+y.shape[0]==3 and same(x[:1],y[:1]),\"null pairing\")\n"
+      ],
+      [
+       336,
+       "                if xs[0].shape[0]==1:\n"
+      ],
+      [
+       337,
+       "                    require(not same(other[0][:1],other[0][1:]),\"duplicate partner\")\n"
+      ],
+      [
+       338,
+       "                oracle = reference(xs)\n"
+      ],
+      [
+       339,
+       "                require(all(np.isfinite(x).all() for x in oracle),\"nonfinite reference\")\n"
+      ],
+      [
+       340,
+       "                row = dict(args=row,partner=[list(x.shape) for x in pair],reference=[list(x.shape) for x in oracle])\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       296,
+       "        elif name==\"P4\":\n"
+      ],
+      [
+       297,
+       "            row = accuracy(tc,args,xs)\n"
+      ]
+     ],
+     "new": [
+      [
+       347,
+       "        elif name==\"P4F\":\n"
+      ],
+      [
+       348,
+       "            row = accuracy(tc,c,xs,args,pair)\n"
+      ]
+     ]
+    }
+   ],
+   "reconstructed": true
+  },
+  "scripts/dnpf1f1_gpu_step.py": {
+   "source": "scripts/dnpf1_gpu_step.py",
+   "sha256": "62ed760256020c90d6916594c1118942a2f70838d5b7354a418c62f35bdb0bd1",
+   "changes": [
+    {
+     "op": "replace",
+     "old": [
+      [
+       13,
+       "from dnpf1_build import ART, ROOT, TMP, check, now, save, sha, floors\n"
+      ],
+      [
+       14,
+       "from dnpf1_suite import read, checked_tree, comparisons, run\n"
+      ],
+      [
+       15,
+       "from dnpf1_gpu_line import GPU, preflight, sample\n"
+      ]
+     ],
+     "new": [
+      [
+       13,
+       "from dnpf1_build import ROOT, save, sha\n"
+      ],
+      [
+       14,
+       "from dnpf1_suite import read, comparisons, run\n"
+      ],
+      [
+       15,
+       "from dnpf1f1_gpu_line import GPU, TMP, build, tree, preflight, sample\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       28,
+       "def engine(arm):\n"
+      ],
+      [
+       29,
+       "    rec = check(arm)\n"
+      ],
+      [
+       30,
+       "    root = Path(rec[\"source\"])\n"
+      ]
+     ],
+     "new": [
+      [
+       28,
+       "# ENG-DNPF1 (2026) pinned workers. Local CPU preparation via native extension.\n"
+      ],
+      [
+       29,
+       "def engine(arm,root=None):\n"
+      ],
+      [
+       30,
+       "    rec = build(arm)\n"
+      ],
+      [
+       31,
+       "    root = root or Path(rec[\"source\"])\n"
+      ],
+      [
+       32,
+       "    if HOST:\n"
+      ],
+      [
+       33,
+       "        sys.path.insert(0,str(root/\"tensor_cuda/tensor_cuda\"))\n"
+      ],
+      [
+       34,
+       "        import _tensor_cuda as tc\n"
+      ],
+      [
+       35,
+       "        module = Path(tc.__file__).resolve()\n"
+      ],
+      [
+       36,
+       "        if module != root/rec[\"module_rel\"] or sha(module)!=rec[\"module_sha256\"]:\n"
+      ],
+      [
+       37,
+       "            raise ValueError(f\"wrong loaded module {module}\")\n"
+      ],
+      [
+       38,
+       "        tc.set_grad_enabled(False)\n"
+      ],
+      [
+       39,
+       "        return tc\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       40,
+       "    from dnpf1_gpu_rows import compute, FAULTS\n"
+      ]
+     ],
+     "new": [
+      [
+       49,
+       "    from dnpf1f1_gpu_rows import compute\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       42,
+       "    fault = label if label in FAULTS else None\n"
+      ],
+      [
+       43,
+       "    if fault:\n"
+      ],
+      [
+       44,
+       "        if arm!=\"M\" or name!=\"M\":\n"
+      ],
+      [
+       45,
+       "            raise ValueError(label)\n"
+      ],
+      [
+       46,
+       "        os.environ[\"DNPF1_MUTANT\"] = fault\n"
+      ],
+      [
+       47,
+       "    tc = engine(arm)\n"
+      ],
+      [
+       48,
+       "    with tc.no_grad():\n"
+      ],
+      [
+       49,
+       "        data = compute(tc,name,arm,folder,HOST,fault)\n"
+      ],
+      [
+       50,
+       "    save(folder/(label+\".json\"),dict(module=sha(tc._C.__file__),host=HOST,**data))\n"
+      ]
+     ],
+     "new": [
+      [
+       51,
+       "    if HOST and label in (\"B\",\"E\"):\n"
+      ],
+      [
+       52,
+       "        root = tree(arm)\n"
+      ],
+      [
+       53,
+       "        tc = engine(arm,root)\n"
+      ],
+      [
+       54,
+       "        os.chdir(root)\n"
+      ],
+      [
+       55,
+       "        import pytest\n"
+      ],
+      [
+       56,
+       "        paths = preflight(name)[\"files\"][arm]\n"
+      ],
+      [
+       57,
+       "        args = [\"-q\",\"-p\",\"no:cacheprovider\",\"--rootdir=\"+str(root),\"--basetemp=\"+str(folder/arm/\"base\"),\n"
+      ],
+      [
+       58,
+       "                \"--continue-on-collection-errors\",\"--disable-warnings\",\"--tb=line\",\n"
+      ],
+      [
+       59,
+       "                \"--junitxml=\"+str(folder/arm/\"suite.xml\"),*paths]\n"
+      ],
+      [
+       60,
+       "        data = dict(args=args,root=str(root),pytest=pytest.__version__)\n"
+      ],
+      [
+       61,
+       "    else:\n"
+      ],
+      [
+       62,
+       "        tc = engine(arm)\n"
+      ],
+      [
+       63,
+       "        if HOST:\n"
+      ],
+      [
+       64,
+       "            data = compute(tc,name,arm,folder,True)\n"
+      ],
+      [
+       65,
+       "        else:\n"
+      ],
+      [
+       66,
+       "            with tc.no_grad():\n"
+      ],
+      [
+       67,
+       "                data = compute(tc,name,arm,folder)\n"
+      ],
+      [
+       68,
+       "    module = tc.__file__ if HOST else tc._C.__file__\n"
+      ],
+      [
+       69,
+       "    save(folder/(label+\".json\"),dict(module=sha(module),host=HOST,**data))\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       54,
+       "    cmd = [\"timeout\",\"105s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),\n"
+      ]
+     ],
+     "new": [
+      [
+       73,
+       "    cmd = [\"timeout\",\"295s\",\"nice\",\"-n\",str(spec[\"nice\"]),\"python3\",\"-B\",\"-P\",str(Path(__file__).resolve()),\n"
+      ]
+     ]
+    },
+    {
+     "op": "delete",
+     "old": [
+      [
+       72,
+       "    from dnpf1_gpu_rows import FAULTS\n"
+      ]
+     ],
+     "new": []
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       78,
+       "            root = checked_tree(arm+\"g\")\n"
+      ]
+     ],
+     "new": [
+      [
+       96,
+       "            root = tree(arm)\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       81,
+       "                rec = run(arm+\"g\",folder/arm,paths,True)\n"
+      ],
+      [
+       82,
+       "                prepared = read(folder/arm/\"dispatch.json\")\n"
+      ],
+      [
+       83,
+       "                if rec[\"pytest_exit\"] or prepared[\"args\"][-len(paths):]!=paths:\n"
+      ]
+     ],
+     "new": [
+      [
+       99,
+       "                prepared = child(name,folder,spec,arm,arm)\n"
+      ],
+      [
+       100,
+       "                if prepared[\"root\"]!=str(root) or prepared[\"args\"][-len(paths):]!=paths:\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       96,
+       "    if name==\"M\":\n"
+      ],
+      [
+       97,
+       "        if not HOST:\n"
+      ],
+      [
+       98,
+       "            if any(result[\"M\"][\"rows\"].values()) or result[\"M\"][\"markers\"]:\n"
+      ],
+      [
+       99,
+       "                raise ValueError(\"mutant control failed\")\n"
+      ],
+      [
+       100,
+       "        for fault in FAULTS:\n"
+      ],
+      [
+       101,
+       "            result[fault] = child(name,folder,spec,\"M\",fault)\n"
+      ]
+     ],
+     "new": [
+      [
+       113,
+       "    if not HOST:\n"
+      ],
+      [
+       114,
+       "        from dnpf1f1_gpu_verdict import evaluate\n"
+      ],
+      [
+       115,
+       "        evaluate(result)\n"
+      ]
+     ]
+    }
+   ],
+   "reconstructed": true
+  },
+  "scripts/dnpf1f1_gpu_verdict.py": {
+   "source": "scripts/dnpf1_gpu_verdict.py",
+   "sha256": "c63e2a67e41a98f20873a8d1e1f5d508e9f815e4cecb0d09042c935e38a97a79",
+   "changes": [
+    {
+     "op": "replace",
+     "old": [
+      [
+       5,
+       "import io\n"
+      ]
+     ],
+     "new": [
+      [
+       5,
+       "import copy\n"
+      ],
+      [
+       6,
+       "import os\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       11,
+       "from dnpf1_build import ART, save\n"
+      ],
+      [
+       12,
+       "from dnpf1_gpu_line import GPU, MANIFEST, preflight\n"
+      ]
+     ],
+     "new": [
+      [
+       12,
+       "from dnpf1_build import save\n"
+      ],
+      [
+       13,
+       "from dnpf1f1_gpu_line import ART, TMP, GPU, MANIFEST, preflight\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       14,
+       "from dnpf1_gpu_rows import (require, key, selected, invalid, FAULTS, SHAPES, speeds, errors, same,\n"
+      ],
+      [
+       15,
+       "                             contract, snapshot, compare_fault, draws, exact_pair)\n"
+      ]
+     ],
+     "new": [
+      [
+       15,
+       "from dnpf1f1_gpu_rows import require, key, selected, SHAPES, OUTPUTS, metrics\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       17,
+       "METRICS = {\"out_abs\",\"out_rel\",\"state_abs\",\"state_rel\"}\n"
+      ]
+     ],
+     "new": [
+      [
+       17,
+       "\n"
+      ],
+      [
+       18,
+       "# ENG-DNPF1-F1 R1 (2026), local pooled null floor and one-sided rule.\n"
+      ],
+      [
+       19,
+       "# Higham (2002), normwise forward error. Unverified — lead to check infinity norm.\n"
+      ],
+      [
+       20,
+       "def grade(rows):\n"
+      ],
+      [
+       21,
+       "    summary = {}\n"
+      ],
+      [
+       22,
+       "    for k in OUTPUTS:\n"
+      ],
+      [
+       23,
+       "        values = [r[\"null\"][k] for r in rows.values()]\n"
+      ],
+      [
+       24,
+       "        require(all(math.isfinite(v) and v>=0 for v in values),\"invalid null\")\n"
+      ],
+      [
+       25,
+       "        peak = max(values)\n"
+      ],
+      [
+       26,
+       "        floor = max(4*2**-24,2*peak)\n"
+      ],
+      [
+       27,
+       "        count = sum(v>floor/2 for v in values)\n"
+      ],
+      [
+       28,
+       "        summary[k] = dict(null_max=peak,floor=floor,rows=len(values),false_failures=count,\n"
+      ],
+      [
+       29,
+       "                          false_failure_rate=count/len(values))\n"
+      ],
+      [
+       30,
+       "    for row in rows.values():\n"
+      ],
+      [
+       31,
+       "        verdicts = {}\n"
+      ],
+      [
+       32,
+       "        for k in OUTPUTS:\n"
+      ],
+      [
+       33,
+       "            a,b = row[\"op\"][k],row[\"composed\"][k]\n"
+      ],
+      [
+       34,
+       "            for item in (a,b):\n"
+      ],
+      [
+       35,
+       "                scale,delta = item[\"ref_max\"],item[\"max_abs\"]\n"
+      ],
+      [
+       36,
+       "                require(all(math.isfinite(v) and v>=0 for v in (scale,delta,item[\"nerr\"])),\"invalid error\")\n"
+      ],
+      [
+       37,
+       "                require(item[\"nerr\"]==(delta/scale if scale else delta),\"inconsistent nerr\")\n"
+      ],
+      [
+       38,
+       "            require(a[\"ref_max\"]==b[\"ref_max\"],\"reference mismatch\")\n"
+      ],
+      [
+       39,
+       "            scale = row[\"null_ref\"][k]\n"
+      ],
+      [
+       40,
+       "            require(math.isfinite(scale) and scale>=0,\"invalid null scale\")\n"
+      ],
+      [
+       41,
+       "            bar = 2*b[\"nerr\"]+summary[k][\"floor\"]\n"
+      ],
+      [
+       42,
+       "            ok = (a[\"nonzero\"] and b[\"nonzero\"]) if a[\"ref_max\"] else a[\"max_abs\"]==b[\"max_abs\"]==0\n"
+      ],
+      [
+       43,
+       "            ok = ok and (scale>0 or row[\"null\"][k]==0) and a[\"nerr\"]<=bar and a[\"nerr\"]<=1e-5\n"
+      ],
+      [
+       44,
+       "            verdicts[k] = dict(bar=bar,ceiling=1e-5,verdict=\"PASS\" if ok else \"RED\")\n"
+      ],
+      [
+       45,
+       "        row[\"outputs\"] = verdicts\n"
+      ],
+      [
+       46,
+       "        row[\"verdict\"] = \"PASS\" if all(v[\"verdict\"]==\"PASS\" for v in verdicts.values()) else \"RED\"\n"
+      ],
+      [
+       47,
+       "    return summary\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       46,
+       "    if name==\"P13\":\n"
+      ],
+      [
+       47,
+       "        refusals = result[\"E\"][\"refusals\"]\n"
+      ],
+      [
+       48,
+       "        require(set(refusals)=={x[0] for x in invalid()} and all(\"gated_delta_prefill\" in s for s in refusals.values()),\"P3\")\n"
+      ],
+      [
+       49,
+       "    if name==\"M\":\n"
+      ],
+      [
+       50,
+       "        for f,desc in FAULTS.items():\n"
+      ],
+      [
+       51,
+       "            hit = result[f]\n"
+      ],
+      [
+       52,
+       "            require(hit[\"module\"]==spec[\"module_sha256\"][\"M\"] and hit[\"markers\"]==[\"DNPF1_MUTANT_LINE \"+f],\"marker\")\n"
+      ],
+      [
+       53,
+       "            require(list(hit[\"rows\"])==[key(desc[:3])] and desc[3] in hit[\"rows\"][key(desc[:3])],\"wrong kill\")\n"
+      ]
+     ],
+     "new": [
+      [
+       76,
+       "    require(name==\"P4F\",\"line\")\n"
+      ],
+      [
+       77,
+       "    rows = result[\"E\"][\"rows\"]\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       56,
+       "        row = result[\"E\"][\"rows\"][key(c)]\n"
+      ],
+      [
+       57,
+       "        if name==\"P13\":\n"
+      ],
+      [
+       58,
+       "            require(row==dict(tokens=n,chunks=[512,512,493] if n==1517 else [],contract=True,bitwise=True),\"P1\")\n"
+      ],
+      [
+       59,
+       "        elif name==\"P2\":\n"
+      ],
+      [
+       60,
+       "            for arm in \"BE\":\n"
+      ],
+      [
+       61,
+       "                require(result[arm][\"rows\"][key(c)]==dict(steps=n,compared=arm==\"E\"),\"P2\")\n"
+      ],
+      [
+       62,
+       "        elif name==\"M\":\n"
+      ],
+      [
+       63,
+       "            require(row==result[\"M\"][\"rows\"][key(c)]==[],\"unset\")\n"
+      ],
+      [
+       64,
+       "        elif name==\"P4\":\n"
+      ],
+      [
+       65,
+       "            require(all(set(row[k])==METRICS for k in (\"op\",\"composed\")),\"metrics\")\n"
+      ],
+      [
+       66,
+       "            for k in METRICS:\n"
+      ],
+      [
+       67,
+       "                x,y = row[\"op\"][k],row[\"composed\"][k]\n"
+      ],
+      [
+       68,
+       "                require(math.isfinite(x) and math.isfinite(y) and 0<=x<=2*y+1e-6 and y>=0,f\"P4 {c} {k}: {x} vs {y}\")\n"
+      ],
+      [
+       69,
+       "        elif name.startswith(\"P5\"):\n"
+      ],
+      [
+       70,
+       "            require(result[\"start\"][\"load\"]<24,\"start load\")\n"
+      ],
+      [
+       71,
+       "            samples = row[\"samples_ms\"]\n"
+      ],
+      [
+       72,
+       "            require(list(samples)==[\"op\",\"chained\",\"composed\",\"op2\"] and\n"
+      ],
+      [
+       73,
+       "                    all(len(x)==31 and all(math.isfinite(t) and t>0 for t in x) for x in samples.values()),\"samples\")\n"
+      ],
+      [
+       74,
+       "            require(row==speeds(samples,i),\"median or projection\")\n"
+      ],
+      [
+       75,
+       "            if i==0 and n==207:\n"
+      ],
+      [
+       76,
+       "                m = row[\"median_ms\"]\n"
+      ],
+      [
+       77,
+       "                require(m[\"op\"]<=.1*m[\"composed\"] and m[\"op\"]<=.5*m[\"chained\"],\"speed bar\")\n"
+      ],
+      [
+       78,
+       "        else:\n"
+      ],
+      [
+       79,
+       "            raise ValueError(name)\n"
+      ]
+     ],
+     "new": [
+      [
+       80,
+       "        r = rows[key(c)]\n"
+      ],
+      [
+       81,
+       "        require((r[\"shape\"],r[\"L\"],r[\"z\"])==(list(SHAPES[i]),n,z),\"row identity\")\n"
+      ],
+      [
+       82,
+       "    checked = copy.deepcopy(rows)\n"
+      ],
+      [
+       83,
+       "    require(grade(checked)==result[\"summary\"] and checked==rows,\"inconsistent verdict\")\n"
+      ],
+      [
+       84,
+       "    failed = [id for id,r in checked.items() if r[\"verdict\"]!=\"PASS\"]\n"
+      ],
+      [
+       85,
+       "    require(not failed and result[\"verdict\"]==\"PASS\",f\"P4F failed rows {failed}\")\n"
+      ],
+      [
+       86,
+       "\n"
+      ],
+      [
+       87,
+       "\n"
+      ],
+      [
+       88,
+       "def terminal(name,spec,line,path,fixture=None):\n"
+      ],
+      [
+       89,
+       "    require(line[\"forge_exit\"]==0 and line[\"argv\"]==[*spec[\"argv\"][:-1],str(path)],\"forge exit or argv\")\n"
+      ],
+      [
+       90,
+       "    result = read(path/\"RESULT.json\")\n"
+      ],
+      [
+       91,
+       "    verify(name,spec,result,fixture)\n"
+      ],
+      [
+       92,
+       "    quiet = result[\"quiet\"] and (not line[\"samples\"] or line[\"samples\"][-1][\"quiet\"]) and line[\"end\"][\"quiet\"]\n"
+      ],
+      [
+       93,
+       "    return dict(line=name,verdict=\"PASS\",quiet=quiet,receipt=str(path/\"RESULT.json\"))\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       86,
+       "    line = read(GPU/(path.name+\".json\"))\n"
+      ],
+      [
+       87,
+       "    require(line[\"forge_exit\"]==0 and line[\"argv\"]==[*spec[\"argv\"][:-1],str(path)],\"forge exit or argv\")\n"
+      ],
+      [
+       88,
+       "    result = read(path/\"RESULT.json\")\n"
+      ],
+      [
+       89,
+       "    verify(name,spec,result)\n"
+      ],
+      [
+       90,
+       "    quiet = result[\"quiet\"] and (not line[\"samples\"] or line[\"samples\"][-1][\"quiet\"]) and line[\"end\"][\"quiet\"]\n"
+      ],
+      [
+       91,
+       "    return dict(line=name,verdict=\"PASS\",quiet=quiet,receipt=str(path/\"RESULT.json\"))\n"
+      ]
+     ],
+     "new": [
+      [
+       100,
+       "    return terminal(name,spec,read(GPU/(path.name+\".json\")),path)\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       94,
+       "class Array:\n"
+      ],
+      [
+       95,
+       "    def __init__(self,x):\n"
+      ],
+      [
+       96,
+       "        self.x = x\n"
+      ],
+      [
+       97,
+       "        self.shape = x.shape\n"
+      ],
+      [
+       98,
+       "\n"
+      ],
+      [
+       99,
+       "    def data_ptr(self):\n"
+      ],
+      [
+       100,
+       "        return self.x.__array_interface__[\"data\"][0]\n"
+      ],
+      [
+       101,
+       "\n"
+      ],
+      [
+       102,
+       "    def numpy(self):\n"
+      ],
+      [
+       103,
+       "        return self.x\n"
+      ]
+     ],
+     "new": [
+      [
+       103,
+       "def evaluate(result):\n"
+      ],
+      [
+       104,
+       "    rows = result[\"E\"][\"rows\"]\n"
+      ],
+      [
+       105,
+       "    result[\"summary\"] = grade(rows)\n"
+      ],
+      [
+       106,
+       "    result[\"verdict\"] = \"PASS\" if all(r[\"verdict\"]==\"PASS\" for r in rows.values()) else \"RED\"\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       106,
+       "def fixture(name,spec,c,out,state):\n"
+      ],
+      [
+       107,
+       "    i,n,z = c\n"
+      ],
+      [
+       108,
+       "    data = dict(line=name,modules=spec[\"module_sha256\"],nice=0,host=False,start=dict(load=1),status=\"COMPLETE\")\n"
+      ],
+      [
+       109,
+       "    if name.startswith(\"S2\"):\n"
+      ],
+      [
+       110,
+       "        reports = []\n"
+      ],
+      [
+       111,
+       "        for arm in \"BE\":\n"
+      ],
+      [
+       112,
+       "            ids = {p+\"::fixture\":\"passed\" for p in spec[\"files\"][arm] if \"/test_\" in p}\n"
+      ],
+      [
+       113,
+       "            reports.append(dict(arm=arm+\"g\",outcomes=ids,complete=True))\n"
+      ],
+      [
+       114,
+       "        data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))\n"
+      ],
+      [
+       115,
+       "        return data\n"
+      ],
+      [
+       116,
+       "    for arm in spec[\"builds\"]:\n"
+      ],
+      [
+       117,
+       "        row = []\n"
+      ],
+      [
+       118,
+       "        if name==\"P13\":\n"
+      ],
+      [
+       119,
+       "            row = dict(tokens=n,chunks=[512,512,493] if n==1517 else [],bitwise=True,contract=True)\n"
+      ],
+      [
+       120,
+       "        elif name==\"P2\":\n"
+      ],
+      [
+       121,
+       "            row = dict(steps=n,compared=arm==\"E\")\n"
+      ],
+      [
+       122,
+       "        elif name==\"P4\":\n"
+      ],
+      [
+       123,
+       "            vals = errors((out,state),(out.astype(float),state.astype(float)))\n"
+      ],
+      [
+       124,
+       "            row = dict(op=vals.copy(),composed=vals.copy())\n"
+      ],
+      [
+       125,
+       "        elif name.startswith(\"P5\"):\n"
+      ],
+      [
+       126,
+       "            row = speeds({k:[v]*31 for k,v in zip((\"op\",\"chained\",\"composed\",\"op2\"),(1,3,11,1))},i)\n"
+      ],
+      [
+       127,
+       "        data[arm] = dict(rows={key(c):row},markers=[],module=spec[\"module_sha256\"][arm],\n"
+      ],
+      [
+       128,
+       "                         refusals={label:\"gated_delta_prefill\" for label,_,_ in invalid()})\n"
+      ],
+      [
+       129,
+       "    if name==\"M\":\n"
+      ],
+      [
+       130,
+       "        for f,desc in FAULTS.items():\n"
+      ],
+      [
+       131,
+       "            changed = desc[3]\n"
+      ],
+      [
+       132,
+       "            old = (out+1 if changed==\"out\" else out,state+1 if changed==\"state\" else state)\n"
+      ],
+      [
+       133,
+       "            bad = compare_fault(f,out,state,[\"state\"] if changed==\"input_state\" else [],old)\n"
+      ],
+      [
+       134,
+       "            data[f] = dict(rows={key(desc[:3]):bad},markers=[\"DNPF1_MUTANT_LINE \"+f],module=spec[\"module_sha256\"][\"M\"])\n"
+      ],
+      [
+       135,
+       "    return data\n"
+      ],
+      [
+       136,
+       "\n"
+      ],
+      [
+       137,
+       "\n"
+      ],
+      [
+       138,
+       "def rejected(fn):\n"
+      ]
+     ],
+     "new": [
+      [
+       109,
+       "def trial(folder,name,spec,label,data,expected,c=None,rc=0):\n"
+      ],
+      [
+       110,
+       "    path = folder/label\n"
+      ],
+      [
+       111,
+       "    path.mkdir(parents=True)\n"
+      ],
+      [
+       112,
+       "    line = dict(argv=[*spec[\"argv\"][:-1],str(path)],forge_exit=rc,samples=[],end={\"quiet\":True})\n"
+      ],
+      [
+       113,
+       "    save(path/\"RESULT.json\",data)\n"
+      ],
+      [
+       114,
+       "    save(path/\"supervisor.json\",line)\n"
+      ],
+      [
+       115,
+       "    reason = \"\"\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       140,
+       "        fn()\n"
+      ],
+      [
+       141,
+       "    except ValueError:\n"
+      ],
+      [
+       142,
+       "        return True\n"
+      ],
+      [
+       143,
+       "    raise AssertionError(\"negative control accepted\")\n"
+      ]
+     ],
+     "new": [
+      [
+       117,
+       "        actual = terminal(name,spec,read(path/\"supervisor.json\"),path,c)[\"verdict\"]\n"
+      ],
+      [
+       118,
+       "    except ValueError as exc:\n"
+      ],
+      [
+       119,
+       "        actual,reason = \"RED\",str(exc)\n"
+      ],
+      [
+       120,
+       "    return dict(case=label,expected=expected,actual=actual,reason=reason,forge_exit=rc,\n"
+      ],
+      [
+       121,
+       "                result=data.get(\"verdict\"),path=str(path),matched=actual==expected)\n"
+      ]
+     ]
+    },
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       125,
+       "    require(os.environ.get(\"CUDA_VISIBLE_DEVICES\")==\"99\",\"CPU only\")\n"
+      ],
+      [
+       126,
+       "    folder = TMP/\"fixtures\"\n"
+      ],
+      [
+       127,
+       "    folder.mkdir()\n"
+      ]
+     ]
+    },
+    {
+     "op": "replace",
+     "old": [
+      [
+       148,
+       "    for i,n in [(3,1),(3,1517),(1,1),(1,1517),(0,207)]:\n"
+      ],
+      [
+       149,
+       "        c = (i,n,1)\n"
+      ],
+      [
+       150,
+       "        args = list(map(Array,draws(*c)))\n"
+      ],
+      [
+       151,
+       "        result = [Array(np.ones_like(args[j].x)) for j in (2,7)]\n"
+      ],
+      [
+       152,
+       "        before = snapshot(args)\n"
+      ],
+      [
+       153,
+       "        out,state,changes = contract(args,before,result)\n"
+      ],
+      [
+       154,
+       "        require(not changes and same(out,out.copy()) and same(state,state.copy()),\"fixture readback\")\n"
+      ],
+      [
+       155,
+       "        rejected(lambda:contract(args,before,(args[2],result[1])))\n"
+      ],
+      [
+       156,
+       "        pair = (out,state)\n"
+      ],
+      [
+       157,
+       "        exact_pair(pair,(np.concatenate(np.split(out,[512,1024],axis=1),axis=1),state.copy()),\"P1\")\n"
+      ],
+      [
+       158,
+       "        stream = io.BytesIO()\n"
+      ],
+      [
+       159,
+       "        for x in pair:\n"
+      ],
+      [
+       160,
+       "            np.save(stream,x,allow_pickle=False)\n"
+      ],
+      [
+       161,
+       "        stream.seek(0)\n"
+      ],
+      [
+       162,
+       "        exact_pair(pair,(np.load(stream,allow_pickle=False) for _ in pair),\"P2\")\n"
+      ],
+      [
+       163,
+       "        rejected(lambda:exact_pair(pair,(out+1,state),\"P1\"))\n"
+      ],
+      [
+       164,
+       "        rejected(lambda:exact_pair(pair,(out,state+1),\"P2\"))\n"
+      ],
+      [
+       165,
+       "        for name,spec in lines.items():\n"
+      ],
+      [
+       166,
+       "            data = fixture(name,spec,c,out,state)\n"
+      ],
+      [
+       167,
+       "            verify(name,spec,data,c)\n"
+      ],
+      [
+       168,
+       "            if name.startswith(\"S2\"):\n"
+      ],
+      [
+       169,
+       "                data[\"suites\"][0][\"complete\"] = False\n"
+      ],
+      [
+       170,
+       "            elif name==\"M\":\n"
+      ],
+      [
+       171,
+       "                data[\"mP3\"][\"markers\"] = []\n"
+      ],
+      [
+       172,
+       "            elif name==\"P4\":\n"
+      ],
+      [
+       173,
+       "                data[\"E\"][\"rows\"][key(c)][\"op\"][\"out_abs\"] = 2e-6\n"
+      ],
+      [
+       174,
+       "            elif name.startswith(\"P5\") and c==(0,207,1):\n"
+      ],
+      [
+       175,
+       "                data[\"E\"][\"rows\"][key(c)] = speeds(dict(op=[2]*31,chained=[3]*31,composed=[11]*31,op2=[2]*31),i)\n"
+      ],
+      [
+       176,
+       "            elif name==\"P13\":\n"
+      ],
+      [
+       177,
+       "                data[\"E\"][\"refusals\"] = {}\n"
+      ],
+      [
+       178,
+       "            else:\n"
+      ],
+      [
+       179,
+       "                data[\"E\"][\"rows\"] = {}\n"
+      ],
+      [
+       180,
+       "            rejected(lambda:verify(name,spec,data,c))\n"
+      ],
+      [
+       181,
+       "            receipt.append(dict(line=name,shape=SHAPES[i],length=n,readback=True,alias_refused=True,\n"
+      ],
+      [
+       182,
+       "                                verdict=\"ACCEPT\",negative=\"REJECT\",terminal=\"PASS\"))\n"
+      ],
+      [
+       183,
+       "    save(ART/\"VERDICT_FIXTURES.json\",receipt)\n"
+      ],
+      [
+       184,
+       "    print(\"fixture checks\",len(receipt))\n"
+      ]
+     ],
+     "new": [
+      [
+       129,
+       "    for name,spec in lines.items():\n"
+      ],
+      [
+       130,
+       "        data = dict(line=name,modules=spec[\"module_sha256\"],nice=0,host=False,quiet=True,status=\"COMPLETE\")\n"
+      ],
+      [
+       131,
+       "        if name.startswith(\"S2\"):\n"
+      ],
+      [
+       132,
+       "            reports = []\n"
+      ],
+      [
+       133,
+       "            for arm in \"BE\":\n"
+      ],
+      [
+       134,
+       "                ids = {p+\"::fixture\":\"passed\" for p in spec[\"files\"][arm]}\n"
+      ],
+      [
+       135,
+       "                reports.append(dict(arm=arm+\"g\",outcomes=ids,complete=True))\n"
+      ],
+      [
+       136,
+       "            data.update(suites=reports,comparison=comparisons(*reports,None,gpu=True))\n"
+      ],
+      [
+       137,
+       "            receipt.append(trial(folder/name,name,spec,\"equal\",data,\"PASS\"))\n"
+      ],
+      [
+       138,
+       "            reports[0][\"complete\"] = False\n"
+      ],
+      [
+       139,
+       "            receipt.append(trial(folder/name,name,spec,\"incomplete\",data,\"RED\"))\n"
+      ],
+      [
+       140,
+       "            continue\n"
+      ],
+      [
+       141,
+       "        for i in (3,1):\n"
+      ],
+      [
+       142,
+       "            batch,heads,_,width,cols = SHAPES[i]\n"
+      ],
+      [
+       143,
+       "            for n in (1,512):\n"
+      ],
+      [
+       144,
+       "                c = i,n,1\n"
+      ],
+      [
+       145,
+       "                shapes = [(batch,n,heads,cols),(batch,heads,width,cols)]\n"
+      ],
+      [
+       146,
+       "                for target,k in enumerate(OUTPUTS):\n"
+      ],
+      [
+       147,
+       "                    for label,scale,x,y,expected in (\n"
+      ],
+      [
+       148,
+       "                        (\"equal\",1,0,0,\"PASS\"),(\"triple\",1,4e-6,1e-6,\"RED\"),\n"
+      ],
+      [
+       149,
+       "                        (\"zero_nonzero\",0,1e-8,0,\"RED\"),(\"zero_equal\",0,0,0,\"PASS\"),\n"
+      ],
+      [
+       150,
+       "                        (\"ceiling\",50000,1,1,\"RED\"),(\"timeout\",1,0,0,\"RED\"),\n"
+      ],
+      [
+       151,
+       "                        (\"rounding\",1,2**-23,0,\"PASS\")):\n"
+      ],
+      [
+       152,
+       "                        oracle = [np.ones(shape,np.float64) for shape in shapes]\n"
+      ],
+      [
+       153,
+       "                        oracle[target].fill(scale)\n"
+      ],
+      [
+       154,
+       "                        oracle[target].flat[0] = 0\n"
+      ],
+      [
+       155,
+       "                        op,base = [[a.astype(np.float32) for a in oracle] for _ in range(2)]\n"
+      ],
+      [
+       156,
+       "                        op[target].flat[0],base[target].flat[0] = x,y\n"
+      ],
+      [
+       157,
+       "                        paired = [np.concatenate((a,a)) for a in base]\n"
+      ],
+      [
+       158,
+       "                        row = metrics(c,op,base,paired,oracle)\n"
+      ],
+      [
+       159,
+       "                        data[\"E\"] = dict(module=spec[\"module_sha256\"][\"E\"],markers=[],rows={key(c):row})\n"
+      ],
+      [
+       160,
+       "                        evaluate(data)\n"
+      ],
+      [
+       161,
+       "                        t = trial(folder/name/key(c)/k,name,spec,label,data,expected,c,124 if label==\"timeout\" else 0)\n"
+      ],
+      [
+       162,
+       "                        t.update(target=k,row=row,summary=data[\"summary\"])\n"
+      ],
+      [
+       163,
+       "                        t[\"matched\"] &= data[\"verdict\"]==(\"PASS\" if label==\"timeout\" else expected)\n"
+      ],
+      [
+       164,
+       "                        receipt.append(t)\n"
+      ],
+      [
+       165,
+       "    probe = {}\n"
+      ],
+      [
+       166,
+       "    for z in (0,1):\n"
+      ],
+      [
+       167,
+       "        c = (3,1,z)\n"
+      ],
+      [
+       168,
+       "        out = np.ones((1,1,4,4),np.float32)\n"
+      ],
+      [
+       169,
+       "        state = np.ones((1,4,32,4),np.float32)\n"
+      ],
+      [
+       170,
+       "        out.flat[0] = state.flat[0] = 0\n"
+      ],
+      [
+       171,
+       "        op = [out.copy(),state.copy()]\n"
+      ],
+      [
+       172,
+       "        batch = [np.concatenate((a,a)) for a in (out,state)]\n"
+      ],
+      [
+       173,
+       "        batch[0].flat[0] = 2**-20 if z==0 else 0\n"
+      ],
+      [
+       174,
+       "        op[0].flat[0] = 2**-19 if z else 0\n"
+      ],
+      [
+       175,
+       "        probe[key(c)] = metrics(c,op,(out,state),batch,(out,state))\n"
+      ],
+      [
+       176,
+       "    summary = grade(probe)\n"
+      ],
+      [
+       177,
+       "    matched = (summary[\"out\"][\"floor\"]==2**-19 and summary[\"state\"][\"floor\"]==2**-22\n"
+      ],
+      [
+       178,
+       "               and all(r[\"verdict\"]==\"PASS\" for r in probe.values())\n"
+      ],
+      [
+       179,
+       "               and all(v[\"false_failure_rate\"]==0 for v in summary.values()))\n"
+      ],
+      [
+       180,
+       "    receipt.append(dict(case=\"pooled_null\",rows=probe,summary=summary,matched=matched,\n"
+      ],
+      [
+       181,
+       "                        expected=\"PASS\",actual=\"PASS\" if matched else \"RED\"))\n"
+      ],
+      [
+       182,
+       "    ok = all(t[\"matched\"] for t in receipt)\n"
+      ],
+      [
+       183,
+       "    save(ART/\"VERDICT_FIXTURES.json\",dict(verdict=\"PASS\" if ok else \"RED\",count=len(receipt),cases=receipt))\n"
+      ],
+      [
+       184,
+       "    print(\"fixture checks\",len(receipt),ok)\n"
+      ],
+      [
+       185,
+       "    require(ok,\"fixture mismatch\")\n"
+      ]
+     ]
+    }
+   ],
+   "reconstructed": true
+  },
+  "scripts/dnpf1f1_proof.py": {
+   "source": null,
+   "sha256": "e78e62f327c2c53ac930757e102f24257e073dd6edc9d0f3c68fd9c6732168f2",
+   "changes": [
+    {
+     "op": "insert",
+     "old": [],
+     "new": [
+      [
+       1,
+       "\"\"\"Run the sealed CPU boundaries and record L79 budgets.\"\"\"\n"
+      ],
+      [
+       2,
+       "# CARRY-I1 and ENG-DNPF1 (2026), sealed argv and serial RSS bound.\n"
+      ],
+      [
+       3,
+       "# Local F1 memory and scratch floors. Unverified — lead to check L79.\n"
+      ],
+      [
+       4,
+       "import os\n"
+      ],
+      [
+       5,
+       "from pathlib import Path\n"
+      ],
+      [
+       6,
+       "import shutil\n"
+      ],
+      [
+       7,
+       "import subprocess\n"
+      ],
+      [
+       8,
+       "import sys\n"
+      ],
+      [
+       9,
+       "import time\n"
+      ],
+      [
+       10,
+       "\n"
+      ],
+      [
+       11,
+       "sys.path.insert(0,str(Path(__file__).resolve().parent))\n"
+      ],
+      [
+       12,
+       "from dnpf1_build import ROOT, save, now, sha\n"
+      ],
+      [
+       13,
+       "from dnpf1f1_gpu_line import MANIFEST, preflight, ART, TMP\n"
+      ],
+      [
+       14,
+       "from dnpf1f1_gpu_rows import cases, selected, key\n"
+      ],
+      [
+       15,
+       "from dnpf1_suite import read\n"
+      ],
+      [
+       16,
+       "\n"
+      ],
+      [
+       17,
+       "\n"
+      ],
+      [
+       18,
+       "def floors(name,folder):\n"
+      ],
+      [
+       19,
+       "    for tick in range(11):\n"
+      ],
+      [
+       20,
+       "        disk = subprocess.check_output([\"df\",\"-h\",str(TMP.parent)],text=True)\n"
+      ],
+      [
+       21,
+       "        available = next(int(s.split()[1]) for s in Path(\"/proc/meminfo\").read_text().splitlines()\n"
+      ],
+      [
+       22,
+       "                         if s.startswith(\"MemAvailable:\"))\n"
+      ],
+      [
+       23,
+       "        free = shutil.disk_usage(TMP).free\n"
+      ],
+      [
+       24,
+       "        rec = dict(df=disk,mem_available_KiB=available,free_bytes=free,time=now(),tick=tick)\n"
+      ],
+      [
+       25,
+       "        save(folder/f\"{name}_floor_{tick}.json\",rec)\n"
+      ],
+      [
+       26,
+       "        if available>=12*1024**2 and free>=5*1024**3:\n"
+      ],
+      [
+       27,
+       "            return rec\n"
+      ],
+      [
+       28,
+       "        if tick<10:\n"
+      ],
+      [
+       29,
+       "            time.sleep(60)\n"
+      ],
+      [
+       30,
+       "    raise SystemExit(f\"STOP floor miss {rec}\")\n"
+      ],
+      [
+       31,
+       "\n"
+      ],
+      [
+       32,
+       "\n"
+      ],
+      [
+       33,
+       "def proof(label):\n"
+      ],
+      [
+       34,
+       "    folder = TMP / label\n"
+      ],
+      [
+       35,
+       "    if not folder.resolve().is_relative_to(TMP) or os.environ.get(\"CUDA_VISIBLE_DEVICES\")!=\"99\":\n"
+      ],
+      [
+       36,
+       "        raise ValueError(\"CPU scratch only\")\n"
+      ],
+      [
+       37,
+       "    folder.mkdir()\n"
+      ],
+      [
+       38,
+       "    env = dict(os.environ,DNPF1_HOST=\"1\",DNPF1_PROOF=str(folder),OPENBLAS_NUM_THREADS=\"1\")\n"
+      ],
+      [
+       39,
+       "    rows,lease = {},{}\n"
+      ],
+      [
+       40,
+       "    for name in read(MANIFEST)[\"order\"]:\n"
+      ],
+      [
+       41,
+       "        spec = preflight(name)\n"
+      ],
+      [
+       42,
+       "        cmd = spec[\"argv\"][spec[\"argv\"].index(\"--\")+1:]\n"
+      ],
+      [
+       43,
+       "        log = folder/(name+\".log\")\n"
+      ],
+      [
+       44,
+       "        floor = floors(name,folder)\n"
+      ],
+      [
+       45,
+       "        if list(Path(\"/dev\").glob(\"nvidia*\")):\n"
+      ],
+      [
+       46,
+       "            raise RuntimeError(\"device nodes present\")\n"
+      ],
+      [
+       47,
+       "        start = time.monotonic()\n"
+      ],
+      [
+       48,
+       "        with log.open(\"x\") as stream:\n"
+      ],
+      [
+       49,
+       "            job = subprocess.run(cmd,cwd=ROOT,env=env,stdout=stream,stderr=subprocess.STDOUT)\n"
+      ],
+      [
+       50,
+       "        elapsed = time.monotonic()-start\n"
+      ],
+      [
+       51,
+       "        path = folder/name/\"RESULT.json\"\n"
+      ],
+      [
+       52,
+       "        result = read(path) if path.exists() else {}\n"
+      ],
+      [
+       53,
+       "        geometry = result.get(\"geometry\",{}).get(\"rows\",{})\n"
+      ],
+      [
+       54,
+       "        todo = selected(name) if name==\"P4F\" else cases()\n"
+      ],
+      [
+       55,
+       "        peak = result.get(\"peak_bound_bytes\")\n"
+      ],
+      [
+       56,
+       "        suites = result.get(\"suites\",[])\n"
+      ],
+      [
+       57,
+       "        targets = {a:r[\"args\"][-5:] for a,r in zip(\"BE\",suites)}\n"
+      ],
+      [
+       58,
+       "        prepared = (job.returncode==0 and result.get(\"host\") and result.get(\"status\")==\"PREPARED\" and\n"
+      ],
+      [
+       59,
+       "                    list(geometry)==[key(c) for c in todo] and targets==spec.get(\"files\",{}) and\n"
+      ],
+      [
+       60,
+       "                    result[\"modules\"]==spec[\"module_sha256\"] and result[\"nice\"]==19)\n"
+      ],
+      [
+       61,
+       "        ok = prepared and peak<4_000_000_000 and elapsed*3<=spec[\"min\"]\n"
+      ],
+      [
+       62,
+       "        rows[name] = dict(seconds=elapsed,triple=3*elapsed,minimum=spec[\"min\"],peak_bound_bytes=peak,\n"
+      ],
+      [
+       63,
+       "                          floors=floor,rows=dict(geometry=list(geometry)),count=len(geometry),targets=targets,\n"
+      ],
+      [
+       64,
+       "                          verdict=\"PASS\" if ok else \"RED\")\n"
+      ],
+      [
+       65,
+       "        lease[name] = dict(inner_argv=cmd,exit=job.returncode,time=now(),nodes=[],visibility=\"99\",result=str(path),\n"
+      ],
+      [
+       66,
+       "                           sha256=sha(path) if path.exists() else None,log=str(log),status=result.get(\"status\"),\n"
+      ],
+      [
+       67,
+       "                           verdict=\"PASS\" if prepared else \"RED\")\n"
+      ],
+      [
+       68,
+       "        print(name,job.returncode,elapsed,peak,rows[name][\"verdict\"],flush=True)\n"
+      ],
+      [
+       69,
+       "    save(ART/\"LEASE_SIDE.json\",dict(method=\"Sealed inner argv, CPU branch, proof scratch. No lease or device.\",lines=lease))\n"
+      ],
+      [
+       70,
+       "    save(ART/\"HOST_PROOF.json\",dict(method=\"Wall time includes native E CPU tensors and workers. P4F includes FP64 reference and paired tensors. S2 prepares both pinned archive extensions, pytest and ordered arguments up to dispatch. Package sources and live suite execution reserved for lead. Peak bound sums parent and largest serial child RSS. No device time inferred.\",lines=rows))\n"
+      ],
+      [
+       71,
+       "    return int(any(r[\"verdict\"]!=\"PASS\" for r in rows.values()))\n"
+      ],
+      [
+       72,
+       "\n"
+      ],
+      [
+       73,
+       "\n"
+      ],
+      [
+       74,
+       "if __name__ == \"__main__\":\n"
+      ],
+      [
+       75,
+       "    raise SystemExit(proof(sys.argv[1]))\n"
+      ]
+     ]
+    }
+   ],
+   "reconstructed": true
+  }
+ }
+}

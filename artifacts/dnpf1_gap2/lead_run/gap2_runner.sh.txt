@@ -1,0 +1,66 @@
+#!/bin/bash
+# Lead runner for the second joint gap: ENG-DNPF1 lines (P5_1F, G1-G5) and the talk lines (TALK-PROF2 0.8B, TALK-PROF3 4B).
+# Usage: gap2_runner.sh <GRM port1 commit>. Identity lines wait only for a free talk-room lock; timed lines also wait for
+# SC's load rule (1-minute load under 18 for two minutes). The talk lines run only if G1 (E'' equals E bit for bit) passed.
+set -u
+export PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/cuda/bin
+export GRM_PORT_COMMIT=${1:?GRM port commit}
+D=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1
+T=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_talkprof
+G=/mnt/ForgeRealm/GraftRepository/Fork/grm_fork_pubmem/WorkTree/pubmem_wt_port1
+R=/mnt/ForgeRealm/tmp/gap2_lead_run
+LOCK=$TALK_ROOM_LOCK
+mkdir -p "$R"
+log() { echo "$(date -Is) $*" >> "$R/RUNNER.log"; }
+lockwait() { until flock -n -x "$LOCK" true; do log "WAIT $1: the owner is in the talk room (lock held)"; sleep 30; done; }
+gate() {
+  local ok=0
+  while [ $ok -lt 12 ]; do
+    if ! flock -n -x "$LOCK" true; then log "WAIT $1: the owner is in the talk room (lock held)"; ok=0; sleep 30; continue; fi
+    if awk -v l="$(cut -d' ' -f1 /proc/loadavg)" 'BEGIN{exit !(l<18)}'; then ok=$((ok+1)); else ok=0; fi
+    sleep 10
+  done
+}
+run_dnpf1() {  # name lead verdict timed
+  local name=$1 lead=$2 verdict=$3 timed=$4
+  if [ "$timed" = 1 ]; then gate "$name"; else lockwait "$name"; fi
+  log "LINE $name load-before $(cut -d' ' -f1-3 /proc/loadavg)"
+  (cd "$D" && bash -c "$lead") > "$R/${name}_run.txt" 2>&1 < /dev/null
+  log "END $name rc=$? load-after $(cut -d' ' -f1-3 /proc/loadavg)"
+  (cd "$D" && bash -c "$verdict") > "$R/${name}_verdict.txt" 2>&1 < /dev/null
+  local v=$?
+  log "VERDICT $name rc=$v $(tail -c 300 "$R/${name}_verdict.txt" | tr '\n' ' ')"
+  return $v
+}
+log "START runner pid $$ commit $GRM_PORT_COMMIT load $(cut -d' ' -f1-3 /proc/loadavg)"
+head=$(git --no-optional-locks -C "$G" rev-parse HEAD); dirty=$(git --no-optional-locks -C "$G" status --porcelain)
+log "GRM port1 HEAD $head dirty [${dirty}]"
+if [ "$head" != "$GRM_PORT_COMMIT" ] || [ -n "$dirty" ]; then log "REFUSED: GRM HEAD or dirty tree"; log "DONE"; exit 2; fi
+L4=$(python3 -c "import json;g=json.load(open('$D/artifacts/dnpf1_f4/GPU_LINES.json'));print(json.dumps(g['lines']))")
+lead4() { python3 -c "import json,sys;print(json.loads(sys.argv[1])[sys.argv[2]][sys.argv[3]])" "$L4" "$1" "$2"; }
+run_dnpf1 G1 "$(lead4 G1 lead)" "$(lead4 G1 verdict)" 0; g1=$?
+for n in G2 G3 G4; do run_dnpf1 $n "$(lead4 $n lead)" "$(lead4 $n verdict)" 0; done
+run_dnpf1 G5 "$(python3 -c "import json;print(json.load(open('$D/artifacts/dnpf1_f5/GPU_LINES.json'))['lines']['G5']['lead'])")" "$(python3 -c "import json;print(json.load(open('$D/artifacts/dnpf1_f5/GPU_LINES.json'))['lines']['G5']['verdict'])")" 0
+run_dnpf1 P5_1F "timeout 1050s nice -n 0 python3 -B -P scripts/dnpf1f2_gpu_line.py run P5_1F" "timeout 90s nice -n 19 python3 -B -P scripts/dnpf1f2_gpu_verdict.py check P5_1F" 1
+if [ $g1 -ne 0 ]; then log "TALK lines skipped: G1 did not pass"; log "DONE"; exit 3; fi
+cd "$T" || exit 91
+for staged in artifacts/talk_prof2/STAGED_GPU_LINES.txt artifacts/talk_prof3/STAGED_GPU_LINES.txt; do
+  n=0; fails=0
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    n=$((n+1))
+    case "$line" in
+      forge-gpu-run*)
+        label=$(echo "$line" | sed -E 's/.*--label ([^ ]+).*/\1/')
+        gate "$label"
+        log "LINE $label load-before $(cut -d' ' -f1-3 /proc/loadavg)"
+        bash -c "$line" > "$R/${label}.txt" 2>&1 < /dev/null
+        rc=$?
+        log "END $label rc=$rc load-after $(cut -d' ' -f1-3 /proc/loadavg)"
+        [ $rc -ne 0 ] && fails=$((fails+1)) ;;
+      *)
+        if [ $fails -eq 0 ]; then bash -c "$line" > "$R/report_$(basename $(dirname $staged)).txt" 2>&1 < /dev/null; log "REPORT $staged rc=$?"; else log "REPORT $staged skipped: $fails failed"; fi ;;
+    esac
+  done < "$staged"
+done
+log "DONE"

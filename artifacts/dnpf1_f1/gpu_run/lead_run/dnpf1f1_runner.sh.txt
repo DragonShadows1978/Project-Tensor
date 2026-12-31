@@ -1,0 +1,23 @@
+#!/bin/bash
+# Lead runner for the 3 staged ENG-DNPF1-F1 GPU lines (artifacts/dnpf1_f1/GPU_LINES.json lead/verdict commands).
+set -u
+W=/mnt/ForgeRealm/Project-Tensor/Fork/tensor_fork_apa/WorkTree/tensor_fork_apa_wt_dnpf1
+R=/mnt/ForgeRealm/tmp/dnpf1_f1/lead_run
+LOCK=$TALK_ROOM_LOCK
+mkdir -p "$R"
+cd "$W" || exit 90
+log() { echo "$(date -Is) $*" >> "$R/RUNNER.log"; }
+log "START runner pid $$ load $(cut -d' ' -f1-3 /proc/loadavg)"
+forge-gpu-run --status >> "$R/RUNNER.log" 2>&1
+for L in P4F S2_3A S2_3B; do
+  until flock -n -x "$LOCK" true; do log "WAIT $L: the owner is in the talk room (lock held)"; sleep 30; done
+  N=$(python3 -c "import json;print(json.load(open('artifacts/dnpf1_f1/GPU_LINES.json'))['lines']['$L']['nice'])")
+  log "LINE $L nice $N load $(cut -d' ' -f1-3 /proc/loadavg)"
+  timeout 1050s nice -n "$N" python3 -B -P scripts/dnpf1f1_gpu_line.py run "$L" > "$R/${L}_run.txt" 2>&1 < /dev/null
+  log "END $L rc=$?"
+  timeout 90s nice -n 19 python3 -B -P scripts/dnpf1f1_gpu_verdict.py check "$L" > "$R/${L}_verdict.txt" 2>&1 < /dev/null
+  log "VERDICT $L rc=$? $(tail -c 300 "$R/${L}_verdict.txt" | tr '\n' ' ')"
+done
+timeout 90s nice -n 19 python3 -B -P scripts/dnpf1f1_gpu_verdict.py all > "$R/ALL_verdict.txt" 2>&1 < /dev/null
+log "ALL rc=$?"
+log "DONE"

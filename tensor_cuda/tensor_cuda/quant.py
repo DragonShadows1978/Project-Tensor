@@ -108,13 +108,21 @@ def _norm_ppf(p):
         return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)
 
 
-# Python functools.lru_cache (2012) and threading.RLock, unverified — lead to check.
+# Python standard library: functools.lru_cache, threading.RLock and os.register_at_fork (3.7, 2018).
 def _memoize_ppf(fn):
+    import os
     from functools import lru_cache, wraps
     from threading import RLock
 
     cached = lru_cache(maxsize=None, typed=True)(fn)
     lock = RLock()
+
+    def reset_lock():
+        nonlocal lock
+        lock = RLock()
+
+    if hasattr(os, "register_at_fork"):
+        os.register_at_fork(after_in_child=reset_lock)
 
     @wraps(fn)
     def lookup(p):

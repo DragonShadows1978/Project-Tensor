@@ -685,3 +685,33 @@ One entry per order: date, order, what changed and why, and the commit. Entries 
 - GPU (lead, module `4a839892`, receipts `85c2ac0b3`): 228 of 228 identity cases with the default route equal to
   explicit partition (684 comparisons, 0 differences); APA_DS1 105/105; APA_P1_PF2 199 passed, 6 skipped by design;
   ENG10 parity suites at ENG10's counts.
+
+## 2026-12-30 — ENG-DNPF1 (orders/ENG_DNPF1.md), commit: 610ef55ba
+- New inference-only op `gated_delta_prefill(q, k, v, a, b, A_neg, dt_bias, state)` -> `(out, new_state)`: the gated
+  delta recurrence over a whole prompt in one launch, token after token, with the state kept in registers. It shares
+  its per-token routine with `gated_delta_step`, so its outputs and final state are bit for bit those of the chained
+  single steps. Shapes: `q`, `k` (B, L, Hk, Dk); `v` (B, L, H, Dv); `a`, `b` (B, L, H); `A_neg`, `dt_bias` H elements;
+  `state` (B, H, Dk, Dv). fp32, CUDA only, no gradient. `gated_delta_step`'s machine code is unchanged.
+- `_norm_ppf` in `quant.py` is memoized (same bits, repeated APA percentile calls stop recomputing).
+- Why: TALK-PROF1 (`0c61ec669`) named GRM's per-token Python loop over this recurrence as the largest share of the
+  talk's first-word time (about ten engine calls per token per DeltaNet layer). No default or signature changes;
+  callers opt in.
+- Tests: `dnpf1_reference.py`, `test_dnpf1_prefill.py`. Existing suites: 7,501 IDs, 0 outcome differences against
+  production `bc259f73`.
+
+## 2026-12-30 — ENG-DNPF1-F3 (orders/ENG_DNPF1_F3.md), commit: a2450da45
+- Fixes from the blind review ENG-DNPF1-REV1 (`950a933c4`): both gated-delta entry points refuse operands on different
+  CUDA devices before any allocation, naming the operands (F1); the prefill's shape refusals name the operand and give
+  the actual and expected shapes (F2); the op's shapes are in its docstring and the prior-art citations are resolved
+  (F3); the `_norm_ppf` memo lock is replaced in a forked child, so the memo's lock is fork-safe (F4).
+- Tests: `test_dnpf1f3_refusals.py`. Existing suites: 7,655 IDs, 0 outcome differences.
+
+## 2026-12-30 — ENG-DNPF1-F4 (orders/ENG_DNPF1_F4.md), commit: 62ac17329
+- The device check compares indices among CUDA operands only, so a call that mixes host and CUDA operands keeps ENG8-H's
+  uniform host-storage refusal message, and a CUDA index mismatch keeps the F3 message. The rebuilt module `fc0970e9`
+  equals build E bit for bit on 78 identity rows.
+- Reviewed by ENG-DNPF1-REV2 (`45041f3e2`): F1 to F4 fixed as ruled, 0 blocking, 0 minor, 1 nit (four limit refusals
+  do not give the actual value; closed under the one-fix rule for nits).
+- GPU (lead runs on module `fc0970e9`): bit for bit equal to chained steps (P13, G1, G5 at batch 3 and 10), step
+  equal to production's build, refusals and messages (G3, G4); 4B layer at 207 tokens 1.03 ms against 36.3 ms for
+  chained steps and 215 ms for the composed loop. In the talk (GRM's port, 4B, 29 turns): first word 1.13 -> 0.24 s.
