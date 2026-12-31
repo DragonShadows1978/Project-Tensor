@@ -10,7 +10,7 @@ from gdnc_m0_build import ART, save, sha
 from gdnc_m0_suite import read, outcomes
 from gdnc_m0_gpu_line import GPU, MANIFEST, preflight
 from gdnc_m0_core import used
-from gdnc_m0_formulas import LENGTHS, LIMIT, TYPES, core, block, inventories
+from gdnc_m0_formulas import LIMIT, MODES, TYPES, core, blocks, inventories
 
 MIB = 2**20
 KEYS = ("device_total","device_free","pool_used_current","pool_used_high",
@@ -65,11 +65,13 @@ def judge_a(row,case):
                                          "G-A2":20*abs(deltas[1]-S)<=deltas[1]})
 
 
+# ENG-GDNC-M0 (2026) one-sided test. F1 checks route and trace per plan. Unverified — lead to check.
 def judge_b(row,plan,loaded,weights):
-    require(row["plan"]==plan,"B plan")
+    route = plan["route"]
+    require(row["plan"]==plan and row["mode"]==MODES[route],"B plan or mode")
     before = row["before"]
     reading(before,weights)
-    out = dict(L=plan["L"],kind=plan["kind"],formula=plan["formula"],terms=plan["terms"],
+    out = dict(L=plan["L"],kind=plan["kind"],route=route,mode=row["mode"],formula=plan["formula"],terms=plan["terms"],
                terminal=row["terminal"],predicted_peak=plan["predicted_peak"],free=before["device_free"])
     if plan["predicted_peak"]>before["device_free"]-2**30:
         require(row["terminal"]=="skipped, predicted over","B skip")
@@ -84,22 +86,28 @@ def judge_b(row,plan,loaded,weights):
     trace = row["trace"]
     out.update(retained=retained,peak=peak,transient=peak-retained,scratch=plan["scratch"],
                release_delta=release_delta,trace=trace)
+    if route is not None:
+        out["mode_after"] = row["mode_after"]
+        require(row["mode_after"]==MODES[route],"B mode readback")
+        if route == "A":
+            require(trace["attention"].startswith("core/qwen35_tc.py:404") and
+                    "blend_grad" in trace and "dense_grad" not in trace,"B blend")
+        else:
+            require(trace["attention"]=="core/qwen35_tc.py:408" and
+                    "dense_grad" in trace and "blend_grad" not in trace,"B dense")
     if not row["grad"]:
         require(bool(trace["cuts"]),"missing first grad cut")
         return dict(out,gates={"G-B0":False},first_cut=next(iter(trace["cuts"].items())))
     if plan["kind"]==TYPES[0]:
         require(trace["attention"]=="core/qwen35_tc.py:271" and
                 trace["chunks"]==(plan["L"]+127)//128 and len(trace["operands"])==7,"B core")
-    else:
-        require(trace["attention"].startswith("core/qwen35_tc.py:404") and "blend_grad" in trace,"B full")
     if 5*retained<4*plan["formula"]:
         terms = dict(plan["absent"])
-        if trace.get("blend_grad"):
-            terms.pop("D0 expanded K",None)
         out["reconciliation"] = dict(absent_or_duplicate=terms,
             remaining_formula_minus_retained=plan["formula"]-retained-sum(terms.values()),
             basis="D1-F1 DESIGN:187-190, Qwen35:235-244,394-410, Mistral:288-301, bindings.cpp:2672-2679")
-    return dict(out,gates={"G-B0":True,"G-B1":retained<=plan["formula"],"G-B2":abs(release_delta)<=MIB})
+    limit = plan["formula"]
+    return dict(out,gates={"G-B0":True,"G-B1":retained<=limit,"G-B2":abs(release_delta)<=MIB})
 
 
 def judge_c(row,plan,weights):
@@ -172,9 +180,9 @@ def verify(name,spec,result):
         weights = info["weights"]
         require(reading(info["after"],weights)-reading(info["before"])==weights>0,"weights")
         reading(info["after_B"],weights)
-        plans = [block(size,L,k) for L in LENGTHS for k in TYPES]
+        plans = blocks(size)
         rows["B"] = [judge_b(r,p,info["after"],weights) for r,p in zip(w["B"],plans,strict=True)]
-        require(all(any(r["kind"]==k and r["gates"] for r in rows["B"]) for k in TYPES),"empty B")
+        require(all(any(r["route"]==k and r["gates"] for r in rows["B"]) for k in MODES),"empty B")
         rows["C"] = [judge_c(r,p,weights) for r,p in zip(w["C"],inventories(size),strict=True)]
     for group in rows.values():
         for r in group:

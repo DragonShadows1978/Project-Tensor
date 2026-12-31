@@ -14,7 +14,7 @@ import numpy as np
 
 from gdnc_m0_build import ART, TMP, sha
 from gdnc_m0_core import bank_shape, forward, sample, used
-from gdnc_m0_formulas import LIMIT, LENGTHS, TYPES, block, inventories
+from gdnc_m0_formulas import LIMIT, LENGTHS, MODES, blocks, inventories
 from gdnc_m0_suite import read
 
 GRM = TMP / "grm"
@@ -120,12 +120,17 @@ def trace_block(tc, trace):
             if op == "apa_blend_softmax":
                 trace.update(attention="core/qwen35_tc.py:404 -> core/mistral7b_tc.py:298",
                              blend_grad=result.requires_grad,score_grad=active(args))
+            elif op == "scaled_dot_product_attention":
+                frame = sys._getframe(1)
+                trace.update(attention=f"core/{Path(frame.f_code.co_filename).name}:{frame.f_lineno}",
+                             dense_grad=result.requires_grad)
             return result
         return call
 
     stack = ExitStack()
     stack.enter_context(patch.object(tc,"gated_delta_prefill",wrapped))
-    for obj,names in [(tc,"matmul cat int4_linear intn_linear apa_blend_softmax attach_vjp"),
+    for obj,names in [(tc.functional,"scaled_dot_product_attention"),
+                      (tc,"matmul cat int4_linear intn_linear apa_blend_softmax attach_vjp"),
                       (tc.Tensor,"__add__ __mul__ mean pow float astype slice reshape transpose expand silu sigmoid detach")]:
         for name in names.split():
             stack.enter_context(patch.object(obj,name,watch(name,getattr(obj,name))))
@@ -139,14 +144,29 @@ def release(tc, weights):
     return sample(tc,weights)
 
 
+# GRM Qwen35_TC (2026) dispatch, unittest.mock.patch (2012) scoped overrides.
+# F1 pairs modes and reads back each call. Unverified — lead to check.
 def run_block(tc, model, rope, plan, weights, host):
-    L, layer = plan["L"],plan["layer"]
+    layer = plan["layer"]
     obj = model.layers[layer]
     if model.config.layer_types[layer] != plan["kind"] or model.config.hidden_dim != plan["X"]:
         raise ValueError("config mismatch")
-    mode = obj.mixer.attention_mode if obj.is_attn else obj.mixer.prefill_path
-    if mode != ("apa_selective" if obj.is_attn else "op"):
-        raise ValueError(mode)
+    route = plan["route"]
+    if obj.is_attn != (route is not None):
+        raise ValueError("block kind")
+    if obj.is_attn and obj.mixer.attention_mode != MODES["A"]:
+        raise ValueError("loaded attention mode")
+    with ExitStack() as stack:
+        if route == "D":
+            stack.enter_context(patch.object(obj.mixer,"attention_mode",MODES["D"]))
+        mode = obj.mixer.attention_mode if obj.is_attn else obj.mixer.prefill_path
+        if mode != MODES[route]:
+            raise ValueError(mode)
+        return measure_block(tc,obj,rope,plan,weights,host,mode)
+
+
+def measure_block(tc, obj, rope, plan, weights, host, mode):
+    L, layer = plan["L"],plan["layer"]
     row = dict(plan=plan,mode=mode)
     if not host:
         tc.reset_memory_high()
@@ -156,7 +176,10 @@ def run_block(tc, model, rope, plan, weights, host):
             return dict(row,terminal="skipped, predicted over")
     array = np.random.default_rng([20261230,layer,L]).standard_normal((1,L,plan["X"]),dtype=np.float32)
     trace = dict(cuts={})
-    with trace_block(tc,trace):
+    with trace_block(tc,trace) as stack:
+        if plan["route"] == "D":
+            for cache in ("_causal_cache","_GUARD_CONST"):
+                stack.enter_context(patch.object(tc.functional,cache,{}))
         if host:
             leaf = tc.tensor(array,device="cpu",requires_grad=True)
             if not obj.is_attn:
@@ -172,6 +195,8 @@ def run_block(tc, model, rope, plan, weights, host):
             raise ValueError("grad input")
         row["call"] = sample(tc,weights)
         y = obj(x,rope.rope_cos,rope.rope_sin,cache=None)[0]
+        if obj.is_attn:
+            row["mode_after"] = obj.mixer.attention_mode
         row.update(after=sample(tc,weights),grad=y.requires_grad,trace=trace,dtype=y.dtype)
         del x,y
     tc.quant._TABLE_TENSORS.clear()
@@ -223,7 +248,7 @@ def probe(tc, package, host):
         if host:
             stack.enter_context(patch.object(tc,"tensor",HostArray))
         rope.extend_rope(max(LENGTHS))
-    b = [run_block(tc,model,rope,block(size,L,k),weights,host) for L in LENGTHS for k in TYPES]
+    b = [run_block(tc,model,rope,p,weights,host) for p in blocks(size)]
     del rope
     if not host:
         detail["after_B"] = release(tc,weights)

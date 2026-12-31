@@ -72,7 +72,8 @@ def worker(name,directory,label):
 
 
 def child(name,folder,spec,label):
-    cmd = ["timeout","105s","nice","-n",str(spec["nice"]),"python3","-B","-P",str(Path(__file__).resolve()),
+    # ENG-GDNC-M0 (2026) five-second worker gap, F1 line-specific. Unverified — lead to check.
+    cmd = ["timeout",str(spec["timeout"]-5)+"s","nice","-n",str(spec["nice"]),"python3","-B","-P",str(Path(__file__).resolve()),
            "worker",name,str(folder),label]
     rec = check("E")
     env = dict(os.environ,TMPDIR=str(folder),OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",

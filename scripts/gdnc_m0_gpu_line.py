@@ -2,6 +2,7 @@
 # Project-Tensor ENG-DNPF1 (2026) argv and receipt pins. FIPS 180-4 (2015).
 # Local L79 host boundary and inventory pins. Unverified — lead to check.
 import json
+import math
 import os
 from pathlib import Path
 import shlex
@@ -13,22 +14,49 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gdnc_m0_build import ART, ROOT, TMP, check, new_files, now, save, sha, PRODUCT
 from gdnc_m0_suite import REG, checked_tree, read
 
-MANIFEST = ART / "GPU_LINES.json"
-DRIVER = TMP / "driver"
+DRIVER = TMP / "f1" / "driver"
+TIMING = os.environ.get("GDNC_M0_TIMING") == "1"
+if TIMING and (os.environ.get("GDNC_M0_HOST") != "1" or os.environ.get("CUDA_VISIBLE_DEVICES") != "99"):
+    raise ValueError("CPU timing only")
+MANIFEST = DRIVER.parent / "timing.json" if TIMING else ART / "GPU_LINES.json"
+PROOF = ART / "HOST_PROOF.json"
 STEP = str(DRIVER / "gdnc_m0_gpu_step.py")
 SCRIPT = str(DRIVER / "gdnc_m0_gpu_line.py")
 VERDICT = str(DRIVER / "gdnc_m0_gpu_verdict.py")
 GPU = TMP / "gpu"
 
 
+def regenerate(path, data):
+    if path.parent not in (ART, ART/"gpu_dry"):
+        raise ValueError(path)
+    path.write_text(json.dumps(data,indent=1,allow_nan=False,ensure_ascii=False)+"\n")
+
+
+# ENG-GDNC-M0 (2026) tripled wall time. F1 R1 package allowances and rounding.
+# Unverified — lead to check. Search ENG-GDNC-M0 L79.
+def budget(name, seconds):
+    allowance = {"L1":0,"L2":0,"L3":15,"L4":15,"L5":35}[name]
+    estimate = 3*seconds+allowance
+    minimum = max(120,30*math.ceil(estimate/30))
+    return allowance,estimate,minimum
+
+
 def definitions():
+    proof = None if TIMING else read(PROOF)["lines"]
     lines = {}
     packages = ["A4-gptq-128","M3H4-gptq","4B-A4-gptq-128"]
     files = ["tensor_cuda/tests/test_"+s+".py" for s in
              ("gated_delta_step","dnpf1_prefill","dnpf1f3_refusals")] + read(REG)["new_files"]
     for i in range(5):
         name = "L"+str(i+1)
-        spec = dict(builds=["E"], min=120, max=600, margin=120, timeout=110,
+        minimum = 480
+        if proof is not None:
+            row = proof[name]
+            extra,total,minimum = budget(name,row["seconds"])
+            if (row["verdict"]!="PASS" or row["load_allowance"]!=extra or row["triple_plus_load"]!=total
+                    or row["minimum"]!=minimum or row["timeout"]!=minimum-10 or minimum>480):
+                raise ValueError("host budget "+name)
+        spec = dict(builds=["E"], min=minimum, max=600, margin=120, timeout=minimum-10,
                     nice=0 if i==0 else 19, module_sha256={"E":check("E")["module_sha256"]})
         if i==0:
             spec["files"] = {"E":files}
@@ -37,8 +65,8 @@ def definitions():
             spec["cases"] = list(map(list,CASES))
         else:
             spec["package"] = packages[i-2]
-        spec["argv"] = ["forge-gpu-run","--min","120","--max","600","--label","gdnc_m0-"+name,"--",
-                        "timeout","110s","nice","-n",str(spec["nice"]),"python3","-B","-P",STEP,name,str(GPU/name)]
+        spec["argv"] = ["forge-gpu-run","--min",str(minimum),"--max","600","--margin","120",
+                        "--label","gdnc_m0-"+name,"--","timeout",str(spec["timeout"])+"s","nice","-n",str(spec["nice"]),"python3","-B","-P",STEP,name,str(GPU/name)]
         spec["command"] = shlex.join(spec["argv"])
         spec["lead"] = f"timeout 1050s nice -n {spec['nice']} python3 -B -P {SCRIPT} run {name}"
         spec["verdict"] = f"timeout 90s nice -n 19 python3 -B -P {VERDICT} check {name}"
@@ -58,6 +86,8 @@ def pins():
         result[p] = sha(TMP/"suite_Eg"/p)
         if result[p] != sha(ROOT/p):
             raise ValueError(p)
+    if not TIMING:
+        result[str(PROOF.relative_to(ROOT))] = sha(PROOF)
     return result
 
 
@@ -70,7 +100,10 @@ def stage():
                 retry="Only exit 75 without RESULT.json. Same argv with output suffixed _r2.",
                 seconds_cap=sum(s["timeout"] for s in lines.values()),
                 evidence="Staged only. No GPU measurements.")
-    save(MANIFEST,data)
+    if TIMING:
+        save(MANIFEST,data)
+    else:
+        regenerate(MANIFEST,data)
 
 
 def preflight(name):
@@ -83,7 +116,7 @@ def preflight(name):
             root = checked_tree(arm+"g")
             if not all((root/p).is_file() for p in paths):
                 raise FileNotFoundError(paths)
-    if not spec["timeout"] < spec["min"] <= spec["max"]-spec["margin"]:
+    if spec["timeout"]!=spec["min"]-10 or not 120<=spec["min"]<=spec["max"]-spec["margin"]:
         raise ValueError("line budget")
     return spec
 
@@ -96,14 +129,15 @@ def dry(name):
     output = (proc.stdout + proc.stderr).replace(os.path.expanduser("~"), "$HOME")
     dry_data = next((json.loads(s.split("DRY RUN", 1)[1]) for s in output.splitlines() if "DRY RUN" in s), {})
     ok = (proc.returncode==78 and dry_data.get("budget",0)>=spec["min"] and dry_data.get("min")==spec["min"]
-          and dry_data.get("max")==600 and dry_data.get("argv")==spec["argv"][spec["argv"].index("--")+1:]
+          and dry_data.get("max")==600 and dry_data.get("margin")==120
+          and dry_data.get("argv")==spec["argv"][spec["argv"].index("--")+1:]
           and dry_data.get("would_start") and not log.exists())
     row = dict(line=name, time=now(), cwd=str(ROOT), argv=spec["argv"], command=spec["command"], exit=proc.returncode,
                FORGE_GPU_DRY_RUN="1", dry_run_json=dry_data, output=output, log_present=log.exists(),
                preflight=spec["module_sha256"], verdict="PASS" if ok else "RED")
     folder = ART / "gpu_dry"
     folder.mkdir(exist_ok=True)
-    save(folder / (name+".json"), row)
+    regenerate(folder / (name+".json"), row)
     print(name, proc.returncode, row["verdict"], flush=True)
     return row
 
@@ -145,7 +179,7 @@ if __name__ == "__main__":
         stage()
     elif action=="dry":
         rows=[dry(n) for n in read(MANIFEST)["order"]]
-        save(ART/"DRY_RUNS.json",{r["line"]:dict(exit=r["exit"],verdict=r["verdict"]) for r in rows})
+        regenerate(ART/"DRY_RUNS.json",{r["line"]:dict(exit=r["exit"],verdict=r["verdict"]) for r in rows})
         raise SystemExit(int(any(r["verdict"]!="PASS" for r in rows)))
     elif action=="run":
         raise SystemExit(run(*args))

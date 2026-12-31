@@ -46,7 +46,16 @@ def core(size, L, C):
                 S=row["state32"], output=4*L*V, state=state, tile=tile, gdnc=gdnc)
 
 
-def block(size, L, kind):
+# ENG-GDNC-D1-F1 (2026) A,D storage. F1 pairs no-adapter routes. Unverified — lead to check.
+MODES = {None: "op", "A": "apa_selective", "D": "standard"}
+
+
+def blocks(size):
+    return [block(size,L,route) for L in LENGTHS for route in MODES]
+
+
+def block(size, L, route):
+    kind = TYPES[0] if route is None else TYPES[1]
     d = CONFIG[size]["fields"]
     m = M1[size, L, 128]
     _, ref = d1.budget(size, d, m, False, 16)
@@ -63,7 +72,8 @@ def block(size, L, kind):
     other = m["other32"]-8*H+4*(L*(P(delta)+3*t*U+6*V+4*H)+(L+2*(t-1))*U)
     base = 4*L*(P(full)+2*Q+3*(Q+J)+4*(n+j)+Q+2*J+2*R+2*(Q+J)+11*R*(n+j)//2+4*Q)
     dense = base+4*L*(2*Q+7*n*L+4*n)
-    for key, value, outs in (("Rblock",rest,common),("O",other,delta),("D",dense,full)):
+    apa = base+4*L*(J+2*n)
+    for key, value, outs in (("Rblock",rest,common),("O",other,delta),("D",dense,full),("A",apa,full)):
         if ref[key]-value != 4*L*sum(2*out+16 for out in outs):
             raise ValueError(key)
     if ref["gdnc"] != core(size,L,128)["gdnc"]:
@@ -72,14 +82,16 @@ def block(size, L, kind):
         terms = dict(Rblock0=rest, O0=other, S=m["state32"], other32=m["other32"])
         absent = {"duplicate raw inputs within O0": m["other32"]-8*H,
                   "gate constants already in weights": 8*H}
-    elif kind == TYPES[1]:
+    elif route == "A":
+        terms = dict(Rblock0=rest, A0=apa)
+        absent = {"A0 reconstructed keys": 4*L*J, "A0 log-sum-exp and threshold": 4*L*2*n}
+    elif route == "D":
         terms = dict(Rblock0=rest, D0=dense, Mask=ref["mask"])
-        absent = {"Mask (index causal)": ref["mask"], "D0 six dense intermediates": 4*L*6*n*L,
-                  "D0 four row vectors": 4*L*4*n, "D0 expanded K": 4*L*Q}
+        absent = {}
     else:
-        raise ValueError(kind)
+        raise ValueError(route)
     total = sum(terms.values())
-    return dict(size=size,L=L,kind=kind,layer=d["layer_types"].index(kind),X=X,terms=terms,
+    return dict(size=size,L=L,kind=kind,route=route,layer=d["layer_types"].index(kind),X=X,terms=terms,
                 formula=total, Bfull0=base, scratch=ref["scratch"], predicted_peak=total+ref["scratch"],
                 absent=absent)
 
