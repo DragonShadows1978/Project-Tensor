@@ -9,6 +9,13 @@ and CPU and GPU checks against the previous production build. Earlier entries pr
 
 ## 2026-12
 
+- **Chunked Gated DeltaNet training op and memory readout (ENG-GDNC; `2ed2251e`).** New `gated_delta_chunked` trains
+  the DeltaNet layers of GRM's 0.8B and 4B on our own engine: 128 tokens per chunk, one saved state per chunk, and an
+  analytic backward for q, k, v, a and b, with in-chunk decays and the gate adjoint summed in fp64. On the card, the
+  worst error is 0.0038 of the limit for the output and 0.0011 for any gradient over 714 rows. One real LoRA step
+  takes 2.08 s and 4.9 GB on the 0.8B at 2,400 tokens, and 7.37 s and 11.6 GB on the 4B. New `memory_stats()` and
+  `reset_memory_high()` read the device and pool counters. No default or existing result changes. Engine module
+  E4 `ef8f53f9` installed with the merge. Record: `artifacts/gdnc_promotion/PROMOTION.md`.
 - **Fused Gated DeltaNet prefill (ENG-DNPF1; `8d878c10`).** New inference-only op `gated_delta_prefill` runs the
   gated delta recurrence over a whole prompt in one launch, with the state in registers, instead of one engine call per
   token. Its outputs and final state are bit for bit those of chained `gated_delta_step` calls, which share its
